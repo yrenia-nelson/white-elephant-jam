@@ -75,11 +75,24 @@ export class GameState extends DurableObject {
         try {
             switch (action.type) {
                 case "JOIN":
-                    // We need to handle IDs. 
-                    const newId = crypto.randomUUID();
-                    this.game.addPlayer(newId, action.name);
-                    this.sessions.set(newId, ws);
-                    console.log(`Player joined: ${action.name} (${newId})`);
+                    // Check if player name already exists to allow re-joining
+                    let existingPlayerId: string | undefined;
+                    for (const [id, p] of this.game.players) {
+                        if (p.name === action.name) {
+                            existingPlayerId = id;
+                            break;
+                        }
+                    }
+
+                    if (existingPlayerId) {
+                        console.log(`Player re-joined: ${action.name} (${existingPlayerId})`);
+                        this.sessions.set(existingPlayerId, ws);
+                    } else {
+                        const newId = crypto.randomUUID();
+                        this.game.addPlayer(newId, action.name);
+                        this.sessions.set(newId, ws);
+                        console.log(`Player joined: ${action.name} (${newId})`);
+                    }
                     break;
                 case "START_GAME":
                     this.game.startGame(action.turnOrder);
