@@ -1,4 +1,4 @@
-import React from 'react';
+
 import { GameProvider, useGame } from './context/GameContext';
 import { Landing } from './components/Landing';
 import { Lobby } from './components/Lobby';

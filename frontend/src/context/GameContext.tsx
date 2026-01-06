@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { createContext, useContext, useState, useRef } from 'react';
 import { GameState } from '../types';
 
 interface GameContextType {
@@ -67,7 +67,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return gameId;
     };
 
-    const joinGame = (name: string) => {
+    const joinGame = (_name: string) => {
         // This is handled in connect for now
     };
 

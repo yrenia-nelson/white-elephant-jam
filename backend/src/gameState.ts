@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { GameLogic, GameStatus } from "./gameLogic";
 
 interface Env {
-    GAME_STATE: DurableObjectNamespace;
+    GAME_STATE: DurableObjectNamespace<GameState>;
 }
 
 export class GameState extends DurableObject {

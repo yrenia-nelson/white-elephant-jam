@@ -1,4 +1,4 @@
-import React from 'react';
+
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 
@@ -109,11 +109,8 @@ export const GameBoard = () => {
             <div className="fixed bottom-4 right-4 bg-white p-4 rounded-xl shadow-lg w-64 hidden md:block opacity-90 hover:opacity-100 transition">
                 <h4 className="font-bold border-b pb-2 mb-2">Turn Order</h4>
                 <ol className="list-decimal pl-4 max-h-48 overflow-y-auto text-sm">
-                    {gameState.players.map((p, i) => ( // Note: players list isn't sorted by turnOrder visually unless we map turnOrder
-                        // Actually use gamestate.turnOrder
-                        <></>
-                    ))}
-                    {gameState.turnOrder.map((pid, idx) => {
+
+                    {gameState.turnOrder.map((pid) => {
                         const p = gameState.players.find(pl => pl.id === pid);
                         const isActive = pid === gameState.activePlayerId;
                         return (

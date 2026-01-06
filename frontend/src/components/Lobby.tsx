@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useGame } from '../context/GameContext';
 
 export const Lobby = () => {
@@ -17,14 +17,7 @@ export const Lobby = () => {
         sendAction({ type: "START_GAME" });
     };
 
-    const myPlayer = gameState.players.find(p => p.id === playerId);
-    const hasGift = gameState.gifts.some(g => g.ownerId === null); // Wait, ownerId is null initially? 
-    // No, gifts in lobby don't have owners yet, but we need to know if *I* submitted one.
-    // The backend doesn't link gifts to submitters explicitly in "gifts" array until assigned? 
-    // Actually, backend implementation: `addGift` pushes to `gifts`. `ownerId` is null.
-    // We don't strictly track who submitted what in the public state to keep it secret?
-    // But usually you want to know "Alice has added a gift".
-    // Let's assume for now we just show count.
+
 
     return (
         <div className="min-h-screen bg-green-50 p-8">
