@@ -119,4 +119,62 @@ test.describe('White Elephant Game Flow', () => {
         await context2.close();
         await context3.close();
     });
+
+    test('Full game flow with five players (The Party)', async ({ browser }) => {
+        const playerNames = ['Santa', 'Elf', 'Grinch', 'Rudolph', 'Frosty'];
+        const contexts: any[] = [];
+        const pages: Page[] = [];
+
+        // 1. Create Game with First Player
+        const context1 = await browser.newContext();
+        contexts.push(context1);
+        const page1 = await context1.newPage();
+        pages.push(page1);
+        await page1.goto('/');
+        await page1.fill('input[placeholder="e.g. Jolly Nick"]', playerNames[0]);
+        await page1.click('button:has-text("Create New Game")');
+        const gameId = (page1.url().match(/game=([^&]+)/) || [])[1];
+
+        // 2. Join others
+        for (let i = 1; i < playerNames.length; i++) {
+            const ctx = await browser.newContext();
+            contexts.push(ctx);
+            const pg = await ctx.newPage();
+            pages.push(pg);
+            await pg.goto(`/?game=${gameId}`);
+            await pg.fill('input[placeholder="e.g. Jolly Nick"]', playerNames[i]);
+            await pg.click('button:has-text("Join")');
+        }
+
+        // 3. Everyone adds a gift
+        for (let i = 0; i < pages.length; i++) {
+            await pages[i].fill('input[placeholder="e.g. A mystery cactus"]', `Gift from ${playerNames[i]}`);
+            await pages[i].click('button:has-text("Add to Pile")');
+        }
+
+        // 4. Start Game
+        await page1.click('button:has-text("Start Adventure")');
+
+        // 5. Verify everyone sees the board
+        for (const pg of pages) {
+            await expect(pg.locator('h2:has-text("White Elephant")')).toBeVisible();
+        }
+
+        // 6. Find who's turn it is and unwrap
+        let activePage: Page | null = null;
+        for (const p of pages) {
+            if (await p.locator('text=Your Turn!').isVisible()) {
+                activePage = p;
+                break;
+            }
+        }
+        expect(activePage).not.toBeNull();
+        await activePage!.locator('text=UNWRAP ME!').first().click();
+
+        // 7. Verify revealing works
+        await expect(page1.locator('text=Stealable Treasures')).toBeVisible();
+
+        // Cleanup
+        for (const ctx of contexts) await ctx.close();
+    });
 });
