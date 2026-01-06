@@ -9,6 +9,7 @@ export class GameState extends DurableObject {
     game: GameLogic;
     sessions: Map<string, WebSocket> = new Map();
     lastStatus: GameStatus = "LOBBY";
+    lastActivePlayerId: string | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -83,6 +84,8 @@ export class GameState extends DurableObject {
                 case "START_GAME":
                     this.game.startGame(action.turnOrder);
                     console.log("Game started!");
+                    const orderNames = this.game.turnOrder.map(id => this.game.players.get(id)?.name).join(", ");
+                    console.log(`Turn Order: ${orderNames}`);
                     break;
                 case "ADD_GIFT":
                     const gift = this.game.addGift(action.description);
@@ -129,6 +132,12 @@ export class GameState extends DurableObject {
             this.broadcastToAll(endMessage);
         }
         this.lastStatus = state.status;
+
+        if (state.activePlayerId !== this.lastActivePlayerId && state.status === 'PLAYING') {
+            const activePlayerName = state.players.find((p: any) => p.id === state.activePlayerId)?.name || "Unknown";
+            console.log(`Turn update: It is now ${activePlayerName}'s turn.`);
+            this.lastActivePlayerId = state.activePlayerId;
+        }
 
         const message = JSON.stringify({ type: "STATE_UPDATE", state });
         this.broadcastToAll(message);
