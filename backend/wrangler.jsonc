@@ -3,6 +3,9 @@
   "name": "backend",
   "main": "src/index.ts",
   "compatibility_date": "2025-12-10",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "durable_objects": {
     "bindings": [
       {

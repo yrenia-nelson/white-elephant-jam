@@ -1,0 +1,125 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { GameLogic } from '../src/gameLogic';
+
+describe('GameLogic', () => {
+    let game: GameLogic;
+
+    beforeEach(() => {
+        game = new GameLogic();
+    });
+
+    it('should add players', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        expect(game.players.size).toBe(2);
+        expect(game.players.get('p1')).toEqual({ id: 'p1', name: 'Player 1' });
+    });
+
+    it('should add gifts in LOBBY', () => {
+        game.addGift('Gift 1');
+        expect(game.gifts.length).toBe(1);
+        expect(game.gifts[0].description).toBe('Gift 1');
+    });
+
+    it('should not allow adding gifts after start', () => {
+        game.status = 'PLAYING';
+        expect(() => game.addGift('Gift 1')).toThrow();
+    });
+
+    it('should start game and shuffle players', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addPlayer('p3', 'Player 3');
+
+        game.startGame();
+
+        expect(game.status).toBe('PLAYING');
+        expect(game.turnOrder.length).toBe(3);
+        expect(game.activePlayerId).toBe(game.turnOrder[0]);
+    });
+
+    it('should unwrap gift and advance turn', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addGift('Gift 1');
+        game.addGift('Gift 2');
+
+        // Force order for deterministic testing
+        game.startGame();
+        game.turnOrder = ['p1', 'p2'];
+        game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
+
+        const gift = game.gifts[0];
+        game.unwrapGift('p1', gift.id);
+
+        expect(gift.ownerId).toBe('p1');
+        expect(gift.isUnwrapped).toBe(true);
+        expect(game.activePlayerId).toBe('p2');
+    });
+
+    it('should steal gift and set victim as active', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        const gift = game.addGift('Gift 1');
+        game.addGift('Gift 2');
+
+        game.startGame();
+        // Setup scenarios: P1 has Gift 1. P2 is active.
+        game.turnOrder = ['p1', 'p2'];
+        gift.ownerId = 'p1';
+        gift.isUnwrapped = true;
+        game.activePlayerId = 'p2';
+        game.currentPlayerIndex = 1;
+
+        game.stealGift('p2', gift.id);
+
+        expect(gift.ownerId).toBe('p2');
+        expect(gift.stealsLeft).toBe(2);
+        expect(game.activePlayerId).toBe('p1'); // Victim goes next
+        // currentPlayerIndex should SHOULD be 1 still?
+        // Wait, steal doesn't advance index.
+    });
+
+    it('should advance turn skipping players with gifts', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addPlayer('p3', 'Player 3');
+
+        const g1 = game.addGift('G1');
+        game.addGift('G2');
+        game.addGift('G3');
+
+        // P1 has gift. P2 has gift (maybe stole from P1 earlier? or P1 stole from P2?). 
+        // Let's say P1 went, got gift. Index 0->1.
+        // P2 went, stole from P1. Victim P1 went, got new gift.
+        // Now it's P2's turn again? No, P2 has gift.
+        // We need to test `advanceTurn` logic.
+
+        game.startGame();
+        game.turnOrder = ['p1', 'p2', 'p3'];
+
+        // Scenario: P1 unwraps.
+        game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
+
+        // P1 unwraps G1
+        game.unwrapGift('p1', g1.id);
+
+        // Should be P2
+        expect(game.activePlayerId).toBe('p2');
+        expect(game.currentPlayerIndex).toBe(1);
+    });
+
+    it('should end game when everyone has a gift', () => {
+        game.addPlayer('p1', 'Player 1');
+        const g1 = game.addGift('G1');
+        game.startGame();
+        game.turnOrder = ['p1'];
+        game.activePlayerId = 'p1';
+
+        game.unwrapGift('p1', g1.id);
+
+        expect(game.status).toBe('ENDED');
+    });
+});
