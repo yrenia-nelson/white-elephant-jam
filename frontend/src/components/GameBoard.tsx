@@ -1,6 +1,7 @@
-
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 
 export const GameBoard = () => {
     const { gameState, playerId, sendAction } = useGame();
@@ -8,7 +9,7 @@ export const GameBoard = () => {
     if (!gameState) return null;
 
     const isMyTurn = gameState.activePlayerId === playerId;
-    const activePlayerName = gameState.players.find(p => p.id === gameState.activePlayerId)?.name || "Unknown";
+    const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
 
     const handleUnwrap = (giftId: string) => {
         sendAction({ type: "UNWRAP", giftId });
@@ -18,109 +19,192 @@ export const GameBoard = () => {
         sendAction({ type: "STEAL", giftId });
     };
 
-    // Group gifts
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
 
     if (gameState.status === "ENDED") {
         return (
-            <div className="min-h-screen bg-blue-50 flex items-center justify-center p-8">
-                <div className="bg-white p-10 rounded-2xl shadow-xl text-center">
-                    <h1 className="text-4xl font-bold text-green-600 mb-4">Game Over! 🎄</h1>
-                    <p className="text-xl mb-6">Here is what everyone got:</p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
-                        {gameState.gifts.map(g => {
+            <div className="min-h-screen bg-festive-white flex items-center justify-center p-4">
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="max-w-4xl w-full card-festive p-10 text-center"
+                >
+                    <Trophy className="w-20 h-20 text-festive-gold mx-auto mb-6" />
+                    <h1 className="text-5xl font-black text-festive-red-dark mb-4">The Exchange is Complete!</h1>
+                    <p className="text-xl text-festive-green font-medium mb-10">Look at these jolly new owners!</p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {gameState.gifts.map((g, idx) => {
                             const owner = gameState.players.find(p => p.id === g.ownerId);
                             return (
-                                <div key={g.id} className="p-3 border rounded">
-                                    <span className="font-bold">{owner?.name || "No one"}</span> got <span className="text-blue-600">{g.description}</span>
-                                </div>
+                                <motion.div
+                                    key={g.id}
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: idx * 0.1 }}
+                                    className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4 text-left"
+                                >
+                                    <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-festive-green shrink-0">
+                                        <Zap className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "No one"}</p>
+                                        <p className="font-bold text-gray-800">{g.description}</p>
+                                    </div>
+                                </motion.div>
                             );
                         })}
                     </div>
-                </div>
+
+                    <button
+                        onClick={() => window.location.href = '/'}
+                        className="btn-primary mt-12 mx-auto"
+                    >
+                        Play Again
+                    </button>
+                </motion.div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gray-100 p-6">
-            <header className="mb-8 text-center sticky top-0 bg-gray-100 pb-4 z-10">
-                <h2 className="text-3xl font-bold mb-2">White Elephant</h2>
-                <div className={`inline-block px-6 py-2 rounded-full text-lg font-semibold ${isMyTurn ? "bg-green-100 text-green-800 ring-4 ring-green-300" : "bg-white text-gray-700"}`}>
-                    {isMyTurn ? "It's YOUR Turn!" : `Waiting for ${activePlayerName}...`}
+        <div className="min-h-screen bg-festive-snowflake pb-20">
+            {/* Header / Stats Overlay */}
+            <header className="sticky top-0 z-50 glass border-b border-white/20 px-6 py-4 mb-8">
+                <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-festive-red rounded-xl flex items-center justify-center text-white shadow-lg rotate-3">
+                            <Trophy className="w-6 h-6" />
+                        </div>
+                        <h2 className="text-2xl font-black text-gray-800 tracking-tight">White Elephant <span className="text-festive-red">Jam</span></h2>
+                    </div>
+
+                    <AnimatePresence mode="wait">
+                        <motion.div
+                            key={gameState.activePlayerId}
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 10 }}
+                            className={`flex items-center gap-4 px-6 py-2 rounded-2xl border-2 transition-all ${isMyTurn
+                                ? "bg-festive-gold/10 border-festive-gold shadow-gold-sm"
+                                : "bg-white border-gray-100"
+                                }`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <Clock className={`w-5 h-5 ${isMyTurn ? "text-festive-gold animate-spin-slow" : "text-gray-400"}`} />
+                                <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
+                                    {isMyTurn ? "Your Turn!" : `${activePlayer?.name}'s Turn`}
+                                </span>
+                            </div>
+                            {isMyTurn && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
+                        </motion.div>
+                    </AnimatePresence>
+
+                    <div className="hidden lg:flex items-center gap-2 text-sm text-gray-400">
+                        <Users className="w-4 h-4" />
+                        <span className="font-bold">{gameState.players.length} Players Playing</span>
+                    </div>
                 </div>
             </header>
 
-            <main className="max-w-6xl mx-auto space-y-12">
-                {/* Unwrapped Gifts (Stealable) */}
-                <section>
-                    <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-                        🎁 Opened Gifts
-                        <span className="text-sm font-normal text-gray-500">(Click to Steal)</span>
-                    </h3>
-                    {unwrappedGifts.length === 0 ? (
-                        <p className="text-gray-400 italic">No gifts opened yet.</p>
-                    ) : (
-                        <div className="flex flex-wrap gap-6">
-                            {unwrappedGifts.map(gift => {
-                                const owner = gameState.players.find(p => p.id === gift.ownerId);
-                                const canSteal = isMyTurn && gift.ownerId !== playerId && gift.stealsLeft > 0; // Can't steal from self, can't steal frozen
-                                // Simple blocking of stealing back immediately rule is not fully enforced in UI here, relied on backend to validate or simple logic
-                                return (
-                                    <div key={gift.id} className="relative">
-                                        <GiftCard
-                                            gift={gift}
-                                            onClick={() => handleSteal(gift.id)}
-                                            canInteract={canSteal}
-                                            actionLabel="STEAL!"
-                                        />
-                                        <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded-full whitespace-nowrap">
-                                            Owned by {owner?.name}
+            <main className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-4 gap-8">
+                {/* Main Content Area */}
+                <div className="lg:col-span-3 space-y-12">
+                    {/* Unwrapped Gifts Section */}
+                    <section>
+                        <div className="flex items-center justify-between mb-8">
+                            <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
+                                <Zap className="w-7 h-7 text-festive-gold" />
+                                Stealable Treasures
+                            </h3>
+                            <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
+                                <Info className="w-4 h-4" />
+                                {unwrappedGifts.length} items revealed
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-6 justify-center lg:justify-start">
+                            {unwrappedGifts.length === 0 ? (
+                                <div className="w-full py-16 text-center border-4 border-dashed border-gray-100 rounded-3xl">
+                                    <p className="text-gray-300 font-bold text-lg">No gifts revealed yet. Time to unwrap!</p>
+                                </div>
+                            ) : (
+                                unwrappedGifts.map(gift => {
+                                    const owner = gameState.players.find(p => p.id === gift.ownerId);
+                                    const canSteal = isMyTurn && gift.ownerId !== playerId && gift.stealsLeft > 0;
+                                    return (
+                                        <div key={gift.id} className="relative group">
+                                            <GiftCard
+                                                gift={gift}
+                                                onClick={() => handleSteal(gift.id)}
+                                                canInteract={canSteal}
+                                                actionLabel="STEAL GIFT!"
+                                            />
+                                            <div className="mt-3 flex items-center justify-center gap-2">
+                                                <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
+                                                    {owner?.name[0].toUpperCase()}
+                                                </div>
+                                                <span className="text-xs font-bold text-gray-500">{owner?.name}</span>
+                                            </div>
                                         </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </section>
+
+                    {/* Wrapped Gifts Section */}
+                    <section className="pt-8 border-t border-gray-100">
+                        <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
+                            <ArrowRight className="w-7 h-7 text-festive-red" />
+                            Remaining Surprises
+                        </h3>
+                        <div className="flex flex-wrap gap-6 justify-center lg:justify-start">
+                            {wrappedGifts.map(gift => (
+                                <GiftCard
+                                    key={gift.id}
+                                    gift={gift}
+                                    onClick={() => handleUnwrap(gift.id)}
+                                    canInteract={isMyTurn}
+                                    actionLabel="UNWRAP ME!"
+                                />
+                            ))}
+                        </div>
+                    </section>
+                </div>
+
+                {/* Sidebar: Players & History */}
+                <div className="lg:col-span-1 space-y-6">
+                    <div className="card-festive sticky top-32">
+                        <h4 className="font-black text-lg mb-6 border-b pb-4 text-festive-green">Player Rotation</h4>
+                        <div className="space-y-3">
+                            {gameState.turnOrder.map((pid, idx) => {
+                                const p = gameState.players.find(pl => pl.id === pid);
+                                const isActive = pid === gameState.activePlayerId;
+                                const isMe = pid === playerId;
+                                return (
+                                    <div
+                                        key={pid}
+                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive
+                                            ? "bg-festive-gold/5 border-festive-gold shadow-sm scale-105"
+                                            : "border-transparent text-gray-400"
+                                            }`}
+                                    >
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-offset-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
+                                            }`}>
+                                            {idx + 1}
+                                        </div>
+                                        <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
+                                            {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                        </span>
                                     </div>
                                 );
                             })}
                         </div>
-                    )}
-                </section>
-
-                {/* Wrapped Gifts (Unwrapable) */}
-                <section>
-                    <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-                        🎄 Wrapped Gifts
-                        <span className="text-sm font-normal text-gray-500">(Click to Unwrap)</span>
-                    </h3>
-                    <div className="flex flex-wrap gap-6">
-                        {wrappedGifts.map(gift => (
-                            <GiftCard
-                                key={gift.id}
-                                gift={gift}
-                                onClick={() => handleUnwrap(gift.id)}
-                                canInteract={isMyTurn}
-                                actionLabel="UNWRAP!"
-                            />
-                        ))}
                     </div>
-                </section>
+                </div>
             </main>
-
-            {/* Players List Sidebar (Optional, maybe fixed bottom or side) */}
-            <div className="fixed bottom-4 right-4 bg-white p-4 rounded-xl shadow-lg w-64 hidden md:block opacity-90 hover:opacity-100 transition">
-                <h4 className="font-bold border-b pb-2 mb-2">Turn Order</h4>
-                <ol className="list-decimal pl-4 max-h-48 overflow-y-auto text-sm">
-
-                    {gameState.turnOrder.map((pid) => {
-                        const p = gameState.players.find(pl => pl.id === pid);
-                        const isActive = pid === gameState.activePlayerId;
-                        return (
-                            <li key={pid} className={`${isActive ? "font-bold text-green-600" : ""} ${pid === playerId ? "bg-yellow-50" : ""}`}>
-                                {p?.name} {pid === playerId && "(You)"}
-                            </li>
-                        );
-                    })}
-                </ol>
-            </div>
         </div>
     );
 };

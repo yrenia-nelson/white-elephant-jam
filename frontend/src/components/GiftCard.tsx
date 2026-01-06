@@ -1,45 +1,74 @@
-import React from 'react';
+import { Gift as GiftIcon, Sparkles, Snowflake } from 'lucide-react';
 import { Gift } from '../types';
+import { motion } from 'framer-motion';
 
 interface GiftCardProps {
     gift: Gift;
     onClick: () => void;
     canInteract: boolean;
-    actionLabel?: string;
+    actionLabel: string;
 }
 
 export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel }) => {
+    const isUnwrapped = gift.isUnwrapped;
+
     return (
-        <div
-            className={`
-        border-2 rounded-xl p-4 flex flex-col items-center justify-center h-48 w-48 shadow-md transition-transform
-        ${canInteract ? 'cursor-pointer hover:scale-105 ring-2 ring-offset-2 ring-blue-400' : 'opacity-80'}
-        ${gift.isUnwrapped ? 'bg-white border-blue-200' : 'bg-red-500 border-red-600 text-white'}
-      `}
+        <motion.div
+            layout
+            whileHover={canInteract ? { scale: 1.05, rotate: 1 } : {}}
+            whileTap={canInteract ? { scale: 0.95 } : {}}
+            className={`relative w-48 h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
+                    ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20"
+                    : "border-gray-100 bg-gray-50 opacity-90"
+                }`}
             onClick={() => canInteract && onClick()}
         >
-            {gift.isUnwrapped ? (
-                <>
-                    <span className="text-4xl mb-2">🎁</span>
-                    <p className="font-bold text-center text-gray-800">{gift.description}</p>
-                    <p className="text-xs text-gray-500 mt-2">Steals left: {gift.stealsLeft}</p>
-                    {canInteract && actionLabel && (
-                        <span className="mt-2 text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                            {actionLabel}
-                        </span>
-                    )}
-                </>
+            {isUnwrapped ? (
+                <div className="flex flex-col items-center gap-3">
+                    <div className="w-16 h-16 bg-festive-red/10 rounded-full flex items-center justify-center text-festive-red">
+                        <Sparkles className="w-8 h-8" />
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Opened Gift</p>
+                        <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2">
+                            {gift.description}
+                        </h4>
+                    </div>
+                    <div className="mt-2 px-3 py-1 bg-festive-gold/10 text-festive-gold rounded-full text-[10px] font-bold">
+                        {gift.stealsLeft} steals left
+                    </div>
+                </div>
             ) : (
-                <>
-                    <span className="text-5xl mb-2">❓</span>
-                    <p className="font-bold">Wrapped Gift</p>
-                    {canInteract && actionLabel && (
-                        <span className="mt-2 text-xs bg-white text-red-600 px-2 py-1 rounded-full">
-                            {actionLabel}
-                        </span>
-                    )}
-                </>
+                <div className="flex flex-col items-center gap-4">
+                    <motion.div
+                        animate={{ rotate: [0, -5, 5, 0] }}
+                        transition={{ repeat: Infinity, duration: 3 }}
+                        className="text-festive-red"
+                    >
+                        <GiftIcon className="w-20 h-20 drop-shadow-md" />
+                    </motion.div>
+                    <div className="space-y-1">
+                        <p className="font-display font-black text-2xl text-festive-red/20 tracking-taller">? ? ?</p>
+                        <p className="text-[10px] uppercase font-bold text-gray-300 tracking-widest">Wrapped</p>
+                    </div>
+                </div>
             )}
-        </div>
+
+            {canInteract && (
+                <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="absolute inset-x-0 bottom-0 bg-festive-gold text-white font-bold text-xs py-2 uppercase tracking-widest"
+                >
+                    {actionLabel}
+                </motion.div>
+            )}
+
+            {!isUnwrapped && (
+                <div className="absolute top-2 right-2 text-festive-gold/20">
+                    <Snowflake className="w-5 h-5" />
+                </div>
+            )}
+        </motion.div>
     );
 };
