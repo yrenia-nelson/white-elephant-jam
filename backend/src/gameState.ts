@@ -81,16 +81,23 @@ export class GameState extends DurableObject {
                     this.sessions.set(newId, ws);
                     break;
                 case "START_GAME":
-                    this.game.startGame();
+                    this.game.startGame(action.turnOrder);
                     break;
                 case "ADD_GIFT":
-                    this.game.addGift(action.description, playerId);
+                    this.game.addGift(action.description);
                     break;
                 case "UNWRAP":
                     if (playerId) this.game.unwrapGift(playerId, action.giftId);
                     break;
                 case "STEAL":
                     if (playerId) this.game.stealGift(playerId, action.giftId);
+                    break;
+                case "SET_TURN_ORDER":
+                    // Expect action.orderedPlayerIds
+                    // Only allow if game hasn't started (or maybe restart? No, startGame takes it)
+                    // Wait, startGame takes it. So we should pass it to START_GAME?
+                    // Or we can have a separate Setup phase?
+                    // Let's modify START_GAME to take `turnOrder` optional property.
                     break;
             }
             this.broadcastState();

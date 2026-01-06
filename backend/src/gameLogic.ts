@@ -47,15 +47,27 @@ export class GameLogic {
         return gift;
     }
 
-    startGame() {
+    startGame(customOrder?: string[]) {
         if (this.status !== "LOBBY") return;
         this.status = "PLAYING";
 
-        // Shuffle players
-        this.turnOrder = Array.from(this.players.keys());
-        for (let i = this.turnOrder.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [this.turnOrder[i], this.turnOrder[j]] = [this.turnOrder[j], this.turnOrder[i]];
+        // Shuffle players or use custom order
+        if (customOrder) {
+            // Validate custom order contains all players
+            // For simplicity, we just use it and assume checking done or just filter valid IDs
+            const validIds = new Set(this.players.keys());
+            this.turnOrder = customOrder.filter(id => validIds.has(id));
+            // Append anyone missing?
+            const present = new Set(this.turnOrder);
+            for (const id of this.players.keys()) {
+                if (!present.has(id)) this.turnOrder.push(id);
+            }
+        } else {
+            this.turnOrder = Array.from(this.players.keys());
+            for (let i = this.turnOrder.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [this.turnOrder[i], this.turnOrder[j]] = [this.turnOrder[j], this.turnOrder[i]];
+            }
         }
 
         this.currentPlayerIndex = 0;
