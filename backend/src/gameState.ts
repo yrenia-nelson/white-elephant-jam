@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { GameLogic } from "./gameLogic";
+import { GameLogic, GameStatus } from "./gameLogic";
 
 interface Env {
     GAME_STATE: DurableObjectNamespace;
@@ -8,6 +8,7 @@ interface Env {
 export class GameState extends DurableObject {
     game: GameLogic;
     sessions: Map<string, WebSocket> = new Map();
+    lastStatus: GameStatus = "LOBBY";
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -74,30 +75,40 @@ export class GameState extends DurableObject {
             switch (action.type) {
                 case "JOIN":
                     // We need to handle IDs. 
-                    // If we want to support reconnects, the client should send an ID.
-                    // For now, we generate a new one.
                     const newId = crypto.randomUUID();
                     this.game.addPlayer(newId, action.name);
                     this.sessions.set(newId, ws);
+                    console.log(`Player joined: ${action.name} (${newId})`);
                     break;
                 case "START_GAME":
                     this.game.startGame(action.turnOrder);
+                    console.log("Game started!");
                     break;
                 case "ADD_GIFT":
-                    this.game.addGift(action.description);
+                    const gift = this.game.addGift(action.description);
+                    const giverName = playerId ? this.game.players.get(playerId)?.name : "Unknown";
+                    console.log(`Gift added: "${action.description}" by ${giverName}`);
                     break;
                 case "UNWRAP":
-                    if (playerId) this.game.unwrapGift(playerId, action.giftId);
+                    if (playerId) {
+                        const playerName = this.game.players.get(playerId)?.name;
+                        const targetGift = this.game.gifts.find(g => g.id === action.giftId);
+                        this.game.unwrapGift(playerId, action.giftId);
+                        console.log(`${playerName} unwrapped "${targetGift?.description}"`);
+                    }
                     break;
                 case "STEAL":
-                    if (playerId) this.game.stealGift(playerId, action.giftId);
+                    if (playerId) {
+                        const thiefName = this.game.players.get(playerId)?.name;
+                        const targetGift = this.game.gifts.find(g => g.id === action.giftId);
+                        const victimName = targetGift?.ownerId ? this.game.players.get(targetGift.ownerId)?.name : "someone";
+                        this.game.stealGift(playerId, action.giftId);
+                        const updatedGift = this.game.gifts.find(g => g.id === action.giftId);
+                        console.log(`${thiefName} stole "${targetGift?.description}" from ${victimName} (${updatedGift?.stealsLeft} steals left)`);
+                    }
                     break;
                 case "SET_TURN_ORDER":
-                    // Expect action.orderedPlayerIds
-                    // Only allow if game hasn't started (or maybe restart? No, startGame takes it)
-                    // Wait, startGame takes it. So we should pass it to START_GAME?
-                    // Or we can have a separate Setup phase?
-                    // Let's modify START_GAME to take `turnOrder` optional property.
+                    console.log("Turn order manually set.");
                     break;
             }
             this.broadcastState();
@@ -111,8 +122,19 @@ export class GameState extends DurableObject {
         // Get state from logic
         const state = this.game.getState();
 
-        const message = JSON.stringify({ type: "STATE_UPDATE", state });
+        // Check for game end transition
+        if (this.lastStatus !== "ENDED" && state.status === "ENDED") {
+            console.log("Game Ended! Sending GAME_ENDED message.");
+            const endMessage = JSON.stringify({ type: "GAME_ENDED", state });
+            this.broadcastToAll(endMessage);
+        }
+        this.lastStatus = state.status;
 
+        const message = JSON.stringify({ type: "STATE_UPDATE", state });
+        this.broadcastToAll(message);
+    }
+
+    broadcastToAll(message: string) {
         for (const [id, ws] of this.sessions) {
             try {
                 ws.send(message);

@@ -143,8 +143,10 @@ describe('GameState Integration', () => {
         await new Promise(r => setTimeout(r, 100));
 
         // Add Gifts (One per player usually)
+        const giftItems = ['Toy Car', 'Scented Candle', 'Fuzzy Socks', 'Board Game', 'Coffee Mug'];
         for (let i = 0; i < 5; i++) {
-            clients[i].ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `Gift from ${clients[i].name}` }));
+            const item = giftItems[i % giftItems.length];
+            clients[i].ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `${item} from ${clients[i].name}` }));
         }
         await new Promise(r => setTimeout(r, 100));
 
@@ -264,10 +266,23 @@ describe('GameState Integration', () => {
             }
             if (waited >= 20) { }
 
-            turns++;
+            if (turns >= maxTurns) console.error("Hit max turns!");
         }
 
+        // Verify we received the GAME_ENDED message
+        const gameEndedMsg = clients[0].msgs.find((m: any) => m.type === 'GAME_ENDED');
+        expect(gameEndedMsg).toBeDefined();
+        console.log("Verified GAME_ENDED message received.");
+
         const finalState = clients[0].msgs[clients[0].msgs.length - 1].state;
+
+        console.log("\n=== Game Over Summary ===");
+        finalState.gifts.forEach((g: any) => {
+            const ownerName = finalState.players.find((p: any) => p.id === g.ownerId)?.name || "Unknown";
+            console.log(`${ownerName} ended up with: ${g.description}`);
+        });
+        console.log("=========================\n");
+
         expect(finalState.status).toBe('ENDED');
         expect(finalState.gifts.every((g: any) => g.ownerId !== null)).toBe(true);
     });
