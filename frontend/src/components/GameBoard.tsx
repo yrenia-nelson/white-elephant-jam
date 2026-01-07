@@ -19,6 +19,10 @@ export const GameBoard = () => {
         sendAction({ type: "STEAL", giftId });
     };
 
+    const handlePass = () => {
+        sendAction({ type: "PASS" });
+    };
+
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
 
@@ -94,12 +98,26 @@ export const GameBoard = () => {
                             <div className="flex items-center gap-2">
                                 <Clock className={`w-5 h-5 ${isMyTurn ? "text-festive-gold animate-spin-slow" : "text-gray-400"}`} />
                                 <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
-                                    {isMyTurn ? "Your Turn!" : `${activePlayer?.name}'s Turn`}
+                                    {gameState.status === "FINAL_STEAL"
+                                        ? (isMyTurn ? "Final Choice!" : `${activePlayer?.name}'s Final Choice`)
+                                        : (isMyTurn ? "Your Turn!" : `${activePlayer?.name}'s Turn`)
+                                    }
                                 </span>
                             </div>
                             {isMyTurn && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
                         </motion.div>
                     </AnimatePresence>
+
+                    {isMyTurn && gameState.status === "FINAL_STEAL" && (
+                        <motion.button
+                            initial={{ scale: 0.8, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            onClick={handlePass}
+                            className="bg-festive-green text-white px-6 py-2 rounded-xl font-bold hover:bg-festive-green/90 transition-colors shadow-lg flex items-center gap-2"
+                        >
+                            Keep My Gift 🎄
+                        </motion.button>
+                    )}
 
                     <div className="hidden lg:flex items-center gap-2 text-sm text-gray-400">
                         <Users className="w-4 h-4" />

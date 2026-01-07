@@ -20,7 +20,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Simple local storage for "who am I" roughly, or just memory
     // For this jam, let's just use memory. Reconnect logic might need ID.
 
-    const [localName, setLocalName] = useState<string>("");
+    const [localName, setLocalName] = useState<string>(() => {
+        return localStorage.getItem('white_elephant_name') || "";
+    });
 
     const connect = (gameId: string, name: string) => {
         if (wsRef.current) return;
@@ -36,6 +38,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name }));
             setLocalName(name);
+            localStorage.setItem('white_elephant_name', name);
         };
 
         ws.onmessage = (event) => {

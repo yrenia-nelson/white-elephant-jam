@@ -14,7 +14,9 @@ app.get('/', (c) => {
 
 app.get('/ws/game/:id', async (c) => {
   const id = c.req.param('id')
+  console.log(`[Router] Connection request for game ID: ${id}`);
   const idObj = c.env.GAME_STATE.idFromName(id)
+  console.log(`[Router] Resolved DO ID: ${idObj.toString()}`);
   const stub = c.env.GAME_STATE.get(idObj)
   return stub.fetch(c.req.raw)
 })

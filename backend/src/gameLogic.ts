@@ -12,7 +12,7 @@ export type Gift = {
     stealsLeft: number;
 };
 
-export type GameStatus = "LOBBY" | "PLAYING" | "ENDED";
+export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
 
 export class GameLogic {
     players: Map<string, Player> = new Map();
@@ -75,7 +75,7 @@ export class GameLogic {
     }
 
     unwrapGift(playerId: string, giftId: string) {
-        if (this.status !== "PLAYING") return;
+        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
         if (playerId !== this.activePlayerId) return;
 
         const gift = this.gifts.find(g => g.id === giftId);
@@ -84,11 +84,17 @@ export class GameLogic {
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
 
-        this.advanceTurn();
+        if (this.status === "FINAL_STEAL") {
+            // If someone was forced to unwrap during final steal (unlikely but possible if gifts left)
+            this.status = "ENDED";
+            this.activePlayerId = null;
+        } else {
+            this.advanceTurn();
+        }
     }
 
     stealGift(thiefId: string, giftId: string) {
-        if (this.status !== "PLAYING") return;
+        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
         if (thiefId !== this.activePlayerId) return;
 
         const gift = this.gifts.find(g => g.id === giftId);
@@ -102,8 +108,13 @@ export class GameLogic {
         gift.ownerId = thiefId;
         gift.stealsLeft--;
 
-        // Victim goes next
-        this.activePlayerId = victimId;
+        if (this.status === "FINAL_STEAL") {
+            // In final steal, the victim gets the next turn to steal back or unwrap
+            this.activePlayerId = victimId;
+        } else {
+            // Victim goes next
+            this.activePlayerId = victimId;
+        }
     }
 
     advanceTurn() {
@@ -132,7 +143,21 @@ export class GameLogic {
 
         // Check if everyone has a gift?
         // Special rule: First player might get to steal at the end.
-        // For simplicity, let's just end the game if we run off the end.
+        if (this.status === "PLAYING" && nextIndex >= this.turnOrder.length) {
+            this.status = "FINAL_STEAL";
+            this.activePlayerId = this.turnOrder[0];
+            return;
+        }
+
+        this.status = "ENDED";
+        this.activePlayerId = null;
+    }
+
+    passFinalSteal(playerId: string) {
+        if (this.status !== "FINAL_STEAL") return;
+        if (this.activePlayerId !== playerId) return;
+
+        // First player (or whoever is active in the final steal chain) chooses to keep their gift
         this.status = "ENDED";
         this.activePlayerId = null;
     }
@@ -149,5 +174,26 @@ export class GameLogic {
             activePlayerId: this.activePlayerId,
             currentPlayerIndex: this.currentPlayerIndex
         };
+    }
+
+    // Persistable state for storage
+    toState() {
+        return {
+            players: Array.from(this.players.entries()),
+            gifts: this.gifts,
+            status: this.status,
+            turnOrder: this.turnOrder,
+            currentPlayerIndex: this.currentPlayerIndex,
+            activePlayerId: this.activePlayerId,
+        };
+    }
+
+    fromState(state: any) {
+        this.players = new Map(state.players);
+        this.gifts = state.gifts;
+        this.status = state.status;
+        this.turnOrder = state.turnOrder;
+        this.currentPlayerIndex = state.currentPlayerIndex;
+        this.activePlayerId = state.activePlayerId;
     }
 }

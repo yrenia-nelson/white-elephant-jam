@@ -15,11 +15,12 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
     return (
         <motion.div
             layout
+            layoutId={gift.id}
             whileHover={canInteract ? { scale: 1.05, rotate: 1 } : {}}
             whileTap={canInteract ? { scale: 0.95 } : {}}
             className={`relative w-48 h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
-                    ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20"
-                    : "border-gray-100 bg-gray-50 opacity-90"
+                ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20"
+                : "border-gray-100 bg-gray-50 opacity-90"
                 }`}
             onClick={() => canInteract && onClick()}
         >
@@ -34,8 +35,8 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                             {gift.description}
                         </h4>
                     </div>
-                    <div className="mt-2 px-3 py-1 bg-festive-gold/10 text-festive-gold rounded-full text-[10px] font-bold">
-                        {gift.stealsLeft} steals left
+                    <div className={`mt-2 px-3 py-1 rounded-full text-[10px] font-bold ${gift.stealsLeft > 0 ? "bg-festive-gold/10 text-festive-gold" : "bg-red-100 text-red-500"}`}>
+                        {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "Frozen! ❄️"}
                     </div>
                 </div>
             ) : (

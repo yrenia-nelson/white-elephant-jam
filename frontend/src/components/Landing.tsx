@@ -5,7 +5,7 @@ import { Gift, Plus, ChevronRight } from 'lucide-react';
 
 export const Landing = () => {
     const { connect, createGame } = useGame();
-    const [name, setName] = useState("");
+    const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState("");
 
     const handleCreate = async () => {
@@ -24,8 +24,15 @@ export const Landing = () => {
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const g = params.get("game");
-        if (g) setJoinId(g);
-    }, []);
+        if (g) {
+            setJoinId(g);
+            // Auto connect if we have a name
+            const storedName = localStorage.getItem('white_elephant_name');
+            if (storedName) {
+                connect(g, storedName);
+            }
+        }
+    }, [connect]);
 
     return (
         <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden">

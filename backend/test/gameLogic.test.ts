@@ -111,15 +111,35 @@ describe('GameLogic', () => {
         expect(game.currentPlayerIndex).toBe(1);
     });
 
-    it('should end game when everyone has a gift', () => {
+    it('should enter FINAL_STEAL when everyone has a gift', () => {
         game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
         const g1 = game.addGift('G1');
+        const g2 = game.addGift('G2');
         game.startGame();
-        game.turnOrder = ['p1'];
+
+        // Force order and state for deterministic testing
+        game.turnOrder = ['p1', 'p2'];
         game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
 
+        // P1 unwraps G1
         game.unwrapGift('p1', g1.id);
+        // It's P2's turn
+        expect(game.activePlayerId).toBe('p2');
 
+        // P2 unwraps G2
+        game.unwrapGift('p2', g2.id);
+
+        // Instead of ending, it should be FINAL_STEAL for P1
+        expect(game.status).toBe('FINAL_STEAL');
+        expect(game.activePlayerId).toBe('p1');
+    });
+
+    it('should end game after passing final steal', () => {
+        game.status = 'FINAL_STEAL';
+        game.activePlayerId = 'p1';
+        game.passFinalSteal('p1');
         expect(game.status).toBe('ENDED');
     });
 });

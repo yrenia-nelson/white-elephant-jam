@@ -262,6 +262,10 @@ describe('GameState Integration', () => {
         // Move 14: Charlie unwraps Coffee Mug
         charlie.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: getGiftId('Coffee Mug') }));
 
+        // NEW: Wait for FINAL_STEAL phase and Pass
+        await waitForState(alice, (state) => state.status === 'FINAL_STEAL');
+        alice.ws.send(JSON.stringify({ type: 'PASS' }));
+
         // GAME OVER
         await waitForState(alice, (state) => state.status === 'ENDED');
 
