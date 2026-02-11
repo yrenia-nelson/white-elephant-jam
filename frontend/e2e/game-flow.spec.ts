@@ -200,6 +200,35 @@ async function closeContexts(contexts: BrowserContext[]): Promise<void> {
 }
 
 test.describe('White Elephant Game Flow', () => {
+    test('Same player can reclaim session after tab disconnect', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const context = await browser.newContext();
+        contexts.push(context);
+
+        try {
+            const firstPage = await context.newPage();
+            await firstPage.goto('/');
+            await firstPage.fill(PLAYER_NAME_INPUT, 'Traveler');
+            await firstPage.click('button:has-text("Create New Game")');
+            await expect(firstPage.locator(LOBBY_TITLE)).toBeVisible();
+            const gameId = getGameIdFromUrl(firstPage.url());
+
+            await firstPage.close();
+
+            const secondPage = await context.newPage();
+            await secondPage.goto(`/?game=${gameId}`);
+            await secondPage.fill(PLAYER_NAME_INPUT, 'Traveler');
+            await secondPage.click('button:has-text("Join")');
+            await expect(secondPage.locator(LOBBY_TITLE)).toBeVisible();
+            await expect(secondPage.locator('text=Traveler (You)')).toBeVisible();
+
+            await addGift(secondPage, 'Recovered Session Gift');
+            await expectGiftProgress([secondPage], 1, 1);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Prevents duplicate active names and guides recovery', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
         const pages: Page[] = [];

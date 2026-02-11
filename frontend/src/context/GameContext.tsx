@@ -14,12 +14,14 @@ interface GameContextType {
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
+const HEARTBEAT_INTERVAL_MS = 10000;
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
     const [connectionError, setConnectionError] = useState<string | null>(null);
     const wsRef = useRef<WebSocket | null>(null);
+    const heartbeatRef = useRef<number | null>(null);
     // Simple local storage for "who am I" roughly, or just memory
     // For this jam, let's just use memory. Reconnect logic might need ID.
 
@@ -28,7 +30,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     const connect = (gameId: string, name: string) => {
-        if (wsRef.current) return;
+        if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+
+        if (heartbeatRef.current !== null) {
+            window.clearInterval(heartbeatRef.current);
+            heartbeatRef.current = null;
+        }
         const normalizedName = name.trim();
         if (!normalizedName) {
             setConnectionError("Enter a name to join.");
@@ -45,10 +54,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ws.onopen = () => {
             console.log('Connected');
             setIsConnected(true);
+            setConnectionError(null);
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name: normalizedName }));
             setLocalName(normalizedName);
             localStorage.setItem('white_elephant_name', normalizedName);
+            heartbeatRef.current = window.setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: "PING" }));
+                }
+            }, HEARTBEAT_INTERVAL_MS);
         };
 
         ws.onmessage = (event) => {
@@ -62,6 +77,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(null);
                     setIsConnected(false);
                     wsRef.current = null;
+                    if (heartbeatRef.current !== null) {
+                        window.clearInterval(heartbeatRef.current);
+                        heartbeatRef.current = null;
+                    }
                     ws.close();
                 }
             } catch (e) {
@@ -73,6 +92,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.log('Disconnected');
             setIsConnected(false);
             wsRef.current = null;
+            if (heartbeatRef.current !== null) {
+                window.clearInterval(heartbeatRef.current);
+                heartbeatRef.current = null;
+            }
         };
 
         wsRef.current = ws;

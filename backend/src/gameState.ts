@@ -5,9 +5,16 @@ interface Env {
     GAME_STATE: DurableObjectNamespace<GameState>;
 }
 
+const STALE_SESSION_MS = 25000;
+
+type SessionInfo = {
+    ws: WebSocket;
+    lastSeen: number;
+};
+
 export class GameState extends DurableObject {
     game: GameLogic;
-    sessions: Map<string, WebSocket> = new Map();
+    sessions: Map<string, SessionInfo> = new Map();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -51,8 +58,8 @@ export class GameState extends DurableObject {
     async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
         console.log(`WebSocket closed: ${code} ${reason}`);
         // Remove from sessions Map
-        for (const [id, socket] of this.sessions) {
-            if (socket === ws) {
+        for (const [id, session] of this.sessions) {
+            if (session.ws === ws) {
                 this.sessions.delete(id);
                 break;
             }
@@ -60,14 +67,29 @@ export class GameState extends DurableObject {
         this.broadcastState();
     }
 
-    async handleAction(ws: WebSocket, action: any) {
-        let playerId: string | undefined;
-        // Find playerId by current websocket
-        for (const [id, socket] of this.sessions) {
-            if (socket === ws) {
-                playerId = id;
-                break;
+    private now(): number {
+        return Date.now();
+    }
+
+    private findPlayerIdBySocket(ws: WebSocket): string | undefined {
+        for (const [id, session] of this.sessions) {
+            if (session.ws === ws) {
+                return id;
             }
+        }
+        return undefined;
+    }
+
+    private touchSession(playerId: string) {
+        const existing = this.sessions.get(playerId);
+        if (!existing) return;
+        existing.lastSeen = this.now();
+    }
+
+    async handleAction(ws: WebSocket, action: any) {
+        let playerId: string | undefined = this.findPlayerIdBySocket(ws);
+        if (playerId) {
+            this.touchSession(playerId);
         }
 
         try {
@@ -90,9 +112,17 @@ export class GameState extends DurableObject {
                     }
 
                     if (existingPlayerId) {
-                        const existingSocket = this.sessions.get(existingPlayerId);
-                        if (existingSocket && existingSocket !== ws) {
-                            throw new Error("That name is already connected in this game. Pick a different name.");
+                        const existingSession = this.sessions.get(existingPlayerId);
+                        if (existingSession && existingSession.ws !== ws) {
+                            const isStale = this.now() - existingSession.lastSeen > STALE_SESSION_MS;
+                            if (!isStale) {
+                                throw new Error("That name is already connected in this game. Pick a different name.");
+                            }
+                            try {
+                                existingSession.ws.close(4001, "Replaced by a newer connection");
+                            } catch {
+                                // Ignore close errors on stale sockets.
+                            }
                         }
                         playerId = existingPlayerId;
                         console.log(`Player re-joined: ${requestedName} (${playerId})`);
@@ -104,12 +134,18 @@ export class GameState extends DurableObject {
 
                     // Update sessions Map
                     for (const [id, socket] of this.sessions) {
-                        if (socket === ws && id !== playerId) {
+                        if (socket.ws === ws && id !== playerId) {
                             this.sessions.delete(id);
                         }
                     }
-                    this.sessions.set(playerId, ws);
+                    this.sessions.set(playerId, { ws, lastSeen: this.now() });
                     break;
+                case "PING":
+                    if (playerId) {
+                        this.touchSession(playerId);
+                    }
+                    // No state changes to broadcast for heartbeat.
+                    return;
                 case "START_GAME":
                     this.game.startGame(action.turnOrder);
                     console.log("Game started!");
@@ -140,21 +176,24 @@ export class GameState extends DurableObject {
             await this.ctx.storage.put("game_state", this.game.toState());
             this.broadcastState();
         } catch (e) {
-            console.error("Error handling action:", e);
-            ws.send(JSON.stringify({ type: "ERROR", message: (e as Error).message }));
+            const message = (e as Error).message;
+            if (message.includes("already connected") || message.includes("Name is required")) {
+                console.warn("Join validation failed:", message);
+            } else {
+                console.error("Error handling action:", e);
+            }
+            ws.send(JSON.stringify({ type: "ERROR", message }));
         }
     }
 
     broadcastState() {
         const state = this.game.getState();
         const message = JSON.stringify({ type: "STATE_UPDATE", state });
+        console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${state.players.length}`);
 
-        const sockets = this.ctx.getWebSockets();
-        console.log(`Broadcasting to ${sockets.length} connected sockets. Players in game: ${state.players.length}`);
-
-        for (const s of sockets) {
+        for (const session of this.sessions.values()) {
             try {
-                s.send(message);
+                session.ws.send(message);
             } catch (e) {
                 console.error("Failed to send to a socket", e);
             }

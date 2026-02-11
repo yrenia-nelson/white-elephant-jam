@@ -4,6 +4,8 @@ import { GameState } from '../src/gameState';
 import { GameLogic } from '../src/gameLogic';
 
 describe('GameState Integration', () => {
+    const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
     it('should handle WebSocket connection and join message', async () => {
         const id = env.GAME_STATE.idFromName('test-game-1');
         const stub = env.GAME_STATE.get(id);
@@ -26,7 +28,7 @@ describe('GameState Integration', () => {
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Integration Player' }));
 
         // Wait a bit for async processing
-        await new Promise(r => setTimeout(r, 100));
+        await wait(100);
 
         expect(messages.length).toBeGreaterThan(0);
         const stateUpdate = messages.find(m => m.type === 'STATE_UPDATE');
@@ -76,7 +78,7 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await new Promise(r => setTimeout(r, 50));
+            await wait(50);
             return { ws, msgs, name };
         };
 
@@ -85,7 +87,7 @@ describe('GameState Integration', () => {
         const c3 = await connect('P3');
 
         c1.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await new Promise(r => setTimeout(r, 50));
+        await wait(50);
 
         const state = c1.msgs[c1.msgs.length - 1].state;
         expect(state.status).toBe('PLAYING');
@@ -141,8 +143,8 @@ describe('GameState Integration', () => {
                         return lastMsg.state;
                     }
                 }
-                await new Promise(r => setTimeout(r, 20));
-            }
+            await wait(20);
+        }
             throw new Error(`Timeout waiting for state condition for ${client.name}`);
         };
 
@@ -293,5 +295,58 @@ describe('GameState Integration', () => {
 
         const candle = finalState.gifts.find((g: any) => g.description === 'Scented Candle');
         expect(candle.stealsLeft).toBe(0);
+    });
+
+    it('should reject duplicate active name joins', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-duplicate-name');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const c1 = await connect('Casey');
+        expect(c1.msgs.some(m => m.type === 'STATE_UPDATE')).toBe(true);
+
+        const c2 = await connect('Casey');
+        const error = c2.msgs.find(m => m.type === 'ERROR');
+        expect(error).toBeDefined();
+        expect(error.message).toContain('already connected');
+    });
+
+    it('should allow same-name rejoin after disconnect', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-rejoin-name');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const first = await connect('MobilePlayer');
+        expect(first.msgs.some(m => m.type === 'STATE_UPDATE')).toBe(true);
+        first.ws.close();
+        await wait(100);
+
+        const second = await connect('MobilePlayer');
+        const error = second.msgs.find(m => m.type === 'ERROR');
+        expect(error).toBeUndefined();
+
+        const lastState = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1);
+        expect(lastState).toBeDefined();
+        expect(lastState.state.players.filter((p: any) => p.name === 'MobilePlayer')).toHaveLength(1);
     });
 });

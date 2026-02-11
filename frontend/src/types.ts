@@ -12,7 +12,7 @@ export type Gift = {
     stealsLeft: number;
 };
 
-export type GameStatus = "LOBBY" | "PLAYING" | "ENDED";
+export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
 
 export type GameState = {
     players: Player[];
