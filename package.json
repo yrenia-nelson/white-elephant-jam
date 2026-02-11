@@ -1,0 +1,9 @@
+{
+  "name": "white-elephant-jam",
+  "private": true,
+  "scripts": {
+    "test": "npm run test:backend && npm run test:e2e",
+    "test:backend": "npm --prefix backend test",
+    "test:e2e": "npm --prefix frontend run test:e2e"
+  }
+}

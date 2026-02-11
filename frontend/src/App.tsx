@@ -15,7 +15,11 @@ const GameContainer = () => {
         return <Lobby />;
     }
 
-    if (gameState.status === "PLAYING" || gameState.status === "ENDED") {
+    if (
+        gameState.status === "PLAYING" ||
+        gameState.status === "FINAL_STEAL" ||
+        gameState.status === "ENDED"
+    ) {
         return <GameBoard />;
     }
 
