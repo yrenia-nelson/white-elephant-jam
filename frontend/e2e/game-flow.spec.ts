@@ -4,6 +4,7 @@ const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 const BOARD_TITLE = 'h2:has-text("White Elephant")';
+const RUN_LONG_IDLE_E2E = process.env.LONG_IDLE_E2E === '1';
 
 function getGameIdFromUrl(url: string): string {
     const gameId = (url.match(/game=([^&]+)/) || [])[1] ?? '';
@@ -507,6 +508,26 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
+    test('Admin can release a connected seat and player can rejoin with same name', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
+            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            await playerRow(hostPage, 'Guest').getByTestId('release-seat').click();
+            await expect(guestPage.locator(PLAYER_NAME_INPUT)).toBeVisible({ timeout: 8000 });
+
+            await guestPage.click('button:has-text("Join")');
+            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible({ timeout: 8000 });
+            await expect(hostPage.getByText('Guest')).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Admin force-next-turn rotates active player', async ({ browser }) => {
         const playerNames = ['Maker', 'Guest'];
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
@@ -810,4 +831,38 @@ test.describe('White Elephant Game Flow', () => {
             await closeContexts(contexts);
         }
     });
+
+    if (RUN_LONG_IDLE_E2E) {
+        test('Long idle resilience (4+ min): active player can still act after banter pause', async ({ browser }) => {
+            test.setTimeout(360000);
+
+            const playerNames = ['Host', 'Guest'];
+            const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+            const [hostPage, guestPage] = pages;
+
+            try {
+                await addGift(hostPage, 'Host Gift');
+                await addGift(guestPage, 'Guest Gift');
+                await startAdventure(hostPage, pages);
+
+                const firstActive = await getActionableTurnPage(pages, 10000);
+                await firstActive.waitForTimeout(250000);
+
+                const action = await takeTurn(firstActive, false, 10000);
+                expect(action).not.toBe('none');
+
+                const firstActiveIndex = pages.indexOf(firstActive);
+                await expect
+                    .poll(async () => {
+                        const active = await getActionableTurnPage(pages, 1000).catch(() => null);
+                        return active ? pages.indexOf(active) : -1;
+                    }, { timeout: 10000 })
+                    .not.toBe(firstActiveIndex);
+            } finally {
+                await closeContexts(contexts);
+            }
+        });
+    } else {
+        test.skip('Long idle resilience (4+ min): active player can still act after banter pause', async () => { });
+    }
 });

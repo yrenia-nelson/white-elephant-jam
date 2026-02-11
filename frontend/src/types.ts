@@ -26,4 +26,5 @@ export type GameState = {
     currentPlayerIndex: number;
     adminId?: string | null;
     coAdminIds?: string[];
+    connectedPlayerIds?: string[];
 };

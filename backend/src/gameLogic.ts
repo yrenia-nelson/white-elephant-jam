@@ -61,6 +61,10 @@ export class GameLogic {
         return this.adminId === playerId || this.coAdminIds.has(playerId);
     }
 
+    canManage(playerId: string): boolean {
+        return this.isAdminLike(playerId);
+    }
+
     setCoAdmin(requesterId: string, targetId: string, enabled: boolean) {
         if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
         if (!this.players.has(targetId)) throw new Error("Player not found");

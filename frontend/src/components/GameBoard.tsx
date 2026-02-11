@@ -30,10 +30,14 @@ export const GameBoard = () => {
     const handleForceEndGame = () => {
         sendAction({ type: "FORCE_END_GAME" });
     };
+    const handleReleaseSeat = (targetPlayerId: string) => {
+        sendAction({ type: "RELEASE_SEAT", targetPlayerId });
+    };
 
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
+    const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
 
     if (gameState.status === "ENDED") {
         return (
@@ -239,9 +243,22 @@ export const GameBoard = () => {
                                             }`}>
                                             {idx + 1}
                                         </div>
-                                        <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
-                                            {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                        </span>
+                                        <div className="flex-1">
+                                            <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
+                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                            </span>
+                                            <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
+                                                {connectedPlayers.has(pid) ? "Online" : "Offline"}
+                                            </p>
+                                        </div>
+                                        {canManage && !isMe && connectedPlayers.has(pid) && (
+                                            <button
+                                                onClick={() => handleReleaseSeat(pid)}
+                                                className="text-[10px] px-2 py-1 rounded-lg border border-festive-red/30 text-festive-red font-bold hover:bg-festive-red/10"
+                                            >
+                                                Release Seat
+                                            </button>
+                                        )}
                                     </div>
                                 );
                             })}

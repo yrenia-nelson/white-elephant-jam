@@ -29,6 +29,9 @@ export const Lobby = () => {
     const handleToggleCoAdmin = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_CO_ADMIN", targetPlayerId, enabled });
     };
+    const handleReleaseSeat = (targetPlayerId: string) => {
+        sendAction({ type: "RELEASE_SEAT", targetPlayerId });
+    };
 
     const copyGameId = () => {
         const gameId = new URLSearchParams(window.location.search).get("game") || "";
@@ -39,6 +42,7 @@ export const Lobby = () => {
 
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
     const canManage = isAdmin || isCoAdmin;
+    const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
 
     return (
         <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
@@ -175,6 +179,12 @@ export const Lobby = () => {
                                             <span className={`font-semibold ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                 {p.name} {p.id === playerId && "(You)"}
                                             </span>
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${connectedPlayers.has(p.id)
+                                                ? "bg-festive-green/10 text-festive-green"
+                                                : "bg-gray-200 text-gray-500"
+                                                }`}>
+                                                {connectedPlayers.has(p.id) ? "Online" : "Offline"}
+                                            </span>
                                             {p.isAdmin && (
                                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-red/15 text-festive-red font-bold uppercase">Admin</span>
                                             )}
@@ -191,6 +201,15 @@ export const Lobby = () => {
                                                 className="text-[10px] px-2 py-1 rounded-lg border border-festive-gold/40 text-festive-gold font-bold hover:bg-festive-gold/10"
                                             >
                                                 {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
+                                            </button>
+                                        )}
+                                        {canManage && p.id !== playerId && connectedPlayers.has(p.id) && (
+                                            <button
+                                                onClick={() => handleReleaseSeat(p.id)}
+                                                data-testid="release-seat"
+                                                className="text-[10px] px-2 py-1 rounded-lg border border-festive-red/30 text-festive-red font-bold hover:bg-festive-red/10"
+                                            >
+                                                Release Seat
                                             </button>
                                         )}
                                         {gameState.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id) && (

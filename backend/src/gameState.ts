@@ -5,7 +5,9 @@ interface Env {
     GAME_STATE: DurableObjectNamespace<GameState>;
 }
 
-const STALE_SESSION_MS = 25000;
+// Keep sessions recoverable through typical mobile/background timer throttling.
+// Short values cause false "already connected" conflicts during normal idle banter.
+const STALE_SESSION_MS = 7 * 60 * 1000;
 
 type SessionInfo = {
     ws: WebSocket;
@@ -115,6 +117,7 @@ export class GameState extends DurableObject {
                 "START_GAME",
                 "FORCE_START",
                 "SET_CO_ADMIN",
+                "RELEASE_SEAT",
                 "FORCE_NEXT_TURN",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
@@ -164,6 +167,9 @@ export class GameState extends DurableObject {
                     } else if (existingPlayerId) {
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
+                            if (this.game.status !== "LOBBY") {
+                                throw new Error("That name is currently connected. Rejoin from your original device or ask an admin to release your seat.");
+                            }
                             const isStale = this.now() - existingSession.lastSeen > STALE_SESSION_MS;
                             if (!isStale) {
                                 throw new Error("That name is already connected in this game. Pick a different name.");
@@ -217,6 +223,29 @@ export class GameState extends DurableObject {
                 case "SET_CO_ADMIN":
                     if (playerId) {
                         this.game.setCoAdmin(playerId, action.targetPlayerId, !!action.enabled);
+                    }
+                    break;
+                case "RELEASE_SEAT":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) {
+                            throw new Error("Only admin or co-admin can release seats");
+                        }
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
+                        if (!targetPlayerId || !this.game.players.has(targetPlayerId)) {
+                            throw new Error("Player not found");
+                        }
+                        if (targetPlayerId === playerId) {
+                            throw new Error("You cannot release your own seat");
+                        }
+                        const targetSession = this.sessions.get(targetPlayerId);
+                        if (targetSession) {
+                            try {
+                                targetSession.ws.close(4001, "Seat released by admin");
+                            } catch {
+                                // Ignore close errors.
+                            }
+                            this.sessions.delete(targetPlayerId);
+                        }
                     }
                     break;
                 case "FORCE_NEXT_TURN":
@@ -280,7 +309,10 @@ export class GameState extends DurableObject {
     }
 
     broadcastState() {
-        const state = this.game.getState();
+        const state = {
+            ...this.game.getState(),
+            connectedPlayerIds: Array.from(this.sessions.keys())
+        };
         const message = JSON.stringify({ type: "STATE_UPDATE", state });
         console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${state.players.length}`);
 
