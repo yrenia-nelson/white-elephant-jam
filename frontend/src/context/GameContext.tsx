@@ -20,6 +20,24 @@ interface GameContextType {
 const GameContext = createContext<GameContextType | undefined>(undefined);
 const HEARTBEAT_INTERVAL_MS = 10000;
 
+function resolveWsUrl(rawGameId: string): string {
+    const gameId = encodeURIComponent(rawGameId.trim());
+    const configuredBase = (import.meta.env.VITE_WS_BASE_URL as string | undefined)?.trim();
+    if (configuredBase) {
+        return `${configuredBase.replace(/\/+$/, '')}/ws/game/${gameId}`;
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const { hostname, port } = window.location;
+
+    // Local frontend dev servers usually run on 5173/4173 while backend WS is 8787.
+    if ((hostname === 'localhost' || hostname === '127.0.0.1') && (port === '5173' || port === '4173')) {
+        return `${protocol}//${hostname}:8787/ws/game/${gameId}`;
+    }
+
+    return `${protocol}//${window.location.host}/ws/game/${gameId}`;
+}
+
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
@@ -48,10 +66,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setConnectionError(null);
         setActionError(null);
 
-        // In dev, backend is localhost:8787. In prod, need real URL.
-        // Assuming backend is on port 8787.
-        gameIdRef.current = gameId;
-        const wsUrl = `ws://localhost:8787/ws/game/${gameId}`;
+        gameIdRef.current = gameId.trim();
+        const wsUrl = resolveWsUrl(gameId);
         const ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
