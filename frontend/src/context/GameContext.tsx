@@ -9,6 +9,8 @@ interface GameContextType {
     createGame: () => Promise<string>;
     sendAction: (action: any) => void;
     isConnected: boolean;
+    connectionError: string | null;
+    clearConnectionError: () => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -16,6 +18,7 @@ const GameContext = createContext<GameContextType | undefined>(undefined);
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
+    const [connectionError, setConnectionError] = useState<string | null>(null);
     const wsRef = useRef<WebSocket | null>(null);
     // Simple local storage for "who am I" roughly, or just memory
     // For this jam, let's just use memory. Reconnect logic might need ID.
@@ -26,6 +29,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const connect = (gameId: string, name: string) => {
         if (wsRef.current) return;
+        const normalizedName = name.trim();
+        if (!normalizedName) {
+            setConnectionError("Enter a name to join.");
+            return;
+        }
+
+        setConnectionError(null);
 
         // In dev, backend is localhost:8787. In prod, need real URL.
         // Assuming backend is on port 8787.
@@ -36,9 +46,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.log('Connected');
             setIsConnected(true);
             // Construct JOIN message
-            ws.send(JSON.stringify({ type: "JOIN", name }));
-            setLocalName(name);
-            localStorage.setItem('white_elephant_name', name);
+            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName }));
+            setLocalName(normalizedName);
+            localStorage.setItem('white_elephant_name', normalizedName);
         };
 
         ws.onmessage = (event) => {
@@ -47,6 +57,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const data = JSON.parse(event.data);
                 if (data.type === "STATE_UPDATE") {
                     setGameState(data.state);
+                } else if (data.type === "ERROR") {
+                    setConnectionError(data.message || "Unable to join this game.");
+                    setGameState(null);
+                    setIsConnected(false);
+                    wsRef.current = null;
+                    ws.close();
                 }
             } catch (e) {
                 console.error("Error parsing message", e);
@@ -74,6 +90,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // This is handled in connect for now
     };
 
+    const clearConnectionError = () => {
+        setConnectionError(null);
+    };
+
     const sendAction = (action: any) => {
         console.log("Sending action:", action, "IsConnected:", isConnected);
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -89,7 +109,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const playerId = myPlayer ? myPlayer.id : null;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, connect, joinGame, createGame, sendAction, isConnected }}>
+        <GameContext.Provider value={{ gameState, playerId, connect, joinGame, createGame, sendAction, isConnected, connectionError, clearConnectionError }}>
             {children}
         </GameContext.Provider>
     );

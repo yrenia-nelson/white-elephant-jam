@@ -200,6 +200,42 @@ async function closeContexts(contexts: BrowserContext[]): Promise<void> {
 }
 
 test.describe('White Elephant Game Flow', () => {
+    test('Prevents duplicate active names and guides recovery', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const pages: Page[] = [];
+
+        const sharedContext = await browser.newContext();
+        contexts.push(sharedContext);
+
+        const hostPage = await sharedContext.newPage();
+        const duplicatePage = await sharedContext.newPage();
+        pages.push(hostPage, duplicatePage);
+
+        try {
+            await hostPage.goto('/');
+            await hostPage.fill(PLAYER_NAME_INPUT, 'Maker');
+            await hostPage.click('button:has-text("Create New Game")');
+            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
+            const gameId = getGameIdFromUrl(hostPage.url());
+
+            await duplicatePage.goto(`/?game=${gameId}`);
+            await duplicatePage.fill(PLAYER_NAME_INPUT, 'Maker');
+            await duplicatePage.click('button:has-text("Join")');
+
+            await expect(duplicatePage.getByText('already connected in this game')).toBeVisible();
+            await expect(duplicatePage.locator(LOBBY_TITLE)).not.toBeVisible();
+
+            await duplicatePage.fill(PLAYER_NAME_INPUT, 'Guest');
+            await duplicatePage.click('button:has-text("Join")');
+            await expect(duplicatePage.locator(LOBBY_TITLE)).toBeVisible();
+
+            await expect(hostPage.locator('text=Maker (You)')).toBeVisible();
+            await expect(hostPage.locator('text=Guest')).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Same-browser second player can join distinctly and unwrap on their turn', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
         const pages: Page[] = [];

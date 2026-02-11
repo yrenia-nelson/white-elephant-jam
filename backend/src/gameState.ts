@@ -73,25 +73,41 @@ export class GameState extends DurableObject {
         try {
             switch (action.type) {
                 case "JOIN":
-                    // Check if player name already exists to allow re-joining
+                    const requestedName = typeof action.name === "string" ? action.name.trim() : "";
+                    if (!requestedName) {
+                        throw new Error("Name is required to join");
+                    }
+
+                    // Check if player name already exists to allow safe re-joining.
+                    // We reject joining as a currently connected player from another tab/device.
                     let existingPlayerId: string | undefined;
+                    const normalizedName = requestedName.toLowerCase();
                     for (const [id, p] of this.game.players) {
-                        if (p.name === action.name) {
+                        if (p.name.toLowerCase() === normalizedName) {
                             existingPlayerId = id;
                             break;
                         }
                     }
 
                     if (existingPlayerId) {
+                        const existingSocket = this.sessions.get(existingPlayerId);
+                        if (existingSocket && existingSocket !== ws) {
+                            throw new Error("That name is already connected in this game. Pick a different name.");
+                        }
                         playerId = existingPlayerId;
-                        console.log(`Player re-joined: ${action.name} (${playerId})`);
+                        console.log(`Player re-joined: ${requestedName} (${playerId})`);
                     } else {
                         playerId = crypto.randomUUID();
-                        this.game.addPlayer(playerId, action.name);
-                        console.log(`Player joined: ${action.name} (${playerId})`);
+                        this.game.addPlayer(playerId, requestedName);
+                        console.log(`Player joined: ${requestedName} (${playerId})`);
                     }
 
                     // Update sessions Map
+                    for (const [id, socket] of this.sessions) {
+                        if (socket === ws && id !== playerId) {
+                            this.sessions.delete(id);
+                        }
+                    }
                     this.sessions.set(playerId, ws);
                     break;
                 case "START_GAME":

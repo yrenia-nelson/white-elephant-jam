@@ -4,11 +4,12 @@ import { motion } from 'framer-motion';
 import { Gift, Plus, ChevronRight } from 'lucide-react';
 
 export const Landing = () => {
-    const { connect, createGame } = useGame();
+    const { connect, createGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState("");
 
     const handleCreate = async () => {
+        clearConnectionError();
         if (!name) return alert("Enter name");
         const gameId = await createGame();
         connect(gameId, name);
@@ -16,6 +17,7 @@ export const Landing = () => {
     };
 
     const handleJoin = () => {
+        clearConnectionError();
         if (!name || !joinId) return alert("Enter name and game ID");
         connect(joinId, name);
         window.history.pushState({}, "", `?game=${joinId}`);
@@ -75,7 +77,10 @@ export const Landing = () => {
                         <input
                             className="input-field"
                             value={name}
-                            onChange={e => setName(e.target.value)}
+                            onChange={e => {
+                                clearConnectionError();
+                                setName(e.target.value);
+                            }}
                             placeholder="e.g. Jolly Nick"
                         />
                     </div>
@@ -102,7 +107,10 @@ export const Landing = () => {
                             <input
                                 className="input-field flex-1"
                                 value={joinId}
-                                onChange={e => setJoinId(e.target.value)}
+                                onChange={e => {
+                                    clearConnectionError();
+                                    setJoinId(e.target.value);
+                                }}
                                 placeholder="Game ID"
                             />
                             <button
@@ -113,6 +121,12 @@ export const Landing = () => {
                                 Join
                             </button>
                         </div>
+
+                        {connectionError && (
+                            <p className="text-sm font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                                {connectionError}
+                            </p>
+                        )}
                     </div>
                 </div>
 
