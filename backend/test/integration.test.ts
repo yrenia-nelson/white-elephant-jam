@@ -483,4 +483,142 @@ describe('GameState Integration', () => {
         const lastState = msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(lastState.gifts).toHaveLength(1);
     });
+
+    it('should reject lobby/game actions from unjoined sockets', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-unjoined-actions');
+        const stub = env.GAME_STATE.get(id);
+
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Should Fail' }));
+        await wait(80);
+        const error = msgs.find(m => m.type === 'ERROR');
+        expect(error).toBeDefined();
+        expect(String(error.message)).toContain('Session is no longer active');
+    });
+
+    it('should reject start when lobby is not ready', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-start-not-ready');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const admin = await connect('Admin');
+        await connect('Guest');
+        admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(80);
+
+        const error = admin.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Need at least one gift per player'));
+        expect(error).toBeDefined();
+    });
+
+    it('should reject unwrap attempts out of turn', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-out-of-turn-unwrap');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const p1 = await connect('P1');
+        const p2 = await connect('P2');
+
+        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
+        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
+        await wait(100);
+        p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P1').id, p2.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P2').id] }));
+        await wait(100);
+
+        const state = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state;
+        const wrappedGiftId = state.gifts.find((g: any) => !g.ownerId).id;
+        const activePlayer = state.players.find((p: any) => p.id === state.activePlayerId).name;
+        const notActive = activePlayer === 'P1' ? p2 : p1;
+
+        notActive.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: wrappedGiftId }));
+        await wait(100);
+        const after = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state;
+        const giftAfter = after.gifts.find((g: any) => g.id === wrappedGiftId);
+        expect(giftAfter.ownerId).toBeNull();
+    });
+
+    it('should reject admin-only force actions for non-admins', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-force-action-authz');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const admin = await connect('Admin');
+        const guest = await connect('Guest');
+
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
+        await wait(100);
+        admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(100);
+
+        guest.ws.send(JSON.stringify({ type: 'FORCE_NEXT_TURN' }));
+        guest.ws.send(JSON.stringify({ type: 'FORCE_END_GAME' }));
+        await wait(100);
+        const forceErrors = guest.msgs.filter(m => m.type === 'ERROR' && String(m.message).includes('Only admin or co-admin'));
+        expect(forceErrors.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should invalidate old socket actions after token reclaim', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-old-socket-after-reclaim');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string, playerToken?: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            await wait(100);
+            return { ws, msgs };
+        };
+
+        const first = await connect('TokenUser');
+        const token = first.msgs.find(m => m.type === 'JOINED')?.playerToken;
+        expect(token).toBeDefined();
+        const second = await connect('TokenUser', token);
+
+        first.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Old Socket Gift' }));
+        await wait(100);
+
+        second.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Current Socket Gift' }));
+        await wait(100);
+        const latest = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        expect(latest.gifts.some((g: any) => g.description === 'Current Socket Gift')).toBe(true);
+        expect(latest.gifts.some((g: any) => g.description === 'Old Socket Gift')).toBe(false);
+    });
 });

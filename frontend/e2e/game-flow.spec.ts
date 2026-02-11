@@ -388,6 +388,45 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
+    test('Non-admins cannot see admin controls in lobby', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest One', 'Guest Two'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestOnePage, guestTwoPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestOnePage, 'Guest One Gift');
+            await addGift(guestTwoPage, 'Guest Two Gift');
+
+            await expect(hostPage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(2);
+            await expect(guestOnePage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(0);
+            await expect(guestTwoPage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(0);
+            await expect(guestOnePage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
+            await expect(guestTwoPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Non-admins cannot see in-game admin force controls', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            await expect(hostPage.getByRole('button', { name: 'Admin: Force Next Turn' })).toBeVisible();
+            await expect(hostPage.getByRole('button', { name: 'Admin: End Game' })).toBeVisible();
+            await expect(guestPage.getByRole('button', { name: 'Admin: Force Next Turn' })).toHaveCount(0);
+            await expect(guestPage.getByRole('button', { name: 'Admin: End Game' })).toHaveCount(0);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Game maker can add a gift before other players join', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
         const pages: Page[] = [];

@@ -271,7 +271,11 @@ export class GameState extends DurableObject {
             } else {
                 console.error("Error handling action:", e);
             }
-            ws.send(JSON.stringify({ type: "ERROR", message }));
+            try {
+                ws.send(JSON.stringify({ type: "ERROR", message }));
+            } catch {
+                // Socket may already be closed (e.g., replaced session); no-op.
+            }
         }
     }
 
