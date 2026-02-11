@@ -91,6 +91,24 @@ async function getActiveTurnPage(pages: Page[], timeoutMs = 5000): Promise<Page>
     throw new Error(`No active turn found within ${timeoutMs}ms`);
 }
 
+async function getActionableTurnPage(pages: Page[], timeoutMs = 5000): Promise<Page> {
+    const deadline = Date.now() + timeoutMs;
+
+    while (Date.now() < deadline) {
+        for (const page of pages) {
+            const hasKeep = await page.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false);
+            const canUnwrap = await page.getByText('UNWRAP ME!').first().isVisible().catch(() => false);
+            const canSteal = await page.getByText('STEAL GIFT!').first().isVisible().catch(() => false);
+            if (hasKeep || canUnwrap || canSteal) {
+                return page;
+            }
+        }
+        await pages[0].waitForTimeout(100);
+    }
+
+    throw new Error(`No actionable turn found within ${timeoutMs}ms`);
+}
+
 async function countActiveTurnPages(pages: Page[]): Promise<number> {
     let count = 0;
     for (const page of pages) {
@@ -116,21 +134,37 @@ async function takeTurn(
 
         if (preferSteal) {
             if (stealVisible) {
-                await steal.click({ timeout: 1000 });
-                return 'steal';
+                try {
+                    await steal.click({ timeout: 1000 });
+                    return 'steal';
+                } catch {
+                    await page.waitForTimeout(100);
+                }
             }
             if (unwrapVisible) {
-                await unwrap.click({ timeout: 1000 });
-                return 'unwrap';
+                try {
+                    await unwrap.click({ timeout: 1000 });
+                    return 'unwrap';
+                } catch {
+                    await page.waitForTimeout(100);
+                }
             }
         } else {
             if (unwrapVisible) {
-                await unwrap.click({ timeout: 1000 });
-                return 'unwrap';
+                try {
+                    await unwrap.click({ timeout: 1000 });
+                    return 'unwrap';
+                } catch {
+                    await page.waitForTimeout(100);
+                }
             }
             if (stealVisible) {
-                await steal.click({ timeout: 1000 });
-                return 'steal';
+                try {
+                    await steal.click({ timeout: 1000 });
+                    return 'steal';
+                } catch {
+                    await page.waitForTimeout(100);
+                }
             }
         }
 
@@ -153,6 +187,10 @@ async function resolveFinalStealIfPresent(pages: Page[]): Promise<boolean> {
         }
     }
     return false;
+}
+
+function playerRow(page: Page, playerName: string) {
+    return page.locator(`[data-testid="player-row"][data-player-name="${playerName}"]`).first();
 }
 
 async function playUntilComplete(
@@ -422,6 +460,125 @@ test.describe('White Elephant Game Flow', () => {
             await expect(hostPage.getByRole('button', { name: 'Admin: End Game' })).toBeVisible();
             await expect(guestPage.getByRole('button', { name: 'Admin: Force Next Turn' })).toHaveCount(0);
             await expect(guestPage.getByRole('button', { name: 'Admin: End Game' })).toHaveCount(0);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Copy game ID button gives copied feedback', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const context = await browser.newContext();
+        contexts.push(context);
+        const page = await context.newPage();
+
+        try {
+            await page.goto('/');
+            await page.fill(PLAYER_NAME_INPUT, 'Maker');
+            await page.click('button:has-text("Create New Game")');
+            await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+
+            const copyButton = page.locator('button').filter({ has: page.locator('svg') }).nth(0);
+            await copyButton.click();
+            await expect(page.locator('svg.text-green-500')).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Admin can remove co-admin and permissions update', async ({ browser }) => {
+        const playerNames = ['Maker', 'Helper', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, helperPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(helperPage, 'Helper Gift');
+            await addGift(guestPage, 'Guest Gift');
+
+            await playerRow(hostPage, 'Helper').getByTestId('toggle-coadmin').click();
+            await expect(helperPage.getByText('Co-Admin')).toBeVisible();
+            await expect(helperPage.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+
+            await hostPage.getByRole('button', { name: 'Remove Co-Admin' }).first().click();
+            await expect(playerRow(hostPage, 'Helper').getByRole('button', { name: 'Make Co-Admin' })).toBeVisible();
+            await expect(helperPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Admin force-next-turn rotates active player', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            const firstActive = await getActiveTurnPage(pages);
+            await hostPage.getByRole('button', { name: 'Admin: Force Next Turn' }).click();
+            const firstActiveIndex = pages.indexOf(firstActive);
+            await expect
+                .poll(async () => {
+                    const active = await getActiveTurnPage(pages, 1000).catch(() => null);
+                    return active ? pages.indexOf(active) : -1;
+                }, { timeout: 5000 })
+                .not.toBe(firstActiveIndex);
+            const secondActive = await getActiveTurnPage(pages, 5000);
+            expect(secondActive).not.toBe(firstActive);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Admin end game and play again returns to landing', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            await hostPage.getByRole('button', { name: 'Admin: End Game' }).click();
+            for (const page of pages) {
+                await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
+            }
+
+            await hostPage.getByRole('button', { name: 'Play Again' }).click();
+            await expect(hostPage.locator(PLAYER_NAME_INPUT)).toBeVisible();
+            await expect(hostPage.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Final steal keep-my-gift button ends the game', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            const firstActive = await getActionableTurnPage(pages);
+            const firstAction = await takeTurn(firstActive, false, 6000);
+            expect(firstAction).not.toBe('none');
+
+            const secondActive = await getActionableTurnPage(pages, 8000);
+            const secondAction = await takeTurn(secondActive, false, 6000);
+            expect(secondAction).not.toBe('none');
+
+            await expect.poll(async () => resolveFinalStealIfPresent(pages), { timeout: 8000 }).toBeTruthy();
+
+            for (const page of pages) {
+                await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 8000 });
+            }
         } finally {
             await closeContexts(contexts);
         }

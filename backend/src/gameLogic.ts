@@ -109,6 +109,14 @@ export class GameLogic {
     forceAdvanceTurn(requesterId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can advance turns");
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
+        if (this.status === "PLAYING") {
+            const activeIndex = this.activePlayerId ? this.turnOrder.indexOf(this.activePlayerId) : -1;
+            if (activeIndex >= 0) {
+                this.currentPlayerIndex = activeIndex + 1;
+            } else {
+                this.currentPlayerIndex += 1;
+            }
+        }
         this.advanceTurn();
     }
 

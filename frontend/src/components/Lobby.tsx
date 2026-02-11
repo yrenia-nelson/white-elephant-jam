@@ -159,6 +159,8 @@ export const Lobby = () => {
                                     initial={{ opacity: 0, x: -20 }}
                                     animate={{ opacity: 1, x: 0 }}
                                     transition={{ delay: idx * 0.1 }}
+                                    data-testid="player-row"
+                                    data-player-name={p.name}
                                     className={`flex items-center justify-between p-4 rounded-xl border transition-colors ${p.id === playerId
                                         ? "bg-festive-gold/10 border-festive-gold shadow-sm"
                                         : "bg-white border-gray-100"
@@ -185,6 +187,7 @@ export const Lobby = () => {
                                         {isAdmin && p.id !== playerId && !p.isAdmin && (
                                             <button
                                                 onClick={() => handleToggleCoAdmin(p.id, !p.isCoAdmin)}
+                                                data-testid="toggle-coadmin"
                                                 className="text-[10px] px-2 py-1 rounded-lg border border-festive-gold/40 text-festive-gold font-bold hover:bg-festive-gold/10"
                                             >
                                                 {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}

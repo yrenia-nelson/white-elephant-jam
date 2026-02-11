@@ -187,4 +187,21 @@ describe('GameLogic', () => {
         game.passFinalSteal('p1');
         expect(game.status).toBe('ENDED');
     });
+
+    it('should force advance to a different scheduled player during PLAYING', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addGift('G1');
+        game.addGift('G2');
+        game.startGame();
+
+        game.turnOrder = ['p1', 'p2'];
+        game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
+
+        game.forceAdvanceTurn('p1');
+
+        expect(game.activePlayerId).toBe('p2');
+        expect(game.currentPlayerIndex).toBe(1);
+    });
 });
