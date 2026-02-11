@@ -26,13 +26,8 @@ export const Landing = () => {
         const g = params.get("game");
         if (g) {
             setJoinId(g);
-            // Auto connect if we have a name
-            const storedName = localStorage.getItem('white_elephant_name');
-            if (storedName) {
-                connect(g, storedName);
-            }
         }
-    }, [connect]);
+    }, []);
 
     return (
         <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden">

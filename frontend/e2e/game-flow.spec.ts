@@ -53,6 +53,22 @@ async function addGifts(pages: Page[], gifts: string[]): Promise<void> {
     }
 }
 
+async function addGift(page: Page, gift: string, mode: 'click' | 'enter' = 'click'): Promise<void> {
+    await page.fill(GIFT_INPUT, gift);
+    if (mode === 'enter') {
+        await page.press(GIFT_INPUT, 'Enter');
+    } else {
+        await page.click('button:has-text("Add to Pile")');
+    }
+}
+
+async function expectGiftProgress(pages: Page[], current: number, total: number): Promise<void> {
+    const progress = new RegExp(`${current}\\s*/\\s*${total}\\s*gifts ready`, 'i');
+    for (const page of pages) {
+        await expect(page.getByText(progress)).toBeVisible();
+    }
+}
+
 async function startAdventure(hostPage: Page, pages: Page[]): Promise<void> {
     await hostPage.click('button:has-text("Start Adventure")');
     for (const page of pages) {
@@ -184,6 +200,151 @@ async function closeContexts(contexts: BrowserContext[]): Promise<void> {
 }
 
 test.describe('White Elephant Game Flow', () => {
+    test('Same-browser second player can join distinctly and unwrap on their turn', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const pages: Page[] = [];
+
+        const sharedContext = await browser.newContext();
+        contexts.push(sharedContext);
+
+        const hostPage = await sharedContext.newPage();
+        const guestPage = await sharedContext.newPage();
+        pages.push(hostPage, guestPage);
+
+        try {
+            await hostPage.goto('/');
+            await hostPage.fill(PLAYER_NAME_INPUT, 'Maker');
+            await hostPage.click('button:has-text("Create New Game")');
+            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            const gameId = getGameIdFromUrl(hostPage.url());
+
+            await guestPage.goto(`/?game=${gameId}`);
+            await expect(guestPage.locator(PLAYER_NAME_INPUT)).toBeVisible();
+            await guestPage.fill(PLAYER_NAME_INPUT, 'Guest');
+            await guestPage.click('button:has-text("Join")');
+            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            await expect(hostPage.locator('text=Maker (You)')).toBeVisible();
+            await expect(hostPage.locator('text=Guest')).toBeVisible();
+            await expect(guestPage.locator('text=Guest (You)')).toBeVisible();
+
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            const firstActivePage = await getActiveTurnPage(pages);
+            if (firstActivePage === guestPage) {
+                const guestAction = await takeTurn(guestPage, false);
+                expect(guestAction).toBe('unwrap');
+            } else {
+                const hostAction = await takeTurn(hostPage, false);
+                expect(hostAction).toBe('unwrap');
+
+                await expect(guestPage.getByText('Your Turn!')).toBeVisible({ timeout: 8000 });
+                const guestAction = await takeTurn(guestPage, false);
+                expect(guestAction).toBe('unwrap');
+            }
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Lobby sync across all parties: host and guests can add gifts', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest One', 'Guest Two'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestOnePage, guestTwoPage] = pages;
+
+        try {
+            await expectGiftProgress(pages, 0, 3);
+
+            await addGift(hostPage, 'Host Gift - Snow Globe', 'click');
+            await expect(hostPage.locator(GIFT_INPUT)).toHaveValue('');
+            await expectGiftProgress(pages, 1, 3);
+
+            await addGift(guestOnePage, 'Guest Gift - Tea Set', 'enter');
+            await expectGiftProgress(pages, 2, 3);
+
+            await addGift(guestTwoPage, 'Guest Gift - Puzzle', 'click');
+            await expectGiftProgress(pages, 3, 3);
+
+            for (const page of pages) {
+                await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+            }
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Game maker can add a gift before other players join', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const pages: Page[] = [];
+
+        const hostContext = await browser.newContext();
+        contexts.push(hostContext);
+        const hostPage = await hostContext.newPage();
+        pages.push(hostPage);
+
+        try {
+            await hostPage.goto('/');
+            await hostPage.fill(PLAYER_NAME_INPUT, 'Maker');
+            await hostPage.click('button:has-text("Create New Game")');
+            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            const gameId = getGameIdFromUrl(hostPage.url());
+            await addGift(hostPage, 'Early Host Gift', 'click');
+            await expectGiftProgress([hostPage], 1, 1);
+            await expect(hostPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+
+            const guestContext = await browser.newContext();
+            contexts.push(guestContext);
+            const guestPage = await guestContext.newPage();
+            pages.push(guestPage);
+
+            await guestPage.goto(`/?game=${gameId}`);
+            await guestPage.fill(PLAYER_NAME_INPUT, 'Late Guest');
+            await guestPage.click('button:has-text("Join")');
+            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            await expectGiftProgress(pages, 1, 2);
+            await expect(hostPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+
+            await addGift(guestPage, 'Late Guest Gift', 'click');
+            await expectGiftProgress(pages, 2, 2);
+            await expect(hostPage.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Start button gating reflects lobby readiness for every party', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            for (const page of pages) {
+                await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+                await expect(page.getByText('Gifts needed from everyone!')).toBeVisible();
+            }
+
+            await addGift(hostPage, 'Only Host Gift', 'click');
+            for (const page of pages) {
+                await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+                await expect(page.getByText('Gifts needed from everyone!')).toBeVisible();
+            }
+
+            await addGift(guestPage, 'Guest Gift', 'click');
+            for (const page of pages) {
+                await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+            }
+
+            await startAdventure(hostPage, pages);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Full game flow with two players', async ({ browser }) => {
         const playerNames = ['Santa', 'Elf'];
         const gifts = ['Golden Bell', 'Magic Socks'];
