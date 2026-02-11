@@ -41,15 +41,25 @@ describe('GameLogic', () => {
         expect(game.activePlayerId).toBe(game.turnOrder[0]);
     });
 
-    it('should assign admin and default co-admin', () => {
+    it('should assign only admin by default', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');
         game.addPlayer('p3', 'Player 3');
 
         const state = game.getState();
         expect(state.players.find(p => p.id === 'p1')?.isAdmin).toBe(true);
-        expect(state.players.find(p => p.id === 'p2')?.isCoAdmin).toBe(true);
+        expect(state.players.find(p => p.id === 'p2')?.isCoAdmin).toBe(false);
         expect(state.players.find(p => p.id === 'p3')?.isCoAdmin).toBe(false);
+    });
+
+    it('should allow only admin to grant co-admin', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addPlayer('p3', 'Player 3');
+
+        expect(() => game.setCoAdmin('p2', 'p3', true)).toThrow();
+        expect(() => game.setCoAdmin('p1', 'p3', true)).not.toThrow();
+        expect(game.getState().players.find(p => p.id === 'p3')?.isCoAdmin).toBe(true);
     });
 
     it('should reject game start by non-admin players', () => {
@@ -58,7 +68,7 @@ describe('GameLogic', () => {
         game.addGift('Gift 1');
         game.addGift('Gift 2');
 
-        expect(() => game.startGame(undefined, 'p2', false)).not.toThrow();
+        expect(() => game.startGame(undefined, 'p2', false)).toThrow();
 
         game = new GameLogic();
         game.addPlayer('p1', 'Player 1');
@@ -69,6 +79,8 @@ describe('GameLogic', () => {
         game.addGift('Gift 3');
 
         expect(() => game.startGame(undefined, 'p3', false)).toThrow();
+        game.setCoAdmin('p1', 'p2', true);
+        expect(() => game.startGame(undefined, 'p2', false)).not.toThrow();
     });
 
     it('should unwrap gift and advance turn', () => {

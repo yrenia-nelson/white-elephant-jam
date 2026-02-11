@@ -36,10 +36,6 @@ export class GameLogic {
         this.players.set(id, { id, name });
         if (!this.adminId) {
             this.adminId = id;
-            return;
-        }
-        if (this.coAdminIds.size === 0 && id !== this.adminId) {
-            this.coAdminIds.add(id);
         }
     }
 

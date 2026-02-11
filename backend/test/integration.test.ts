@@ -98,7 +98,7 @@ describe('GameState Integration', () => {
         expect(state.status).toBe('PLAYING');
         expect(state.turnOrder).toHaveLength(3);
         expect(state.players.find((p: any) => p.name === 'P1')?.isAdmin).toBe(true);
-        expect(state.players.find((p: any) => p.name === 'P2')?.isCoAdmin).toBe(true);
+        expect(state.players.find((p: any) => p.name === 'P2')?.isCoAdmin).toBe(false);
         const activePlayerId = state.activePlayerId;
 
         expect(activePlayerId).toBeDefined();
@@ -334,10 +334,48 @@ describe('GameState Integration', () => {
         expect(guestError).toBeDefined();
         expect(guestError.message).toContain('Only admin or co-admin');
 
-        admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: coAdmin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'CoAdmin').id, enabled: true }));
         await wait(80);
-        const lastState = admin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        coAdmin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(80);
+        const lastState = coAdmin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(lastState.status).toBe('PLAYING');
+    });
+
+    it('should allow only admin to assign co-admins', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-coadmin-management');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const admin = await connect('Admin');
+        const p2 = await connect('Player2');
+        const p3 = await connect('Player3');
+
+        const getPlayerId = (msgs: any[], name: string) =>
+            msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.players.find((p: any) => p.name === name)?.id;
+
+        const p3Id = getPlayerId(admin.msgs, 'Player3');
+
+        p2.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
+        await wait(80);
+        const unauthorized = p2.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Only the admin'));
+        expect(unauthorized).toBeDefined();
+
+        admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
+        await wait(80);
+        const state = admin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        const player3 = state.players.find((p: any) => p.name === 'Player3');
+        expect(player3.isCoAdmin).toBe(true);
     });
 
     it('should reclaim seat using player token while old socket is still active', async () => {
