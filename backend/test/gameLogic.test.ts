@@ -26,6 +26,38 @@ describe('GameLogic', () => {
         expect(() => game.addGift('Gift 1')).toThrow();
     });
 
+    it('should allow editing and retracting own gift in lobby', () => {
+        game.addPlayer('p1', 'Player 1');
+        const gift = game.addGift('Old Gift', 'p1');
+
+        game.updateGift(gift.id, 'New Gift', 'p1');
+        expect(game.gifts[0].description).toBe('New Gift');
+
+        game.removeGift(gift.id, 'p1');
+        expect(game.gifts).toHaveLength(0);
+    });
+
+    it('should reject editing or retracting someone else\'s gift', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        const gift = game.addGift('Gift 1', 'p1');
+
+        expect(() => game.updateGift(gift.id, 'Nope', 'p2')).toThrow();
+        expect(() => game.removeGift(gift.id, 'p2')).toThrow();
+    });
+
+    it('should reject editing or retracting gifts after game starts', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        const gift = game.addGift('Gift 1', 'p1');
+        game.addGift('Gift 2', 'p2');
+
+        game.startGame();
+
+        expect(() => game.updateGift(gift.id, 'Updated', 'p1')).toThrow();
+        expect(() => game.removeGift(gift.id, 'p1')).toThrow();
+    });
+
     it('should start game and shuffle players', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');

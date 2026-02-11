@@ -44,10 +44,13 @@ export class GameLogic {
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
         }
+        if (!description?.trim()) {
+            throw new Error("Gift description cannot be empty.");
+        }
 
         const gift: Gift = {
             id: this.generateId(),
-            description,
+            description: description.trim(),
             submittedById: submittedById ?? null,
             ownerId: null,
             isUnwrapped: false,
@@ -55,6 +58,33 @@ export class GameLogic {
         };
         this.gifts.push(gift);
         return gift;
+    }
+
+    updateGift(giftId: string, description: string, submittedById: string) {
+        if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
+        if (!description?.trim()) {
+            throw new Error("Gift description cannot be empty.");
+        }
+
+        const gift = this.gifts.find(g => g.id === giftId);
+        if (!gift) throw new Error("Gift not found");
+        if (gift.submittedById !== submittedById) {
+            throw new Error("You can only edit your own gift.");
+        }
+
+        gift.description = description.trim();
+    }
+
+    removeGift(giftId: string, submittedById: string) {
+        if (this.status !== "LOBBY") throw new Error("Cannot retract gift after game started");
+
+        const giftIndex = this.gifts.findIndex(g => g.id === giftId);
+        if (giftIndex < 0) throw new Error("Gift not found");
+        if (this.gifts[giftIndex].submittedById !== submittedById) {
+            throw new Error("You can only retract your own gift.");
+        }
+
+        this.gifts.splice(giftIndex, 1);
     }
 
     private isAdminLike(playerId: string): boolean {

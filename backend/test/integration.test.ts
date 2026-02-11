@@ -67,6 +67,39 @@ describe('GameState Integration', () => {
         expect(lastMsg2.state.players).toHaveLength(2);
     });
 
+    it('should allow editing and retracting your own gift in lobby', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-edit-retract-gift');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const p1 = await connect('Editor');
+
+        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Original Gift' }));
+        await wait(80);
+        const giftId = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.gifts[0]?.id;
+        expect(giftId).toBeDefined();
+
+        p1.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId, description: 'Edited Gift' }));
+        await wait(80);
+        const editedGift = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.gifts[0];
+        expect(editedGift.description).toBe('Edited Gift');
+
+        p1.ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId }));
+        await wait(80);
+        const finalState = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        expect(finalState.gifts).toHaveLength(0);
+    });
+
     it('should handle full game flow via WebSockets', async () => {
         const id = env.GAME_STATE.idFromName('test-game-flow');
         const stub = env.GAME_STATE.get(id);

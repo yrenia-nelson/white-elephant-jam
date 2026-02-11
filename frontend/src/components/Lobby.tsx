@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
@@ -9,13 +9,31 @@ export const Lobby = () => {
     const [copied, setCopied] = useState(false);
 
     if (!gameState) return <div>Loading...</div>;
-    const myHasSubmittedGift = !!playerId && gameState.gifts.some(g => g.submittedById === playerId);
+    const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
+    const myHasSubmittedGift = !!mySubmittedGift;
 
-    const handleAddGift = () => {
-        if (!giftDesc || myHasSubmittedGift) return;
+    useEffect(() => {
+        if (mySubmittedGift) {
+            setGiftDesc(mySubmittedGift.description);
+        } else {
+            setGiftDesc("");
+        }
+    }, [mySubmittedGift?.id, mySubmittedGift?.description]);
+
+    const handleSaveGift = () => {
+        if (!giftDesc.trim()) return;
         clearActionError();
-        sendAction({ type: "ADD_GIFT", description: giftDesc });
-        setGiftDesc("");
+        if (!mySubmittedGift) {
+            sendAction({ type: "ADD_GIFT", description: giftDesc.trim() });
+            return;
+        }
+        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: giftDesc.trim() });
+    };
+
+    const handleRetractGift = () => {
+        if (!mySubmittedGift) return;
+        clearActionError();
+        sendAction({ type: "REMOVE_GIFT", giftId: mySubmittedGift.id });
     };
 
     const handleStart = () => {
@@ -120,20 +138,30 @@ export const Lobby = () => {
                                 value={giftDesc}
                                 onChange={e => setGiftDesc(e.target.value)}
                                 placeholder="e.g. A mystery cactus"
-                                disabled={myHasSubmittedGift}
-                                onKeyDown={(e) => e.key === 'Enter' && handleAddGift()}
+                                onKeyDown={(e) => e.key === 'Enter' && handleSaveGift()}
                             />
-                            <button
-                                onClick={handleAddGift}
-                                disabled={myHasSubmittedGift}
-                                className="btn-secondary w-full"
-                            >
-                                <Plus className="w-5 h-5" />
-                                Add to Pile
-                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    onClick={handleSaveGift}
+                                    className="btn-secondary w-full col-span-2 md:col-span-1"
+                                >
+                                    <Plus className="w-5 h-5" />
+                                    {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
+                                </button>
+                                <button
+                                    onClick={handleRetractGift}
+                                    disabled={!myHasSubmittedGift}
+                                    className={`w-full rounded-xl px-4 py-3 font-semibold transition-colors col-span-2 md:col-span-1 ${myHasSubmittedGift
+                                        ? "bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20"
+                                        : "bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-200"
+                                        }`}
+                                >
+                                    Retract Gift
+                                </button>
+                            </div>
                             {myHasSubmittedGift && (
                                 <p className="text-xs text-center text-festive-green font-semibold">
-                                    Gift submitted. Waiting for everyone else.
+                                    Gift submitted. You can edit or retract it until the game starts.
                                 </p>
                             )}
                             {actionError && (

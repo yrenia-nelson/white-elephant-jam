@@ -121,6 +121,8 @@ export class GameState extends DurableObject {
                 "FORCE_NEXT_TURN",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
+                "UPDATE_GIFT",
+                "REMOVE_GIFT",
                 "UNWRAP",
                 "STEAL",
                 "PASS"
@@ -261,6 +263,16 @@ export class GameState extends DurableObject {
                 case "ADD_GIFT":
                     if (playerId) {
                         this.game.addGift(action.description, playerId);
+                    }
+                    break;
+                case "UPDATE_GIFT":
+                    if (playerId) {
+                        this.game.updateGift(action.giftId, action.description, playerId);
+                    }
+                    break;
+                case "REMOVE_GIFT":
+                    if (playerId) {
+                        this.game.removeGift(action.giftId, playerId);
                     }
                     break;
                 case "UNWRAP":
