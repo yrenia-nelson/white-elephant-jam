@@ -3,14 +3,18 @@ import { GameState } from '../types';
 
 interface GameContextType {
     gameState: GameState | null;
-    playerId: string | null; // My ID (derived or stored)
+    playerId: string | null;
+    isAdmin: boolean;
+    isCoAdmin: boolean;
     connect: (gameId: string, name: string) => void;
     joinGame: (name: string) => void;
     createGame: () => Promise<string>;
     sendAction: (action: any) => void;
     isConnected: boolean;
     connectionError: string | null;
+    actionError: string | null;
     clearConnectionError: () => void;
+    clearActionError: () => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -20,14 +24,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
     const [connectionError, setConnectionError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
     const wsRef = useRef<WebSocket | null>(null);
     const heartbeatRef = useRef<number | null>(null);
-    // Simple local storage for "who am I" roughly, or just memory
-    // For this jam, let's just use memory. Reconnect logic might need ID.
-
-    const [localName, setLocalName] = useState<string>(() => {
-        return localStorage.getItem('white_elephant_name') || "";
-    });
+    const gameIdRef = useRef<string | null>(null);
 
     const connect = (gameId: string, name: string) => {
         if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
@@ -45,9 +46,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         setConnectionError(null);
+        setActionError(null);
 
         // In dev, backend is localhost:8787. In prod, need real URL.
         // Assuming backend is on port 8787.
+        gameIdRef.current = gameId;
         const wsUrl = `ws://localhost:8787/ws/game/${gameId}`;
         const ws = new WebSocket(wsUrl);
 
@@ -55,9 +58,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.log('Connected');
             setIsConnected(true);
             setConnectionError(null);
+            const storedToken = localStorage.getItem(`white_elephant_token_${gameId}`) || "";
             // Construct JOIN message
-            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName }));
-            setLocalName(normalizedName);
+            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
             localStorage.setItem('white_elephant_name', normalizedName);
             heartbeatRef.current = window.setInterval(() => {
                 if (ws.readyState === WebSocket.OPEN) {
@@ -72,16 +75,32 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const data = JSON.parse(event.data);
                 if (data.type === "STATE_UPDATE") {
                     setGameState(data.state);
-                } else if (data.type === "ERROR") {
-                    setConnectionError(data.message || "Unable to join this game.");
-                    setGameState(null);
-                    setIsConnected(false);
-                    wsRef.current = null;
-                    if (heartbeatRef.current !== null) {
-                        window.clearInterval(heartbeatRef.current);
-                        heartbeatRef.current = null;
+                    setActionError(null);
+                } else if (data.type === "JOINED") {
+                    setLocalPlayerId(data.playerId || null);
+                    if (data.playerToken && gameIdRef.current) {
+                        localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
                     }
-                    ws.close();
+                } else if (data.type === "ERROR") {
+                    const message = data.message || "Unable to process action.";
+                    const isSessionError =
+                        message.includes("already connected") ||
+                        message.includes("Name is required") ||
+                        message.includes("Session is no longer active");
+                    if (isSessionError) {
+                        setConnectionError(message);
+                        setGameState(null);
+                        setLocalPlayerId(null);
+                        setIsConnected(false);
+                        wsRef.current = null;
+                        if (heartbeatRef.current !== null) {
+                            window.clearInterval(heartbeatRef.current);
+                            heartbeatRef.current = null;
+                        }
+                        ws.close();
+                    } else {
+                        setActionError(message);
+                    }
                 }
             } catch (e) {
                 console.error("Error parsing message", e);
@@ -116,9 +135,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const clearConnectionError = () => {
         setConnectionError(null);
     };
+    const clearActionError = () => {
+        setActionError(null);
+    };
 
     const sendAction = (action: any) => {
         console.log("Sending action:", action, "IsConnected:", isConnected);
+        setActionError(null);
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
             wsRef.current.send(JSON.stringify(action));
         } else {
@@ -126,13 +149,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
-    // Identify "Me" in the player list by name (simple unique name assumption for jam)
-    // Real app needs a session token or ID returned from server.
-    const myPlayer = gameState?.players.find(p => p.name === localName);
-    const playerId = myPlayer ? myPlayer.id : null;
+    const playerId = localPlayerId;
+    const myPlayer = gameState?.players.find(p => p.id === playerId);
+    const isAdmin = !!myPlayer?.isAdmin;
+    const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, connect, joinGame, createGame, sendAction, isConnected, connectionError, clearConnectionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
             {children}
         </GameContext.Provider>
     );

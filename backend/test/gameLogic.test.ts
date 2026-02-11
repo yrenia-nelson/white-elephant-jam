@@ -30,12 +30,45 @@ describe('GameLogic', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');
         game.addPlayer('p3', 'Player 3');
+        game.addGift('Gift 1');
+        game.addGift('Gift 2');
+        game.addGift('Gift 3');
 
         game.startGame();
 
         expect(game.status).toBe('PLAYING');
         expect(game.turnOrder.length).toBe(3);
         expect(game.activePlayerId).toBe(game.turnOrder[0]);
+    });
+
+    it('should assign admin and default co-admin', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addPlayer('p3', 'Player 3');
+
+        const state = game.getState();
+        expect(state.players.find(p => p.id === 'p1')?.isAdmin).toBe(true);
+        expect(state.players.find(p => p.id === 'p2')?.isCoAdmin).toBe(true);
+        expect(state.players.find(p => p.id === 'p3')?.isCoAdmin).toBe(false);
+    });
+
+    it('should reject game start by non-admin players', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addGift('Gift 1');
+        game.addGift('Gift 2');
+
+        expect(() => game.startGame(undefined, 'p2', false)).not.toThrow();
+
+        game = new GameLogic();
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addPlayer('p3', 'Player 3');
+        game.addGift('Gift 1');
+        game.addGift('Gift 2');
+        game.addGift('Gift 3');
+
+        expect(() => game.startGame(undefined, 'p3', false)).toThrow();
     });
 
     it('should unwrap gift and advance turn', () => {

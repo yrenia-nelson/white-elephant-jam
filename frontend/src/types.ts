@@ -2,11 +2,14 @@ export type Player = {
     id: string;
     name: string;
     hasGift?: boolean;
+    isAdmin?: boolean;
+    isCoAdmin?: boolean;
 };
 
 export type Gift = {
     id: string;
     description: string;
+    submittedById: string | null;
     ownerId: string | null;
     isUnwrapped: boolean;
     stealsLeft: number;
@@ -21,4 +24,6 @@ export type GameState = {
     turnOrder: string[];
     activePlayerId: string | null;
     currentPlayerIndex: number;
+    adminId?: string | null;
+    coAdminIds?: string[];
 };

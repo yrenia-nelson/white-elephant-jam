@@ -4,20 +4,30 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
 
 export const Lobby = () => {
-    const { gameState, sendAction, playerId } = useGame();
+    const { gameState, sendAction, playerId, isAdmin, isCoAdmin, actionError, clearActionError } = useGame();
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
 
     if (!gameState) return <div>Loading...</div>;
+    const myHasSubmittedGift = !!playerId && gameState.gifts.some(g => g.submittedById === playerId);
 
     const handleAddGift = () => {
-        if (!giftDesc) return;
+        if (!giftDesc || myHasSubmittedGift) return;
+        clearActionError();
         sendAction({ type: "ADD_GIFT", description: giftDesc });
         setGiftDesc("");
     };
 
     const handleStart = () => {
         sendAction({ type: "START_GAME" });
+    };
+
+    const handleForceStart = () => {
+        sendAction({ type: "FORCE_START" });
+    };
+
+    const handleToggleCoAdmin = (targetPlayerId: string, enabled: boolean) => {
+        sendAction({ type: "SET_CO_ADMIN", targetPlayerId, enabled });
     };
 
     const copyGameId = () => {
@@ -28,6 +38,7 @@ export const Lobby = () => {
     };
 
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
+    const canManage = isAdmin || isCoAdmin;
 
     return (
         <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
@@ -63,8 +74,8 @@ export const Lobby = () => {
 
                             <button
                                 onClick={handleStart}
-                                disabled={!canStart}
-                                className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${canStart
+                                disabled={!canStart || !canManage}
+                                className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${(canStart && canManage)
                                     ? "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
                                     : "bg-gray-200 text-gray-400 cursor-not-allowed"
                                     }`}
@@ -73,12 +84,23 @@ export const Lobby = () => {
                                 Start Adventure
                             </button>
 
-                            {!canStart && (
+                            {(!canStart || !canManage) && (
                                 <p className="text-sm text-center text-festive-red font-medium animate-pulse">
-                                    {gameState.players.length < 2
+                                    {!canManage
+                                        ? "Waiting for admin/co-admin to start..."
+                                        : gameState.players.length < 2
                                         ? "Waiting for more players..."
                                         : "Gifts needed from everyone!"}
                                 </p>
+                            )}
+
+                            {canManage && !canStart && (
+                                <button
+                                    onClick={handleForceStart}
+                                    className="w-full py-2 rounded-xl font-bold text-sm bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20 transition-colors"
+                                >
+                                    Force Start (Admin Override)
+                                </button>
                             )}
                         </div>
                     </div>
@@ -94,15 +116,27 @@ export const Lobby = () => {
                                 value={giftDesc}
                                 onChange={e => setGiftDesc(e.target.value)}
                                 placeholder="e.g. A mystery cactus"
+                                disabled={myHasSubmittedGift}
                                 onKeyDown={(e) => e.key === 'Enter' && handleAddGift()}
                             />
                             <button
                                 onClick={handleAddGift}
+                                disabled={myHasSubmittedGift}
                                 className="btn-secondary w-full"
                             >
                                 <Plus className="w-5 h-5" />
                                 Add to Pile
                             </button>
+                            {myHasSubmittedGift && (
+                                <p className="text-xs text-center text-festive-green font-semibold">
+                                    Gift submitted. Waiting for everyone else.
+                                </p>
+                            )}
+                            {actionError && (
+                                <p className="text-xs text-center text-festive-red font-semibold">
+                                    {actionError}
+                                </p>
+                            )}
                             <p className="text-xs text-center text-gray-400">
                                 {gameState.gifts.length} / {gameState.players.length} gifts ready
                             </p>
@@ -135,15 +169,33 @@ export const Lobby = () => {
                                             }`}>
                                             {p.name[0].toUpperCase()}
                                         </div>
-                                        <span className={`font-semibold ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
-                                            {p.name} {p.id === playerId && "(You)"}
-                                        </span>
-                                    </div>
-                                    {gameState.gifts.some(g => g.ownerId === p.id) && (
-                                        <div className="text-festive-green">
-                                            <Gift className="w-5 h-5 fill-current" />
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className={`font-semibold ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
+                                                {p.name} {p.id === playerId && "(You)"}
+                                            </span>
+                                            {p.isAdmin && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-red/15 text-festive-red font-bold uppercase">Admin</span>
+                                            )}
+                                            {p.isCoAdmin && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-green/15 text-festive-green font-bold uppercase">Co-Admin</span>
+                                            )}
                                         </div>
-                                    )}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {isAdmin && p.id !== playerId && !p.isAdmin && (
+                                            <button
+                                                onClick={() => handleToggleCoAdmin(p.id, !p.isCoAdmin)}
+                                                className="text-[10px] px-2 py-1 rounded-lg border border-festive-gold/40 text-festive-gold font-bold hover:bg-festive-gold/10"
+                                            >
+                                                {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
+                                            </button>
+                                        )}
+                                        {gameState.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id) && (
+                                            <div className="text-festive-green">
+                                                <Gift className="w-5 h-5 fill-current" />
+                                            </div>
+                                        )}
+                                    </div>
                                 </motion.div>
                             ))}
                         </AnimatePresence>

@@ -7,6 +7,7 @@ export type Player = {
 export type Gift = {
     id: string;
     description: string;
+    submittedById: string | null;
     ownerId: string | null;
     isUnwrapped: boolean;
     stealsLeft: number;
@@ -18,6 +19,8 @@ export class GameLogic {
     players: Map<string, Player> = new Map();
     gifts: Gift[] = [];
     status: GameStatus = "LOBBY";
+    adminId: string | null = null;
+    coAdminIds: Set<string> = new Set();
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -31,15 +34,26 @@ export class GameLogic {
     addPlayer(id: string, name: string) {
         if (this.players.has(id)) return;
         this.players.set(id, { id, name });
+        if (!this.adminId) {
+            this.adminId = id;
+            return;
+        }
+        if (this.coAdminIds.size === 0 && id !== this.adminId) {
+            this.coAdminIds.add(id);
+        }
     }
 
-    addGift(description: string, ownerId?: string): Gift {
+    addGift(description: string, submittedById?: string): Gift {
         if (this.status !== "LOBBY") throw new Error("Cannot add gift after game started");
+        if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
+            throw new Error("You already added a gift.");
+        }
 
         const gift: Gift = {
             id: this.generateId(),
             description,
-            ownerId: ownerId ?? null,
+            submittedById: submittedById ?? null,
+            ownerId: null,
             isUnwrapped: false,
             stealsLeft: 3
         };
@@ -47,8 +61,30 @@ export class GameLogic {
         return gift;
     }
 
-    startGame(customOrder?: string[]) {
+    private isAdminLike(playerId: string): boolean {
+        return this.adminId === playerId || this.coAdminIds.has(playerId);
+    }
+
+    setCoAdmin(requesterId: string, targetId: string, enabled: boolean) {
+        if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
+        if (!this.players.has(targetId)) throw new Error("Player not found");
+        if (targetId === this.adminId) throw new Error("Admin is already the primary admin");
+        if (enabled) {
+            this.coAdminIds.add(targetId);
+        } else {
+            this.coAdminIds.delete(targetId);
+        }
+    }
+
+    startGame(customOrder?: string[], requesterId?: string, force = false) {
         if (this.status !== "LOBBY") return;
+        if (requesterId && !this.isAdminLike(requesterId)) {
+            throw new Error("Only admin or co-admin can start the game");
+        }
+        if (!force) {
+            if (this.players.size < 2) throw new Error("Need at least 2 players to start");
+            if (this.gifts.length < this.players.size) throw new Error("Need at least one gift per player");
+        }
         this.status = "PLAYING";
 
         // Shuffle players or use custom order
@@ -72,6 +108,18 @@ export class GameLogic {
 
         this.currentPlayerIndex = 0;
         this.activePlayerId = this.turnOrder[0];
+    }
+
+    forceAdvanceTurn(requesterId: string) {
+        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can advance turns");
+        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
+        this.advanceTurn();
+    }
+
+    forceEndGame(requesterId: string) {
+        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can end the game");
+        this.status = "ENDED";
+        this.activePlayerId = null;
     }
 
     unwrapGift(playerId: string, giftId: string) {
@@ -166,13 +214,17 @@ export class GameLogic {
         return {
             players: Array.from(this.players.values()).map(p => ({
                 ...p,
-                hasGift: this.gifts.some(g => g.ownerId === p.id)
+                hasGift: this.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id),
+                isAdmin: p.id === this.adminId,
+                isCoAdmin: this.coAdminIds.has(p.id)
             })),
             gifts: this.gifts,
             status: this.status,
             turnOrder: this.turnOrder,
             activePlayerId: this.activePlayerId,
-            currentPlayerIndex: this.currentPlayerIndex
+            currentPlayerIndex: this.currentPlayerIndex,
+            adminId: this.adminId,
+            coAdminIds: Array.from(this.coAdminIds)
         };
     }
 
@@ -185,15 +237,22 @@ export class GameLogic {
             turnOrder: this.turnOrder,
             currentPlayerIndex: this.currentPlayerIndex,
             activePlayerId: this.activePlayerId,
+            adminId: this.adminId,
+            coAdminIds: Array.from(this.coAdminIds),
         };
     }
 
     fromState(state: any) {
         this.players = new Map(state.players);
-        this.gifts = state.gifts;
+        this.gifts = (state.gifts ?? []).map((gift: any) => ({
+            ...gift,
+            submittedById: gift.submittedById ?? null
+        }));
         this.status = state.status;
         this.turnOrder = state.turnOrder;
         this.currentPlayerIndex = state.currentPlayerIndex;
         this.activePlayerId = state.activePlayerId;
+        this.adminId = state.adminId ?? (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
+        this.coAdminIds = new Set(state.coAdminIds ?? []);
     }
 }

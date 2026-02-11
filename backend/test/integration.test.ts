@@ -86,12 +86,19 @@ describe('GameState Integration', () => {
         const c2 = await connect('P2');
         const c3 = await connect('P3');
 
+        c1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift A' }));
+        c2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift B' }));
+        c3.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift C' }));
+        await wait(80);
+
         c1.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await wait(50);
 
         const state = c1.msgs[c1.msgs.length - 1].state;
         expect(state.status).toBe('PLAYING');
         expect(state.turnOrder).toHaveLength(3);
+        expect(state.players.find((p: any) => p.name === 'P1')?.isAdmin).toBe(true);
+        expect(state.players.find((p: any) => p.name === 'P2')?.isCoAdmin).toBe(true);
         const activePlayerId = state.activePlayerId;
 
         expect(activePlayerId).toBeDefined();
@@ -143,8 +150,8 @@ describe('GameState Integration', () => {
                         return lastMsg.state;
                     }
                 }
-            await wait(20);
-        }
+                await wait(20);
+            }
             throw new Error(`Timeout waiting for state condition for ${client.name}`);
         };
 
@@ -190,7 +197,7 @@ describe('GameState Integration', () => {
                 type: 'ADD_GIFT',
                 description: g.desc,
             }));
-            await new Promise(r => setTimeout(r, 20)); // Brief delay
+            await wait(20); // Brief delay
         }
 
         await waitForState(alice, (state) => state.gifts.length === 5);
@@ -297,6 +304,71 @@ describe('GameState Integration', () => {
         expect(candle.stealsLeft).toBe(0);
     });
 
+    it('should reject game start from non-admin players', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-admin-start');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const admin = await connect('Admin');
+        const coAdmin = await connect('CoAdmin');
+        const guest = await connect('Guest');
+
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
+        coAdmin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'C' }));
+        await wait(100);
+
+        guest.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(80);
+        const guestError = guest.msgs.find(m => m.type === 'ERROR');
+        expect(guestError).toBeDefined();
+        expect(guestError.message).toContain('Only admin or co-admin');
+
+        admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(80);
+        const lastState = admin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        expect(lastState.status).toBe('PLAYING');
+    });
+
+    it('should reclaim seat using player token while old socket is still active', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-token-reclaim');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string, playerToken?: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            await wait(80);
+            return { ws, msgs };
+        };
+
+        const first = await connect('TokenUser');
+        const joined = first.msgs.find(m => m.type === 'JOINED');
+        expect(joined?.playerToken).toBeDefined();
+
+        const second = await connect('TokenUser', joined.playerToken);
+        const secondError = second.msgs.find(m => m.type === 'ERROR');
+        expect(secondError).toBeUndefined();
+        const secondJoined = second.msgs.find(m => m.type === 'JOINED');
+        expect(secondJoined?.playerToken).toBe(joined.playerToken);
+
+        const finalState = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        expect(finalState.players.filter((p: any) => p.name === 'TokenUser')).toHaveLength(1);
+    });
+
     it('should reject duplicate active name joins', async () => {
         const id = env.GAME_STATE.idFromName('test-game-duplicate-name');
         const stub = env.GAME_STATE.get(id);
@@ -348,5 +420,29 @@ describe('GameState Integration', () => {
         const lastState = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1);
         expect(lastState).toBeDefined();
         expect(lastState.state.players.filter((p: any) => p.name === 'MobilePlayer')).toHaveLength(1);
+    });
+
+    it('should reject a second gift from the same player', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-single-gift-per-player');
+        const stub = env.GAME_STATE.get(id);
+
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Solo' }));
+        await wait(80);
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'First Gift' }));
+        await wait(80);
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Second Gift' }));
+        await wait(80);
+
+        const error = msgs.find(m => m.type === 'ERROR' && String(m.message).includes('already added a gift'));
+        expect(error).toBeDefined();
+
+        const lastState = msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
+        expect(lastState.gifts).toHaveLength(1);
     });
 });

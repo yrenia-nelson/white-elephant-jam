@@ -15,6 +15,7 @@ type SessionInfo = {
 export class GameState extends DurableObject {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
+    playerTokens: Map<string, string> = new Map();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -25,7 +26,13 @@ export class GameState extends DurableObject {
         this.ctx.blockConcurrencyWhile(async () => {
             let stored = await this.ctx.storage.get<any>("game_state");
             if (stored) {
-                this.game.fromState(stored);
+                if (stored.game) {
+                    this.game.fromState(stored.game);
+                    this.playerTokens = new Map(stored.playerTokens ?? []);
+                } else {
+                    // Backward compatibility for old state shape
+                    this.game.fromState(stored);
+                }
                 this.lastStatus = this.game.status;
                 this.lastActivePlayerId = this.game.activePlayerId;
             }
@@ -86,6 +93,17 @@ export class GameState extends DurableObject {
         existing.lastSeen = this.now();
     }
 
+    private findPlayerIdByToken(token: string): string | undefined {
+        for (const [playerId, storedToken] of this.playerTokens.entries()) {
+            if (storedToken === token) return playerId;
+        }
+        return undefined;
+    }
+
+    private generatePlayerToken(): string {
+        return crypto.randomUUID();
+    }
+
     async handleAction(ws: WebSocket, action: any) {
         let playerId: string | undefined = this.findPlayerIdBySocket(ws);
         if (playerId) {
@@ -93,12 +111,30 @@ export class GameState extends DurableObject {
         }
 
         try {
+            const requiresBoundSession = new Set([
+                "START_GAME",
+                "FORCE_START",
+                "SET_CO_ADMIN",
+                "FORCE_NEXT_TURN",
+                "FORCE_END_GAME",
+                "ADD_GIFT",
+                "UNWRAP",
+                "STEAL",
+                "PASS"
+            ]);
+            if (requiresBoundSession.has(action?.type) && !playerId) {
+                throw new Error("Session is no longer active. Please rejoin the game.");
+            }
+
             switch (action.type) {
                 case "JOIN":
                     const requestedName = typeof action.name === "string" ? action.name.trim() : "";
                     if (!requestedName) {
                         throw new Error("Name is required to join");
                     }
+
+                    const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
+                    const tokenPlayerId = requestedToken ? this.findPlayerIdByToken(requestedToken) : undefined;
 
                     // Check if player name already exists to allow safe re-joining.
                     // We reject joining as a currently connected player from another tab/device.
@@ -111,7 +147,21 @@ export class GameState extends DurableObject {
                         }
                     }
 
-                    if (existingPlayerId) {
+                    const tokenOwner = tokenPlayerId ? this.game.players.get(tokenPlayerId) : undefined;
+                    const tokenNameMatches = !!tokenOwner && tokenOwner.name.toLowerCase() === normalizedName;
+
+                    if (tokenPlayerId && tokenOwner && tokenNameMatches) {
+                        playerId = tokenPlayerId;
+                        const existingSession = this.sessions.get(playerId);
+                        if (existingSession && existingSession.ws !== ws) {
+                            try {
+                                existingSession.ws.close(4001, "Replaced by token-authenticated reconnect");
+                            } catch {
+                                // Ignore close errors.
+                            }
+                        }
+                        console.log(`Player token re-joined: ${requestedName} (${playerId})`);
+                    } else if (existingPlayerId) {
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
                             const isStale = this.now() - existingSession.lastSeen > STALE_SESSION_MS;
@@ -132,6 +182,11 @@ export class GameState extends DurableObject {
                         console.log(`Player joined: ${requestedName} (${playerId})`);
                     }
 
+                    if (!this.playerTokens.has(playerId)) {
+                        this.playerTokens.set(playerId, this.generatePlayerToken());
+                    }
+                    const playerToken = this.playerTokens.get(playerId)!;
+
                     // Update sessions Map
                     for (const [id, socket] of this.sessions) {
                         if (socket.ws === ws && id !== playerId) {
@@ -139,6 +194,7 @@ export class GameState extends DurableObject {
                         }
                     }
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
+                    ws.send(JSON.stringify({ type: "JOINED", playerId, playerToken }));
                     break;
                 case "PING":
                     if (playerId) {
@@ -147,12 +203,35 @@ export class GameState extends DurableObject {
                     // No state changes to broadcast for heartbeat.
                     return;
                 case "START_GAME":
-                    this.game.startGame(action.turnOrder);
-                    console.log("Game started!");
+                    if (playerId) {
+                        this.game.startGame(action.turnOrder, playerId, false);
+                        console.log("Game started!");
+                    }
+                    break;
+                case "FORCE_START":
+                    if (playerId) {
+                        this.game.startGame(action.turnOrder, playerId, true);
+                        console.log("Game force-started!");
+                    }
+                    break;
+                case "SET_CO_ADMIN":
+                    if (playerId) {
+                        this.game.setCoAdmin(playerId, action.targetPlayerId, !!action.enabled);
+                    }
+                    break;
+                case "FORCE_NEXT_TURN":
+                    if (playerId) {
+                        this.game.forceAdvanceTurn(playerId);
+                    }
+                    break;
+                case "FORCE_END_GAME":
+                    if (playerId) {
+                        this.game.forceEndGame(playerId);
+                    }
                     break;
                 case "ADD_GIFT":
                     if (playerId) {
-                        this.game.addGift(action.description);
+                        this.game.addGift(action.description, playerId);
                     }
                     break;
                 case "UNWRAP":
@@ -170,15 +249,25 @@ export class GameState extends DurableObject {
                         this.game.passFinalSteal(playerId);
                     }
                     break;
+                default:
+                    throw new Error("Unsupported action type");
             }
 
             // Persist state
-            await this.ctx.storage.put("game_state", this.game.toState());
+            await this.ctx.storage.put("game_state", {
+                game: this.game.toState(),
+                playerTokens: Array.from(this.playerTokens.entries())
+            });
             this.broadcastState();
         } catch (e) {
             const message = (e as Error).message;
-            if (message.includes("already connected") || message.includes("Name is required")) {
-                console.warn("Join validation failed:", message);
+            if (
+                message.includes("already connected") ||
+                message.includes("Name is required") ||
+                message.includes("Only admin or co-admin") ||
+                message.includes("Session is no longer active")
+            ) {
+                console.warn("Action rejected:", message);
             } else {
                 console.error("Error handling action:", e);
             }

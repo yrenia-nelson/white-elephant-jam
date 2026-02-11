@@ -231,14 +231,12 @@ test.describe('White Elephant Game Flow', () => {
 
     test('Prevents duplicate active names and guides recovery', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
-        const pages: Page[] = [];
+        const hostContext = await browser.newContext();
+        const duplicateContext = await browser.newContext();
+        contexts.push(hostContext, duplicateContext);
 
-        const sharedContext = await browser.newContext();
-        contexts.push(sharedContext);
-
-        const hostPage = await sharedContext.newPage();
-        const duplicatePage = await sharedContext.newPage();
-        pages.push(hostPage, duplicatePage);
+        const hostPage = await hostContext.newPage();
+        const duplicatePage = await duplicateContext.newPage();
 
         try {
             await hostPage.goto('/');
@@ -333,8 +331,32 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestTwoPage, 'Guest Gift - Puzzle', 'click');
             await expectGiftProgress(pages, 3, 3);
 
+            await expect(hostPage.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+            await expect(guestOnePage.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+            await expect(guestTwoPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+            await expect(guestTwoPage.getByText('Waiting for admin/co-admin to start...')).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Non-admin cannot start; admin can force start for recovery', async ({ browser }) => {
+        const playerNames = ['Maker', 'CoAdmin', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, coAdminPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(coAdminPage, 'CoAdmin Gift');
+
+            await expect(guestPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
+            await expect(guestPage.getByText('Waiting for admin/co-admin to start...')).toBeVisible();
+
+            await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
+            await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
+
             for (const page of pages) {
-                await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+                await expect(page.locator(BOARD_TITLE)).toBeVisible();
             }
         } finally {
             await closeContexts(contexts);
@@ -377,6 +399,27 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Late Guest Gift', 'click');
             await expectGiftProgress(pages, 2, 2);
             await expect(hostPage.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('Each player can add only one gift in lobby', async ({ browser }) => {
+        const contexts: BrowserContext[] = [];
+        const hostContext = await browser.newContext();
+        contexts.push(hostContext);
+        const hostPage = await hostContext.newPage();
+
+        try {
+            await hostPage.goto('/');
+            await hostPage.fill(PLAYER_NAME_INPUT, 'Maker');
+            await hostPage.click('button:has-text("Create New Game")');
+            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
+
+            await addGift(hostPage, 'First Gift');
+            await expectGiftProgress([hostPage], 1, 1);
+            await expect(hostPage.getByText('Gift submitted. Waiting for everyone else.')).toBeVisible();
+            await expect(hostPage.getByRole('button', { name: 'Add to Pile' })).toBeDisabled();
         } finally {
             await closeContexts(contexts);
         }

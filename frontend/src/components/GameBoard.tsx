@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction } = useGame();
+    const { gameState, playerId, sendAction, isAdmin, isCoAdmin } = useGame();
 
     if (!gameState) return null;
 
@@ -23,8 +23,17 @@ export const GameBoard = () => {
         sendAction({ type: "PASS" });
     };
 
+    const handleForceNextTurn = () => {
+        sendAction({ type: "FORCE_NEXT_TURN" });
+    };
+
+    const handleForceEndGame = () => {
+        sendAction({ type: "FORCE_END_GAME" });
+    };
+
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
+    const canManage = isAdmin || isCoAdmin;
 
     if (gameState.status === "ENDED") {
         return (
@@ -124,6 +133,23 @@ export const GameBoard = () => {
                         <span className="font-bold">{gameState.players.length} Players Playing</span>
                     </div>
                 </div>
+
+                {canManage && gameState.status !== "ENDED" && (
+                    <div className="max-w-7xl mx-auto mt-3 flex flex-wrap items-center gap-3">
+                        <button
+                            onClick={handleForceNextTurn}
+                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                        >
+                            Admin: Force Next Turn
+                        </button>
+                        <button
+                            onClick={handleForceEndGame}
+                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-red/40 text-festive-red hover:bg-festive-red/10"
+                        >
+                            Admin: End Game
+                        </button>
+                    </div>
+                )}
             </header>
 
             <main className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-4 gap-8">
