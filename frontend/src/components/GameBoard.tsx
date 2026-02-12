@@ -1,5 +1,6 @@
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
+import { ActivityLog } from './ActivityLog';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 
@@ -264,6 +265,7 @@ export const GameBoard = () => {
                             })}
                         </div>
                     </div>
+                    <ActivityLog events={gameState.events ?? []} />
                 </div>
             </main>
         </div>

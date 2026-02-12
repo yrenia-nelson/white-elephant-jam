@@ -98,6 +98,7 @@ describe('GameState Integration', () => {
         await wait(80);
         const finalState = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(finalState.gifts).toHaveLength(0);
+        expect(finalState.events.map((e: any) => e.type)).toEqual(['JOINED', 'GIFT_ADDED', 'GIFT_UPDATED', 'GIFT_REMOVED']);
     });
 
     it('should handle full game flow via WebSockets', async () => {

@@ -14,10 +14,34 @@ export type Gift = {
 };
 
 export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
+export type GameEventType =
+    | "JOINED"
+    | "REJOINED"
+    | "STARTED"
+    | "FORCE_STARTED"
+    | "GIFT_ADDED"
+    | "GIFT_UPDATED"
+    | "GIFT_REMOVED"
+    | "UNWRAPPED"
+    | "STOLEN"
+    | "PASSED_FINAL"
+    | "FORCED_NEXT_TURN"
+    | "FORCED_END_GAME"
+    | "CO_ADMIN_UPDATED"
+    | "SEAT_RELEASED";
+
+export type GameEvent = {
+    id: string;
+    timestamp: number;
+    type: GameEventType;
+    actorId: string | null;
+    message: string;
+};
 
 export class GameLogic {
     players: Map<string, Player> = new Map();
     gifts: Gift[] = [];
+    events: GameEvent[] = [];
     status: GameStatus = "LOBBY";
     adminId: string | null = null;
     coAdminIds: Set<string> = new Set();
@@ -25,6 +49,7 @@ export class GameLogic {
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
     activePlayerId: string | null = null;
+    private readonly maxEvents = 250;
 
     // Helper to generate UUIDs, can be overridden for testing if needed
     generateId(): string {
@@ -57,6 +82,10 @@ export class GameLogic {
             stealsLeft: 3
         };
         this.gifts.push(gift);
+        if (submittedById) {
+            const playerName = this.players.get(submittedById)?.name ?? "A player";
+            this.recordEvent("GIFT_ADDED", `${playerName} added a gift to the pile.`, submittedById);
+        }
         return gift;
     }
 
@@ -73,6 +102,8 @@ export class GameLogic {
         }
 
         gift.description = description.trim();
+        const playerName = this.players.get(submittedById)?.name ?? "A player";
+        this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
     }
 
     removeGift(giftId: string, submittedById: string) {
@@ -85,6 +116,21 @@ export class GameLogic {
         }
 
         this.gifts.splice(giftIndex, 1);
+        const playerName = this.players.get(submittedById)?.name ?? "A player";
+        this.recordEvent("GIFT_REMOVED", `${playerName} retracted their gift.`, submittedById);
+    }
+
+    recordEvent(type: GameEventType, message: string, actorId: string | null = null) {
+        this.events.push({
+            id: this.generateId(),
+            timestamp: Date.now(),
+            type,
+            actorId,
+            message
+        });
+        if (this.events.length > this.maxEvents) {
+            this.events = this.events.slice(this.events.length - this.maxEvents);
+        }
     }
 
     private isAdminLike(playerId: string): boolean {
@@ -99,10 +145,14 @@ export class GameLogic {
         if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
         if (!this.players.has(targetId)) throw new Error("Player not found");
         if (targetId === this.adminId) throw new Error("Admin is already the primary admin");
+        const requesterName = this.players.get(requesterId)?.name ?? "Admin";
+        const targetName = this.players.get(targetId)?.name ?? "Player";
         if (enabled) {
             this.coAdminIds.add(targetId);
+            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} made ${targetName} a co-admin.`, requesterId);
         } else {
             this.coAdminIds.delete(targetId);
+            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} removed co-admin from ${targetName}.`, requesterId);
         }
     }
 
@@ -138,6 +188,14 @@ export class GameLogic {
 
         this.currentPlayerIndex = 0;
         this.activePlayerId = this.turnOrder[0];
+        if (requesterId) {
+            const requesterName = this.players.get(requesterId)?.name ?? "A player";
+            this.recordEvent(
+                force ? "FORCE_STARTED" : "STARTED",
+                force ? `${requesterName} force-started the game.` : `${requesterName} started the game.`,
+                requesterId
+            );
+        }
     }
 
     forceAdvanceTurn(requesterId: string) {
@@ -151,6 +209,8 @@ export class GameLogic {
                 this.currentPlayerIndex += 1;
             }
         }
+        const requesterName = this.players.get(requesterId)?.name ?? "A player";
+        this.recordEvent("FORCED_NEXT_TURN", `${requesterName} forced the game to the next turn.`, requesterId);
         this.advanceTurn();
     }
 
@@ -158,6 +218,8 @@ export class GameLogic {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can end the game");
         this.status = "ENDED";
         this.activePlayerId = null;
+        const requesterName = this.players.get(requesterId)?.name ?? "A player";
+        this.recordEvent("FORCED_END_GAME", `${requesterName} force-ended the game.`, requesterId);
     }
 
     unwrapGift(playerId: string, giftId: string) {
@@ -169,6 +231,8 @@ export class GameLogic {
 
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
+        const playerName = this.players.get(playerId)?.name ?? "A player";
+        this.recordEvent("UNWRAPPED", `${playerName} unwrapped a gift.`, playerId);
 
         if (this.status === "FINAL_STEAL") {
             // If someone was forced to unwrap during final steal (unlikely but possible if gifts left)
@@ -193,6 +257,9 @@ export class GameLogic {
         // Transfer
         gift.ownerId = thiefId;
         gift.stealsLeft--;
+        const thiefName = this.players.get(thiefId)?.name ?? "A player";
+        const victimName = this.players.get(victimId)?.name ?? "another player";
+        this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
 
         if (this.status === "FINAL_STEAL") {
             // In final steal, the victim gets the next turn to steal back or unwrap
@@ -246,6 +313,8 @@ export class GameLogic {
         // First player (or whoever is active in the final steal chain) chooses to keep their gift
         this.status = "ENDED";
         this.activePlayerId = null;
+        const playerName = this.players.get(playerId)?.name ?? "A player";
+        this.recordEvent("PASSED_FINAL", `${playerName} kept their gift and ended the game.`, playerId);
     }
 
     getState() {
@@ -257,6 +326,7 @@ export class GameLogic {
                 isCoAdmin: this.coAdminIds.has(p.id)
             })),
             gifts: this.gifts,
+            events: this.events,
             status: this.status,
             turnOrder: this.turnOrder,
             activePlayerId: this.activePlayerId,
@@ -271,6 +341,7 @@ export class GameLogic {
         return {
             players: Array.from(this.players.entries()),
             gifts: this.gifts,
+            events: this.events,
             status: this.status,
             turnOrder: this.turnOrder,
             currentPlayerIndex: this.currentPlayerIndex,
@@ -286,6 +357,7 @@ export class GameLogic {
             ...gift,
             submittedById: gift.submittedById ?? null
         }));
+        this.events = state.events ?? [];
         this.status = state.status;
         this.turnOrder = state.turnOrder;
         this.currentPlayerIndex = state.currentPlayerIndex;

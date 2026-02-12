@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
+import { ActivityLog } from './ActivityLog';
 
 export const Lobby = () => {
     const { gameState, sendAction, playerId, isAdmin, isCoAdmin, actionError, clearActionError } = useGame();
@@ -174,6 +175,8 @@ export const Lobby = () => {
                             </p>
                         </div>
                     </div>
+
+                    <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
 
                 {/* Right Column: Player List */}

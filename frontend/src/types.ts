@@ -17,9 +17,18 @@ export type Gift = {
 
 export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
 
+export type GameEvent = {
+    id: string;
+    timestamp: number;
+    type: string;
+    actorId: string | null;
+    message: string;
+};
+
 export type GameState = {
     players: Player[];
     gifts: Gift[];
+    events: GameEvent[];
     status: GameStatus;
     turnOrder: string[];
     activePlayerId: string | null;

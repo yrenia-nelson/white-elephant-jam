@@ -35,6 +35,7 @@ describe('GameLogic', () => {
 
         game.removeGift(gift.id, 'p1');
         expect(game.gifts).toHaveLength(0);
+        expect(game.events.map(e => e.type)).toEqual(['GIFT_ADDED', 'GIFT_UPDATED', 'GIFT_REMOVED']);
     });
 
     it('should reject editing or retracting someone else\'s gift', () => {
@@ -235,5 +236,24 @@ describe('GameLogic', () => {
 
         expect(game.activePlayerId).toBe('p2');
         expect(game.currentPlayerIndex).toBe(1);
+    });
+
+    it('should create history events for gameplay actions', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        const g1 = game.addGift('G1', 'p1');
+        game.addGift('G2', 'p2');
+        game.startGame(undefined, 'p1');
+
+        game.turnOrder = ['p1', 'p2'];
+        game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
+        game.unwrapGift('p1', g1.id);
+        game.stealGift('p2', g1.id);
+
+        const eventTypes = game.events.map(e => e.type);
+        expect(eventTypes).toContain('STARTED');
+        expect(eventTypes).toContain('UNWRAPPED');
+        expect(eventTypes).toContain('STOLEN');
     });
 });

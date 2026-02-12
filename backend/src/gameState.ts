@@ -166,6 +166,7 @@ export class GameState extends DurableObject {
                             }
                         }
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else if (existingPlayerId) {
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
@@ -184,10 +185,12 @@ export class GameState extends DurableObject {
                         }
                         playerId = existingPlayerId;
                         console.log(`Player re-joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
                         playerId = crypto.randomUUID();
                         this.game.addPlayer(playerId, requestedName);
                         console.log(`Player joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("JOINED", `${requestedName} joined the game.`, playerId);
                     }
 
                     if (!this.playerTokens.has(playerId)) {
@@ -241,6 +244,9 @@ export class GameState extends DurableObject {
                         }
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
+                            const actorName = this.game.players.get(playerId)?.name ?? "Admin";
+                            const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";
+                            this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                             try {
                                 targetSession.ws.close(4001, "Seat released by admin");
                             } catch {
