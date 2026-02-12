@@ -6,6 +6,9 @@ import { GameLogic } from '../src/gameLogic';
 describe('GameState Integration', () => {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+    const latestState = (messages: any[]) =>
+        [...messages].reverse().find((m) => m.type === 'STATE_UPDATE')?.state;
+
     it('should handle WebSocket connection and join message', async () => {
         const id = env.GAME_STATE.idFromName('test-game-1');
         const stub = env.GAME_STATE.get(id);
@@ -35,6 +38,87 @@ describe('GameState Integration', () => {
         expect(stateUpdate).toBeDefined();
         expect(stateUpdate.state.players).toHaveLength(1);
         expect(stateUpdate.state.players[0].name).toBe('Integration Player');
+    });
+
+    it('should start demo mode and let bots take automated turns', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-demo-autoplay');
+        const stub = env.GAME_STATE.get(id);
+
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+
+        const messages: any[] = [];
+        ws.addEventListener('message', (e: any) => messages.push(JSON.parse(e.data as string)));
+
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        await wait(80);
+
+        ws.send(JSON.stringify({ type: 'START_DEMO' }));
+
+        const maxRetries = 80;
+        let observedBotTurn = false;
+        for (let i = 0; i < maxRetries; i++) {
+            await wait(100);
+            const state = latestState(messages);
+            if (!state) continue;
+            const hasBots = state.players.some((p: any) => p.isBot);
+            const botActionEvent = (state.events ?? []).some((evt: any) => {
+                if (!evt.actorId) return false;
+                const actor = state.players.find((p: any) => p.id === evt.actorId);
+                return !!actor?.isBot && (evt.type === 'UNWRAPPED' || evt.type === 'STOLEN' || evt.type === 'PASSED_FINAL');
+            });
+            if (state.demoMode && hasBots && botActionEvent) {
+                observedBotTurn = true;
+                break;
+            }
+        }
+
+        expect(observedBotTurn).toBe(true);
+    }, 12000);
+
+    it('should stop demo mode after all human players disconnect', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-demo-stop-on-disconnect');
+        const stub = env.GAME_STATE.get(id);
+
+        const connect = async (name: string, token = '') => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const messages: any[] = [];
+            ws.addEventListener('message', (e: any) => messages.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken: token }));
+            await wait(80);
+            return { ws, messages };
+        };
+
+        const first = await connect('Host');
+        const joined = first.messages.find((m) => m.type === 'JOINED');
+        const token = joined?.playerToken ?? '';
+        expect(token).not.toBe('');
+
+        first.ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await wait(200);
+        expect(latestState(first.messages)?.demoMode).toBe(true);
+
+        first.ws.close();
+        await wait(200);
+
+        const second = await connect('Host', token);
+
+        const maxRetries = 60;
+        let stopped = false;
+        for (let i = 0; i < maxRetries; i++) {
+            await wait(100);
+            const state = latestState(second.messages);
+            if (!state) continue;
+            if (!state.demoMode && typeof state.demoStopReason === 'string' && state.demoStopReason.includes('disconnected')) {
+                stopped = true;
+                break;
+            }
+        }
+
+        expect(stopped).toBe(true);
     });
 
     it('should broadcast updates to multiple clients', async () => {

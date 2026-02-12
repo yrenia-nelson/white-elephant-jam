@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Gift, Plus, ChevronRight } from 'lucide-react';
 
 export const Landing = () => {
-    const { connect, createGame, connectionError, clearConnectionError } = useGame();
+    const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState("");
     const [validationError, setValidationError] = useState<string | null>(null);
@@ -33,6 +33,17 @@ export const Landing = () => {
         }
         connect(normalizedGameId, normalizedName);
         window.history.pushState({}, "", `?game=${normalizedGameId}`);
+    };
+
+    const handleDemo = async () => {
+        clearConnectionError();
+        setValidationError(null);
+        const normalizedName = name.trim();
+        if (!normalizedName) {
+            setValidationError("Enter your name to start demo mode.");
+            return;
+        }
+        await startDemoGame(normalizedName);
     };
 
     useEffect(() => {
@@ -92,6 +103,14 @@ export const Landing = () => {
                         >
                             <Plus className="w-5 h-5" />
                             Create New Game
+                        </button>
+                        <button
+                            onClick={handleDemo}
+                            disabled={!name.trim()}
+                            className="btn-secondary w-full"
+                        >
+                            <Plus className="w-5 h-5" />
+                            Start Demo Mode
                         </button>
 
                         <div className="relative py-4">

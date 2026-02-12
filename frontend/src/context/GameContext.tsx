@@ -9,6 +9,8 @@ interface GameContextType {
     connect: (gameId: string, name: string) => void;
     joinGame: (name: string) => void;
     createGame: () => Promise<string>;
+    startDemoGame: (name: string) => Promise<void>;
+    stopDemoGame: () => void;
     sendAction: (action: any) => void;
     isConnected: boolean;
     connectionError: string | null;
@@ -48,6 +50,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const heartbeatRef = useRef<number | null>(null);
     const gameIdRef = useRef<string | null>(null);
     const intentionalCloseRef = useRef(false);
+    const pendingStartDemoRef = useRef(false);
 
     const connect = (gameId: string, name: string) => {
         if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
@@ -99,6 +102,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setLocalPlayerId(data.playerId || null);
                     if (data.playerToken && gameIdRef.current) {
                         localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
+                    }
+                    if (pendingStartDemoRef.current) {
+                        pendingStartDemoRef.current = false;
+                        ws.send(JSON.stringify({ type: "START_DEMO" }));
                     }
                 } else if (data.type === "ERROR") {
                     const message = data.message || "Unable to process action.";
@@ -163,6 +170,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // This is handled in connect for now
     };
 
+    const startDemoGame = async (name: string) => {
+        const gameId = await createGame();
+        pendingStartDemoRef.current = true;
+        connect(gameId, name);
+        window.history.pushState({}, "", `?game=${gameId}`);
+    };
+
+    const stopDemoGame = () => {
+        sendAction({ type: "STOP_DEMO" });
+    };
+
     const clearConnectionError = () => {
         setConnectionError(null);
     };
@@ -187,7 +205,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, startDemoGame, stopDemoGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
             {children}
         </GameContext.Provider>
     );

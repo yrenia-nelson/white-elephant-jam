@@ -2,6 +2,7 @@
 export type Player = {
     id: string;
     name: string;
+    isBot?: boolean;
 };
 
 export type Gift = {
@@ -28,7 +29,9 @@ export type GameEventType =
     | "FORCED_NEXT_TURN"
     | "FORCED_END_GAME"
     | "CO_ADMIN_UPDATED"
-    | "SEAT_RELEASED";
+    | "SEAT_RELEASED"
+    | "DEMO_STARTED"
+    | "DEMO_STOPPED";
 
 export type GameEvent = {
     id: string;
@@ -56,9 +59,9 @@ export class GameLogic {
         return crypto.randomUUID();
     }
 
-    addPlayer(id: string, name: string) {
+    addPlayer(id: string, name: string, isBot = false) {
         if (this.players.has(id)) return;
-        this.players.set(id, { id, name });
+        this.players.set(id, isBot ? { id, name, isBot: true } : { id, name });
         if (!this.adminId) {
             this.adminId = id;
         }

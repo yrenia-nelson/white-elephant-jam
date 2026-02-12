@@ -24,6 +24,14 @@ This starts:
 
 Press `Ctrl+C` once to stop and tear down both processes.
 
+## Demo mode (single player)
+
+You can now start a one-player exhibition game from the landing page with `Start Demo Mode`.
+
+- It creates bot players and starts immediately.
+- Bot turns are automated by the backend Durable Object (alarm-driven), not by the browser.
+- If all human players disconnect, demo autoplay stops automatically.
+
 ## Notes
 
 - The orchestration script is at `scripts/dev-e2e.sh`.

@@ -1,6 +1,7 @@
 export type Player = {
     id: string;
     name: string;
+    isBot?: boolean;
     hasGift?: boolean;
     isAdmin?: boolean;
     isCoAdmin?: boolean;
@@ -36,4 +37,6 @@ export type GameState = {
     adminId?: string | null;
     coAdminIds?: string[];
     connectedPlayerIds?: string[];
+    demoMode?: boolean;
+    demoStopReason?: string | null;
 };

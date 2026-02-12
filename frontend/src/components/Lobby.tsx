@@ -5,7 +5,7 @@ import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 
 export const Lobby = () => {
-    const { gameState, sendAction, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
+    const { gameState, sendAction, stopDemoGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
@@ -138,6 +138,24 @@ export const Lobby = () => {
                                     Force Start (Admin Override)
                                 </button>
                             )}
+                            {canManage && gameState.demoMode && (
+                                <button
+                                    onClick={stopDemoGame}
+                                    className="w-full py-2 rounded-xl font-bold text-sm bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
+                                >
+                                    Stop Demo Autoplay
+                                </button>
+                            )}
+                            {gameState.demoMode && (
+                                <p className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                                    Demo mode is active. Bots will take turns automatically.
+                                </p>
+                            )}
+                            {!gameState.demoMode && gameState.demoStopReason && (
+                                <p className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                                    {gameState.demoStopReason}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -231,6 +249,9 @@ export const Lobby = () => {
                                             <span className={`font-semibold ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                 {p.name} {p.id === playerId && "(You)"}
                                             </span>
+                                            {p.isBot && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>
+                                            )}
                                             <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${connectedPlayers.has(p.id)
                                                 ? "bg-festive-green/10 text-festive-green"
                                                 : "bg-gray-200 text-gray-500"

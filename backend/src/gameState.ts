@@ -8,6 +8,30 @@ interface Env {
 // Keep sessions recoverable through typical mobile/background timer throttling.
 // Short values cause false "already connected" conflicts during normal idle banter.
 const STALE_SESSION_MS = 7 * 60 * 1000;
+const DEMO_BOT_COUNT = 4;
+const DEMO_STEP_DELAY_MS = 2200;
+const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
+    { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
+    { name: "Velvet Vixen", gift: "A faux-fur blanket with dramatic pom-poms" },
+    { name: "Neon Nutcracker", gift: "A tiny disco ball and a battery-powered fog machine" },
+    { name: "Professor Peppermint", gift: "A hot cocoa chemistry kit with edible glitter" },
+    { name: "Auntie Avalanche", gift: "A snow globe that plays thunderously loud jingle bells" },
+    { name: "Midnight Mistletoe", gift: "A mystery cocktail shaker with disco recipe cards" },
+    { name: "Sir Sparkle", gift: "A rhinestone-studded oven mitt set" },
+    { name: "Holiday Howler", gift: "A plush wolf that howls when you clap" },
+    { name: "Cocoa Comet", gift: "A deluxe marshmallow toasting wand" },
+    { name: "Glacier Glam", gift: "A wearable blanket shaped like a royal cape" },
+    { name: "Bells McGee", gift: "A doorbell that sings festive jingles" },
+    { name: "Jazzy Juniper", gift: "A retro vinyl of synthwave holiday covers" },
+];
+const DEMO_HUMAN_GIFT_TEMPLATES = [
+    "a velvet mystery box with questionable rattling sounds",
+    "a premium snack crate labeled \"For Champions Only\"",
+    "a glow-in-the-dark puzzle no one asked for but everyone wants",
+    "a dramatic mug that changes color when filled with cocoa",
+    "a fuzzy blanket burrito kit",
+    "a tiny trophy for surviving family game night",
+];
 
 type SessionInfo = {
     ws: WebSocket;
@@ -21,16 +45,20 @@ export class GameState extends DurableObject {
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
+    demoMode: boolean = false;
+    demoStopReason: string | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
         this.game = new GameLogic();
         this.ctx.blockConcurrencyWhile(async () => {
-            let stored = await this.ctx.storage.get<any>("game_state");
+            const stored = await this.ctx.storage.get<any>("game_state");
             if (stored) {
                 if (stored.game) {
                     this.game.fromState(stored.game);
                     this.playerTokens = new Map(stored.playerTokens ?? []);
+                    this.demoMode = !!stored.demoMode;
+                    this.demoStopReason = stored.demoStopReason ?? null;
                 } else {
                     // Backward compatibility for old state shape
                     this.game.fromState(stored);
@@ -43,7 +71,7 @@ export class GameState extends DurableObject {
         });
     }
 
-    async fetch(request: Request): Promise<Response> {
+    async fetch(_request: Request): Promise<Response> {
         const webSocketPair = new WebSocketPair();
         const [client, server] = Object.values(webSocketPair);
 
@@ -64,7 +92,7 @@ export class GameState extends DurableObject {
         }
     }
 
-    async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
+    async webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
         console.log(`WebSocket closed: ${code} ${reason}`);
         // Remove from sessions Map
         for (const [id, session] of this.sessions) {
@@ -73,7 +101,17 @@ export class GameState extends DurableObject {
                 break;
             }
         }
+
+        if (this.demoMode && !this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
         this.broadcastState();
+    }
+
+    async alarm() {
+        await this.runDemoTurnFromAlarm();
     }
 
     private now(): number {
@@ -106,6 +144,172 @@ export class GameState extends DurableObject {
         return crypto.randomUUID();
     }
 
+    private isBotPlayer(playerId: string | null | undefined): boolean {
+        if (!playerId) return false;
+        return !!this.game.players.get(playerId)?.isBot;
+    }
+
+    private hasConnectedHumanSession(): boolean {
+        for (const playerId of this.sessions.keys()) {
+            if (!this.isBotPlayer(playerId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private uniqueName(baseName: string): string {
+        let candidate = baseName;
+        let suffix = 2;
+        const existing = new Set(Array.from(this.game.players.values()).map((p) => p.name.toLowerCase()));
+        while (existing.has(candidate.toLowerCase())) {
+            candidate = `${baseName} ${suffix}`;
+            suffix += 1;
+        }
+        return candidate;
+    }
+
+    private randomItem<T>(items: T[]): T {
+        return items[Math.floor(Math.random() * items.length)];
+    }
+
+    private addDemoBotsAndGifts() {
+        const availableProfiles = [...DEMO_BOT_PROFILES];
+        for (let i = 1; i <= DEMO_BOT_COUNT; i++) {
+            const botId = crypto.randomUUID();
+            const selectedProfile = availableProfiles.length > 0
+                ? availableProfiles.splice(Math.floor(Math.random() * availableProfiles.length), 1)[0]
+                : { name: `Chaos Elf ${i}`, gift: "A suspiciously noisy mystery bundle" };
+            const botName = this.uniqueName(selectedProfile.name);
+            const normalizedGift = selectedProfile.gift.toLowerCase();
+            const giftAlreadyExists = this.game.gifts.some((gift) => gift.description.toLowerCase() === normalizedGift);
+            const giftDescription = giftAlreadyExists ? `${selectedProfile.gift} (${botName})` : selectedProfile.gift;
+            this.game.addPlayer(botId, botName, true);
+            this.game.addGift(giftDescription, botId);
+        }
+    }
+
+    private ensureHumanHasGift(humanPlayerId: string) {
+        const alreadySubmitted = this.game.gifts.some((gift) => gift.submittedById === humanPlayerId);
+        if (alreadySubmitted) return;
+
+        const humanName = this.game.players.get(humanPlayerId)?.name ?? "Player";
+        const giftTemplate = this.randomItem(DEMO_HUMAN_GIFT_TEMPLATES);
+        this.game.addGift(`${humanName} brought ${giftTemplate}`, humanPlayerId);
+    }
+
+    private startDemo(requesterId: string) {
+        if (this.game.status !== "LOBBY") {
+            throw new Error("Demo mode can only start from the lobby.");
+        }
+        if (!this.game.players.has(requesterId)) {
+            throw new Error("Player not found.");
+        }
+        if (!this.game.canManage(requesterId)) {
+            throw new Error("Only admin or co-admin can start demo mode.");
+        }
+
+        this.demoMode = true;
+        this.demoStopReason = null;
+
+        this.ensureHumanHasGift(requesterId);
+        this.addDemoBotsAndGifts();
+        const botIds = Array.from(this.game.players.values())
+            .filter((player) => player.isBot)
+            .map((player) => player.id);
+        const humanIds = Array.from(this.game.players.values())
+            .filter((player) => !player.isBot)
+            .map((player) => player.id);
+        this.game.startGame([...botIds, ...humanIds], requesterId, true);
+
+        const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
+        this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
+    }
+
+    private async stopDemoInternal(reason: string, actorId: string | null = null) {
+        if (!this.demoMode) return;
+
+        this.demoMode = false;
+        this.demoStopReason = reason;
+        await this.ctx.storage.deleteAlarm();
+
+        const actorName = actorId ? (this.game.players.get(actorId)?.name ?? "A player") : null;
+        const message = actorName
+            ? `${actorName} stopped demo mode. ${reason}`
+            : `Demo mode stopped. ${reason}`;
+        this.game.recordEvent("DEMO_STOPPED", message, actorId);
+
+        await this.persistState();
+        this.broadcastState();
+    }
+
+    private async persistState() {
+        await this.ctx.storage.put("game_state", {
+            game: this.game.toState(),
+            playerTokens: Array.from(this.playerTokens.entries()),
+            demoMode: this.demoMode,
+            demoStopReason: this.demoStopReason,
+        });
+    }
+
+    private async syncDemoDriver() {
+        if (!this.demoMode) {
+            await this.ctx.storage.deleteAlarm();
+            return;
+        }
+
+        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") {
+            await this.stopDemoInternal("The game is no longer active.");
+            return;
+        }
+
+        if (!this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
+        if (!this.isBotPlayer(this.game.activePlayerId)) {
+            await this.ctx.storage.deleteAlarm();
+            return;
+        }
+
+        await this.ctx.storage.setAlarm(this.now() + DEMO_STEP_DELAY_MS);
+    }
+
+    private async runDemoTurnFromAlarm() {
+        if (!this.demoMode) return;
+        if (!this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
+        const activePlayerId = this.game.activePlayerId;
+        if (!this.isBotPlayer(activePlayerId) || !activePlayerId) {
+            await this.ctx.storage.deleteAlarm();
+            return;
+        }
+
+        if (this.game.status === "FINAL_STEAL") {
+            this.game.passFinalSteal(activePlayerId);
+        } else if (this.game.status === "PLAYING") {
+            const stealable = this.game.gifts.filter(
+                (gift) => gift.isUnwrapped && gift.ownerId && gift.ownerId !== activePlayerId && gift.stealsLeft > 0
+            );
+            if (stealable.length > 0) {
+                this.game.stealGift(activePlayerId, stealable[0].id);
+            } else {
+                const wrapped = this.game.gifts.find((gift) => !gift.isUnwrapped && !gift.ownerId);
+                if (wrapped) {
+                    this.game.unwrapGift(activePlayerId, wrapped.id);
+                }
+            }
+        }
+
+        await this.persistState();
+        this.broadcastState();
+        await this.syncDemoDriver();
+    }
+
     async handleAction(ws: WebSocket, action: any) {
         let playerId: string | undefined = this.findPlayerIdBySocket(ws);
         if (playerId) {
@@ -116,6 +320,8 @@ export class GameState extends DurableObject {
             const requiresBoundSession = new Set([
                 "START_GAME",
                 "FORCE_START",
+                "START_DEMO",
+                "STOP_DEMO",
                 "SET_CO_ADMIN",
                 "RELEASE_SEAT",
                 "FORCE_NEXT_TURN",
@@ -132,7 +338,7 @@ export class GameState extends DurableObject {
             }
 
             switch (action.type) {
-                case "JOIN":
+                case "JOIN": {
                     const requestedName = typeof action.name === "string" ? action.name.trim() : "";
                     if (!requestedName) {
                         throw new Error("Name is required to join");
@@ -207,6 +413,7 @@ export class GameState extends DurableObject {
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
                     ws.send(JSON.stringify({ type: "JOINED", playerId, playerToken }));
                     break;
+                }
                 case "PING":
                     if (playerId) {
                         this.touchSession(playerId);
@@ -223,6 +430,21 @@ export class GameState extends DurableObject {
                     if (playerId) {
                         this.game.startGame(action.turnOrder, playerId, true);
                         console.log("Game force-started!");
+                    }
+                    break;
+                case "START_DEMO":
+                    if (playerId) {
+                        this.startDemo(playerId);
+                        console.log("Demo mode started!");
+                    }
+                    break;
+                case "STOP_DEMO":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) {
+                            throw new Error("Only admin or co-admin can stop demo mode.");
+                        }
+                        await this.stopDemoInternal("Stopped by admin.", playerId);
+                        return;
                     }
                     break;
                 case "SET_CO_ADMIN":
@@ -300,12 +522,9 @@ export class GameState extends DurableObject {
                     throw new Error("Unsupported action type");
             }
 
-            // Persist state
-            await this.ctx.storage.put("game_state", {
-                game: this.game.toState(),
-                playerTokens: Array.from(this.playerTokens.entries())
-            });
+            await this.persistState();
             this.broadcastState();
+            await this.syncDemoDriver();
         } catch (e) {
             const message = (e as Error).message;
             if (
@@ -329,7 +548,9 @@ export class GameState extends DurableObject {
     broadcastState() {
         const state = {
             ...this.game.getState(),
-            connectedPlayerIds: Array.from(this.sessions.keys())
+            connectedPlayerIds: Array.from(this.sessions.keys()),
+            demoMode: this.demoMode,
+            demoStopReason: this.demoStopReason,
         };
         const message = JSON.stringify({ type: "STATE_UPDATE", state });
         console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${state.players.length}`);
