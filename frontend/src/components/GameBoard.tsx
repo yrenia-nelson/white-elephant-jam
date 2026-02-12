@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, isAdmin, isCoAdmin } = useGame();
+    const { gameState, playerId, sendAction, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
 
     if (!gameState) return null;
 
@@ -87,9 +87,16 @@ export const GameBoard = () => {
     }
 
     return (
-        <div className="min-h-screen bg-festive-snowflake pb-20">
+        <div className="min-h-screen bg-festive-white pb-20">
             {/* Header / Stats Overlay */}
             <header className="sticky top-0 z-50 glass border-b border-white/20 px-6 py-4 mb-8">
+                {!isConnected && (
+                    <div className="max-w-7xl mx-auto mb-3">
+                        <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                            {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
+                        </p>
+                    </div>
+                )}
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 bg-festive-red rounded-xl flex items-center justify-center text-white shadow-lg rotate-3">
@@ -133,7 +140,7 @@ export const GameBoard = () => {
                         </motion.button>
                     )}
 
-                    <div className="hidden lg:flex items-center gap-2 text-sm text-gray-400">
+                    <div className="hidden lg:flex items-center gap-2 text-sm text-gray-600">
                         <Users className="w-4 h-4" />
                         <span className="font-bold">{gameState.players.length} Players Playing</span>
                     </div>
@@ -167,7 +174,7 @@ export const GameBoard = () => {
                                 <Zap className="w-7 h-7 text-festive-gold" />
                                 Stealable Treasures
                             </h3>
-                            <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
+                            <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
                                 <Info className="w-4 h-4" />
                                 {unwrappedGifts.length} items revealed
                             </div>
@@ -176,7 +183,7 @@ export const GameBoard = () => {
                         <div className="flex flex-wrap gap-6 justify-center lg:justify-start">
                             {unwrappedGifts.length === 0 ? (
                                 <div className="w-full py-16 text-center border-4 border-dashed border-gray-100 rounded-3xl">
-                                    <p className="text-gray-300 font-bold text-lg">No gifts revealed yet. Time to unwrap!</p>
+                                    <p className="text-gray-600 font-bold text-lg">No gifts revealed yet. Time to unwrap!</p>
                                 </div>
                             ) : (
                                 unwrappedGifts.map(gift => {

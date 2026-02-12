@@ -47,6 +47,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const wsRef = useRef<WebSocket | null>(null);
     const heartbeatRef = useRef<number | null>(null);
     const gameIdRef = useRef<string | null>(null);
+    const intentionalCloseRef = useRef(false);
 
     const connect = (gameId: string, name: string) => {
         if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
@@ -65,6 +66,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setConnectionError(null);
         setActionError(null);
+        intentionalCloseRef.current = false;
 
         gameIdRef.current = gameId.trim();
         const wsUrl = resolveWsUrl(gameId);
@@ -74,6 +76,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.log('Connected');
             setIsConnected(true);
             setConnectionError(null);
+            intentionalCloseRef.current = false;
             const storedToken = localStorage.getItem(`white_elephant_token_${gameId}`) || "";
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
@@ -109,6 +112,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setLocalPlayerId(null);
                         setIsConnected(false);
                         wsRef.current = null;
+                        intentionalCloseRef.current = true;
                         if (heartbeatRef.current !== null) {
                             window.clearInterval(heartbeatRef.current);
                             heartbeatRef.current = null;
@@ -123,6 +127,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
         };
 
+        ws.onerror = () => {
+            setConnectionError("Could not reach the server. Check your connection and try again.");
+        };
+
         ws.onclose = () => {
             console.log('Disconnected');
             setIsConnected(false);
@@ -130,6 +138,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (heartbeatRef.current !== null) {
                 window.clearInterval(heartbeatRef.current);
                 heartbeatRef.current = null;
+            }
+            if (intentionalCloseRef.current) {
+                intentionalCloseRef.current = false;
+                return;
+            }
+            if (gameIdRef.current) {
+                setConnectionError("Connection lost. Rejoin this game from the link or refresh to reconnect.");
             }
         };
 
@@ -162,6 +177,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             wsRef.current.send(JSON.stringify(action));
         } else {
             console.warn("WS not connected, cannot send");
+            setActionError("You are disconnected. Rejoin the game before sending actions.");
         }
     };
 

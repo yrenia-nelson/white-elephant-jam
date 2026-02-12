@@ -7,20 +7,32 @@ export const Landing = () => {
     const { connect, createGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState("");
+    const [validationError, setValidationError] = useState<string | null>(null);
 
     const handleCreate = async () => {
         clearConnectionError();
-        if (!name) return alert("Enter name");
+        setValidationError(null);
+        const normalizedName = name.trim();
+        if (!normalizedName) {
+            setValidationError("Enter your name to create a game.");
+            return;
+        }
         const gameId = await createGame();
-        connect(gameId, name);
+        connect(gameId, normalizedName);
         window.history.pushState({}, "", `?game=${gameId}`);
     };
 
     const handleJoin = () => {
         clearConnectionError();
-        if (!name || !joinId) return alert("Enter name and game ID");
-        connect(joinId, name);
-        window.history.pushState({}, "", `?game=${joinId}`);
+        setValidationError(null);
+        const normalizedName = name.trim();
+        const normalizedGameId = joinId.trim();
+        if (!normalizedName || !normalizedGameId) {
+            setValidationError("Enter both your name and game ID to join.");
+            return;
+        }
+        connect(normalizedGameId, normalizedName);
+        window.history.pushState({}, "", `?game=${normalizedGameId}`);
     };
 
     useEffect(() => {
@@ -32,24 +44,7 @@ export const Landing = () => {
     }, []);
 
     return (
-        <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden">
-            {/* Animated snowflakes background */}
-            {[...Array(20)].map((_, i) => (
-                <div
-                    key={i}
-                    className="snowflake"
-                    style={{
-                        left: `${Math.random() * 100}%`,
-                        animationDuration: `${Math.random() * 10 + 5}s`,
-                        animationDelay: `${Math.random() * 5}s`,
-                        opacity: Math.random() * 0.5 + 0.3,
-                        fontSize: `${Math.random() * 20 + 10}px`
-                    }}
-                >
-                    ❄
-                </div>
-            ))}
-
+        <div className="relative min-h-screen flex items-center justify-center p-4">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -73,12 +68,16 @@ export const Landing = () => {
 
                 <div className="glass p-8 rounded-3xl space-y-6">
                     <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2 ml-1">Your Name</label>
+                        <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2 ml-1">Your Name</label>
                         <input
+                            id="player-name"
+                            name="player-name"
+                            autoComplete="name"
                             className="input-field"
                             value={name}
                             onChange={e => {
                                 clearConnectionError();
+                                setValidationError(null);
                                 setName(e.target.value);
                             }}
                             placeholder="e.g. Jolly Nick"
@@ -88,6 +87,7 @@ export const Landing = () => {
                     <div className="space-y-4">
                         <button
                             onClick={handleCreate}
+                            disabled={!name.trim()}
                             className="btn-primary w-full"
                         >
                             <Plus className="w-5 h-5" />
@@ -104,26 +104,37 @@ export const Landing = () => {
                         </div>
 
                         <div className="flex gap-2">
+                            <label htmlFor="game-id" className="sr-only">Game ID</label>
                             <input
+                                id="game-id"
+                                name="game-id"
                                 className="input-field flex-1"
                                 value={joinId}
                                 onChange={e => {
                                     clearConnectionError();
+                                    setValidationError(null);
                                     setJoinId(e.target.value);
                                 }}
                                 placeholder="Game ID"
+                                onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
                             />
                             <button
                                 onClick={handleJoin}
                                 className="btn-secondary px-6"
+                                disabled={!name.trim() || !joinId.trim()}
                             >
                                 <ChevronRight className="w-5 h-5" />
                                 Join
                             </button>
                         </div>
 
+                        {validationError && (
+                            <p role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                                {validationError}
+                            </p>
+                        )}
                         {connectionError && (
-                            <p className="text-sm font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                            <p role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
                                 {connectionError}
                             </p>
                         )}

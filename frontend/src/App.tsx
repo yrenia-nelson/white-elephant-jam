@@ -5,9 +5,9 @@ import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
 
 const GameContainer = () => {
-    const { gameState, isConnected } = useGame();
+    const { gameState } = useGame();
 
-    if (!isConnected || !gameState) {
+    if (!gameState) {
         return <Landing />;
     }
 

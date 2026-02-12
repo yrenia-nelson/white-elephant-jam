@@ -5,9 +5,10 @@ import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 
 export const Lobby = () => {
-    const { gameState, sendAction, playerId, isAdmin, isCoAdmin, actionError, clearActionError } = useGame();
+    const { gameState, sendAction, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
+    const [copyError, setCopyError] = useState<string | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
@@ -52,11 +53,16 @@ export const Lobby = () => {
         sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
 
-    const copyGameId = () => {
+    const copyGameId = async () => {
         const gameId = new URLSearchParams(window.location.search).get("game") || "";
-        navigator.clipboard.writeText(gameId);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
+        try {
+            await navigator.clipboard.writeText(gameId);
+            setCopyError(null);
+        } catch {
+            setCopyError("Could not copy automatically. Select the Game ID and copy it manually.");
+        }
     };
 
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
@@ -72,6 +78,11 @@ export const Lobby = () => {
             >
                 {/* Left Column: Info & Start */}
                 <div className="md:col-span-2 space-y-6">
+                    {!isConnected && (
+                        <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                            {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
+                        </p>
+                    )}
                     <div className="card-festive">
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="text-2xl font-bold text-festive-red">Game Lobby</h2>
@@ -88,6 +99,8 @@ export const Lobby = () => {
                                     {new URLSearchParams(window.location.search).get("game")}
                                     <button
                                         onClick={copyGameId}
+                                        aria-label="Copy game ID"
+                                        title="Copy game ID"
                                         className="text-festive-gold hover:scale-110 transition-transform"
                                     >
                                         {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5" />}
@@ -134,7 +147,9 @@ export const Lobby = () => {
                             Add Your Gift
                         </h3>
                         <div className="space-y-3">
+                            <label htmlFor="gift-description" className="sr-only">Gift description</label>
                             <input
+                                id="gift-description"
                                 className="input-field"
                                 value={giftDesc}
                                 onChange={e => setGiftDesc(e.target.value)}
@@ -144,6 +159,7 @@ export const Lobby = () => {
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     onClick={handleSaveGift}
+                                    disabled={!giftDesc.trim()}
                                     className="btn-secondary w-full col-span-2 md:col-span-1"
                                 >
                                     <Plus className="w-5 h-5" />
@@ -168,6 +184,11 @@ export const Lobby = () => {
                             {actionError && (
                                 <p className="text-xs text-center text-festive-red font-semibold">
                                     {actionError}
+                                </p>
+                            )}
+                            {copyError && (
+                                <p className="text-xs text-center text-festive-red font-semibold">
+                                    {copyError}
                                 </p>
                             )}
                             <p className="text-xs text-center text-gray-400">

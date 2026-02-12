@@ -1,4 +1,4 @@
-import { Gift as GiftIcon, Sparkles, Snowflake } from 'lucide-react';
+import { Gift as GiftIcon, Sparkles } from 'lucide-react';
 import { Gift } from '../types';
 import { motion } from 'framer-motion';
 
@@ -13,16 +13,19 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
     const isUnwrapped = gift.isUnwrapped;
 
     return (
-        <motion.div
+        <motion.button
+            type="button"
             layout
             layoutId={gift.id}
             whileHover={canInteract ? { scale: 1.05, rotate: 1 } : {}}
             whileTap={canInteract ? { scale: 0.95 } : {}}
+            disabled={!canInteract}
+            aria-label={canInteract ? actionLabel : "Gift not interactable right now"}
             className={`relative w-48 h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
-                ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20"
-                : "border-gray-100 bg-gray-50 opacity-90"
+                ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-festive-gold focus-visible:ring-offset-2"
+                : "cursor-not-allowed border-gray-100 bg-gray-50 opacity-90"
                 }`}
-            onClick={() => canInteract && onClick()}
+            onClick={onClick}
         >
             {isUnwrapped ? (
                 <div className="flex flex-col items-center gap-3">
@@ -30,27 +33,23 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                         <Sparkles className="w-8 h-8" />
                     </div>
                     <div>
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Opened Gift</p>
+                        <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>
                         <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2">
                             {gift.description}
                         </h4>
                     </div>
                     <div className={`mt-2 px-3 py-1 rounded-full text-[10px] font-bold ${gift.stealsLeft > 0 ? "bg-festive-gold/10 text-festive-gold" : "bg-red-100 text-red-500"}`}>
-                        {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "Frozen! ❄️"}
+                        {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "Locked"}
                     </div>
                 </div>
             ) : (
                 <div className="flex flex-col items-center gap-4">
-                    <motion.div
-                        animate={{ rotate: [0, -5, 5, 0] }}
-                        transition={{ repeat: Infinity, duration: 3 }}
-                        className="text-festive-red"
-                    >
+                    <div className="text-festive-red">
                         <GiftIcon className="w-20 h-20 drop-shadow-md" />
-                    </motion.div>
+                    </div>
                     <div className="space-y-1">
-                        <p className="font-display font-black text-2xl text-festive-red/20 tracking-taller">? ? ?</p>
-                        <p className="text-[10px] uppercase font-bold text-gray-300 tracking-widest">Wrapped</p>
+                        <p className="font-display font-black text-2xl text-festive-red/50 tracking-taller">? ? ?</p>
+                        <p className="text-[10px] uppercase font-bold text-gray-500 tracking-widest">Wrapped</p>
                     </div>
                 </div>
             )}
@@ -64,12 +63,6 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                     {actionLabel}
                 </motion.div>
             )}
-
-            {!isUnwrapped && (
-                <div className="absolute top-2 right-2 text-festive-gold/20">
-                    <Snowflake className="w-5 h-5" />
-                </div>
-            )}
-        </motion.div>
+        </motion.button>
     );
 };
