@@ -5,6 +5,11 @@ interface Env {
     GAME_STATE: DurableObjectNamespace<GameState>;
 }
 
+// Durable Object storage is persistent and has no built-in TTL. We implement an
+// explicit expiry so completed/abandoned games don't accumulate forever.
+const ACTIVE_GAME_IDLE_TTL_MS = 24 * 60 * 60 * 1000;
+const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
+
 // Keep sessions recoverable through typical mobile/background timer throttling.
 // Short values cause false "already connected" conflicts during normal idle banter.
 const STALE_SESSION_MS = 7 * 60 * 1000;
@@ -38,6 +43,11 @@ type SessionInfo = {
     lastSeen: number;
 };
 
+type PersistedMeta = {
+    lastActivityAt: number;
+    expiresAt: number;
+};
+
 export class GameState extends DurableObject {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
@@ -47,24 +57,44 @@ export class GameState extends DurableObject {
     initialized: boolean = false;
     demoMode: boolean = false;
     demoStopReason: string | null = null;
+    lastActivityAt: number = 0;
+    expiresAt: number = 0;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
         this.game = new GameLogic();
         this.ctx.blockConcurrencyWhile(async () => {
-            const stored = await this.ctx.storage.get<any>("game_state");
+            let stored = await this.ctx.storage.get<any>("game_state");
+            const storedExpiresAt = stored?.meta?.expiresAt;
+            if (typeof storedExpiresAt === "number" && Number.isFinite(storedExpiresAt) && storedExpiresAt <= Date.now()) {
+                // If this game is past its expiry, wipe persistent state so the ID can be reused.
+                await this.ctx.storage.deleteAll();
+                await this.ctx.storage.deleteAlarm();
+                stored = null;
+            }
             if (stored) {
                 if (stored.game) {
                     this.game.fromState(stored.game);
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
+                    const meta = stored.meta as PersistedMeta | undefined;
+                    if (meta && typeof meta.lastActivityAt === "number" && typeof meta.expiresAt === "number") {
+                        this.lastActivityAt = meta.lastActivityAt;
+                        this.expiresAt = meta.expiresAt;
+                    }
                 } else {
                     // Backward compatibility for old state shape
                     this.game.fromState(stored);
                 }
                 this.lastStatus = this.game.status;
                 this.lastActivePlayerId = this.game.activePlayerId;
+            }
+
+            if (!this.lastActivityAt || !this.expiresAt) {
+                const now = Date.now();
+                this.lastActivityAt = now;
+                this.expiresAt = now + ACTIVE_GAME_IDLE_TTL_MS;
             }
             this.initialized = true;
             console.log(`GameState instance loaded for ID: ${ctx.id.toString()}. Players: ${this.game.players.size}`);
@@ -111,11 +141,70 @@ export class GameState extends DurableObject {
     }
 
     async alarm() {
-        await this.runDemoTurnFromAlarm();
+        const now = this.now();
+
+        // Expire storage for idle games. We only delete when there are no connected sessions.
+        if (!this.demoMode && this.sessions.size === 0 && this.expiresAt > 0 && now >= this.expiresAt) {
+            await this.expireGame("Expired due to inactivity.");
+            return;
+        }
+
+        if (this.shouldDriveDemoBots()) {
+            await this.runDemoTurnFromAlarm();
+            return;
+        }
+
+        await this.scheduleAlarm();
     }
 
     private now(): number {
         return Date.now();
+    }
+
+    private currentTtlMs(): number {
+        return this.game.status === "ENDED" ? ENDED_GAME_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
+    }
+
+    private shouldDriveDemoBots(): boolean {
+        if (!this.demoMode) return false;
+        if (!this.hasConnectedHumanSession()) return false;
+        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") return false;
+        return this.isBotPlayer(this.game.activePlayerId);
+    }
+
+    private async scheduleAlarm() {
+        // Single DO alarm drives BOTH demo autoplay and TTL expiry.
+        const now = this.now();
+        const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
+        const demoAt = this.shouldDriveDemoBots() ? now + DEMO_STEP_DELAY_MS : null;
+        const next = demoAt !== null ? Math.min(demoAt, expiryAt) : expiryAt;
+        await this.ctx.storage.setAlarm(next);
+    }
+
+    private async expireGame(reason: string) {
+        // Close any lingering sockets (normally there are none when we expire).
+        for (const session of this.sessions.values()) {
+            try {
+                session.ws.close(4000, reason);
+            } catch {
+                // Ignore close errors.
+            }
+        }
+        this.sessions.clear();
+
+        // Delete persistent state so storage cost doesn't accumulate forever.
+        await this.ctx.storage.deleteAll();
+        await this.ctx.storage.deleteAlarm();
+
+        // Reset in-memory state so subsequent messages don't interact with stale objects.
+        this.game = new GameLogic();
+        this.playerTokens.clear();
+        this.demoMode = false;
+        this.demoStopReason = null;
+        this.lastStatus = "LOBBY";
+        this.lastActivePlayerId = null;
+        this.lastActivityAt = 0;
+        this.expiresAt = 0;
     }
 
     private findPlayerIdBySocket(ws: WebSocket): string | undefined {
@@ -231,7 +320,6 @@ export class GameState extends DurableObject {
 
         this.demoMode = false;
         this.demoStopReason = reason;
-        await this.ctx.storage.deleteAlarm();
 
         const actorName = actorId ? (this.game.players.get(actorId)?.name ?? "A player") : null;
         const message = actorName
@@ -244,17 +332,25 @@ export class GameState extends DurableObject {
     }
 
     private async persistState() {
+        const now = this.now();
+        this.lastActivityAt = now;
+        this.expiresAt = now + this.currentTtlMs();
         await this.ctx.storage.put("game_state", {
             game: this.game.toState(),
             playerTokens: Array.from(this.playerTokens.entries()),
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
+            meta: {
+                lastActivityAt: this.lastActivityAt,
+                expiresAt: this.expiresAt,
+            } satisfies PersistedMeta,
         });
+        await this.scheduleAlarm();
     }
 
     private async syncDemoDriver() {
         if (!this.demoMode) {
-            await this.ctx.storage.deleteAlarm();
+            await this.scheduleAlarm();
             return;
         }
 
@@ -269,11 +365,10 @@ export class GameState extends DurableObject {
         }
 
         if (!this.isBotPlayer(this.game.activePlayerId)) {
-            await this.ctx.storage.deleteAlarm();
+            await this.scheduleAlarm();
             return;
         }
-
-        await this.ctx.storage.setAlarm(this.now() + DEMO_STEP_DELAY_MS);
+        await this.scheduleAlarm();
     }
 
     private async runDemoTurnFromAlarm() {
