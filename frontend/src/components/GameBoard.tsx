@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
@@ -8,6 +8,8 @@ import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
+    const wrappedRef = useRef<HTMLElement | null>(null);
+    const [wrappedInView, setWrappedInView] = useState(false);
 
     if (!gameState) return null;
 
@@ -47,6 +49,21 @@ export const GameBoard = () => {
     const wrappedGridCols = wrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
     const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
     const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
+
+    useEffect(() => {
+        const el = wrappedRef.current;
+        if (!el) return;
+
+        const obs = new IntersectionObserver(
+            ([entry]) => {
+                setWrappedInView(entry.isIntersecting);
+            },
+            { threshold: 0.15 }
+        );
+
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, []);
 
     if (gameState.status === "ENDED") {
         return (
@@ -203,18 +220,17 @@ export const GameBoard = () => {
                             <p className="text-xs font-bold text-festive-red-dark">
                                 Your turn. Unwrap a gift or steal an opened one.
                             </p>
-                            <button
-                                type="button"
-                                className="text-xs font-bold px-3 py-1.5 rounded-lg bg-festive-green text-white hover:bg-festive-green/90"
-                                onClick={() => {
-                                    const el = document.getElementById('wrapped-gifts');
-                                    if (el) {
-                                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                    }
-                                }}
-                            >
-                                Jump to wrapped gifts
-                            </button>
+                            {!wrappedInView && (
+                                <button
+                                    type="button"
+                                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-festive-green text-white hover:bg-festive-green/90"
+                                    onClick={() => {
+                                        wrappedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }}
+                                >
+                                    Jump to wrapped gifts
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
@@ -267,7 +283,13 @@ export const GameBoard = () => {
                     </section>
 
                     {/* Wrapped Gifts Section */}
-                    <section id="wrapped-gifts" className="pt-6 md:pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24">
+                    <section
+                        id="wrapped-gifts"
+                        ref={(node) => {
+                            wrappedRef.current = node;
+                        }}
+                        className="pt-6 md:pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24"
+                    >
                         <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
                             <ArrowRight className="w-7 h-7 text-festive-red" />
                             Remaining Surprises

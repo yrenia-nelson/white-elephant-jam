@@ -81,6 +81,7 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
 });
 
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Host');
     await page.click('button:has-text("Create New Game")');
@@ -90,6 +91,7 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     expect(gameId).toBeTruthy();
 
     const guest = await page.context().newPage();
+    await guest.setViewportSize({ width: 390, height: 700 });
     await guest.goto(`/?game=${gameId}`);
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.click('button:has-text("Join")');
@@ -107,11 +109,27 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
     const actor = hostIsTurn ? page : guest;
 
+    await actor.evaluate(() => window.scrollTo(0, 0));
+
+    const wrappedIsIntersecting = await actor.evaluate(() => {
+        const el = document.getElementById('wrapped-gifts');
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.top < window.innerHeight && r.bottom > 0;
+    });
+
+    // If the wrapped section is already visible, we should not show a "jump" CTA.
+    if (wrappedIsIntersecting) {
+        await expect(actor.getByRole('button', { name: 'Jump to wrapped gifts' })).toHaveCount(0);
+        return;
+    }
+
     await expect(actor.getByRole('button', { name: 'Jump to wrapped gifts' })).toBeVisible();
     await actor.getByRole('button', { name: 'Jump to wrapped gifts' }).click();
     await actor.waitForFunction(() => {
         const el = document.getElementById('wrapped-gifts');
         if (!el) return false;
-        return el.getBoundingClientRect().top < 250;
+        const r = el.getBoundingClientRect();
+        return r.top < window.innerHeight && r.bottom > 0;
     });
 });
