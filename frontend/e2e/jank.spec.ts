@@ -79,6 +79,21 @@ test('Refresh with stored token auto-rejoins without manual clicking', async ({ 
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
+test('Uppercase invite param normalizes and still auto-rejoins', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    // Simulate "some app uppercased the invite" or user manually typed it.
+    await page.goto(`/?game=${String(gameId).toUpperCase()}`);
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBe(gameId);
+});
+
 test('Back button leaves the game instead of keeping a mismatched lobby', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');

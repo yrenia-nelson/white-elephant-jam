@@ -14,7 +14,8 @@ export const Lobby = () => {
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
-    const gameId = new URLSearchParams(window.location.search).get("game") || "";
+    const gameIdRaw = new URLSearchParams(window.location.search).get("game") || "";
+    const gameId = gameIdRaw.trim().toLowerCase();
     const inviteUrl = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
     const myHasSubmittedGift = !!mySubmittedGift;

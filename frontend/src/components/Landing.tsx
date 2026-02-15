@@ -42,7 +42,9 @@ export const Landing = () => {
         return g;
     });
     const [validationError, setValidationError] = useState<string | null>(null);
-    const urlGameId = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+    const urlGameIdRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+    const urlGameId = normalizeGameId(urlGameIdRaw);
+    const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
 
     const handleCreate = async () => {
         clearConnectionError();
@@ -94,8 +96,13 @@ export const Landing = () => {
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
-        const g = params.get("game");
-        if (g) {
+        const gRaw = params.get("game")?.trim() || "";
+        const g = normalizeGameId(gRaw);
+        if (g && isValidGameId(g)) {
+            if (gRaw && gRaw !== g) {
+                // Canonicalize the URL so tokens/session markers match and sharing links stays consistent.
+                window.history.replaceState({}, "", `?game=${encodeURIComponent(g)}`);
+            }
             setJoinId((prev) => prev || g);
             // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
             const storedName = name.trim();
@@ -155,7 +162,7 @@ export const Landing = () => {
                             }}
                             placeholder="e.g. Jolly Nick"
                         />
-                        {urlGameId && (
+                        {inviteLooksValid && (
                             <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2 px-1">
                                 Invite detected. Enter your name and press Enter to join.
                             </p>

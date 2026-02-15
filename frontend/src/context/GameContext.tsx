@@ -122,8 +122,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     useEffect(() => {
         const onPopState = () => {
-            const urlGameId = new URLSearchParams(window.location.search).get("game")?.trim() || "";
-            const currentGameId = gameIdRef.current?.trim() || "";
+            const urlGameId = normalizeGameId(new URLSearchParams(window.location.search).get("game")?.trim() || "");
+            const currentGameId = normalizeGameId(gameIdRef.current?.trim() || "");
             if (!currentGameId) return;
 
             // If the URL no longer points at the game we're connected to, reset to landing.
