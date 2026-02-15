@@ -56,6 +56,8 @@ export const Lobby = () => {
     };
 
     const handleForceStart = () => {
+        const ok = window.confirm("Force start the game now? This should only be used for recovery.");
+        if (!ok) return;
         sendAction({ type: "FORCE_START" });
     };
 

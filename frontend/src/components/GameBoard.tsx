@@ -34,6 +34,8 @@ export const GameBoard = () => {
     };
 
     const handleForceEndGame = () => {
+        const ok = window.confirm("End the game for everyone? This cannot be undone.");
+        if (!ok) return;
         sendAction({ type: "FORCE_END_GAME" });
     };
     const handleReleaseSeat = (targetPlayerId: string) => {

@@ -410,6 +410,7 @@ test.describe('White Elephant Game Flow', () => {
             await expect(hostPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
             await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
+            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
 
             for (const page of pages) {
@@ -596,6 +597,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'End Game' }).click();
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
