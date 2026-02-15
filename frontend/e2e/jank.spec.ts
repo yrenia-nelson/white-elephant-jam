@@ -54,6 +54,20 @@ test('Copy invite link failure shows an error and does not show success checkmar
     await expect(page.locator('svg.text-green-500')).toHaveCount(0);
 });
 
+test('Pressing Enter twice on gift input does not submit two gifts', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'FastGifter');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.fill('#gift-description', 'A totally normal mug');
+    await page.press('#gift-description', 'Enter');
+    await page.press('#gift-description', 'Enter');
+
+    await expect(page.getByText(/1\s*\/\s*1 gifts ready/i)).toBeVisible();
+    await expect(page.getByText(/2\s*\/\s*1 gifts ready/i)).toHaveCount(0);
+});
+
 test('Refresh with stored token auto-rejoins without manual clicking', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');

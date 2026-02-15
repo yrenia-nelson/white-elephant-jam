@@ -354,7 +354,7 @@ export const GameBoard = () => {
                                         : "text-gray-500 hover:text-gray-700"
                                         }`}
                                 >
-                                    Log
+                                    Activity
                                 </button>
                             </div>
                         </div>

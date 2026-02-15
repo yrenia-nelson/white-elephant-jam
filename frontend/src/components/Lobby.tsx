@@ -313,7 +313,7 @@ export const Lobby = () => {
                 <div className="md:col-span-3 card-festive overflow-hidden flex flex-col order-2">
                     <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
                         <Users className="w-6 h-6 text-festive-green" />
-                        Jolly Participants
+                        Players
                     </h3>
 
                     <div className="flex-1 space-y-2 overflow-y-auto max-h-[400px] pr-2">
