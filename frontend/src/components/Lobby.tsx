@@ -154,9 +154,12 @@ export const Lobby = () => {
                                         aria-label="Copy invite link"
                                         title="Copy invite link"
                                         data-testid="copy-invite-link"
-                                        className="shrink-0 text-festive-gold hover:scale-110 transition-transform"
+                                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-festive-gold hover:bg-white hover:shadow-sm transition"
                                     >
                                         {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5" />}
+                                        <span className={`text-xs font-bold ${copied ? "text-green-600" : "text-festive-gold"}`}>
+                                            {copied ? "Copied" : "Copy"}
+                                        </span>
                                     </button>
                                 </div>
                             </div>
