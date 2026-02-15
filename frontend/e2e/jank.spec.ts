@@ -232,8 +232,8 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await guest.fill('#gift-description', 'Guest gift');
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
 
-    await expect(page.getByRole('button', { name: 'Start Game' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.getByTestId('start-game')).toBeEnabled();
+    await page.getByTestId('start-game').click();
     await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
 
     const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
@@ -284,8 +284,8 @@ test('Opened gifts empty state does not mislead non-active players', async ({ pa
     await guest.fill('#gift-description', 'Guest gift');
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
 
-    await expect(page.getByRole('button', { name: 'Start Game' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.getByTestId('start-game')).toBeEnabled();
+    await page.getByTestId('start-game').click();
     await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
     await expect(guest.getByText('Opened Gifts', { exact: true })).toBeVisible();
 

@@ -209,8 +209,9 @@ export const Lobby = () => {
                             )}
 
                             <button
+                                type="button"
                                 onClick={handleStart}
-                                aria-label="Start Game"
+                                data-testid="start-game"
                                 disabled={actionsDisabled || !canStart || !canManage}
                                 className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${(canStart && canManage && !actionsDisabled)
                                     ? "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
