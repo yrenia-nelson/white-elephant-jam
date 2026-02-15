@@ -129,6 +129,7 @@ test('Invite link + Enter joins (does not accidentally create a new game)', asyn
 
     const guest = await page.context().newPage();
     await guest.goto(`/?game=${gameId}`);
+    await expect(guest.getByTestId('invite-detected')).toBeVisible();
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.press(PLAYER_NAME_INPUT, 'Enter');
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();

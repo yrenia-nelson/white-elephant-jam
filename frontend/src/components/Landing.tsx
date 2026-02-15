@@ -42,6 +42,7 @@ export const Landing = () => {
         return g;
     });
     const [validationError, setValidationError] = useState<string | null>(null);
+    const urlGameId = new URLSearchParams(window.location.search).get("game")?.trim() || "";
 
     const handleCreate = async () => {
         clearConnectionError();
@@ -136,6 +137,7 @@ export const Landing = () => {
                             id="player-name"
                             name="player-name"
                             autoComplete="name"
+                            autoFocus
                             className="input-field"
                             value={name}
                             onChange={e => {
@@ -153,6 +155,11 @@ export const Landing = () => {
                             }}
                             placeholder="e.g. Jolly Nick"
                         />
+                        {urlGameId && (
+                            <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2 px-1">
+                                Invite detected. Enter your name and press Enter to join.
+                            </p>
+                        )}
                     </div>
 
                     <div className="space-y-4">
