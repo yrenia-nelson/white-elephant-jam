@@ -112,6 +112,10 @@ export const Landing = () => {
             if (activeGame === g && storedName && storedToken) {
                 connectRef.current(g, storedName);
             }
+        } else if (gRaw) {
+            // If someone followed a busted invite link, don't leave them in a confusing half-state.
+            window.history.replaceState({}, "", "/");
+            setValidationError("That invite link doesn't look right. Ask the host for a fresh link.");
         }
     }, []);
 

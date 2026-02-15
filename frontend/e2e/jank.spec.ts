@@ -134,6 +134,15 @@ test('Join rejects invalid game ids (prevents accidental nonsense games)', async
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
+test('Invalid invite links are cleared from the URL and show an error (no confusing prefill)', async ({ page }) => {
+    await page.goto('/?game=NOT_A_REAL_INVITE');
+
+    await expect(page.getByText("That invite link doesn't look right. Ask the host for a fresh link.")).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+    await expect(page.getByTestId('invite-detected')).toHaveCount(0);
+    await expect(page.locator('#game-id')).toHaveValue('');
+});
+
 test('Pressing Enter in name creates game (or joins if game id is filled)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Speedy');
