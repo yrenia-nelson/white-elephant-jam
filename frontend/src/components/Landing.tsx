@@ -145,6 +145,7 @@ export const Landing = () => {
                             name="player-name"
                             autoComplete="name"
                             autoFocus
+                            maxLength={24}
                             className="input-field"
                             value={name}
                             onChange={e => {

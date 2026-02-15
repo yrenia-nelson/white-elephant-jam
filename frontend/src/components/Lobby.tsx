@@ -270,6 +270,7 @@ export const Lobby = () => {
                                 className="input-field"
                                 value={giftDesc}
                                 onChange={e => setGiftDesc(e.target.value)}
+                                maxLength={120}
                                 placeholder="e.g. A mystery cactus"
                                 onKeyDown={(e) => e.key === 'Enter' && handleSaveGift()}
                             />

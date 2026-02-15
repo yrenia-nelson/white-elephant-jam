@@ -34,7 +34,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                     </div>
                     <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>
-                        <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2">
+                        <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2 break-words overflow-hidden [display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical]">
                             {gift.description}
                         </h4>
                     </div>
