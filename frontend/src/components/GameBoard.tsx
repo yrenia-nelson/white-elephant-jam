@@ -313,7 +313,10 @@ export const GameBoard = () => {
                 <div className="lg:col-span-1 space-y-6">
                     <div className="card-festive lg:sticky lg:top-32">
                         <div className="flex items-center justify-between gap-2 mb-6 border-b pb-4">
-                            <h4 className="font-black text-lg text-festive-green">Player Rotation</h4>
+                            <h4 className="font-black text-lg text-festive-green">
+                                <span className="lg:hidden">{sidebarTab === "log" ? "Activity" : "Players"}</span>
+                                <span className="hidden lg:inline">Player Rotation</span>
+                            </h4>
                             <div className="lg:hidden flex items-center gap-1 rounded-xl bg-gray-50 p-1 border border-gray-100">
                                 <button
                                     type="button"
