@@ -268,7 +268,7 @@ export const GameBoard = () => {
                                                 gift={gift}
                                                 onClick={() => handleSteal(gift.id)}
                                                 canInteract={canSteal}
-                                                actionLabel="STEAL GIFT!"
+                                                actionLabel="Steal"
                                             />
                                             <div className="mt-3 flex items-center justify-center gap-2">
                                                 <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
@@ -302,7 +302,7 @@ export const GameBoard = () => {
                                     gift={gift}
                                     onClick={() => handleUnwrap(gift.id)}
                                     canInteract={isMyTurn}
-                                    actionLabel="UNWRAP ME!"
+                                    actionLabel="Unwrap"
                                 />
                             ))}
                         </div>

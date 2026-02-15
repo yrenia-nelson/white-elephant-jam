@@ -44,7 +44,7 @@ async function runScenario(label, contextOptions) {
   await snap('05-demo-board.png');
 
   // Try to take an action if possible (unwrap first wrapped gift if enabled).
-  const unwrap = page.getByText('UNWRAP ME!').first();
+  const unwrap = page.getByRole('button', { name: 'Unwrap' }).first();
   if (await unwrap.isVisible().catch(() => false)) {
     await unwrap.click({ timeout: 1500 }).catch(() => null);
     await page.waitForTimeout(1200);

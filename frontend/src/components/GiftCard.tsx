@@ -58,7 +58,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="absolute inset-x-0 bottom-0 bg-festive-gold text-white font-bold text-xs py-2 uppercase tracking-widest"
+                    className="absolute inset-x-0 bottom-0 bg-festive-gold text-white font-bold text-xs py-2"
                 >
                     {actionLabel}
                 </motion.div>

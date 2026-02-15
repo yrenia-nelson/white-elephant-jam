@@ -98,8 +98,8 @@ async function getActionableTurnPage(pages: Page[], timeoutMs = 5000): Promise<P
     while (Date.now() < deadline) {
         for (const page of pages) {
             const hasKeep = await page.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false);
-            const canUnwrap = await page.getByText('UNWRAP ME!').first().isVisible().catch(() => false);
-            const canSteal = await page.getByText('STEAL GIFT!').first().isVisible().catch(() => false);
+            const canUnwrap = await page.getByRole('button', { name: 'Unwrap' }).first().isVisible().catch(() => false);
+            const canSteal = await page.getByRole('button', { name: 'Steal' }).first().isVisible().catch(() => false);
             if (hasKeep || canUnwrap || canSteal) {
                 return page;
             }
@@ -124,12 +124,23 @@ async function takeTurn(
     page: Page,
     preferSteal = true,
     timeoutMs = 4000
-): Promise<'steal' | 'unwrap' | 'none'> {
+): Promise<'steal' | 'unwrap' | 'keep' | 'none'> {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
-        const steal = page.getByText('STEAL GIFT!').first();
-        const unwrap = page.getByText('UNWRAP ME!').first();
+        const keep = page.getByRole('button', { name: /Keep My Gift/i }).first();
+        const keepVisible = await keep.isVisible().catch(() => false);
+        if (keepVisible) {
+            try {
+                await keep.click({ timeout: 1000 });
+                return 'keep';
+            } catch {
+                await page.waitForTimeout(100);
+            }
+        }
+
+        const steal = page.getByRole('button', { name: 'Steal' }).first();
+        const unwrap = page.getByRole('button', { name: 'Unwrap' }).first();
         const stealVisible = await steal.isVisible().catch(() => false);
         const unwrapVisible = await unwrap.isVisible().catch(() => false);
 
