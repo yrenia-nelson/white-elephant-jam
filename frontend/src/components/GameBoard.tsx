@@ -276,6 +276,13 @@ export const GameBoard = () => {
                                 unwrappedGifts.map(gift => {
                                     const owner = gameState.players.find(p => p.id === gift.ownerId);
                                     const canSteal = isMyTurn && gift.ownerId !== playerId && gift.stealsLeft > 0;
+                                    const stealDisabledLabel = !isMyTurn
+                                        ? "Not your turn"
+                                        : gift.ownerId === playerId
+                                            ? "Yours"
+                                            : gift.stealsLeft <= 0
+                                                ? "Locked"
+                                                : "Not available";
                                     return (
                                         <div key={gift.id} className="relative group">
                                             <GiftCard
@@ -283,6 +290,7 @@ export const GameBoard = () => {
                                                 onClick={() => handleSteal(gift.id)}
                                                 canInteract={canSteal}
                                                 actionLabel="Steal"
+                                                disabledLabel={stealDisabledLabel}
                                             />
                                             <div className="mt-3 flex items-center justify-center gap-2">
                                                 <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
@@ -317,6 +325,7 @@ export const GameBoard = () => {
                                     onClick={() => handleUnwrap(gift.id)}
                                     canInteract={isMyTurn}
                                     actionLabel="Unwrap"
+                                    disabledLabel={isMyTurn ? undefined : "Not your turn"}
                                 />
                             ))}
                         </div>

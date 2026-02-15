@@ -7,10 +7,14 @@ interface GiftCardProps {
     onClick: () => void;
     canInteract: boolean;
     actionLabel: string;
+    disabledLabel?: string;
+    disabledAriaLabel?: string;
 }
 
-export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel }) => {
+export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel }) => {
     const isUnwrapped = gift.isUnwrapped;
+    const inactiveLabel = (disabledLabel || "").trim() || "Not available";
+    const aria = canInteract ? actionLabel : ((disabledAriaLabel || "").trim() || inactiveLabel);
 
     return (
         <motion.button
@@ -20,7 +24,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
             whileHover={canInteract ? { scale: 1.05, rotate: 1 } : {}}
             whileTap={canInteract ? { scale: 0.95 } : {}}
             disabled={!canInteract}
-            aria-label={canInteract ? actionLabel : "Gift not interactable right now"}
+            aria-label={aria}
             className={`relative w-40 h-56 sm:w-48 sm:h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
                 ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-festive-gold focus-visible:ring-offset-2"
                 : "cursor-not-allowed border-gray-100 bg-gray-50 opacity-90"
@@ -54,13 +58,16 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 </div>
             )}
 
-            {canInteract && (
+            {(canInteract || disabledLabel) && (
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="absolute inset-x-0 bottom-0 bg-festive-gold text-white font-bold text-xs py-2"
+                    className={`absolute inset-x-0 bottom-0 font-bold text-xs py-2 ${canInteract
+                        ? "bg-festive-gold text-white"
+                        : "bg-gray-200 text-gray-700"
+                        }`}
                 >
-                    {actionLabel}
+                    {canInteract ? actionLabel : inactiveLabel}
                 </motion.div>
             )}
         </motion.button>
