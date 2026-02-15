@@ -26,6 +26,11 @@ const RESYNC_REPLAY_WINDOW_MS = 2500;
 const RECONNECT_MAX_ATTEMPTS = 6;
 const RECONNECT_MAX_DELAY_MS = 8000;
 const DEBUG_WS = import.meta.env.DEV;
+const GAME_ID_RE = /^[a-z0-9]{7}$/i;
+
+function normalizeGameId(raw: string): string {
+    return raw.trim().toLowerCase();
+}
 
 function resolveWsUrl(rawGameId: string): string {
     const gameId = encodeURIComponent(rawGameId.trim());
@@ -178,13 +183,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearReconnectTimer();
 
         const normalizedName = name.trim();
-        const normalizedGameId = gameId.trim();
+        const normalizedGameId = normalizeGameId(gameId);
         if (!normalizedName) {
             setConnectionError("Enter a name to join.");
             return false;
         }
         if (!normalizedGameId) {
             setConnectionError("Enter a game ID to join.");
+            return false;
+        }
+        if (!GAME_ID_RE.test(normalizedGameId)) {
+            setConnectionError("Invalid game ID. It should look like abc1234.");
             return false;
         }
 

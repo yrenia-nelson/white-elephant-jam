@@ -26,6 +26,14 @@ function parseGameId(raw: string): string {
     return v;
 }
 
+function normalizeGameId(raw: string): string {
+    return raw.trim().toLowerCase();
+}
+
+function isValidGameId(raw: string): boolean {
+    return /^[a-z0-9]{7}$/i.test(raw.trim());
+}
+
 export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
@@ -50,9 +58,13 @@ export const Landing = () => {
         clearConnectionError();
         setValidationError(null);
         const normalizedName = name.trim();
-        const normalizedGameId = parseGameId(joinId);
+        const normalizedGameId = normalizeGameId(parseGameId(joinId));
         if (!normalizedName || !normalizedGameId) {
             setValidationError("Enter your name and a game ID (or invite link) to join.");
+            return;
+        }
+        if (!isValidGameId(normalizedGameId)) {
+            setValidationError("That game ID doesn't look right. It should look like abc1234.");
             return;
         }
         if (connect(normalizedGameId, normalizedName)) {

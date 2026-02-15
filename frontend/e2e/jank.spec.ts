@@ -80,6 +80,17 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
+test('Join rejects invalid game ids (prevents accidental nonsense games)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+
+    await page.fill('#game-id', 'not-a-real game id');
+    await page.click('button:has-text("Join")');
+
+    await expect(page.getByText("That game ID doesn't look right. It should look like abc1234.")).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
