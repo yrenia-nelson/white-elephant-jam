@@ -114,6 +114,18 @@ test('Pressing Enter in name creates game (or joins if game id is filled)', asyn
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
+test('Leave returns to landing and clears game from URL', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeTruthy();
+
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');

@@ -3,10 +3,10 @@ import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
+import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, stopDemoGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
+    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
     const wrappedRef = useRef<HTMLElement | null>(null);
@@ -170,6 +170,18 @@ export const GameBoard = () => {
                         <Users className="w-4 h-4" />
                         <span className="font-bold">{gameState.players.length} Players Playing</span>
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={leaveGame}
+                        className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+                        aria-label="Leave game"
+                    >
+                        <span className="inline-flex items-center gap-2">
+                            <LogOut className="w-4 h-4" />
+                            Leave
+                        </span>
+                    </button>
                 </div>
 
                 {canManage && gameState.status !== "ENDED" && (

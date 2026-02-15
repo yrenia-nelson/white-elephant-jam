@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
+import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 
 export const Lobby = () => {
-    const { gameState, sendAction, stopDemoGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
+    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
@@ -135,6 +135,17 @@ export const Lobby = () => {
                                 <Users className="w-4 h-4" />
                                 {gameState.players.length}
                             </div>
+                        </div>
+                        <div className="flex items-center justify-end mb-4">
+                            <button
+                                type="button"
+                                onClick={leaveGame}
+                                className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+                                aria-label="Leave game"
+                            >
+                                <LogOut className="w-4 h-4" />
+                                Leave
+                            </button>
                         </div>
 
                         <div className="space-y-4">

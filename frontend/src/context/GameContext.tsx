@@ -12,6 +12,7 @@ interface GameContextType {
     createGame: () => Promise<string>;
     startDemoGame: (name: string) => Promise<void>;
     stopDemoGame: () => void;
+    leaveGame: () => void;
     sendAction: (action: any) => void;
     isConnected: boolean;
     connectionError: string | null;
@@ -358,6 +359,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "STOP_DEMO" });
     };
 
+    const leaveGame = () => {
+        resetClientState();
+        window.history.pushState({}, "", "/");
+    };
+
     const clearConnectionError = () => {
         setConnectionError(null);
     };
@@ -406,7 +412,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, startDemoGame, stopDemoGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
             {children}
         </GameContext.Provider>
     );
