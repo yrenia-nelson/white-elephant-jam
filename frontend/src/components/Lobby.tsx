@@ -91,6 +91,7 @@ export const Lobby = () => {
     const canManage = isAdmin || isCoAdmin;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
+    const hasHostTools = canManage && (canForceStart || gameState.demoMode);
     const submittedBy = new Set((gameState.gifts ?? []).map(g => g.submittedById));
     const missingGiftPlayers = (gameState.players ?? []).filter(p => !submittedBy.has(p.id));
     const missingMe = !!playerId && missingGiftPlayers.some(p => p.id === playerId);
@@ -199,7 +200,7 @@ export const Lobby = () => {
                                 </p>
                             )}
 
-                            {canManage && (
+                            {hasHostTools && (
                                 <div className="pt-2">
                                     <button
                                         type="button"

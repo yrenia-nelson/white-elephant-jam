@@ -97,6 +97,10 @@ async function getActionableTurnPage(pages: Page[], timeoutMs = 5000): Promise<P
 
     while (Date.now() < deadline) {
         for (const page of pages) {
+            const isTurn = await page.getByText('Your Turn!').isVisible().catch(() => false)
+                || await page.getByText('Final Choice!').isVisible().catch(() => false);
+            if (!isTurn) continue;
+
             const hasKeep = await page.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false);
             const canUnwrap = await page.getByRole('button', { name: 'Unwrap' }).first().isVisible().catch(() => false);
             const canSteal = await page.getByRole('button', { name: 'Steal' }).first().isVisible().catch(() => false);
@@ -619,7 +623,9 @@ test.describe('White Elephant Game Flow', () => {
             const firstAction = await takeTurn(firstActive, false, 6000);
             expect(firstAction).not.toBe('none');
 
-            const secondActive = await getActionableTurnPage(pages, 8000);
+            // Wait for the other player to become active; avoids flaking when the UI is still updating after the first click.
+            const secondActive = firstActive === hostPage ? guestPage : hostPage;
+            await expect(secondActive.getByText('Your Turn!')).toBeVisible({ timeout: 8000 });
             const secondAction = await takeTurn(secondActive, false, 6000);
             expect(secondAction).not.toBe('none');
 

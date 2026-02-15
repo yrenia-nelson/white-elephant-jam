@@ -162,7 +162,7 @@ export const GameBoard = () => {
                             onClick={handlePass}
                             className="bg-festive-green text-white px-6 py-2 rounded-xl font-bold hover:bg-festive-green/90 transition-colors shadow-lg flex items-center gap-2"
                         >
-                            Keep My Gift 🎄
+                            Keep My Gift
                         </motion.button>
                     )}
 

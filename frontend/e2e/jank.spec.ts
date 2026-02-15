@@ -149,6 +149,16 @@ test('Leave returns to landing and clears game from URL', async ({ page }) => {
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
+test('Lobby hides host tools if there are no host actions available', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    // With only 1 player and not in demo, there is no Force Start and no Stop Demo.
+    await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
