@@ -24,6 +24,7 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 const RESYNC_REPLAY_WINDOW_MS = 2500;
 const RECONNECT_MAX_ATTEMPTS = 6;
 const RECONNECT_MAX_DELAY_MS = 8000;
+const DEBUG_WS = import.meta.env.DEV;
 
 function resolveWsUrl(rawGameId: string): string {
     const gameId = encodeURIComponent(rawGameId.trim());
@@ -153,7 +154,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
-            console.log('Connected');
+            if (DEBUG_WS) console.log('Connected');
             setIsConnected(true);
             setConnectionError(null);
             const storedToken = localStorage.getItem(`white_elephant_token_${normalizedGameId}`) || "";
@@ -168,7 +169,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         ws.onmessage = (event) => {
-            console.log("WS Message:", event.data);
+            if (DEBUG_WS) console.log("WS Message:", event.data);
             try {
                 const data = JSON.parse(event.data);
                 if (data.type === "STATE_UPDATE") {
@@ -228,7 +229,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         ws.onclose = (event) => {
-            console.log('Disconnected');
+            if (DEBUG_WS) console.log('Disconnected');
             setIsConnected(false);
             wsRef.current = null;
             joinedRef.current = false;
@@ -293,7 +294,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const sendAction = (action: any) => {
-        console.log("Sending action:", action, "IsConnected:", isConnected);
+        if (DEBUG_WS) console.log("Sending action:", action, "IsConnected:", isConnected);
         setActionError(null);
         if (!action || typeof action.type !== "string") {
             setActionError("Invalid action.");
