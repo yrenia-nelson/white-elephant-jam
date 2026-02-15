@@ -163,9 +163,13 @@ export const GameBoard = () => {
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             onClick={handlePass}
-                            className="bg-festive-green text-white px-6 py-2 rounded-xl font-bold hover:bg-festive-green/90 transition-colors shadow-lg flex items-center gap-2"
+                            disabled={actionsDisabled}
+                            className={`px-6 py-2 rounded-xl font-bold transition-colors shadow-lg flex items-center gap-2 ${actionsDisabled
+                                ? "bg-gray-200 text-gray-400 cursor-not-allowed shadow-none"
+                                : "bg-festive-green text-white hover:bg-festive-green/90"
+                                }`}
                         >
-                            Keep My Gift
+                            {actionsDisabled ? "Reconnecting..." : "Keep My Gift"}
                         </motion.button>
                     )}
 
@@ -192,8 +196,12 @@ export const GameBoard = () => {
                         <button
                             type="button"
                             onClick={() => setHostToolsOpen(v => !v)}
+                            disabled={actionsDisabled}
                             aria-expanded={hostToolsOpen}
-                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+                            className={`text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 ${actionsDisabled
+                                ? "text-gray-400 bg-gray-100 cursor-not-allowed"
+                                : "text-gray-600 bg-white hover:bg-gray-50"
+                                }`}
                         >
                             Host tools
                         </button>
@@ -201,20 +209,32 @@ export const GameBoard = () => {
                             <>
                                 <button
                                     onClick={handleForceNextTurn}
-                                    className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                                    disabled={actionsDisabled}
+                                    className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled
+                                        ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                        : "border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                                        }`}
                                 >
                                     Force Next Turn
                                 </button>
                                 <button
                                     onClick={handleForceEndGame}
-                                    className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-red/40 text-festive-red hover:bg-festive-red/10"
+                                    disabled={actionsDisabled}
+                                    className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled
+                                        ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                        : "border-festive-red/40 text-festive-red hover:bg-festive-red/10"
+                                        }`}
                                 >
                                     End Game
                                 </button>
                                 {gameState.demoMode && (
                                     <button
                                         onClick={stopDemoGame}
-                                        className="text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300 text-amber-900 bg-amber-100 hover:bg-amber-200"
+                                        disabled={actionsDisabled}
+                                        className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled
+                                            ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                            : "border-amber-300 text-amber-900 bg-amber-100 hover:bg-amber-200"
+                                            }`}
                                     >
                                         Stop Demo
                                     </button>

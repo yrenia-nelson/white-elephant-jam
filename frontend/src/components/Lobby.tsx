@@ -123,6 +123,18 @@ export const Lobby = () => {
         lobbyStatus = "Ready. Waiting for the host to start...";
     }
 
+    const startButtonText = actionsDisabled
+        ? "Reconnecting..."
+        : !canManage
+            ? "Waiting for host"
+            : canStart
+                ? "Start Game"
+                : gameState.players.length < 2
+                    ? "Need 2+ players"
+                    : missingGiftPlayers.length > 0
+                        ? "Waiting on gifts"
+                        : "Start Game";
+
     return (
         <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
             <motion.div
@@ -198,6 +210,7 @@ export const Lobby = () => {
 
                             <button
                                 onClick={handleStart}
+                                aria-label="Start Game"
                                 disabled={actionsDisabled || !canStart || !canManage}
                                 className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${(canStart && canManage && !actionsDisabled)
                                     ? "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
@@ -205,7 +218,7 @@ export const Lobby = () => {
                                     }`}
                             >
                                 <Play className="w-6 h-6" />
-                                Start Game
+                                {startButtonText}
                             </button>
 
                             {lobbyStatus && (
