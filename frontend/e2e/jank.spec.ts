@@ -119,6 +119,24 @@ test('Pressing Enter in name creates game (or joins if game id is filled)', asyn
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
+test('Invite link + Enter joins (does not accidentally create a new game)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameId}`);
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.press(PLAYER_NAME_INPUT, 'Enter');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const joinedUrl = new URL(guest.url());
+    expect(joinedUrl.searchParams.get('game')).toBe(gameId);
+});
+
 test('Leave returns to landing and clears game from URL', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');

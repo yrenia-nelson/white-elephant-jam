@@ -37,7 +37,10 @@ function isValidGameId(raw: string): boolean {
 export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
-    const [joinId, setJoinId] = useState("");
+    const [joinId, setJoinId] = useState(() => {
+        const g = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+        return g;
+    });
     const [validationError, setValidationError] = useState<string | null>(null);
 
     const handleCreate = async () => {
@@ -92,7 +95,7 @@ export const Landing = () => {
         const params = new URLSearchParams(window.location.search);
         const g = params.get("game");
         if (g) {
-            setJoinId(g);
+            setJoinId((prev) => prev || g);
             // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
             const storedName = name.trim();
             const storedToken = localStorage.getItem(`white_elephant_token_${g}`) || "";
