@@ -194,6 +194,8 @@ test('Lobby hides host tools if there are no host actions available', async ({ p
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 
+    await expect(page.getByText('Waiting for more players. Share the invite link above.')).toBeVisible();
+
     // With only 1 player and not in demo, there is no Force Start and no Stop Demo.
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 });

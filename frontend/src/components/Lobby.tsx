@@ -109,7 +109,7 @@ export const Lobby = () => {
 
     let lobbyStatus: string | null = null;
     if (gameState.players.length < 2) {
-        lobbyStatus = "Waiting for more players...";
+        lobbyStatus = "Waiting for more players. Share the invite link above.";
     } else if (missingGiftPlayers.length > 0) {
         if (missingMe && missingOtherNames.length > 0) {
             lobbyStatus = `Add your gift. Waiting on: ${missingOtherLabel}.`;
@@ -119,7 +119,7 @@ export const Lobby = () => {
             lobbyStatus = `Waiting on gifts from: ${missingOtherLabel}.`;
         }
     } else if (!canManage) {
-        lobbyStatus = "Ready. Waiting for admin/co-admin to start...";
+        lobbyStatus = "Ready. Waiting for the host to start...";
     }
 
     return (

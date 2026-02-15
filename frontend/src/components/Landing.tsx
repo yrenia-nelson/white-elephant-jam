@@ -38,8 +38,9 @@ export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState(() => {
-        const g = new URLSearchParams(window.location.search).get("game")?.trim() || "";
-        return g;
+        const gRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+        const g = normalizeGameId(gRaw);
+        return isValidGameId(g) ? g : "";
     });
     const [validationError, setValidationError] = useState<string | null>(null);
     const urlGameIdRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";

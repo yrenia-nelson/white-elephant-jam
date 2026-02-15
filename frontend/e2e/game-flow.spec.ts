@@ -388,8 +388,8 @@ test.describe('White Elephant Game Flow', () => {
             await expect(hostPage.getByRole('button', { name: 'Start Game' })).toBeEnabled();
             await expect(guestOnePage.getByRole('button', { name: 'Start Game' })).toBeDisabled();
             await expect(guestTwoPage.getByRole('button', { name: 'Start Game' })).toBeDisabled();
-            await expect(guestTwoPage.getByText('Waiting for admin/co-admin to start...')).toBeVisible();
-            await expect(guestOnePage.getByText('Waiting for admin/co-admin to start...')).toBeVisible();
+            await expect(guestTwoPage.getByText('Ready. Waiting for the host to start...')).toBeVisible();
+            await expect(guestOnePage.getByText('Ready. Waiting for the host to start...')).toBeVisible();
         } finally {
             await closeContexts(contexts);
         }
@@ -729,7 +729,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Guest Gift', 'click');
             await expect(hostPage.getByRole('button', { name: 'Start Game' })).toBeEnabled();
             await expect(guestPage.getByRole('button', { name: 'Start Game' })).toBeDisabled();
-            await expect(guestPage.getByText('Ready. Waiting for admin/co-admin to start...')).toBeVisible();
+            await expect(guestPage.getByText('Ready. Waiting for the host to start...')).toBeVisible();
 
             await startAdventure(hostPage, pages);
         } finally {
