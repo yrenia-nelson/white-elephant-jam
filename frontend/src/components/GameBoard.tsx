@@ -179,7 +179,7 @@ export const GameBoard = () => {
                     >
                         <span className="inline-flex items-center gap-2">
                             <LogOut className="w-4 h-4" />
-                            Leave
+                            <span className="hidden sm:inline">Leave</span>
                         </span>
                     </button>
                 </div>
@@ -376,14 +376,14 @@ export const GameBoard = () => {
                                                     }`}>
                                                     {idx + 1}
                                                 </div>
-                                                <div className="flex-1">
-                                                    <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
-                                                        {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                                    </span>
-                                                    {p?.isBot && (
-                                                        <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
-                                                    )}
-                                                    {!p?.isBot && (
+                                        <div className="flex-1">
+                                            <span className={`font-bold block min-w-0 truncate ${isActive ? "text-gray-800" : ""}`}>
+                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                            </span>
+                                            {p?.isBot && (
+                                                <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
+                                            )}
+                                            {!p?.isBot && (
                                                         <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
                                                             {connectedPlayers.has(pid) ? "Online" : "Offline"}
                                                         </p>
@@ -426,14 +426,14 @@ export const GameBoard = () => {
                                             }`}>
                                             {idx + 1}
                                         </div>
-                                    <div className="flex-1">
-                                        <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
-                                            {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                        </span>
-                                        {p?.isBot && (
-                                            <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
-                                        )}
-                                        {!p?.isBot && (
+                                        <div className="flex-1">
+                                            <span className={`font-bold block min-w-0 truncate ${isActive ? "text-gray-800" : ""}`}>
+                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                            </span>
+                                            {p?.isBot && (
+                                                <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
+                                            )}
+                                            {!p?.isBot && (
                                             <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
                                                 {connectedPlayers.has(pid) ? "Online" : "Offline"}
                                             </p>

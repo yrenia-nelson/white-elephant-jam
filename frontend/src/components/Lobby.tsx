@@ -153,9 +153,15 @@ export const Lobby = () => {
                                 <p className="text-xs font-bold text-gray-400 uppercase mb-1">Invite Link</p>
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="flex-1 min-w-0">
-                                        <p data-testid="invite-link-value" className="font-mono text-xs text-gray-700 truncate">
-                                            {inviteUrl || "(missing)"}
-                                        </p>
+                                        <input
+                                            data-testid="invite-link-value"
+                                            className="w-full bg-transparent font-mono text-xs text-gray-700 truncate outline-none"
+                                            value={inviteUrl || "(missing)"}
+                                            readOnly
+                                            aria-label="Invite link"
+                                            onFocus={(e) => e.currentTarget.select()}
+                                            onClick={(e) => e.currentTarget.select()}
+                                        />
                                         <p className="text-[10px] font-bold text-gray-400 uppercase mt-1">
                                             Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
                                         </p>
@@ -322,8 +328,8 @@ export const Lobby = () => {
                                             }`}>
                                             {p.name[0].toUpperCase()}
                                         </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className={`font-semibold ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
+                                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                            <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                 {p.name} {p.id === playerId && "(You)"}
                                             </span>
                                             {p.isBot && (

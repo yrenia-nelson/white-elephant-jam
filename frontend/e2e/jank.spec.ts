@@ -16,6 +16,11 @@ test('Double-click create does not desync URL game id vs lobby display', async (
     expect(urlGameId).toBeTruthy();
 
     await expect(page.getByTestId('game-id-value')).toHaveText(urlGameId!);
+
+    // Invite link should be easy to select/copy (readonly input instead of plain text).
+    const invite = page.getByTestId('invite-link-value');
+    await expect(invite).toHaveValue(new RegExp(`\\?game=${urlGameId!}$`));
+    await expect(invite.evaluate((el) => el.tagName)).resolves.toBe('INPUT');
 });
 
 test('Copy invite link failure shows an error and does not show success checkmark', async ({ page }) => {
