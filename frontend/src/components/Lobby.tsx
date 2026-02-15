@@ -96,6 +96,7 @@ export const Lobby = () => {
 
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
     const canManage = isAdmin || isCoAdmin;
+    const actionsDisabled = !isConnected;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
     const hasHostTools = canManage && (canForceStart || gameState.demoMode);
@@ -197,8 +198,8 @@ export const Lobby = () => {
 
                             <button
                                 onClick={handleStart}
-                                disabled={!canStart || !canManage}
-                                className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${(canStart && canManage)
+                                disabled={actionsDisabled || !canStart || !canManage}
+                                className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${(canStart && canManage && !actionsDisabled)
                                     ? "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
                                     : "bg-gray-200 text-gray-400 cursor-not-allowed"
                                     }`}
@@ -218,6 +219,7 @@ export const Lobby = () => {
                                     <button
                                         type="button"
                                         onClick={() => setHostToolsOpen(v => !v)}
+                                        disabled={actionsDisabled}
                                         aria-expanded={hostToolsOpen}
                                         className="w-full py-2 rounded-xl font-bold text-sm bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
                                     >
@@ -228,6 +230,7 @@ export const Lobby = () => {
                                             {canForceStart && (
                                                 <button
                                                     onClick={handleForceStart}
+                                                    disabled={actionsDisabled}
                                                     className="w-full py-2 rounded-xl font-bold text-sm bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20 transition-colors"
                                                 >
                                                     Force Start (Admin Override)
@@ -236,6 +239,7 @@ export const Lobby = () => {
                                             {canManage && gameState.demoMode && (
                                                 <button
                                                     onClick={stopDemoGame}
+                                                    disabled={actionsDisabled}
                                                     className="w-full py-2 rounded-xl font-bold text-sm bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
                                                 >
                                                     Stop Demo Autoplay
@@ -267,17 +271,23 @@ export const Lobby = () => {
                             <label htmlFor="gift-description" className="sr-only">Gift description</label>
                             <input
                                 id="gift-description"
-                                className="input-field"
+                                className="input-field disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
                                 value={giftDesc}
                                 onChange={e => setGiftDesc(e.target.value)}
                                 maxLength={120}
+                                disabled={actionsDisabled}
                                 placeholder="e.g. A mystery cactus"
                                 onKeyDown={(e) => e.key === 'Enter' && handleSaveGift()}
                             />
+                            {actionsDisabled && (
+                                <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
+                                    Reconnecting... actions are temporarily disabled.
+                                </p>
+                            )}
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     onClick={handleSaveGift}
-                                    disabled={!giftDesc.trim()}
+                                    disabled={actionsDisabled || !giftDesc.trim()}
                                     className="btn-secondary w-full col-span-2 md:col-span-1"
                                 >
                                     <Plus className="w-5 h-5" />
@@ -285,7 +295,7 @@ export const Lobby = () => {
                                 </button>
                                 <button
                                     onClick={handleRetractGift}
-                                    disabled={!myHasSubmittedGift}
+                                    disabled={actionsDisabled || !myHasSubmittedGift}
                                     className={`w-full rounded-xl px-4 py-3 font-semibold transition-colors col-span-2 md:col-span-1 ${myHasSubmittedGift
                                         ? "bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20"
                                         : "bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-200"

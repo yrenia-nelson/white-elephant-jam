@@ -16,6 +16,7 @@ export const GameBoard = () => {
 
     const isMyTurn = gameState.activePlayerId === playerId;
     const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
+    const actionsDisabled = !isConnected;
 
     const handleUnwrap = (giftId: string) => {
         sendAction({ type: "UNWRAP", giftId });
@@ -279,9 +280,11 @@ export const GameBoard = () => {
                             ) : (
                                 unwrappedGifts.map(gift => {
                                     const owner = gameState.players.find(p => p.id === gift.ownerId);
-                                    const canSteal = isMyTurn && gift.ownerId !== playerId && gift.stealsLeft > 0;
+                                    const canSteal = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0;
                                     const stealDisabledLabel = !isMyTurn
                                         ? "Not your turn"
+                                        : actionsDisabled
+                                            ? "Reconnecting..."
                                         : gift.ownerId === playerId
                                             ? "Yours"
                                             : gift.stealsLeft <= 0
@@ -327,9 +330,9 @@ export const GameBoard = () => {
                                     key={gift.id}
                                     gift={gift}
                                     onClick={() => handleUnwrap(gift.id)}
-                                    canInteract={isMyTurn}
+                                    canInteract={isMyTurn && !actionsDisabled}
                                     actionLabel="Unwrap"
-                                    disabledLabel={isMyTurn ? undefined : "Not your turn"}
+                                    disabledLabel={actionsDisabled ? "Reconnecting..." : (isMyTurn ? undefined : "Not your turn")}
                                 />
                             ))}
                         </div>
