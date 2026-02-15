@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.resolve(__dirname, '../test-results/ux');
+// Avoid Playwright's default output directory (`test-results/`) which is routinely cleaned.
+const outDir = path.resolve(__dirname, '../ux-screenshots');
 const baseUrl = (process.env.BASE_URL || 'http://localhost:5173/').replace(/\/+$/, '') + '/';
 await fs.mkdir(outDir, { recursive: true });
 

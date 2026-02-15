@@ -8,6 +8,7 @@ import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
+    const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
 
@@ -310,8 +311,89 @@ export const GameBoard = () => {
 
                 {/* Sidebar: Players & History */}
                 <div className="lg:col-span-1 space-y-6">
-                    <div className="card-festive sticky top-32">
-                        <h4 className="font-black text-lg mb-6 border-b pb-4 text-festive-green">Player Rotation</h4>
+                    <div className="card-festive lg:sticky lg:top-32">
+                        <div className="flex items-center justify-between gap-2 mb-6 border-b pb-4">
+                            <h4 className="font-black text-lg text-festive-green">Player Rotation</h4>
+                            <div className="lg:hidden flex items-center gap-1 rounded-xl bg-gray-50 p-1 border border-gray-100">
+                                <button
+                                    type="button"
+                                    data-testid="sidebar-tab-players"
+                                    aria-pressed={sidebarTab === "players"}
+                                    onClick={() => setSidebarTab("players")}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${sidebarTab === "players"
+                                        ? "bg-white text-gray-800 shadow-sm"
+                                        : "text-gray-500 hover:text-gray-700"
+                                        }`}
+                                >
+                                    Players
+                                </button>
+                                <button
+                                    type="button"
+                                    data-testid="sidebar-tab-log"
+                                    aria-pressed={sidebarTab === "log"}
+                                    onClick={() => setSidebarTab("log")}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${sidebarTab === "log"
+                                        ? "bg-white text-gray-800 shadow-sm"
+                                        : "text-gray-500 hover:text-gray-700"
+                                        }`}
+                                >
+                                    Log
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="lg:hidden">
+                            {sidebarTab === "players" ? (
+                                <div data-testid="sidebar-panel-players" className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                                    {gameState.turnOrder.map((pid, idx) => {
+                                        const p = gameState.players.find(pl => pl.id === pid);
+                                        const isActive = pid === gameState.activePlayerId;
+                                        const isMe = pid === playerId;
+                                        return (
+                                            <div
+                                                key={pid}
+                                                className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive
+                                                    ? "bg-festive-gold/5 border-festive-gold shadow-sm"
+                                                    : "border-transparent text-gray-400"
+                                                    }`}
+                                            >
+                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-offset-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
+                                                    }`}>
+                                                    {idx + 1}
+                                                </div>
+                                                <div className="flex-1">
+                                                    <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
+                                                        {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                                    </span>
+                                                    {p?.isBot && (
+                                                        <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
+                                                    )}
+                                                    {!p?.isBot && (
+                                                        <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
+                                                            {connectedPlayers.has(pid) ? "Online" : "Offline"}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                {canManage && !isMe && connectedPlayers.has(pid) && (
+                                                    <button
+                                                        onClick={() => handleReleaseSeat(pid)}
+                                                        className="text-[10px] px-2 py-1 rounded-lg border border-festive-red/30 text-festive-red font-bold hover:bg-festive-red/10"
+                                                    >
+                                                        Release Seat
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div data-testid="sidebar-panel-log">
+                                    <ActivityLog events={gameState.events ?? []} variant="bare" hideTitle />
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="hidden lg:block">
                         <div className="space-y-3">
                             {gameState.turnOrder.map((pid, idx) => {
                                 const p = gameState.players.find(pl => pl.id === pid);
@@ -354,8 +436,11 @@ export const GameBoard = () => {
                                 );
                             })}
                         </div>
+                        </div>
                     </div>
-                    <ActivityLog events={gameState.events ?? []} />
+                    <div className="hidden lg:block">
+                        <ActivityLog events={gameState.events ?? []} />
+                    </div>
                 </div>
             </main>
         </div>

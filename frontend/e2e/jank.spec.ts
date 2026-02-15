@@ -133,3 +133,22 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
         return r.top < window.innerHeight && r.bottom > 0;
     });
 });
+
+test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Start Demo Mode")');
+
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+
+    await expect(page.getByTestId('sidebar-tab-players')).toBeVisible();
+    await expect(page.getByTestId('sidebar-tab-log')).toBeVisible();
+
+    await expect(page.getByTestId('sidebar-panel-players')).toBeVisible();
+    await expect(page.getByTestId('sidebar-panel-log')).toHaveCount(0);
+
+    await page.getByTestId('sidebar-tab-log').click();
+    await expect(page.getByTestId('sidebar-panel-log')).toBeVisible();
+    await expect(page.getByTestId('sidebar-panel-players')).toHaveCount(0);
+});
