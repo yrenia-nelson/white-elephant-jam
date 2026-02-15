@@ -270,7 +270,11 @@ export const GameBoard = () => {
                         <div className={`grid ${unwrappedGridCols} ${unwrappedGridAlign} gap-4 md:gap-6`}>
                             {unwrappedGifts.length === 0 ? (
                                 <div className="col-span-full w-full py-12 md:py-16 text-center border-4 border-dashed border-gray-100 rounded-3xl">
-                                    <p className="text-gray-600 font-bold text-lg">No gifts revealed yet. Time to unwrap!</p>
+                                    <p className="text-gray-600 font-bold text-lg">
+                                        {isMyTurn
+                                            ? "No gifts opened yet. Pick a wrapped gift to unwrap."
+                                            : `No gifts opened yet. Waiting for ${activePlayer?.name || "the current player"}...`}
+                                    </p>
                                 </div>
                             ) : (
                                 unwrappedGifts.map(gift => {

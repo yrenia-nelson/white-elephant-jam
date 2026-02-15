@@ -254,6 +254,39 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     });
 });
 
+test('Opened gifts empty state does not mislead non-active players', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameId}`);
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.click('button:has-text("Join")');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.fill('#gift-description', 'Host gift');
+    await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await guest.fill('#gift-description', 'Guest gift');
+    await guest.getByRole('button', { name: 'Add to Pile' }).click();
+
+    await expect(page.getByRole('button', { name: 'Start Game' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
+    await expect(guest.getByText('Opened Gifts', { exact: true })).toBeVisible();
+
+    const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
+    const active = hostIsTurn ? page : guest;
+    const waiting = hostIsTurn ? guest : page;
+
+    await expect(active.getByText('No gifts opened yet. Pick a wrapped gift to unwrap.')).toBeVisible();
+    await expect(waiting.getByText(/^No gifts opened yet\. Waiting for /)).toBeVisible();
+});
+
 test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
