@@ -244,7 +244,7 @@ export const GameBoard = () => {
                         <div className="flex items-center justify-between mb-6 md:mb-8">
                             <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
                                 <Zap className="w-7 h-7 text-festive-gold" />
-                                Stealable Treasures
+                                Opened Gifts
                             </h3>
                             <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
                                 <Info className="w-4 h-4" />
@@ -292,7 +292,7 @@ export const GameBoard = () => {
                     >
                         <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
                             <ArrowRight className="w-7 h-7 text-festive-red" />
-                            Remaining Surprises
+                            Wrapped Gifts
                         </h3>
                         <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
                             {wrappedGifts.map(gift => (

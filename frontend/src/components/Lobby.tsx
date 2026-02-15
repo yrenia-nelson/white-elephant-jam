@@ -148,7 +148,7 @@ export const Lobby = () => {
                                     }`}
                             >
                                 <Play className="w-6 h-6" />
-                                Start Adventure
+                                Start Game
                             </button>
 
                             {(!canStart || !canManage) && (

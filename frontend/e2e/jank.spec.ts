@@ -102,9 +102,9 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await guest.fill('#gift-description', 'Guest gift');
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
 
-    await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Start Adventure' }).click();
-    await expect(page.getByText('Stealable Treasures', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Game' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
 
     const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
     const actor = hostIsTurn ? page : guest;
