@@ -188,6 +188,11 @@ export const Lobby = () => {
                                     </button>
                                 </div>
                             </div>
+                            {copyError && (
+                                <p role="status" aria-live="polite" className="text-xs text-center text-festive-red font-semibold">
+                                    {copyError}
+                                </p>
+                            )}
 
                             <button
                                 onClick={handleStart}
@@ -295,11 +300,6 @@ export const Lobby = () => {
                             {actionError && (
                                 <p className="text-xs text-center text-festive-red font-semibold">
                                     {actionError}
-                                </p>
-                            )}
-                            {copyError && (
-                                <p className="text-xs text-center text-festive-red font-semibold">
-                                    {copyError}
                                 </p>
                             )}
                             <p className="text-xs text-center text-gray-400">
