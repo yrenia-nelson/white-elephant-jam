@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
+    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
     const wrappedRef = useRef<HTMLElement | null>(null);
@@ -124,6 +124,19 @@ export const GameBoard = () => {
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
                         </p>
+                    </div>
+                )}
+                {actionError && (
+                    <div className="max-w-7xl mx-auto mb-3 flex items-start justify-between gap-3 text-sm font-semibold text-festive-red bg-festive-red/10 border border-festive-red/30 rounded-xl px-3 py-2">
+                        <p role="status" aria-live="polite">{actionError}</p>
+                        <button
+                            type="button"
+                            onClick={clearActionError}
+                            className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-white/60"
+                            aria-label="Dismiss error"
+                        >
+                            Dismiss
+                        </button>
                     </div>
                 )}
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
