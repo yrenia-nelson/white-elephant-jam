@@ -207,6 +207,19 @@ export const Lobby = () => {
                                     {copyError}
                                 </p>
                             )}
+                            {actionError && (
+                                <div className="flex items-start justify-between gap-3 text-xs font-semibold text-festive-red bg-festive-red/10 border border-festive-red/30 rounded-xl px-3 py-2">
+                                    <p role="status" aria-live="polite">{actionError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={clearActionError}
+                                        className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-white/60"
+                                        aria-label="Dismiss error"
+                                    >
+                                        Dismiss
+                                    </button>
+                                </div>
+                            )}
 
                             <button
                                 type="button"
@@ -235,7 +248,10 @@ export const Lobby = () => {
                                         onClick={() => setHostToolsOpen(v => !v)}
                                         disabled={actionsDisabled}
                                         aria-expanded={hostToolsOpen}
-                                        className="w-full py-2 rounded-xl font-bold text-sm bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
+                                        className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
+                                            ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                            : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                                            }`}
                                     >
                                         Host tools
                                     </button>
@@ -245,7 +261,10 @@ export const Lobby = () => {
                                                 <button
                                                     onClick={handleForceStart}
                                                     disabled={actionsDisabled}
-                                                    className="w-full py-2 rounded-xl font-bold text-sm bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20 transition-colors"
+                                                    className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
+                                                        ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                                        : "bg-festive-red/10 text-festive-red border-festive-red/30 hover:bg-festive-red/20"
+                                                        }`}
                                                 >
                                                     Force Start (Admin Override)
                                                 </button>
@@ -254,7 +273,10 @@ export const Lobby = () => {
                                                 <button
                                                     onClick={stopDemoGame}
                                                     disabled={actionsDisabled}
-                                                    className="w-full py-2 rounded-xl font-bold text-sm bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
+                                                    className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
+                                                        ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                                        : "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200"
+                                                        }`}
                                                 >
                                                     Stop Demo Autoplay
                                                 </button>
@@ -321,11 +343,6 @@ export const Lobby = () => {
                             {myHasSubmittedGift && (
                                 <p className="text-xs text-center text-festive-green font-semibold">
                                     Gift submitted. You can edit or retract it until the game starts.
-                                </p>
-                            )}
-                            {actionError && (
-                                <p className="text-xs text-center text-festive-red font-semibold">
-                                    {actionError}
                                 </p>
                             )}
                             <p className="text-xs text-center text-gray-400">
