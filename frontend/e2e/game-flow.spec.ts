@@ -468,7 +468,9 @@ test.describe('White Elephant Game Flow', () => {
 
     test('Copy game ID button gives copied feedback', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
-        const context = await browser.newContext();
+        const context = await browser.newContext({
+            permissions: ['clipboard-read', 'clipboard-write'],
+        });
         contexts.push(context);
         const page = await context.newPage();
 
@@ -478,8 +480,7 @@ test.describe('White Elephant Game Flow', () => {
             await page.click('button:has-text("Create New Game")');
             await expect(page.locator(LOBBY_TITLE)).toBeVisible();
 
-            const copyButton = page.locator('button').filter({ has: page.locator('svg') }).nth(0);
-            await copyButton.click();
+            await page.getByTestId('copy-game-id').click();
             await expect(page.locator('svg.text-green-500')).toBeVisible();
         } finally {
             await closeContexts(contexts);
@@ -518,10 +519,18 @@ test.describe('White Elephant Game Flow', () => {
             await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
 
             await playerRow(hostPage, 'Guest').getByTestId('release-seat').click();
-            await expect(guestPage.locator(PLAYER_NAME_INPUT)).toBeVisible({ timeout: 8000 });
+            const lobby = guestPage.locator(LOBBY_TITLE);
+            const landingName = guestPage.locator(PLAYER_NAME_INPUT);
+            await Promise.race([
+                lobby.waitFor({ timeout: 8000 }).catch(() => null),
+                landingName.waitFor({ timeout: 8000 }).catch(() => null),
+            ]);
 
-            await guestPage.click('button:has-text("Join")');
-            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible({ timeout: 8000 });
+            // Rejoin may now be automatic (refresh-style) when the tab has a stored token/session marker.
+            if (!(await lobby.isVisible())) {
+                await guestPage.click('button:has-text("Join")');
+                await expect(lobby).toBeVisible({ timeout: 8000 });
+            }
             await expect(playerRow(hostPage, 'Guest')).toBeVisible();
         } finally {
             await closeContexts(contexts);

@@ -1,0 +1,63 @@
+import { test, expect } from '@playwright/test';
+
+const PLAYER_NAME_INPUT = '#player-name';
+
+test('Double-click create does not desync URL game id vs lobby display', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Speedy');
+
+    // Historically this could create two IDs and update the URL for the second while connected to the first.
+    await page.locator('button:has-text("Create New Game")').click({ clickCount: 2, delay: 25 });
+
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const url = new URL(page.url());
+    const urlGameId = url.searchParams.get('game');
+    expect(urlGameId).toBeTruthy();
+
+    await expect(page.getByTestId('game-id-value')).toHaveText(urlGameId!);
+});
+
+test('Copy game id failure shows an error and does not show success checkmark', async ({ page }) => {
+    await page.addInitScript(() => {
+        // Force clipboard write failure (permission/availability issues happen for real users).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (navigator as any).clipboard = {
+            writeText: async () => {
+                throw new Error('clipboard unavailable');
+            },
+        };
+    });
+
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.getByTestId('copy-game-id').click();
+
+    await expect(page.getByText('Could not copy automatically. Select the Game ID and copy it manually.')).toBeVisible();
+    await expect(page.locator('svg.text-green-500')).toHaveCount(0);
+});
+
+test('Refresh with stored token auto-rejoins without manual clicking', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    // Full page reload should return to the lobby (no "re-enter game id and press join" friction).
+    await page.reload();
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+});
+
+test('Back button leaves the game instead of keeping a mismatched lobby', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+});

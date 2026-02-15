@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useRef } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../types';
 
 interface GameContextType {
@@ -6,7 +6,8 @@ interface GameContextType {
     playerId: string | null;
     isAdmin: boolean;
     isCoAdmin: boolean;
-    connect: (gameId: string, name: string) => void;
+    // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
+    connect: (gameId: string, name: string) => boolean;
     joinGame: (name: string) => void;
     createGame: () => Promise<string>;
     startDemoGame: (name: string) => Promise<void>;
@@ -77,6 +78,58 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
+    const resetClientState = (connectionMessage?: string) => {
+        clearHeartbeat();
+        clearReconnectTimer();
+
+        const ws = wsRef.current;
+        wsRef.current = null;
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+            try {
+                ws.close(4000, "Client navigation");
+            } catch {
+                // ignore
+            }
+        }
+
+        joinedRef.current = false;
+        pendingStartDemoRef.current = false;
+        reconnectAttemptsRef.current = 0;
+        reconnectingRef.current = false;
+        pendingActionRef.current = null;
+        lastSentActionRef.current = null;
+        lastSentAtRef.current = 0;
+
+        setIsConnected(false);
+        setGameState(null);
+        setLocalPlayerId(null);
+        setActionError(null);
+        setConnectionError(connectionMessage ?? null);
+
+        try {
+            sessionStorage.removeItem("white_elephant_active_game");
+            sessionStorage.removeItem("white_elephant_active_name");
+        } catch {
+            // ignore
+        }
+    };
+
+    useEffect(() => {
+        const onPopState = () => {
+            const urlGameId = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+            const currentGameId = gameIdRef.current?.trim() || "";
+            if (!currentGameId) return;
+
+            // If the URL no longer points at the game we're connected to, reset to landing.
+            if (!urlGameId || urlGameId !== currentGameId) {
+                resetClientState();
+            }
+        };
+
+        window.addEventListener("popstate", onPopState);
+        return () => window.removeEventListener("popstate", onPopState);
+    }, []);
+
     const scheduleReconnect = (reason: string, immediate = false) => {
         if (reconnectingRef.current) return;
         if (!gameIdRef.current || !joinNameRef.current) return;
@@ -114,11 +167,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
-    const connectInternal = (gameId: string, name: string, opts?: { force?: boolean }) => {
+    const connectInternal = (gameId: string, name: string, opts?: { force?: boolean }): boolean => {
         const force = !!opts?.force;
         const existing = wsRef.current;
         if (!force && existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
-            return;
+            return false;
         }
 
         clearHeartbeat();
@@ -128,11 +181,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const normalizedGameId = gameId.trim();
         if (!normalizedName) {
             setConnectionError("Enter a name to join.");
-            return;
+            return false;
         }
         if (!normalizedGameId) {
             setConnectionError("Enter a game ID to join.");
-            return;
+            return false;
         }
 
         // Ensure any existing socket is fully closed before starting a new one.
@@ -182,6 +235,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (data.playerToken && gameIdRef.current) {
                         localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
                     }
+                    if (gameIdRef.current) {
+                        try {
+                            sessionStorage.setItem("white_elephant_active_game", gameIdRef.current);
+                            sessionStorage.setItem("white_elephant_active_name", normalizedName);
+                        } catch {
+                            // ignore
+                        }
+                    }
                     if (pendingStartDemoRef.current) {
                         pendingStartDemoRef.current = false;
                         ws.send(JSON.stringify({ type: "START_DEMO" }));
@@ -208,13 +269,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
 
                     if (isFatalSessionError) {
-                        setConnectionError(message);
-                        setGameState(null);
-                        setLocalPlayerId(null);
-                        setIsConnected(false);
-                        wsRef.current = null;
-                        clearHeartbeat();
-                        ws.close(4000, "Fatal session error");
+                        resetClientState(message);
                     } else {
                         setActionError(message);
                     }
@@ -248,6 +303,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setConnectionError(msg);
                 setLocalPlayerId(null);
                 setGameState(null);
+                try {
+                    sessionStorage.removeItem("white_elephant_active_game");
+                    sessionStorage.removeItem("white_elephant_active_name");
+                } catch {
+                    // ignore
+                }
                 return;
             }
             if (gameIdRef.current && joinNameRef.current) {
@@ -257,10 +318,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         wsRef.current = ws;
+        return true;
     };
 
     const connect = (gameId: string, name: string) => {
-        connectInternal(gameId, name);
+        return connectInternal(gameId, name);
     };
 
     const createGame = async () => {
@@ -278,8 +340,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const startDemoGame = async (name: string) => {
         const gameId = await createGame();
         pendingStartDemoRef.current = true;
-        connect(gameId, name);
-        window.history.pushState({}, "", `?game=${gameId}`);
+        if (connect(gameId, name)) {
+            window.history.pushState({}, "", `?game=${gameId}`);
+        }
     };
 
     const stopDemoGame = () => {

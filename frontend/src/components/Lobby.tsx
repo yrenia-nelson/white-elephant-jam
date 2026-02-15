@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2 } from 'lucide-react';
@@ -9,6 +9,7 @@ export const Lobby = () => {
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
+    const copiedTimeoutRef = useRef<number | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
@@ -21,6 +22,15 @@ export const Lobby = () => {
             setGiftDesc("");
         }
     }, [mySubmittedGift?.id, mySubmittedGift?.description]);
+
+    useEffect(() => {
+        return () => {
+            if (copiedTimeoutRef.current !== null) {
+                window.clearTimeout(copiedTimeoutRef.current);
+                copiedTimeoutRef.current = null;
+            }
+        };
+    }, []);
 
     const handleSaveGift = () => {
         if (!giftDesc.trim()) return;
@@ -55,10 +65,20 @@ export const Lobby = () => {
 
     const copyGameId = async () => {
         const gameId = new URLSearchParams(window.location.search).get("game") || "";
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        if (!gameId) {
+            setCopyError("Game ID missing from the URL. Rejoin from the invite link and try again.");
+            return;
+        }
         try {
             await navigator.clipboard.writeText(gameId);
+            setCopied(true);
+            if (copiedTimeoutRef.current !== null) {
+                window.clearTimeout(copiedTimeoutRef.current);
+            }
+            copiedTimeoutRef.current = window.setTimeout(() => {
+                copiedTimeoutRef.current = null;
+                setCopied(false);
+            }, 2000);
             setCopyError(null);
         } catch {
             setCopyError("Could not copy automatically. Select the Game ID and copy it manually.");
@@ -96,11 +116,12 @@ export const Lobby = () => {
                             <div className="p-4 bg-gray-50 rounded-xl relative group">
                                 <p className="text-xs font-bold text-gray-400 uppercase mb-1">Game ID</p>
                                 <div className="flex items-center justify-between font-mono text-lg text-gray-700">
-                                    {new URLSearchParams(window.location.search).get("game")}
+                                    <span data-testid="game-id-value">{new URLSearchParams(window.location.search).get("game")}</span>
                                     <button
                                         onClick={copyGameId}
                                         aria-label="Copy game ID"
                                         title="Copy game ID"
+                                        data-testid="copy-game-id"
                                         className="text-festive-gold hover:scale-110 transition-transform"
                                     >
                                         {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5" />}

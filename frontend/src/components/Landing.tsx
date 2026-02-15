@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion } from 'framer-motion';
 import { Gift, Plus, ChevronRight } from 'lucide-react';
@@ -18,8 +18,9 @@ export const Landing = () => {
             return;
         }
         const gameId = await createGame();
-        connect(gameId, normalizedName);
-        window.history.pushState({}, "", `?game=${gameId}`);
+        if (connect(gameId, normalizedName)) {
+            window.history.pushState({}, "", `?game=${gameId}`);
+        }
     };
 
     const handleJoin = () => {
@@ -31,8 +32,9 @@ export const Landing = () => {
             setValidationError("Enter both your name and game ID to join.");
             return;
         }
-        connect(normalizedGameId, normalizedName);
-        window.history.pushState({}, "", `?game=${normalizedGameId}`);
+        if (connect(normalizedGameId, normalizedName)) {
+            window.history.pushState({}, "", `?game=${normalizedGameId}`);
+        }
     };
 
     const handleDemo = async () => {
@@ -46,11 +48,23 @@ export const Landing = () => {
         await startDemoGame(normalizedName);
     };
 
+    const connectRef = useRef(connect);
+    useEffect(() => {
+        connectRef.current = connect;
+    }, [connect]);
+
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const g = params.get("game");
         if (g) {
             setJoinId(g);
+            // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
+            const storedName = name.trim();
+            const storedToken = localStorage.getItem(`white_elephant_token_${g}`) || "";
+            const activeGame = sessionStorage.getItem("white_elephant_active_game") || "";
+            if (activeGame === g && storedName && storedToken) {
+                connectRef.current(g, storedName);
+            }
         }
     }, []);
 
