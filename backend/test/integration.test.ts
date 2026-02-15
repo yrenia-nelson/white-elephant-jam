@@ -157,14 +157,24 @@ describe('GameState Integration', () => {
         expect(lastMsg2.state.players).toHaveLength(2);
     });
 
-    it('should allow editing and retracting your own gift in lobby', async () => {
-        const id = env.GAME_STATE.idFromName('test-game-edit-retract-gift');
-        const stub = env.GAME_STATE.get(id);
+	    it('should allow editing and retracting your own gift in lobby', async () => {
+	        const id = env.GAME_STATE.idFromName('test-game-edit-retract-gift');
+	        const stub = env.GAME_STATE.get(id);
 
-        const connect = async (name: string) => {
-            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
-            const ws = resp.webSocket!;
-            ws.accept();
+	        const waitForState = async (messages: any[], predicate: (state: any) => boolean, timeoutMs = 1500) => {
+	            const deadline = Date.now() + timeoutMs;
+	            while (Date.now() < deadline) {
+	                const state = latestState(messages);
+	                if (state && predicate(state)) return state;
+	                await wait(25);
+	            }
+	            throw new Error('Timed out waiting for desired state');
+	        };
+
+	        const connect = async (name: string) => {
+	            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+	            const ws = resp.webSocket!;
+	            ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
@@ -174,24 +184,22 @@ describe('GameState Integration', () => {
             return { ws, msgs };
         };
 
-        const p1 = await connect('Editor');
+	        const p1 = await connect('Editor');
 
-        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Original Gift' }));
-        await wait(80);
-        const giftId = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.gifts[0]?.id;
-        expect(giftId).toBeDefined();
+	        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Original Gift' }));
+	        const stateAfterAdd = await waitForState(p1.msgs, (s) => (s.gifts ?? []).length === 1);
+	        const giftId = stateAfterAdd.gifts[0]?.id;
+	        expect(giftId).toBeDefined();
 
-        p1.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId, description: 'Edited Gift' }));
-        await wait(80);
-        const editedGift = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.gifts[0];
-        expect(editedGift.description).toBe('Edited Gift');
+	        p1.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId, description: 'Edited Gift' }));
+	        const stateAfterEdit = await waitForState(p1.msgs, (s) => (s.gifts ?? [])[0]?.description === 'Edited Gift');
+	        expect(stateAfterEdit.gifts[0].description).toBe('Edited Gift');
 
-        p1.ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId }));
-        await wait(80);
-        const finalState = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
-        expect(finalState.gifts).toHaveLength(0);
-        expect(finalState.events.map((e: any) => e.type)).toEqual(['JOINED', 'GIFT_ADDED', 'GIFT_UPDATED', 'GIFT_REMOVED']);
-    });
+	        p1.ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId }));
+	        const finalState = await waitForState(p1.msgs, (s) => (s.gifts ?? []).length === 0);
+	        expect(finalState.gifts).toHaveLength(0);
+	        expect(finalState.events.map((e: any) => e.type)).toEqual(['JOINED', 'GIFT_ADDED', 'GIFT_UPDATED', 'GIFT_REMOVED']);
+	    });
 
     it('should handle full game flow via WebSockets', async () => {
         const id = env.GAME_STATE.idFromName('test-game-flow');

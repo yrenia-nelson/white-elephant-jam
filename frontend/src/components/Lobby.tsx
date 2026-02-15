@@ -12,6 +12,8 @@ export const Lobby = () => {
     const copiedTimeoutRef = useRef<number | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
+    const gameId = new URLSearchParams(window.location.search).get("game") || "";
+    const inviteUrl = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
     const myHasSubmittedGift = !!mySubmittedGift;
 
@@ -63,14 +65,13 @@ export const Lobby = () => {
         sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
 
-    const copyGameId = async () => {
-        const gameId = new URLSearchParams(window.location.search).get("game") || "";
-        if (!gameId) {
-            setCopyError("Game ID missing from the URL. Rejoin from the invite link and try again.");
+    const copyInviteLink = async () => {
+        if (!inviteUrl) {
+            setCopyError("Game link missing from the URL. Rejoin from the invite link and try again.");
             return;
         }
         try {
-            await navigator.clipboard.writeText(gameId);
+            await navigator.clipboard.writeText(inviteUrl);
             setCopied(true);
             if (copiedTimeoutRef.current !== null) {
                 window.clearTimeout(copiedTimeoutRef.current);
@@ -81,7 +82,7 @@ export const Lobby = () => {
             }, 2000);
             setCopyError(null);
         } catch {
-            setCopyError("Could not copy automatically. Select the Game ID and copy it manually.");
+            setCopyError("Could not copy automatically. Select the link and copy it manually.");
         }
     };
 
@@ -114,15 +115,22 @@ export const Lobby = () => {
 
                         <div className="space-y-4">
                             <div className="p-4 bg-gray-50 rounded-xl relative group">
-                                <p className="text-xs font-bold text-gray-400 uppercase mb-1">Game ID</p>
-                                <div className="flex items-center justify-between font-mono text-lg text-gray-700">
-                                    <span data-testid="game-id-value">{new URLSearchParams(window.location.search).get("game")}</span>
+                                <p className="text-xs font-bold text-gray-400 uppercase mb-1">Invite Link</p>
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex-1 min-w-0">
+                                        <p data-testid="invite-link-value" className="font-mono text-xs text-gray-700 truncate">
+                                            {inviteUrl || "(missing)"}
+                                        </p>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase mt-1">
+                                            Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
+                                        </p>
+                                    </div>
                                     <button
-                                        onClick={copyGameId}
-                                        aria-label="Copy game ID"
-                                        title="Copy game ID"
-                                        data-testid="copy-game-id"
-                                        className="text-festive-gold hover:scale-110 transition-transform"
+                                        onClick={copyInviteLink}
+                                        aria-label="Copy invite link"
+                                        title="Copy invite link"
+                                        data-testid="copy-invite-link"
+                                        className="shrink-0 text-festive-gold hover:scale-110 transition-transform"
                                     >
                                         {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5" />}
                                     </button>
@@ -273,12 +281,14 @@ export const Lobby = () => {
                                             {p.isBot && (
                                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>
                                             )}
-                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${connectedPlayers.has(p.id)
-                                                ? "bg-festive-green/10 text-festive-green"
-                                                : "bg-gray-200 text-gray-500"
-                                                }`}>
-                                                {connectedPlayers.has(p.id) ? "Online" : "Offline"}
-                                            </span>
+                                            {!p.isBot && (
+                                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${connectedPlayers.has(p.id)
+                                                    ? "bg-festive-green/10 text-festive-green"
+                                                    : "bg-gray-200 text-gray-500"
+                                                    }`}>
+                                                    {connectedPlayers.has(p.id) ? "Online" : "Offline"}
+                                                </span>
+                                            )}
                                             {p.isAdmin && (
                                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-red/15 text-festive-red font-bold uppercase">Admin</span>
                                             )}

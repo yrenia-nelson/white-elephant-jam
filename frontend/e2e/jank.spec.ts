@@ -18,7 +18,7 @@ test('Double-click create does not desync URL game id vs lobby display', async (
     await expect(page.getByTestId('game-id-value')).toHaveText(urlGameId!);
 });
 
-test('Copy game id failure shows an error and does not show success checkmark', async ({ page }) => {
+test('Copy invite link failure shows an error and does not show success checkmark', async ({ page }) => {
     await page.addInitScript(() => {
         // Force clipboard write failure (permission/availability issues happen for real users).
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,9 +34,9 @@ test('Copy game id failure shows an error and does not show success checkmark', 
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 
-    await page.getByTestId('copy-game-id').click();
+    await page.getByTestId('copy-invite-link').click();
 
-    await expect(page.getByText('Could not copy automatically. Select the Game ID and copy it manually.')).toBeVisible();
+    await expect(page.getByText('Could not copy automatically. Select the link and copy it manually.')).toBeVisible();
     await expect(page.locator('svg.text-green-500')).toHaveCount(0);
 });
 
@@ -60,4 +60,22 @@ test('Back button leaves the game instead of keeping a mismatched lobby', async 
     await page.goBack();
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+});
+
+test('Join accepts full invite link (not just raw game id)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+    const inviteLink = `http://localhost:5173/?game=${gameId}`;
+
+    const guest = await page.context().newPage();
+    await guest.goto('/');
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.fill('#game-id', inviteLink);
+    await guest.click('button:has-text("Join")');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });

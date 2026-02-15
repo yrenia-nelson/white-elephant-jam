@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
@@ -6,6 +7,7 @@ import { Trophy, Clock, Users, ArrowRight, Zap, Info } from 'lucide-react';
 
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, isAdmin, isCoAdmin, isConnected, connectionError } = useGame();
+    const [hostToolsOpen, setHostToolsOpen] = useState(false);
 
     if (!gameState) return null;
 
@@ -149,31 +151,43 @@ export const GameBoard = () => {
                 {canManage && gameState.status !== "ENDED" && (
                     <div className="max-w-7xl mx-auto mt-3 flex flex-wrap items-center gap-3">
                         <button
-                            onClick={handleForceNextTurn}
-                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                            type="button"
+                            onClick={() => setHostToolsOpen(v => !v)}
+                            aria-expanded={hostToolsOpen}
+                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
                         >
-                            Admin: Force Next Turn
+                            Host tools
                         </button>
-                        <button
-                            onClick={handleForceEndGame}
-                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-red/40 text-festive-red hover:bg-festive-red/10"
-                        >
-                            Admin: End Game
-                        </button>
-                        {gameState.demoMode && (
-                            <button
-                                onClick={stopDemoGame}
-                                className="text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300 text-amber-900 bg-amber-100 hover:bg-amber-200"
-                            >
-                                Admin: Stop Demo
-                            </button>
+                        {hostToolsOpen && (
+                            <>
+                                <button
+                                    onClick={handleForceNextTurn}
+                                    className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                                >
+                                    Force Next Turn
+                                </button>
+                                <button
+                                    onClick={handleForceEndGame}
+                                    className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-red/40 text-festive-red hover:bg-festive-red/10"
+                                >
+                                    End Game
+                                </button>
+                                {gameState.demoMode && (
+                                    <button
+                                        onClick={stopDemoGame}
+                                        className="text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300 text-amber-900 bg-amber-100 hover:bg-amber-200"
+                                    >
+                                        Stop Demo
+                                    </button>
+                                )}
+                            </>
                         )}
                     </div>
                 )}
                 {gameState.demoMode && (
                     <div className="max-w-7xl mx-auto mt-3">
                         <p className="text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
-                            Demo mode active: bot turns are automated by the server.
+                            Demo mode: bots play automatically. When it is your turn, click a wrapped gift to unwrap, or steal an opened gift.
                         </p>
                     </div>
                 )}
@@ -266,17 +280,19 @@ export const GameBoard = () => {
                                             }`}>
                                             {idx + 1}
                                         </div>
-                                        <div className="flex-1">
-                                            <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
-                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                            </span>
-                                            {p?.isBot && (
-                                                <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
-                                            )}
+                                    <div className="flex-1">
+                                        <span className={`font-bold ${isActive ? "text-gray-800" : ""}`}>
+                                            {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
+                                        </span>
+                                        {p?.isBot && (
+                                            <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
+                                        )}
+                                        {!p?.isBot && (
                                             <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
                                                 {connectedPlayers.has(pid) ? "Online" : "Offline"}
                                             </p>
-                                        </div>
+                                        )}
+                                    </div>
                                         {canManage && !isMe && connectedPlayers.has(pid) && (
                                             <button
                                                 onClick={() => handleReleaseSeat(pid)}

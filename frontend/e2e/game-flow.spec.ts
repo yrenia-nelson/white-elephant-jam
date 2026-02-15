@@ -457,16 +457,20 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Guest Gift');
             await startAdventure(hostPage, pages);
 
-            await expect(hostPage.getByRole('button', { name: 'Admin: Force Next Turn' })).toBeVisible();
-            await expect(hostPage.getByRole('button', { name: 'Admin: End Game' })).toBeVisible();
-            await expect(guestPage.getByRole('button', { name: 'Admin: Force Next Turn' })).toHaveCount(0);
-            await expect(guestPage.getByRole('button', { name: 'Admin: End Game' })).toHaveCount(0);
+            await expect(hostPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
+            await expect(guestPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+
+            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await expect(hostPage.getByRole('button', { name: 'Force Next Turn' })).toBeVisible();
+            await expect(hostPage.getByRole('button', { name: 'End Game' })).toBeVisible();
+            await expect(guestPage.getByRole('button', { name: 'Force Next Turn' })).toHaveCount(0);
+            await expect(guestPage.getByRole('button', { name: 'End Game' })).toHaveCount(0);
         } finally {
             await closeContexts(contexts);
         }
     });
 
-    test('Copy game ID button gives copied feedback', async ({ browser }) => {
+    test('Copy invite link button gives copied feedback', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
         const context = await browser.newContext({
             permissions: ['clipboard-read', 'clipboard-write'],
@@ -480,7 +484,7 @@ test.describe('White Elephant Game Flow', () => {
             await page.click('button:has-text("Create New Game")');
             await expect(page.locator(LOBBY_TITLE)).toBeVisible();
 
-            await page.getByTestId('copy-game-id').click();
+            await page.getByTestId('copy-invite-link').click();
             await expect(page.locator('svg.text-green-500')).toBeVisible();
         } finally {
             await closeContexts(contexts);
@@ -548,7 +552,8 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             const firstActive = await getActiveTurnPage(pages);
-            await hostPage.getByRole('button', { name: 'Admin: Force Next Turn' }).click();
+            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await hostPage.getByRole('button', { name: 'Force Next Turn' }).click();
             const firstActiveIndex = pages.indexOf(firstActive);
             await expect
                 .poll(async () => {
@@ -573,7 +578,8 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Guest Gift');
             await startAdventure(hostPage, pages);
 
-            await hostPage.getByRole('button', { name: 'Admin: End Game' }).click();
+            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await hostPage.getByRole('button', { name: 'End Game' }).click();
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
             }

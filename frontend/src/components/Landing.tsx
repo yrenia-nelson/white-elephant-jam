@@ -3,6 +3,29 @@ import { useGame } from '../context/GameContext';
 import { motion } from 'framer-motion';
 import { Gift, Plus, ChevronRight } from 'lucide-react';
 
+function parseGameId(raw: string): string {
+    const v = raw.trim();
+    if (!v) return "";
+
+    // Accept pasting the full invite link as well as the raw game id.
+    try {
+        const url = new URL(v);
+        const game = url.searchParams.get("game")?.trim();
+        if (game) return game;
+    } catch {
+        // Not a full URL, continue.
+    }
+
+    // Accept just the query string.
+    if (v.startsWith("?") || v.includes("game=")) {
+        const qs = v.startsWith("?") ? v.slice(1) : v;
+        const game = new URLSearchParams(qs).get("game")?.trim();
+        if (game) return game;
+    }
+
+    return v;
+}
+
 export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
@@ -27,9 +50,9 @@ export const Landing = () => {
         clearConnectionError();
         setValidationError(null);
         const normalizedName = name.trim();
-        const normalizedGameId = joinId.trim();
+        const normalizedGameId = parseGameId(joinId);
         if (!normalizedName || !normalizedGameId) {
-            setValidationError("Enter both your name and game ID to join.");
+            setValidationError("Enter your name and a game ID (or invite link) to join.");
             return;
         }
         if (connect(normalizedGameId, normalizedName)) {
@@ -118,6 +141,9 @@ export const Landing = () => {
                             <Plus className="w-5 h-5" />
                             Create New Game
                         </button>
+                        <p className="text-xs text-gray-500 leading-relaxed px-1">
+                            Create a game, copy the invite link, and start once everyone has added a gift. Requires 2+ players.
+                        </p>
                         <button
                             onClick={handleDemo}
                             disabled={!name.trim()}
@@ -148,7 +174,7 @@ export const Landing = () => {
                                     setValidationError(null);
                                     setJoinId(e.target.value);
                                 }}
-                                placeholder="Game ID"
+                                placeholder="Game ID or invite link"
                                 onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
                             />
                             <button
