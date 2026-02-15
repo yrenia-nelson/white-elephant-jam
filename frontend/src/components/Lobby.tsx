@@ -9,6 +9,7 @@ export const Lobby = () => {
     const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
+    const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const copiedTimeoutRef = useRef<number | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
@@ -89,16 +90,17 @@ export const Lobby = () => {
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
     const canManage = isAdmin || isCoAdmin;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
+    const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
 
     return (
         <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="w-full max-w-4xl grid md:grid-cols-5 gap-6"
+                className="w-full max-w-5xl grid md:grid-cols-5 gap-6 items-start"
             >
                 {/* Left Column: Info & Start */}
-                <div className="md:col-span-2 space-y-6">
+                <div className="md:col-span-2 space-y-6 order-1">
                     {!isConnected && (
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
@@ -159,21 +161,37 @@ export const Lobby = () => {
                                 </p>
                             )}
 
-                            {canManage && !canStart && (
-                                <button
-                                    onClick={handleForceStart}
-                                    className="w-full py-2 rounded-xl font-bold text-sm bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20 transition-colors"
-                                >
-                                    Force Start (Admin Override)
-                                </button>
-                            )}
-                            {canManage && gameState.demoMode && (
-                                <button
-                                    onClick={stopDemoGame}
-                                    className="w-full py-2 rounded-xl font-bold text-sm bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
-                                >
-                                    Stop Demo Autoplay
-                                </button>
+                            {canManage && (
+                                <div className="pt-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setHostToolsOpen(v => !v)}
+                                        aria-expanded={hostToolsOpen}
+                                        className="w-full py-2 rounded-xl font-bold text-sm bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
+                                    >
+                                        Host tools
+                                    </button>
+                                    {hostToolsOpen && (
+                                        <div className="mt-2 space-y-2">
+                                            {canForceStart && (
+                                                <button
+                                                    onClick={handleForceStart}
+                                                    className="w-full py-2 rounded-xl font-bold text-sm bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20 transition-colors"
+                                                >
+                                                    Force Start (Admin Override)
+                                                </button>
+                                            )}
+                                            {canManage && gameState.demoMode && (
+                                                <button
+                                                    onClick={stopDemoGame}
+                                                    className="w-full py-2 rounded-xl font-bold text-sm bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
+                                                >
+                                                    Stop Demo Autoplay
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             )}
                             {gameState.demoMode && (
                                 <p className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
@@ -243,12 +261,10 @@ export const Lobby = () => {
                             </p>
                         </div>
                     </div>
-
-                    <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
 
                 {/* Right Column: Player List */}
-                <div className="md:col-span-3 card-festive overflow-hidden flex flex-col">
+                <div className="md:col-span-3 card-festive overflow-hidden flex flex-col order-2">
                     <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
                         <Users className="w-6 h-6 text-festive-green" />
                         Jolly Participants
@@ -326,6 +342,10 @@ export const Lobby = () => {
                             ))}
                         </AnimatePresence>
                     </div>
+                </div>
+
+                <div className="md:col-span-5 order-3">
+                    <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
             </motion.div>
         </div>

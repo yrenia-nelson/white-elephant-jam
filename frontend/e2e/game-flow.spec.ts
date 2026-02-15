@@ -392,6 +392,8 @@ test.describe('White Elephant Game Flow', () => {
             await expect(guestPage.getByRole('button', { name: 'Start Adventure' })).toBeDisabled();
             await expect(guestPage.getByText('Waiting for admin/co-admin to start...')).toBeVisible();
 
+            await expect(hostPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
+            await hostPage.getByRole('button', { name: 'Host tools' }).click();
             await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
             await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
 
