@@ -51,6 +51,30 @@ function resolveWsUrl(rawGameId: string): string {
     return `${protocol}//${window.location.host}/ws/game/${gameId}`;
 }
 
+function generateGameId(): string {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const out: string[] = [];
+
+    // Prefer cryptographically-strong randomness so we always get a full 7 chars.
+    const cryptoObj = window.crypto;
+    if (cryptoObj?.getRandomValues) {
+        const bytes = new Uint8Array(7);
+        cryptoObj.getRandomValues(bytes);
+        for (const b of bytes) out.push(alphabet[b % alphabet.length]);
+        return out.join("");
+    }
+
+    // Fallback for unusual environments.
+    while (out.length < 7) {
+        const chunk = Math.random().toString(36).slice(2);
+        for (const ch of chunk) {
+            if (/[a-z0-9]/.test(ch)) out.push(ch);
+            if (out.length === 7) break;
+        }
+    }
+    return out.join("");
+}
+
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
@@ -336,11 +360,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const createGame = async () => {
-        // For now, generating a random ID on client is easiest for URL sharing
-        // Or we could have an HTTP endpoint.
-        // Let's us a random string.
-        const gameId = Math.random().toString(36).substring(2, 9);
-        return gameId;
+        // Keep invite links short/stable; must match GAME_ID_RE.
+        return generateGameId();
     };
 
     const joinGame = (_name: string) => {

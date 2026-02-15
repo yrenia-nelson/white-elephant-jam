@@ -14,6 +14,7 @@ test('Double-click create does not desync URL game id vs lobby display', async (
     const url = new URL(page.url());
     const urlGameId = url.searchParams.get('game');
     expect(urlGameId).toBeTruthy();
+    expect(urlGameId).toMatch(/^[a-z0-9]{7}$/);
 
     await expect(page.getByTestId('game-id-value')).toHaveText(urlGameId!);
 
