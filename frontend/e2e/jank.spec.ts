@@ -315,3 +315,20 @@ test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page
     await expect(page.getByTestId('sidebar-panel-log')).toBeVisible();
     await expect(page.getByTestId('sidebar-panel-players')).toHaveCount(0);
 });
+
+test('Leave from game board confirms (cancel stays, accept leaves)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Start Demo Mode")');
+
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+
+    page.once('dialog', d => d.dismiss());
+    await page.getByRole('button', { name: 'Leave game' }).click();
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
+
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Leave game' }).click();
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+});

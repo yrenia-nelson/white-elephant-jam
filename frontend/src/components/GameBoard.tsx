@@ -39,6 +39,12 @@ export const GameBoard = () => {
         if (!ok) return;
         sendAction({ type: "FORCE_END_GAME" });
     };
+    const handleLeave = () => {
+        // Lobby leave is cheap, but mid-game leave is an easy fat-finger on mobile.
+        const ok = window.confirm("Leave this game? You can rejoin using the invite link.");
+        if (!ok) return;
+        leaveGame();
+    };
     const handleReleaseSeat = (targetPlayerId: string) => {
         sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
@@ -193,7 +199,7 @@ export const GameBoard = () => {
 
                     <button
                         type="button"
-                        onClick={leaveGame}
+                        onClick={handleLeave}
                         className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
                         aria-label="Leave game"
                     >
