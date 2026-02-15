@@ -91,6 +91,29 @@ test('Join rejects invalid game ids (prevents accidental nonsense games)', async
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
+test('Pressing Enter in name creates game (or joins if game id is filled)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Speedy');
+    await page.press(PLAYER_NAME_INPUT, 'Enter');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto('/');
+    await guest.fill('#game-id', String(gameId));
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.press(PLAYER_NAME_INPUT, 'Enter');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');

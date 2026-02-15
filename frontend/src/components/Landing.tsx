@@ -140,6 +140,14 @@ export const Landing = () => {
                                 setValidationError(null);
                                 setName(e.target.value);
                             }}
+                            onKeyDown={(e) => {
+                                if (e.key !== 'Enter') return;
+                                if (joinId.trim()) {
+                                    handleJoin();
+                                } else {
+                                    handleCreate();
+                                }
+                            }}
                             placeholder="e.g. Jolly Nick"
                         />
                     </div>
@@ -213,7 +221,7 @@ export const Landing = () => {
                 </div>
 
                 <p className="text-center mt-8 text-gray-400 text-sm">
-                    Crafted with 🎄 for the Jam
+                    Crafted for the Jam
                 </p>
             </motion.div>
         </div>
