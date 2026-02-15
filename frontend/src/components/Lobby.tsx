@@ -91,6 +91,28 @@ export const Lobby = () => {
     const canManage = isAdmin || isCoAdmin;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
+    const submittedBy = new Set((gameState.gifts ?? []).map(g => g.submittedById));
+    const missingGiftPlayers = (gameState.players ?? []).filter(p => !submittedBy.has(p.id));
+    const missingMe = !!playerId && missingGiftPlayers.some(p => p.id === playerId);
+    const missingOtherNames = missingGiftPlayers.filter(p => p.id !== playerId).map(p => p.name);
+    const missingOtherLabel = missingOtherNames.length <= 3
+        ? missingOtherNames.join(", ")
+        : `${missingOtherNames.slice(0, 3).join(", ")} +${missingOtherNames.length - 3}`;
+
+    let lobbyStatus: string | null = null;
+    if (gameState.players.length < 2) {
+        lobbyStatus = "Waiting for more players...";
+    } else if (missingGiftPlayers.length > 0) {
+        if (missingMe && missingOtherNames.length > 0) {
+            lobbyStatus = `Add your gift. Waiting on: ${missingOtherLabel}.`;
+        } else if (missingMe) {
+            lobbyStatus = "Add your gift to start.";
+        } else {
+            lobbyStatus = `Waiting on gifts from: ${missingOtherLabel}.`;
+        }
+    } else if (!canManage) {
+        lobbyStatus = "Ready. Waiting for admin/co-admin to start...";
+    }
 
     return (
         <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
@@ -151,13 +173,9 @@ export const Lobby = () => {
                                 Start Game
                             </button>
 
-                            {(!canStart || !canManage) && (
-                                <p className="text-sm text-center text-festive-red font-medium animate-pulse">
-                                    {!canManage
-                                        ? "Waiting for admin/co-admin to start..."
-                                        : gameState.players.length < 2
-                                        ? "Waiting for more players..."
-                                        : "Gifts needed from everyone!"}
+                            {lobbyStatus && (
+                                <p className="text-sm text-center text-festive-red font-medium">
+                                    {lobbyStatus}
                                 </p>
                             )}
 
