@@ -189,6 +189,16 @@ describe('GameState Integration', () => {
         const id = env.GAME_STATE.idFromName('test-game-flow');
         const stub = env.GAME_STATE.get(id);
 
+        const waitForState = async (messages: any[], predicate: (state: any) => boolean, timeoutMs = 1000) => {
+            const deadline = Date.now() + timeoutMs;
+            while (Date.now() < deadline) {
+                const state = latestState(messages);
+                if (state && predicate(state)) return state;
+                await wait(25);
+            }
+            throw new Error('Timed out waiting for desired state');
+        };
+
         const connect = async (name: string) => {
             const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
             const ws = resp.webSocket!;
@@ -210,9 +220,7 @@ describe('GameState Integration', () => {
         await wait(80);
 
         c1.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(50);
-
-        const state = c1.msgs[c1.msgs.length - 1].state;
+        const state = await waitForState(c1.msgs, (s) => s.status === 'PLAYING');
         expect(state.status).toBe('PLAYING');
         expect(state.turnOrder).toHaveLength(3);
         expect(state.players.find((p: any) => p.name === 'P1')?.isAdmin).toBe(true);
@@ -464,6 +472,16 @@ describe('GameState Integration', () => {
         const id = env.GAME_STATE.idFromName('test-game-coadmin-management');
         const stub = env.GAME_STATE.get(id);
 
+        const waitFor = async <T,>(fn: () => T | undefined | null, timeoutMs = 1000) => {
+            const deadline = Date.now() + timeoutMs;
+            while (Date.now() < deadline) {
+                const v = fn();
+                if (v) return v;
+                await wait(25);
+            }
+            throw new Error('Timed out waiting for condition');
+        };
+
         const connect = async (name: string) => {
             const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
             const ws = resp.webSocket!;
@@ -479,10 +497,13 @@ describe('GameState Integration', () => {
         const p2 = await connect('Player2');
         const p3 = await connect('Player3');
 
-        const getPlayerId = (msgs: any[], name: string) =>
-            msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state.players.find((p: any) => p.name === name)?.id;
-
-        const p3Id = getPlayerId(admin.msgs, 'Player3');
+        const stateWithP3 = await waitFor(() => {
+            const s = latestState(admin.msgs);
+            if (!s) return null;
+            return s.players?.some((p: any) => p.name === 'Player3') ? s : null;
+        });
+        const p3Id = stateWithP3.players.find((p: any) => p.name === 'Player3')?.id;
+        expect(p3Id).toBeDefined();
 
         p2.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
         await wait(80);
@@ -490,10 +511,11 @@ describe('GameState Integration', () => {
         expect(unauthorized).toBeDefined();
 
         admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
-        await wait(80);
-        const state = admin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
-        const player3 = state.players.find((p: any) => p.name === 'Player3');
-        expect(player3.isCoAdmin).toBe(true);
+        await waitFor(() => {
+            const s = latestState(admin.msgs);
+            const player3 = s?.players?.find((p: any) => p.name === 'Player3');
+            return player3?.isCoAdmin ? s : null;
+        });
     });
 
     it('should reclaim seat using player token while old socket is still active', async () => {

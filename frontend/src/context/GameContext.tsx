@@ -21,6 +21,9 @@ interface GameContextType {
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 const HEARTBEAT_INTERVAL_MS = 10000;
+const RESYNC_REPLAY_WINDOW_MS = 2500;
+const RECONNECT_MAX_ATTEMPTS = 6;
+const RECONNECT_MAX_DELAY_MS = 8000;
 
 function resolveWsUrl(rawGameId: string): string {
     const gameId = encodeURIComponent(rawGameId.trim());
@@ -49,38 +52,111 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const wsRef = useRef<WebSocket | null>(null);
     const heartbeatRef = useRef<number | null>(null);
     const gameIdRef = useRef<string | null>(null);
-    const intentionalCloseRef = useRef(false);
+    const joinNameRef = useRef<string | null>(null);
+    const joinedRef = useRef(false);
     const pendingStartDemoRef = useRef(false);
+    const reconnectTimerRef = useRef<number | null>(null);
+    const reconnectAttemptsRef = useRef(0);
+    const reconnectingRef = useRef(false);
+    const pendingActionRef = useRef<any | null>(null);
+    const lastSentActionRef = useRef<any | null>(null);
+    const lastSentAtRef = useRef<number>(0);
 
-    const connect = (gameId: string, name: string) => {
-        if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
-            return;
-        }
-
+    const clearHeartbeat = () => {
         if (heartbeatRef.current !== null) {
             window.clearInterval(heartbeatRef.current);
             heartbeatRef.current = null;
         }
+    };
+
+    const clearReconnectTimer = () => {
+        if (reconnectTimerRef.current !== null) {
+            window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+        }
+    };
+
+    const scheduleReconnect = (reason: string, immediate = false) => {
+        if (reconnectingRef.current) return;
+        if (!gameIdRef.current || !joinNameRef.current) return;
+        if (reconnectAttemptsRef.current >= RECONNECT_MAX_ATTEMPTS) {
+            setConnectionError("Connection lost. Rejoin this game from the link or refresh to reconnect.");
+            return;
+        }
+
+        reconnectingRef.current = true;
+        const attempt = reconnectAttemptsRef.current;
+        const delay = immediate ? 0 : Math.min(1000 * Math.pow(2, attempt), RECONNECT_MAX_DELAY_MS);
+        reconnectAttemptsRef.current += 1;
+        setConnectionError(reason === "session" ? "Resyncing session..." : "Connection lost. Reconnecting...");
+
+        clearReconnectTimer();
+        reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectingRef.current = false;
+            // Force reconnect, even if a socket is half-open.
+            connectInternal(gameIdRef.current!, joinNameRef.current!, { force: true });
+        }, delay);
+    };
+
+    const beginResync = (reason: "session" | "close", replayAction?: any) => {
+        if (replayAction) {
+            pendingActionRef.current = replayAction;
+        }
+        scheduleReconnect(reason, true);
+        // Ensure the current socket is torn down so the reconnect path can proceed.
+        if (wsRef.current) {
+            try {
+                wsRef.current.close(4000, "Client resync");
+            } catch {
+                // ignore
+            }
+        }
+    };
+
+    const connectInternal = (gameId: string, name: string, opts?: { force?: boolean }) => {
+        const force = !!opts?.force;
+        const existing = wsRef.current;
+        if (!force && existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+
+        clearHeartbeat();
+        clearReconnectTimer();
+
         const normalizedName = name.trim();
+        const normalizedGameId = gameId.trim();
         if (!normalizedName) {
             setConnectionError("Enter a name to join.");
             return;
         }
+        if (!normalizedGameId) {
+            setConnectionError("Enter a game ID to join.");
+            return;
+        }
+
+        // Ensure any existing socket is fully closed before starting a new one.
+        if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
+            try {
+                existing.close(4000, "Reconnecting");
+            } catch {
+                // ignore
+            }
+        }
 
         setConnectionError(null);
         setActionError(null);
-        intentionalCloseRef.current = false;
+        joinedRef.current = false;
 
-        gameIdRef.current = gameId.trim();
-        const wsUrl = resolveWsUrl(gameId);
+        gameIdRef.current = normalizedGameId;
+        joinNameRef.current = normalizedName;
+        const wsUrl = resolveWsUrl(normalizedGameId);
         const ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
             console.log('Connected');
             setIsConnected(true);
             setConnectionError(null);
-            intentionalCloseRef.current = false;
-            const storedToken = localStorage.getItem(`white_elephant_token_${gameId}`) || "";
+            const storedToken = localStorage.getItem(`white_elephant_token_${normalizedGameId}`) || "";
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
             localStorage.setItem('white_elephant_name', normalizedName);
@@ -100,6 +176,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setActionError(null);
                 } else if (data.type === "JOINED") {
                     setLocalPlayerId(data.playerId || null);
+                    joinedRef.current = true;
+                    reconnectAttemptsRef.current = 0;
                     if (data.playerToken && gameIdRef.current) {
                         localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
                     }
@@ -107,24 +185,35 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         pendingStartDemoRef.current = false;
                         ws.send(JSON.stringify({ type: "START_DEMO" }));
                     }
+                    if (pendingActionRef.current) {
+                        const action = pendingActionRef.current;
+                        pendingActionRef.current = null;
+                        ws.send(JSON.stringify(action));
+                        lastSentActionRef.current = action;
+                        lastSentAtRef.current = Date.now();
+                    }
                 } else if (data.type === "ERROR") {
                     const message = data.message || "Unable to process action.";
-                    const isSessionError =
-                        message.includes("already connected") ||
-                        message.includes("Name is required") ||
-                        message.includes("Session is no longer active");
-                    if (isSessionError) {
+                    const isRecoverableSessionError = message.includes("Session is no longer active");
+                    const isFatalSessionError = message.includes("already connected") || message.includes("Name is required");
+
+                    if (isRecoverableSessionError) {
+                        const now = Date.now();
+                        const last = lastSentActionRef.current;
+                        const withinWindow = now - lastSentAtRef.current <= RESYNC_REPLAY_WINDOW_MS;
+                        const replay = withinWindow ? last : undefined;
+                        beginResync("session", replay);
+                        return;
+                    }
+
+                    if (isFatalSessionError) {
                         setConnectionError(message);
                         setGameState(null);
                         setLocalPlayerId(null);
                         setIsConnected(false);
                         wsRef.current = null;
-                        intentionalCloseRef.current = true;
-                        if (heartbeatRef.current !== null) {
-                            window.clearInterval(heartbeatRef.current);
-                            heartbeatRef.current = null;
-                        }
-                        ws.close();
+                        clearHeartbeat();
+                        ws.close(4000, "Fatal session error");
                     } else {
                         setActionError(message);
                     }
@@ -138,24 +227,39 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setConnectionError("Could not reach the server. Check your connection and try again.");
         };
 
-        ws.onclose = () => {
+        ws.onclose = (event) => {
             console.log('Disconnected');
             setIsConnected(false);
             wsRef.current = null;
-            if (heartbeatRef.current !== null) {
-                window.clearInterval(heartbeatRef.current);
-                heartbeatRef.current = null;
-            }
-            if (intentionalCloseRef.current) {
-                intentionalCloseRef.current = false;
+            joinedRef.current = false;
+            clearHeartbeat();
+
+            // Intentional client closes (resync/reconnect/fatal) should not trigger reconnect loops.
+            if (event?.code === 4000) {
                 return;
             }
-            if (gameIdRef.current) {
-                setConnectionError("Connection lost. Rejoin this game from the link or refresh to reconnect.");
+            // If the server replaced our socket (token reclaim), don't auto-fight for the seat.
+            if (event?.code === 4001) {
+                const reason = (event as CloseEvent | undefined)?.reason || "";
+                const msg = reason.includes("Seat released")
+                    ? "Seat released by admin. Rejoin the game."
+                    : "This session was opened elsewhere. Rejoin to take it back.";
+                setConnectionError(msg);
+                setLocalPlayerId(null);
+                setGameState(null);
+                return;
+            }
+            if (gameIdRef.current && joinNameRef.current) {
+                scheduleReconnect("close", false);
+                return;
             }
         };
 
         wsRef.current = ws;
+    };
+
+    const connect = (gameId: string, name: string) => {
+        connectInternal(gameId, name);
     };
 
     const createGame = async () => {
@@ -191,12 +295,36 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const sendAction = (action: any) => {
         console.log("Sending action:", action, "IsConnected:", isConnected);
         setActionError(null);
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify(action));
-        } else {
-            console.warn("WS not connected, cannot send");
-            setActionError("You are disconnected. Rejoin the game before sending actions.");
+        if (!action || typeof action.type !== "string") {
+            setActionError("Invalid action.");
+            return;
         }
+
+        // Never send gameplay actions until we've been JOINED (prevents "session not active" rejects).
+        if (action.type !== "JOIN" && action.type !== "PING" && !joinedRef.current) {
+            pendingActionRef.current = action;
+            beginResync("session");
+            return;
+        }
+
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(action));
+            if (action.type !== "PING" && action.type !== "JOIN") {
+                lastSentActionRef.current = action;
+                lastSentAtRef.current = Date.now();
+            }
+            return;
+        }
+
+        console.warn("WS not connected, queuing action");
+        pendingActionRef.current = action;
+        if (gameIdRef.current && joinNameRef.current) {
+            scheduleReconnect("close", true);
+            return;
+        }
+
+        setActionError("You are disconnected. Rejoin the game before sending actions.");
     };
 
     const playerId = localPlayerId;
