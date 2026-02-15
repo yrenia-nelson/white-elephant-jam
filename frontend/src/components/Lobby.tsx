@@ -11,6 +11,7 @@ export const Lobby = () => {
     const [copyError, setCopyError] = useState<string | null>(null);
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const copiedTimeoutRef = useRef<number | null>(null);
+    const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
     if (!gameState) return <div>Loading...</div>;
     const gameId = new URLSearchParams(window.location.search).get("game") || "";
@@ -86,6 +87,9 @@ export const Lobby = () => {
             setCopyError(null);
         } catch {
             setCopyError("Could not copy automatically. Select the link and copy it manually.");
+            // Fast fallback for real-world clipboard failures: put the link on-screen, focused, and selected.
+            inviteInputRef.current?.focus();
+            inviteInputRef.current?.select();
         }
     };
 
@@ -158,6 +162,7 @@ export const Lobby = () => {
                                     <div className="flex-1 min-w-0">
                                         <input
                                             data-testid="invite-link-value"
+                                            ref={inviteInputRef}
                                             className="w-full bg-transparent font-mono text-xs text-gray-700 truncate outline-none"
                                             value={inviteUrl || "(missing)"}
                                             readOnly

@@ -42,6 +42,15 @@ test('Copy invite link failure shows an error and does not show success checkmar
     await page.getByTestId('copy-invite-link').click();
 
     await expect(page.getByText('Could not copy automatically. Select the link and copy it manually.')).toBeVisible();
+    await expect(page.getByTestId('invite-link-value')).toBeFocused();
+    const selectionLen = await page.evaluate(() => {
+        const el = document.querySelector<HTMLInputElement>('[data-testid="invite-link-value"]');
+        if (!el) return 0;
+        const start = el.selectionStart ?? 0;
+        const end = el.selectionEnd ?? 0;
+        return Math.max(0, end - start);
+    });
+    expect(selectionLen).toBeGreaterThan(0);
     await expect(page.locator('svg.text-green-500')).toHaveCount(0);
 });
 
