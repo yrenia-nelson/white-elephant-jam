@@ -79,3 +79,39 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
     await guest.click('button:has-text("Join")');
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
+
+test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameId}`);
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.click('button:has-text("Join")');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.fill('#gift-description', 'Host gift');
+    await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await guest.fill('#gift-description', 'Guest gift');
+    await guest.getByRole('button', { name: 'Add to Pile' }).click();
+
+    await expect(page.getByRole('button', { name: 'Start Adventure' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Start Adventure' }).click();
+    await expect(page.getByText('Stealable Treasures', { exact: true })).toBeVisible();
+
+    const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
+    const actor = hostIsTurn ? page : guest;
+
+    await expect(actor.getByRole('button', { name: 'Jump to wrapped gifts' })).toBeVisible();
+    await actor.getByRole('button', { name: 'Jump to wrapped gifts' }).click();
+    await actor.waitForFunction(() => {
+        const el = document.getElementById('wrapped-gifts');
+        if (!el) return false;
+        return el.getBoundingClientRect().top < 250;
+    });
+});

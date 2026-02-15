@@ -41,8 +41,12 @@ export const GameBoard = () => {
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
+    const unwrappedIsSingle = unwrappedGifts.length === 1;
+    const wrappedIsSingle = wrappedGifts.length === 1;
     const unwrappedGridCols = unwrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
     const wrappedGridCols = wrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
+    const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
+    const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
 
     if (gameState.status === "ENDED") {
         return (
@@ -218,10 +222,10 @@ export const GameBoard = () => {
 
             <main className="max-w-7xl mx-auto px-4 md:px-6 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
                 {/* Main Content Area */}
-                <div className="lg:col-span-3 space-y-12">
+                <div className="lg:col-span-3 space-y-8 md:space-y-12">
                     {/* Unwrapped Gifts Section */}
                     <section>
-                        <div className="flex items-center justify-between mb-8">
+                        <div className="flex items-center justify-between mb-6 md:mb-8">
                             <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
                                 <Zap className="w-7 h-7 text-festive-gold" />
                                 Stealable Treasures
@@ -232,7 +236,7 @@ export const GameBoard = () => {
                             </div>
                         </div>
 
-                        <div className={`grid ${unwrappedGridCols} gap-4 md:gap-6 justify-items-center lg:justify-items-start`}>
+                        <div className={`grid ${unwrappedGridCols} ${unwrappedGridAlign} gap-4 md:gap-6`}>
                             {unwrappedGifts.length === 0 ? (
                                 <div className="col-span-full w-full py-12 md:py-16 text-center border-4 border-dashed border-gray-100 rounded-3xl">
                                     <p className="text-gray-600 font-bold text-lg">No gifts revealed yet. Time to unwrap!</p>
@@ -263,12 +267,12 @@ export const GameBoard = () => {
                     </section>
 
                     {/* Wrapped Gifts Section */}
-                    <section id="wrapped-gifts" className="pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24">
+                    <section id="wrapped-gifts" className="pt-6 md:pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24">
                         <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
                             <ArrowRight className="w-7 h-7 text-festive-red" />
                             Remaining Surprises
                         </h3>
-                        <div className={`grid ${wrappedGridCols} gap-4 md:gap-6 justify-items-center lg:justify-items-start`}>
+                        <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
                             {wrappedGifts.map(gift => (
                                 <GiftCard
                                     key={gift.id}
