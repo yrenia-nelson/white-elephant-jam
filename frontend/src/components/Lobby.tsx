@@ -3,6 +3,7 @@ import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
+import { sanitizeGiftDescription } from '../utils/sanitize';
 
 export const Lobby = () => {
     const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
@@ -38,13 +39,14 @@ export const Lobby = () => {
     }, []);
 
     const handleSaveGift = () => {
-        if (!giftDesc.trim()) return;
+        const safeDesc = sanitizeGiftDescription(giftDesc);
+        if (!safeDesc) return;
         clearActionError();
         if (!mySubmittedGift) {
-            sendAction({ type: "ADD_GIFT", description: giftDesc.trim() });
+            sendAction({ type: "ADD_GIFT", description: safeDesc });
             return;
         }
-        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: giftDesc.trim() });
+        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeDesc });
     };
 
     const handleRetractGift = () => {

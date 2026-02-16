@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion } from 'framer-motion';
 import { Gift, Plus, ChevronRight } from 'lucide-react';
+import { sanitizePlayerName } from '../utils/sanitize';
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -50,11 +51,12 @@ export const Landing = () => {
     const handleCreate = async () => {
         clearConnectionError();
         setValidationError(null);
-        const normalizedName = name.trim();
+        const normalizedName = sanitizePlayerName(name);
         if (!normalizedName) {
             setValidationError("Enter your name to create a game.");
             return;
         }
+        setName(normalizedName);
         const gameId = await createGame();
         if (connect(gameId, normalizedName)) {
             window.history.pushState({}, "", `?game=${gameId}`);
@@ -64,7 +66,7 @@ export const Landing = () => {
     const handleJoin = () => {
         clearConnectionError();
         setValidationError(null);
-        const normalizedName = name.trim();
+        const normalizedName = sanitizePlayerName(name);
         const normalizedGameId = normalizeGameId(parseGameId(joinId));
         if (!normalizedName || !normalizedGameId) {
             setValidationError("Enter your name and a game ID (or invite link) to join.");
@@ -74,6 +76,7 @@ export const Landing = () => {
             setValidationError("That game ID doesn't look right. It should look like abc1234.");
             return;
         }
+        setName(normalizedName);
         if (connect(normalizedGameId, normalizedName)) {
             window.history.pushState({}, "", `?game=${normalizedGameId}`);
         }
@@ -82,11 +85,12 @@ export const Landing = () => {
     const handleDemo = async () => {
         clearConnectionError();
         setValidationError(null);
-        const normalizedName = name.trim();
+        const normalizedName = sanitizePlayerName(name);
         if (!normalizedName) {
             setValidationError("Enter your name to start demo mode.");
             return;
         }
+        setName(normalizedName);
         await startDemoGame(normalizedName);
     };
 

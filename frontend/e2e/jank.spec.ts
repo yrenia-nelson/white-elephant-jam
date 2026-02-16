@@ -201,6 +201,19 @@ test('Server clamps overly long player names (even if client validation is bypas
     expect(String(name).length).toBeLessThanOrEqual(24);
 });
 
+test('Name whitespace is normalized (no weird spacing surprises)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, '  Bob   \t  Smith  ');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const myRow = page.getByTestId('player-row').first();
+    await expect(myRow).toHaveAttribute('data-player-name', 'Bob Smith');
+
+    const stored = await page.evaluate(() => localStorage.getItem('white_elephant_name'));
+    expect(stored).toBe('Bob Smith');
+});
+
 test('Pressing Enter in name creates game (or joins if game id is filled)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Speedy');

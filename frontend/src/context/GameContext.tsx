@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../types';
+import { sanitizePlayerName } from '../utils/sanitize';
 
 interface GameContextType {
     gameState: GameState | null;
@@ -207,7 +208,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearHeartbeat();
         clearReconnectTimer();
 
-        const normalizedName = name.trim();
+        const normalizedName = sanitizePlayerName(name);
         const normalizedGameId = normalizeGameId(gameId);
         if (!normalizedName) {
             setConnectionError("Enter a name to join.");
