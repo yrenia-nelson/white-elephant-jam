@@ -25,7 +25,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
             whileTap={canInteract ? { scale: 0.95 } : {}}
             disabled={!canInteract}
             aria-label={aria}
-            className={`relative w-40 h-56 sm:w-48 sm:h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
+            className={`relative w-full max-w-[11rem] sm:max-w-none h-56 sm:w-48 sm:h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
                 ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-festive-gold focus-visible:ring-offset-2"
                 : "cursor-not-allowed border-gray-100 bg-gray-50 opacity-90"
                 }`}

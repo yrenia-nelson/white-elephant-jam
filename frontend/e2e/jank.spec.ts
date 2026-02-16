@@ -386,6 +386,21 @@ test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page
     await expect(page.getByTestId('sidebar-panel-players')).toHaveCount(0);
 });
 
+test('No horizontal scroll on 320px wide screens (gift grid fits)', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Tiny');
+    await page.click('button:has-text("Start Demo Mode")');
+
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+
+    const overflowPx = await page.evaluate(() => {
+        const root = document.documentElement;
+        return Math.max(0, root.scrollWidth - root.clientWidth);
+    });
+    expect(overflowPx).toBeLessThanOrEqual(1);
+});
+
 test('Leave from game board confirms (cancel stays, accept leaves)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
