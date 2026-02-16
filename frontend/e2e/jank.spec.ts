@@ -312,6 +312,11 @@ test('Landing sanitizes stale invalid name from localStorage', async ({ page }) 
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
 });
 
+test('Landing explains what demo mode does before clicking', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('Demo starts instantly with bot players so you can preview a full round.')).toBeVisible();
+});
+
 test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
     await page.goto('/');
 

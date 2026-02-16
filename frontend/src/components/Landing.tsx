@@ -235,6 +235,9 @@ export const Landing = () => {
                             <Plus className="w-5 h-5" />
                             {isConnecting ? "Connecting..." : "Start Demo Mode"}
                         </button>
+                        <p className="text-xs text-gray-500 leading-relaxed px-1">
+                            Demo starts instantly with bot players so you can preview a full round.
+                        </p>
 
                         <div className="relative py-4">
                             <div className="absolute inset-0 flex items-center">
