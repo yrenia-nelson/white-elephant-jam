@@ -336,7 +336,12 @@ export const Lobby = () => {
                                 maxLength={120}
                                 disabled={actionsDisabled}
                                 placeholder="e.g. A mystery cactus"
-                                onKeyDown={(e) => e.key === 'Enter' && handleSaveGift()}
+                                onKeyDown={(e) => {
+                                    if (e.key !== 'Enter') return;
+                                    e.preventDefault();
+                                    if (actionsDisabled) return;
+                                    handleSaveGift();
+                                }}
                             />
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
