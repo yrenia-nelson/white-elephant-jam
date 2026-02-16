@@ -11,7 +11,7 @@ function parseGameId(raw: string): string {
     // Accept pasting the full invite link as well as the raw game id.
     try {
         const url = new URL(v);
-        const game = url.searchParams.get("game")?.trim();
+        const game = getGameParamFromSearchParams(url.searchParams)?.trim();
         if (game) return game;
     } catch {
         // Not a full URL, continue.
@@ -20,11 +20,24 @@ function parseGameId(raw: string): string {
     // Accept just the query string.
     if (v.startsWith("?") || v.includes("game=")) {
         const qs = v.startsWith("?") ? v.slice(1) : v;
-        const game = new URLSearchParams(qs).get("game")?.trim();
+        const game = getGameParamFromSearchParams(new URLSearchParams(qs))?.trim();
         if (game) return game;
     }
 
     return v;
+}
+
+function getGameParamFromSearchParams(params: URLSearchParams): string | null {
+    const direct = params.get("game");
+    if (direct) return direct;
+    for (const [key, value] of params.entries()) {
+        if (key.toLowerCase() === "game") return value;
+    }
+    return null;
+}
+
+function getGameParamFromSearch(search: string): string {
+    return getGameParamFromSearchParams(new URLSearchParams(search))?.trim() || "";
 }
 
 function normalizeGameId(raw: string): string {
@@ -39,12 +52,12 @@ export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
     const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
     const [joinId, setJoinId] = useState(() => {
-        const gRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+        const gRaw = getGameParamFromSearch(window.location.search);
         const g = normalizeGameId(gRaw);
         return isValidGameId(g) ? g : "";
     });
     const [validationError, setValidationError] = useState<string | null>(null);
-    const urlGameIdRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
+    const urlGameIdRaw = getGameParamFromSearch(window.location.search);
     const urlGameId = normalizeGameId(urlGameIdRaw);
     const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
     const normalizedJoinId = normalizeGameId(parseGameId(joinId));
@@ -101,8 +114,7 @@ export const Landing = () => {
     }, [connect]);
 
     useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const gRaw = params.get("game")?.trim() || "";
+        const gRaw = getGameParamFromSearch(window.location.search);
         const g = normalizeGameId(gRaw);
         if (g && isValidGameId(g)) {
             if (gRaw && gRaw !== g) {
