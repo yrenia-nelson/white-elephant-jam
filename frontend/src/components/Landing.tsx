@@ -28,12 +28,11 @@ function parseGameId(raw: string): string {
 }
 
 function getGameParamFromSearchParams(params: URLSearchParams): string | null {
-    const direct = params.get("game");
-    if (direct) return direct;
+    let latest: string | null = null;
     for (const [key, value] of params.entries()) {
-        if (key.toLowerCase() === "game") return value;
+        if (key.toLowerCase() === "game") latest = value;
     }
-    return null;
+    return latest;
 }
 
 function getGameParamFromSearch(search: string): string {
