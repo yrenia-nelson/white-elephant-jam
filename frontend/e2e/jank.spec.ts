@@ -331,6 +331,24 @@ test("Lobby leave confirms if gift text isn't saved (fat-finger protection)", as
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
+test('Gift save button stays disabled for control-character junk input', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.evaluate(() => {
+        const input = document.querySelector<HTMLInputElement>('#gift-description');
+        if (!input) throw new Error('missing #gift-description');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (!setter) throw new Error('missing input.value setter');
+        setter.call(input, '\u0007');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await expect(page.getByRole('button', { name: 'Add to Pile' })).toBeDisabled();
+});
+
 test('Lobby hides host tools if there are no host actions available', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');

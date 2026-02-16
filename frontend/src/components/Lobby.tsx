@@ -20,6 +20,7 @@ export const Lobby = () => {
     const inviteUrl = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
     const myHasSubmittedGift = !!mySubmittedGift;
+    const safeGiftDesc = sanitizeGiftDescription(giftDesc);
 
     useEffect(() => {
         if (mySubmittedGift) {
@@ -39,14 +40,13 @@ export const Lobby = () => {
     }, []);
 
     const handleSaveGift = () => {
-        const safeDesc = sanitizeGiftDescription(giftDesc);
-        if (!safeDesc) return;
+        if (!safeGiftDesc) return;
         clearActionError();
         if (!mySubmittedGift) {
-            sendAction({ type: "ADD_GIFT", description: safeDesc });
+            sendAction({ type: "ADD_GIFT", description: safeGiftDesc });
             return;
         }
-        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeDesc });
+        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc });
     };
 
     const handleRetractGift = () => {
@@ -342,7 +342,7 @@ export const Lobby = () => {
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     onClick={handleSaveGift}
-                                    disabled={actionsDisabled || !giftDesc.trim()}
+                                    disabled={actionsDisabled || !safeGiftDesc}
                                     className="btn-secondary w-full col-span-2 md:col-span-1"
                                 >
                                     <Plus className="w-5 h-5" />
