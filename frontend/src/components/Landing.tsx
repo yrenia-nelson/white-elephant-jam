@@ -200,8 +200,10 @@ export const Landing = () => {
                                 {isConnecting ? "Connecting..." : "Create New Game"}
                             </button>
                         )}
-                        <p className="text-xs text-gray-500 leading-relaxed px-1">
-                            Create a game, copy the invite link, and start once everyone has added a gift. Requires 2+ players.
+                        <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed px-1">
+                            {inviteDetected
+                                ? "Invite ready. Enter your name to join this game."
+                                : "Create a game, copy the invite link, and start once everyone has added a gift. Requires 2+ players."}
                         </p>
                         {inviteDetected && (
                             <button
