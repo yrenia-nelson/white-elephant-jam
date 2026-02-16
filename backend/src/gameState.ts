@@ -621,17 +621,25 @@ export class GameState extends DurableObject {
             this.broadcastState();
             await this.syncDemoDriver();
         } catch (e) {
-            const message = (e as Error).message;
-            if (
-                message.includes("already connected") ||
-                message.includes("Name is required") ||
-                message.includes("Only admin or co-admin") ||
-                message.includes("Session is no longer active")
-            ) {
-                console.warn("Action rejected:", message);
-            } else {
-                console.error("Error handling action:", e);
-            }
+            const message = (e as Error)?.message || "Unable to process action.";
+
+            // Treat common gameplay validation errors as expected rejections (warn-only, no stack).
+            // These are user-caused and shouldn't flood logs.
+            const rejectedPatterns: RegExp[] = [
+                /already connected/i,
+                /name is required/i,
+                /session is no longer active/i,
+                /^only /i,
+                /^need /i,
+                /^cannot /i,
+                /^you /i,
+                /^gift /i,
+                /^player /i,
+            ];
+            const isRejected = rejectedPatterns.some((re) => re.test(message));
+
+            if (isRejected) console.warn("Action rejected:", message);
+            else console.error("Error handling action:", e);
             try {
                 ws.send(JSON.stringify({ type: "ERROR", message }));
             } catch {
