@@ -172,6 +172,7 @@ test('Invite parsing prefers latest game param when duplicate keys are present',
     const guest = await page.context().newPage();
     await guest.goto(`/?game=notreal&GAME=${gameId}`);
     await expect(guest.getByTestId('invite-detected')).toBeVisible();
+    expect(new URL(guest.url()).search).toBe(`?game=${gameId}`);
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.getByRole('button', { name: 'Join Game' }).click();
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();

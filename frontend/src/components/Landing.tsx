@@ -116,9 +116,10 @@ export const Landing = () => {
         const gRaw = getGameParamFromSearch(window.location.search);
         const g = normalizeGameId(gRaw);
         if (g && isValidGameId(g)) {
-            if (gRaw && gRaw !== g) {
-                // Canonicalize the URL so tokens/session markers match and sharing links stays consistent.
-                window.history.replaceState({}, "", `?game=${encodeURIComponent(g)}`);
+            const canonicalSearch = `?game=${encodeURIComponent(g)}`;
+            if (window.location.search !== canonicalSearch) {
+                // Canonicalize URL to a single lower-case `game` param for consistent sharing/rejoin.
+                window.history.replaceState({}, "", canonicalSearch);
             }
             setJoinId((prev) => prev || g);
             // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
