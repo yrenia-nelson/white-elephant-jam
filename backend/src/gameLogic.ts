@@ -41,6 +41,27 @@ export type GameEvent = {
     message: string;
 };
 
+const MAX_PLAYER_NAME_LEN = 24;
+const MAX_GIFT_DESC_LEN = 120;
+
+function stripControlChars(value: string): string {
+    return value.replace(/[\u0000-\u001f\u007f]/g, "");
+}
+
+function collapseWhitespace(value: string): string {
+    return value.replace(/\s+/g, " ").trim();
+}
+
+function sanitizePlayerName(raw: string): string {
+    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
+    return cleaned.slice(0, MAX_PLAYER_NAME_LEN);
+}
+
+function sanitizeGiftDescription(raw: string): string {
+    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
+    return cleaned.slice(0, MAX_GIFT_DESC_LEN);
+}
+
 export class GameLogic {
     players: Map<string, Player> = new Map();
     gifts: Gift[] = [];
@@ -61,7 +82,8 @@ export class GameLogic {
 
     addPlayer(id: string, name: string, isBot = false) {
         if (this.players.has(id)) return;
-        this.players.set(id, isBot ? { id, name, isBot: true } : { id, name });
+        const safeName = sanitizePlayerName(name) || (isBot ? "Bot" : "Player");
+        this.players.set(id, isBot ? { id, name: safeName, isBot: true } : { id, name: safeName });
         if (!this.adminId) {
             this.adminId = id;
         }
@@ -72,13 +94,14 @@ export class GameLogic {
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
         }
-        if (!description?.trim()) {
+        const safeDescription = sanitizeGiftDescription(description);
+        if (!safeDescription) {
             throw new Error("Gift description cannot be empty.");
         }
 
         const gift: Gift = {
             id: this.generateId(),
-            description: description.trim(),
+            description: safeDescription,
             submittedById: submittedById ?? null,
             ownerId: null,
             isUnwrapped: false,
@@ -94,7 +117,8 @@ export class GameLogic {
 
     updateGift(giftId: string, description: string, submittedById: string) {
         if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
-        if (!description?.trim()) {
+        const safeDescription = sanitizeGiftDescription(description);
+        if (!safeDescription) {
             throw new Error("Gift description cannot be empty.");
         }
 
@@ -104,7 +128,7 @@ export class GameLogic {
             throw new Error("You can only edit your own gift.");
         }
 
-        gift.description = description.trim();
+        gift.description = safeDescription;
         const playerName = this.players.get(submittedById)?.name ?? "A player";
         this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
     }
@@ -324,6 +348,7 @@ export class GameLogic {
         return {
             players: Array.from(this.players.values()).map(p => ({
                 ...p,
+                name: sanitizePlayerName(p.name) || (p.isBot ? "Bot" : "Player"),
                 hasGift: this.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id),
                 isAdmin: p.id === this.adminId,
                 isCoAdmin: this.coAdminIds.has(p.id)

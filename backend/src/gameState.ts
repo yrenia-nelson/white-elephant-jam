@@ -38,6 +38,21 @@ const DEMO_HUMAN_GIFT_TEMPLATES = [
     "a tiny trophy for surviving family game night",
 ];
 
+const MAX_PLAYER_NAME_LEN = 24;
+
+function stripControlChars(value: string): string {
+    return value.replace(/[\u0000-\u001f\u007f]/g, "");
+}
+
+function collapseWhitespace(value: string): string {
+    return value.replace(/\s+/g, " ").trim();
+}
+
+function sanitizePlayerName(raw: string): string {
+    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
+    return cleaned.slice(0, MAX_PLAYER_NAME_LEN);
+}
+
 type SessionInfo = {
     ws: WebSocket;
     lastSeen: number;
@@ -434,7 +449,8 @@ export class GameState extends DurableObject {
 
             switch (action.type) {
                 case "JOIN": {
-                    const requestedName = typeof action.name === "string" ? action.name.trim() : "";
+                    const rawName = typeof action.name === "string" ? action.name : "";
+                    const requestedName = sanitizePlayerName(rawName);
                     if (!requestedName) {
                         throw new Error("Name is required to join");
                     }
@@ -447,14 +463,15 @@ export class GameState extends DurableObject {
                     let existingPlayerId: string | undefined;
                     const normalizedName = requestedName.toLowerCase();
                     for (const [id, p] of this.game.players) {
-                        if (p.name.toLowerCase() === normalizedName) {
+                        const existing = sanitizePlayerName(p.name).toLowerCase();
+                        if (existing === normalizedName) {
                             existingPlayerId = id;
                             break;
                         }
                     }
 
                     const tokenOwner = tokenPlayerId ? this.game.players.get(tokenPlayerId) : undefined;
-                    const tokenNameMatches = !!tokenOwner && tokenOwner.name.toLowerCase() === normalizedName;
+                    const tokenNameMatches = !!tokenOwner && sanitizePlayerName(tokenOwner.name).toLowerCase() === normalizedName;
 
                     if (tokenPlayerId && tokenOwner && tokenNameMatches) {
                         playerId = tokenPlayerId;

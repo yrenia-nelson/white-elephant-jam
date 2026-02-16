@@ -179,6 +179,28 @@ test('Invalid invite links are cleared from the URL and show an error (no confus
     await expect(page.locator('#game-id')).toHaveValue('');
 });
 
+test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
+    await page.goto('/');
+
+    await page.evaluate(() => {
+        const input = document.querySelector<HTMLInputElement>('#player-name');
+        if (!input) throw new Error('missing #player-name');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (!setter) throw new Error('missing input.value setter');
+        setter.call(input, 'A'.repeat(200));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeEnabled();
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const myRow = page.getByTestId('player-row').first();
+    const name = await myRow.getAttribute('data-player-name');
+    expect(name).toBeTruthy();
+    expect(String(name).length).toBeLessThanOrEqual(24);
+});
+
 test('Pressing Enter in name creates game (or joins if game id is filled)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Speedy');
