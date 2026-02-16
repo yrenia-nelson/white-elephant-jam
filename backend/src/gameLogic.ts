@@ -175,6 +175,10 @@ export class GameLogic {
         if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
         if (!this.players.has(targetId)) throw new Error("Player not found");
         if (targetId === this.adminId) throw new Error("Admin is already the primary admin");
+        const alreadyCoAdmin = this.coAdminIds.has(targetId);
+        if ((enabled && alreadyCoAdmin) || (!enabled && !alreadyCoAdmin)) {
+            return;
+        }
         const requesterName = this.players.get(requesterId)?.name ?? "Admin";
         const targetName = this.players.get(targetId)?.name ?? "Player";
         if (enabled) {

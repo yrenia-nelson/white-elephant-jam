@@ -544,6 +544,14 @@ describe('GameState Integration', () => {
             const player3 = s?.players?.find((p: any) => p.name === 'Player3');
             return player3?.isCoAdmin ? s : null;
         });
+
+        const beforeNoop = latestState(admin.msgs);
+        const beforeNoopEvents = beforeNoop?.events?.filter((e: any) => e.type === 'CO_ADMIN_UPDATED').length ?? 0;
+        admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
+        await wait(80);
+        const afterNoop = latestState(admin.msgs);
+        const afterNoopEvents = afterNoop?.events?.filter((e: any) => e.type === 'CO_ADMIN_UPDATED').length ?? 0;
+        expect(afterNoopEvents).toBe(beforeNoopEvents);
     });
 
     it('should reclaim seat using player token while old socket is still active', async () => {

@@ -106,6 +106,18 @@ describe('GameLogic', () => {
         expect(game.getState().players.find(p => p.id === 'p3')?.isCoAdmin).toBe(true);
     });
 
+    it('should ignore no-op co-admin updates', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+
+        game.setCoAdmin('p1', 'p2', true);
+        game.setCoAdmin('p1', 'p2', true); // no-op
+        game.setCoAdmin('p1', 'p2', false);
+        game.setCoAdmin('p1', 'p2', false); // no-op
+
+        expect(game.events.map(e => e.type)).toEqual(['CO_ADMIN_UPDATED', 'CO_ADMIN_UPDATED']);
+    });
+
     it('should reject game start by non-admin players', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');
