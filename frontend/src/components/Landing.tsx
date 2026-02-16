@@ -47,6 +47,9 @@ export const Landing = () => {
     const urlGameIdRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
     const urlGameId = normalizeGameId(urlGameIdRaw);
     const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
+    const normalizedJoinId = normalizeGameId(parseGameId(joinId));
+    const joinLooksValid = isValidGameId(normalizedJoinId);
+    const inviteDetected = inviteLooksValid && joinLooksValid;
 
     const handleCreate = async () => {
         clearConnectionError();
@@ -176,17 +179,38 @@ export const Landing = () => {
                     </div>
 
                     <div className="space-y-4">
-                        <button
-                            onClick={handleCreate}
-                            disabled={!name.trim() || isConnecting}
-                            className="btn-primary w-full"
-                        >
-                            <Plus className="w-5 h-5" />
-                            {isConnecting ? "Connecting..." : "Create New Game"}
-                        </button>
+                        {inviteDetected ? (
+                            <button
+                                onClick={handleJoin}
+                                disabled={!name.trim() || isConnecting}
+                                className="btn-primary w-full"
+                            >
+                                <ChevronRight className="w-5 h-5" />
+                                {isConnecting ? "Connecting..." : "Join Game"}
+                            </button>
+                        ) : (
+                            <button
+                                onClick={handleCreate}
+                                disabled={!name.trim() || isConnecting}
+                                className="btn-primary w-full"
+                            >
+                                <Plus className="w-5 h-5" />
+                                {isConnecting ? "Connecting..." : "Create New Game"}
+                            </button>
+                        )}
                         <p className="text-xs text-gray-500 leading-relaxed px-1">
                             Create a game, copy the invite link, and start once everyone has added a gift. Requires 2+ players.
                         </p>
+                        {inviteDetected && (
+                            <button
+                                onClick={handleCreate}
+                                disabled={!name.trim() || isConnecting}
+                                className="btn-secondary w-full"
+                            >
+                                <Plus className="w-5 h-5" />
+                                {isConnecting ? "Connecting..." : "Create New Game Instead"}
+                            </button>
+                        )}
                         <button
                             onClick={handleDemo}
                             disabled={!name.trim() || isConnecting}

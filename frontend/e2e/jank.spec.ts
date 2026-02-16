@@ -159,6 +159,28 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
+test('Invite detected makes Join the primary action (prevents accidental new game)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameId}`);
+    await expect(guest.getByTestId('invite-detected')).toBeVisible();
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+
+    await guest.getByRole('button', { name: 'Join Game' }).click();
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const joinedId = new URL(guest.url()).searchParams.get('game');
+    expect(joinedId).toBe(gameId);
+    await expect(guest.getByTestId('game-id-value')).toHaveText(gameId!);
+});
+
 test('Join rejects invalid game ids (prevents accidental nonsense games)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
