@@ -436,8 +436,12 @@ export const Lobby = () => {
                                         {isAdmin && p.id !== playerId && !p.isAdmin && (
                                             <button
                                                 onClick={() => handleToggleCoAdmin(p.id, !p.isCoAdmin)}
+                                                disabled={actionsDisabled}
                                                 data-testid="toggle-coadmin"
-                                                className="text-[10px] px-2 py-1 rounded-lg border border-festive-gold/40 text-festive-gold font-bold hover:bg-festive-gold/10"
+                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
+                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                                    : "border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                                                    }`}
                                             >
                                                 {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
                                             </button>
@@ -445,8 +449,12 @@ export const Lobby = () => {
                                         {canManage && p.id !== playerId && connectedPlayers.has(p.id) && (
                                             <button
                                                 onClick={() => handleReleaseSeat(p.id)}
+                                                disabled={actionsDisabled}
                                                 data-testid="release-seat"
-                                                className="text-[10px] px-2 py-1 rounded-lg border border-festive-red/30 text-festive-red font-bold hover:bg-festive-red/10"
+                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
+                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                                    : "border-festive-red/30 text-festive-red hover:bg-festive-red/10"
+                                                    }`}
                                             >
                                                 Release Seat
                                             </button>
