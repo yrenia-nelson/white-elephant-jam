@@ -18,8 +18,8 @@ function parseGameId(raw: string): string {
     }
 
     // Accept just the query string.
-    if (v.startsWith("?") || v.includes("game=")) {
-        const qs = v.startsWith("?") ? v.slice(1) : v;
+    const qs = v.startsWith("?") ? v.slice(1) : v;
+    if (qs.includes("=")) {
         const game = getGameParamFromSearchParams(new URLSearchParams(qs))?.trim();
         if (game) return game;
     }

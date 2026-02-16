@@ -161,6 +161,23 @@ test('Invite parsing accepts uppercase GAME query key', async ({ page }) => {
     expect(new URL(guest.url()).searchParams.get('game')).toBe(gameId);
 });
 
+test('Join accepts uppercase GAME=... pasted without leading ?', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto('/');
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.fill('#game-id', `GAME=${gameId}`);
+    await guest.getByRole('button', { name: 'Join' }).click();
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(guest.url()).searchParams.get('game')).toBe(gameId);
+});
+
 test('Back button leaves the game instead of keeping a mismatched lobby', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
