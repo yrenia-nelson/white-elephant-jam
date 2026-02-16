@@ -250,6 +250,7 @@ export class GameLogic {
 
     forceEndGame(requesterId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can end the game");
+        if (this.status === "ENDED") return;
         this.status = "ENDED";
         this.activePlayerId = null;
         const requesterName = this.players.get(requesterId)?.name ?? "A player";

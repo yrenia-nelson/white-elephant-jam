@@ -261,6 +261,20 @@ describe('GameLogic', () => {
         expect(game.currentPlayerIndex).toBe(1);
     });
 
+    it('should ignore duplicate force-end calls after game is already ended', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        game.addGift('G1');
+        game.addGift('G2');
+        game.startGame();
+
+        game.forceEndGame('p1');
+        game.forceEndGame('p1');
+
+        expect(game.status).toBe('ENDED');
+        expect(game.events.filter(e => e.type === 'FORCED_END_GAME')).toHaveLength(1);
+    });
+
     it('should create history events for gameplay actions', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');
