@@ -21,6 +21,8 @@ export const Lobby = () => {
     const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
     const myHasSubmittedGift = !!mySubmittedGift;
     const safeGiftDesc = sanitizeGiftDescription(giftDesc);
+    const savedGiftDesc = sanitizeGiftDescription(mySubmittedGift?.description || "");
+    const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc;
 
     useEffect(() => {
         if (mySubmittedGift) {
@@ -40,7 +42,7 @@ export const Lobby = () => {
     }, []);
 
     const handleSaveGift = () => {
-        if (!safeGiftDesc) return;
+        if (!safeGiftDesc || !hasGiftChanges) return;
         clearActionError();
         if (!mySubmittedGift) {
             sendAction({ type: "ADD_GIFT", description: safeGiftDesc });
@@ -351,7 +353,7 @@ export const Lobby = () => {
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     onClick={handleSaveGift}
-                                    disabled={actionsDisabled || !safeGiftDesc}
+                                    disabled={actionsDisabled || !safeGiftDesc || !hasGiftChanges}
                                     className="btn-secondary w-full col-span-2 md:col-span-1"
                                 >
                                     <Plus className="w-5 h-5" />

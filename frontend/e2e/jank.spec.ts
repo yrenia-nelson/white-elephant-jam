@@ -440,6 +440,25 @@ test('Gift save button stays disabled for control-character junk input', async (
     await expect(page.getByRole('button', { name: 'Add to Pile' })).toBeDisabled();
 });
 
+test('Save Changes stays disabled until gift text is actually edited', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.fill('#gift-description', 'Desk cactus');
+    await page.getByRole('button', { name: 'Add to Pile' }).click();
+
+    const saveBtn = page.getByRole('button', { name: 'Save Changes' });
+    await expect(saveBtn).toBeDisabled();
+
+    await page.fill('#gift-description', 'Desk cactus v2');
+    await expect(saveBtn).toBeEnabled();
+
+    await page.fill('#gift-description', 'Desk cactus');
+    await expect(saveBtn).toBeDisabled();
+});
+
 test('Lobby hides host tools if there are no host actions available', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
