@@ -38,6 +38,17 @@ describe('GameLogic', () => {
         expect(game.events.map(e => e.type)).toEqual(['GIFT_ADDED', 'GIFT_UPDATED', 'GIFT_REMOVED']);
     });
 
+    it('should ignore no-op gift updates after sanitization', () => {
+        game.addPlayer('p1', 'Player 1');
+        const gift = game.addGift('Desk cactus', 'p1');
+
+        // Same logical value after trim/collapse should not generate noise events.
+        game.updateGift(gift.id, '   Desk   cactus   ', 'p1');
+
+        expect(game.gifts[0].description).toBe('Desk cactus');
+        expect(game.events.map(e => e.type)).toEqual(['GIFT_ADDED']);
+    });
+
     it('should reject editing or retracting someone else\'s gift', () => {
         game.addPlayer('p1', 'Player 1');
         game.addPlayer('p2', 'Player 2');

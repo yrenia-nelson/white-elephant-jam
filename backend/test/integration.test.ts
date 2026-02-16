@@ -195,6 +195,12 @@ describe('GameState Integration', () => {
 	        const stateAfterEdit = await waitForState(p1.msgs, (s) => (s.gifts ?? [])[0]?.description === 'Edited Gift');
 	        expect(stateAfterEdit.gifts[0].description).toBe('Edited Gift');
 
+	        // No-op update should not add event noise.
+	        p1.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId, description: '   Edited   Gift  ' }));
+	        await wait(60);
+	        const stateAfterNoop = latestState(p1.msgs);
+	        expect(stateAfterNoop.events.map((e: any) => e.type)).toEqual(['JOINED', 'GIFT_ADDED', 'GIFT_UPDATED']);
+
 	        p1.ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId }));
 	        const finalState = await waitForState(p1.msgs, (s) => (s.gifts ?? []).length === 0);
 	        expect(finalState.gifts).toHaveLength(0);

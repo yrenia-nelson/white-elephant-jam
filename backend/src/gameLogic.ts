@@ -127,6 +127,9 @@ export class GameLogic {
         if (gift.submittedById !== submittedById) {
             throw new Error("You can only edit your own gift.");
         }
+        if (gift.description === safeDescription) {
+            return;
+        }
 
         gift.description = safeDescription;
         const playerName = this.players.get(submittedById)?.name ?? "A player";
