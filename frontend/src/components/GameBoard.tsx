@@ -340,7 +340,7 @@ export const GameBoard = () => {
                                             />
                                             <div className="mt-3 flex items-center justify-center gap-2">
                                                 <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
-                                                    {owner?.name[0].toUpperCase()}
+                                                    {(owner?.name?.trim()?.[0] || "?").toUpperCase()}
                                                 </div>
                                                 <span className="text-xs font-bold text-gray-500">{owner?.name}</span>
                                             </div>
