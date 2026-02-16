@@ -471,7 +471,7 @@ export const Lobby = () => {
                     </div>
                 </div>
 
-                <div className="md:col-span-5 order-3">
+                <div className="md:col-span-2 order-3">
                     <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
             </motion.div>

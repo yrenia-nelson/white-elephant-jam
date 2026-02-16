@@ -488,6 +488,23 @@ test('Desktop lobby participants card stays compact for a solo host', async ({ p
     expect(box!.height).toBeLessThan(320);
 });
 
+test('Desktop lobby activity stays in the left column (not full-width)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const activityCard = page
+        .getByRole('heading', { name: 'Lobby Activity' })
+        .locator('xpath=ancestor::div[contains(@class,"card-festive")]')
+        .first();
+
+    const box = await activityCard.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.width).toBeLessThan(700);
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
