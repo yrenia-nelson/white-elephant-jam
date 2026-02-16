@@ -27,12 +27,14 @@ test('Double-click create does not desync URL game id vs lobby display', async (
 test('Copy invite link failure shows an error and does not show success checkmark', async ({ page }) => {
     await page.addInitScript(() => {
         // Force clipboard write failure (permission/availability issues happen for real users).
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (navigator as any).clipboard = {
-            writeText: async () => {
-                throw new Error('clipboard unavailable');
+        Object.defineProperty(navigator, 'clipboard', {
+            value: {
+                writeText: async () => {
+                    throw new Error('clipboard unavailable');
+                },
             },
-        };
+            configurable: true,
+        });
     });
 
     await page.goto('/');
@@ -53,6 +55,39 @@ test('Copy invite link failure shows an error and does not show success checkmar
     });
     expect(selectionLen).toBeGreaterThan(0);
     await expect(page.locator('svg.text-green-500')).toHaveCount(0);
+});
+
+test('Copy invite link success then failure clears prior success state', async ({ page }) => {
+    await page.addInitScript(() => {
+        // First copy succeeds, second copy fails (permissions can change mid-session on real devices).
+        let calls = 0;
+        Object.defineProperty(navigator, 'clipboard', {
+            value: {
+                writeText: async () => {
+                    calls += 1;
+                    if (calls === 1) return;
+                    throw new Error('clipboard unavailable');
+                },
+            },
+            configurable: true,
+        });
+    });
+
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    await expect(page.getByText('Disconnected from server', { exact: false })).toHaveCount(0);
+    await expect(page.getByTestId('game-id-value')).toHaveText(/^[a-z0-9]{7}$/);
+    await expect(page.getByTestId('invite-link-value')).not.toHaveValue('(missing)');
+
+    await page.getByTestId('copy-invite-link').click();
+    await expect(page.getByTestId('copy-invite-link').locator('span')).toHaveText('Copied');
+
+    await page.getByTestId('copy-invite-link').click();
+    await expect(page.getByText('Could not copy automatically. Select the link and copy it manually.')).toBeVisible();
+    await expect(page.locator('svg.text-green-500')).toHaveCount(0);
+    await expect(page.getByTestId('copy-invite-link').locator('span')).toHaveText('Copy');
 });
 
 test('Pressing Enter twice on gift input does not submit two gifts', async ({ page }) => {

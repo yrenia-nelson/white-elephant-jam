@@ -72,6 +72,7 @@ export const Lobby = () => {
 
     const copyInviteLink = async () => {
         if (!inviteUrl) {
+            setCopied(false);
             setCopyError("Game link missing from the URL. Rejoin from the invite link and try again.");
             return;
         }
@@ -87,6 +88,11 @@ export const Lobby = () => {
             }, 2000);
             setCopyError(null);
         } catch {
+            if (copiedTimeoutRef.current !== null) {
+                window.clearTimeout(copiedTimeoutRef.current);
+                copiedTimeoutRef.current = null;
+            }
+            setCopied(false);
             setCopyError("Could not copy automatically. Select the link and copy it manually.");
             // Fast fallback for real-world clipboard failures: put the link on-screen, focused, and selected.
             inviteInputRef.current?.focus();
