@@ -453,6 +453,35 @@ test('Invite URL still joins when Game ID field has invalid junk', async ({ page
     expect(new URL(guest.url()).searchParams.get('game')).toBe(gameId);
 });
 
+test('Valid entered Game ID overrides invite URL target', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'HostOne');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameIdOne = new URL(page.url()).searchParams.get('game');
+    expect(gameIdOne).toBeTruthy();
+
+    const hostTwo = await page.context().newPage();
+    await hostTwo.goto('/');
+    await hostTwo.fill(PLAYER_NAME_INPUT, 'HostTwo');
+    await hostTwo.click('button:has-text("Create New Game")');
+    await expect(hostTwo.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameIdTwo = new URL(hostTwo.url()).searchParams.get('game');
+    expect(gameIdTwo).toBeTruthy();
+    expect(gameIdTwo).not.toBe(gameIdOne);
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameIdOne}`);
+    await expect(guest.getByTestId('invite-detected')).toBeVisible();
+
+    await guest.fill('#game-id', String(gameIdTwo));
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.press(PLAYER_NAME_INPUT, 'Enter');
+
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(guest.url()).searchParams.get('game')).toBe(gameIdTwo);
+});
+
 test('Leave returns to landing and clears game from URL', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
