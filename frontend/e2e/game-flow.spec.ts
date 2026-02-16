@@ -752,7 +752,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGifts(pages, gifts);
             await startAdventure(page1, pages);
 
-            const activePage = await getActiveTurnPage(pages);
+            const activePage = await getActionableTurnPage(pages, 8000);
             const action = await takeTurn(activePage, false);
             expect(action).not.toBe('none');
 
@@ -777,7 +777,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGifts(pages, gifts);
             await startAdventure(page1, pages);
 
-            const firstActivePage = await getActiveTurnPage(pages);
+            const firstActivePage = await getActionableTurnPage(pages, 8000);
             const firstAction = await takeTurn(firstActivePage, false);
             expect(firstAction).not.toBe('none');
 
@@ -785,7 +785,7 @@ test.describe('White Elephant Game Flow', () => {
                 await expect(page.getByText('Opened Gifts')).toBeVisible();
             }
 
-            const secondActivePage = await getActiveTurnPage(pages, 8000);
+            const secondActivePage = await getActionableTurnPage(pages, 8000);
             const secondAction = await takeTurn(secondActivePage, true, 2000);
             if (secondAction === 'none') {
                 await resolveFinalStealIfPresent(pages);
@@ -808,7 +808,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGifts(pages, gifts);
             await startAdventure(hostPage, pages);
 
-            const activePage = await getActiveTurnPage(pages);
+            const activePage = await getActionableTurnPage(pages, 8000);
             const action = await takeTurn(activePage, false);
             expect(action).not.toBe('none');
 
