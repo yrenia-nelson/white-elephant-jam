@@ -36,7 +36,7 @@ function isValidGameId(raw: string): boolean {
 }
 
 export const Landing = () => {
-    const { connect, createGame, startDemoGame, connectionError, clearConnectionError } = useGame();
+    const { connect, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
     const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
     const [joinId, setJoinId] = useState(() => {
         const gRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
@@ -58,9 +58,7 @@ export const Landing = () => {
         }
         setName(normalizedName);
         const gameId = await createGame();
-        if (connect(gameId, normalizedName)) {
-            window.history.pushState({}, "", `?game=${gameId}`);
-        }
+        connect(gameId, normalizedName);
     };
 
     const handleJoin = () => {
@@ -77,9 +75,7 @@ export const Landing = () => {
             return;
         }
         setName(normalizedName);
-        if (connect(normalizedGameId, normalizedName)) {
-            window.history.pushState({}, "", `?game=${normalizedGameId}`);
-        }
+        connect(normalizedGameId, normalizedName);
     };
 
     const handleDemo = async () => {
@@ -182,22 +178,22 @@ export const Landing = () => {
                     <div className="space-y-4">
                         <button
                             onClick={handleCreate}
-                            disabled={!name.trim()}
+                            disabled={!name.trim() || isConnecting}
                             className="btn-primary w-full"
                         >
                             <Plus className="w-5 h-5" />
-                            Create New Game
+                            {isConnecting ? "Connecting..." : "Create New Game"}
                         </button>
                         <p className="text-xs text-gray-500 leading-relaxed px-1">
                             Create a game, copy the invite link, and start once everyone has added a gift. Requires 2+ players.
                         </p>
                         <button
                             onClick={handleDemo}
-                            disabled={!name.trim()}
+                            disabled={!name.trim() || isConnecting}
                             className="btn-secondary w-full"
                         >
                             <Plus className="w-5 h-5" />
-                            Start Demo Mode
+                            {isConnecting ? "Connecting..." : "Start Demo Mode"}
                         </button>
 
                         <div className="relative py-4">
@@ -227,10 +223,10 @@ export const Landing = () => {
                             <button
                                 onClick={handleJoin}
                                 className="btn-secondary px-6"
-                                disabled={!name.trim() || !joinId.trim()}
+                                disabled={!name.trim() || !joinId.trim() || isConnecting}
                             >
                                 <ChevronRight className="w-5 h-5" />
-                                Join
+                                {isConnecting ? "..." : "Join"}
                             </button>
                         </div>
 

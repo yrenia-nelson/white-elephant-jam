@@ -179,6 +179,26 @@ test('Invalid invite links are cleared from the URL and show an error (no confus
     await expect(page.locator('#game-id')).toHaveValue('');
 });
 
+test('If WebSocket cannot be created, URL does not change and user sees an error', async ({ page }) => {
+    await page.addInitScript(() => {
+        // Simulate a locked-down environment where WebSocket is unavailable/blocked.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).WebSocket = function () {
+            throw new Error('WebSocket blocked');
+        };
+    });
+
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'NoWS');
+    await page.click('button:has-text("Create New Game")');
+
+    // Still on landing.
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+
+    await expect(page.getByText('Could not start a connection. Try refreshing the page.')).toBeVisible();
+});
+
 test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
     await page.goto('/');
 

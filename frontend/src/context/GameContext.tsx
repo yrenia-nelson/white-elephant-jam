@@ -7,6 +7,7 @@ interface GameContextType {
     playerId: string | null;
     isAdmin: boolean;
     isCoAdmin: boolean;
+    isConnecting: boolean;
     // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
     connect: (gameId: string, name: string) => boolean;
     joinGame: (name: string) => void;
@@ -32,6 +33,22 @@ const GAME_ID_RE = /^[a-z0-9]{7}$/i;
 
 function normalizeGameId(raw: string): string {
     return raw.trim().toLowerCase();
+}
+
+function ensureUrlHasGame(gameId: string) {
+    const normalized = normalizeGameId(gameId);
+    if (!normalized) return;
+    const current = normalizeGameId(new URLSearchParams(window.location.search).get("game")?.trim() || "");
+    if (current === normalized) return;
+
+    // If we're coming from the landing page, push so Back returns to "/".
+    if (!current) {
+        window.history.pushState({}, "", `?game=${encodeURIComponent(normalized)}`);
+        return;
+    }
+
+    // Otherwise, correct the URL without polluting history.
+    window.history.replaceState({}, "", `?game=${encodeURIComponent(normalized)}`);
 }
 
 function resolveWsUrl(rawGameId: string): string {
@@ -79,6 +96,7 @@ function generateGameId(): string {
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
+    const [isConnecting, setIsConnecting] = useState(false);
     const [connectionError, setConnectionError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
@@ -235,15 +253,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setConnectionError(null);
         setActionError(null);
         joinedRef.current = false;
+        setIsConnecting(true);
 
         gameIdRef.current = normalizedGameId;
         joinNameRef.current = normalizedName;
         const wsUrl = resolveWsUrl(normalizedGameId);
-        const ws = new WebSocket(wsUrl);
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(wsUrl);
+        } catch {
+            setIsConnecting(false);
+            setConnectionError("Could not start a connection. Try refreshing the page.");
+            return false;
+        }
 
         ws.onopen = () => {
             if (DEBUG_WS) console.log('Connected');
             setIsConnected(true);
+            setIsConnecting(false);
             setConnectionError(null);
             const storedToken = localStorage.getItem(`white_elephant_token_${normalizedGameId}`) || "";
             // Construct JOIN message
@@ -263,10 +290,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (data.type === "STATE_UPDATE") {
                     setGameState(data.state);
                     setActionError(null);
+                    if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                 } else if (data.type === "JOINED") {
                     setLocalPlayerId(data.playerId || null);
                     joinedRef.current = true;
                     reconnectAttemptsRef.current = 0;
+                    if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                     if (data.playerToken && gameIdRef.current) {
                         localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
                     }
@@ -315,12 +344,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         ws.onerror = () => {
+            setIsConnecting(false);
             setConnectionError("Could not reach the server. Check your connection and try again.");
         };
 
         ws.onclose = (event) => {
             if (DEBUG_WS) console.log('Disconnected');
             setIsConnected(false);
+            setIsConnecting(false);
             wsRef.current = null;
             joinedRef.current = false;
             clearHeartbeat();
@@ -372,9 +403,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const startDemoGame = async (name: string) => {
         const gameId = await createGame();
         pendingStartDemoRef.current = true;
-        if (connect(gameId, name)) {
-            window.history.pushState({}, "", `?game=${gameId}`);
-        }
+        connect(gameId, name);
     };
 
     const stopDemoGame = () => {
@@ -434,7 +463,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, connect, joinGame, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, joinGame, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
             {children}
         </GameContext.Provider>
     );
