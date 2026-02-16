@@ -383,13 +383,13 @@ export const Lobby = () => {
                 </div>
 
                 {/* Right Column: Player List */}
-                <div className="md:col-span-3 card-festive overflow-hidden flex flex-col order-2">
+                <div className="md:col-span-3 self-start card-festive overflow-hidden order-2">
                     <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
                         <Users className="w-6 h-6 text-festive-green" />
                         Players
                     </h3>
 
-                    <div className="flex-1 space-y-2 overflow-y-auto max-h-[400px] pr-2">
+                    <div className="space-y-2 overflow-y-auto max-h-[400px] pr-2">
                         <AnimatePresence initial={false}>
                             {gameState.players.map((p, idx) => (
                                 <motion.div

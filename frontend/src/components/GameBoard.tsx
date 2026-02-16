@@ -207,7 +207,7 @@ export const GameBoard = () => {
                     >
                         <span className="inline-flex items-center gap-2">
                             <LogOut className="w-4 h-4" />
-                            <span className="hidden sm:inline">Leave</span>
+                            <span>Leave</span>
                         </span>
                     </button>
                 </div>
@@ -383,10 +383,9 @@ export const GameBoard = () => {
                 {/* Sidebar: Players & History */}
                 <div className="lg:col-span-1 space-y-6">
                     <div className="card-festive lg:sticky lg:top-32">
-                        <div className="flex items-center justify-between gap-2 mb-6 border-b pb-4">
-                            <h4 className="font-black text-lg text-festive-green">
-                                <span className="lg:hidden">{sidebarTab === "log" ? "Activity" : "Players"}</span>
-                                <span className="hidden lg:inline">Player Rotation</span>
+                        <div className="mb-6 border-b pb-4">
+                            <h4 className="hidden lg:block font-black text-lg text-festive-green mb-0">
+                                Player Rotation
                             </h4>
                             <div className="lg:hidden flex items-center gap-1 rounded-xl bg-gray-50 p-1 border border-gray-100">
                                 <button

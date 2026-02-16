@@ -471,6 +471,23 @@ test('Lobby hides host tools if there are no host actions available', async ({ p
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 });
 
+test('Desktop lobby participants card stays compact for a solo host', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const playersCard = page
+        .getByRole('heading', { name: 'Players' })
+        .locator('xpath=ancestor::div[contains(@class,"card-festive")]')
+        .first();
+
+    const box = await playersCard.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.height).toBeLessThan(320);
+});
+
 test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
@@ -607,4 +624,14 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
     page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'Leave game' }).click();
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+});
+
+test('Mobile game header leave button keeps visible text label', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Start Demo Mode")');
+
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Leave game' })).toContainText('Leave');
 });
