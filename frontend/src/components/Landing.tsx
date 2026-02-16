@@ -60,9 +60,11 @@ export const Landing = () => {
     const urlGameId = normalizeGameId(urlGameIdRaw);
     const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
     const normalizedJoinId = normalizeGameId(parseGameId(joinId));
-    const effectiveJoinId = normalizedJoinId || (inviteLooksValid ? urlGameId : "");
-    const joinLooksValid = isValidGameId(effectiveJoinId);
-    const inviteDetected = inviteLooksValid && joinLooksValid;
+    const enteredJoinLooksValid = isValidGameId(normalizedJoinId);
+    const resolvedJoinId = enteredJoinLooksValid
+        ? normalizedJoinId
+        : (inviteLooksValid ? urlGameId : normalizedJoinId);
+    const inviteDetected = inviteLooksValid;
     const safeName = sanitizePlayerName(name);
     const hasSafeName = !!safeName;
 
@@ -83,7 +85,7 @@ export const Landing = () => {
         clearConnectionError();
         setValidationError(null);
         const normalizedName = sanitizePlayerName(name);
-        const normalizedGameId = normalizeGameId(parseGameId(joinId)) || (inviteLooksValid ? urlGameId : "");
+        const normalizedGameId = resolvedJoinId;
         if (!normalizedName || !normalizedGameId) {
             setValidationError("Enter your name and a game ID (or invite link) to join.");
             return;
