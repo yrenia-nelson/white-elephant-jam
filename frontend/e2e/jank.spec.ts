@@ -394,6 +394,25 @@ test('Invite link + Enter joins (does not accidentally create a new game)', asyn
     expect(joinedUrl.searchParams.get('game')).toBe(gameId);
 });
 
+test('Invite URL still joins when Game ID field is cleared before pressing Enter', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Host');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.goto(`/?game=${gameId}`);
+    await expect(guest.getByTestId('invite-detected')).toBeVisible();
+
+    await guest.fill('#game-id', '');
+    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+    await guest.press(PLAYER_NAME_INPUT, 'Enter');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(guest.url()).searchParams.get('game')).toBe(gameId);
+});
+
 test('Leave returns to landing and clears game from URL', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
@@ -629,6 +648,45 @@ test('No horizontal scroll on 320px wide screens (gift grid fits)', async ({ pag
         return Math.max(0, root.scrollWidth - root.clientWidth);
     });
     expect(overflowPx).toBeLessThanOrEqual(1);
+});
+
+test('Opened gift owner label truncates long names on mobile', async ({ page }) => {
+    const longHostName = 'SupercalifragilisticHostX';
+    const longGuestName = 'HyperdimensionalGuestZZ';
+
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, longHostName);
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    const guest = await page.context().newPage();
+    await guest.setViewportSize({ width: 320, height: 700 });
+    await guest.goto(`/?game=${gameId}`);
+    await guest.fill(PLAYER_NAME_INPUT, longGuestName);
+    await guest.click('button:has-text("Join")');
+    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    await page.fill('#gift-description', 'Host gift');
+    await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await guest.fill('#gift-description', 'Guest gift');
+    await guest.getByRole('button', { name: 'Add to Pile' }).click();
+
+    await expect(page.getByTestId('start-game')).toBeEnabled();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
+    await expect(guest.getByText('Opened Gifts', { exact: true })).toBeVisible();
+
+    const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
+    const actor = hostIsTurn ? page : guest;
+
+    await actor.getByRole('button', { name: 'Unwrap' }).first().click();
+    const ownerLabel = actor.getByTestId('opened-owner-name').first();
+    await expect(ownerLabel).toBeVisible();
+    await expect(ownerLabel).toHaveClass(/truncate/);
 });
 
 test('Leave from game board confirms (cancel stays, accept leaves)', async ({ page }) => {

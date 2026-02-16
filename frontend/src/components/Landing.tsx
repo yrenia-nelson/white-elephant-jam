@@ -60,7 +60,8 @@ export const Landing = () => {
     const urlGameId = normalizeGameId(urlGameIdRaw);
     const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
     const normalizedJoinId = normalizeGameId(parseGameId(joinId));
-    const joinLooksValid = isValidGameId(normalizedJoinId);
+    const effectiveJoinId = normalizedJoinId || (inviteLooksValid ? urlGameId : "");
+    const joinLooksValid = isValidGameId(effectiveJoinId);
     const inviteDetected = inviteLooksValid && joinLooksValid;
     const safeName = sanitizePlayerName(name);
     const hasSafeName = !!safeName;
@@ -82,7 +83,7 @@ export const Landing = () => {
         clearConnectionError();
         setValidationError(null);
         const normalizedName = sanitizePlayerName(name);
-        const normalizedGameId = normalizeGameId(parseGameId(joinId));
+        const normalizedGameId = normalizeGameId(parseGameId(joinId)) || (inviteLooksValid ? urlGameId : "");
         if (!normalizedName || !normalizedGameId) {
             setValidationError("Enter your name and a game ID (or invite link) to join.");
             return;
@@ -177,7 +178,7 @@ export const Landing = () => {
                             }}
                             onKeyDown={(e) => {
                                 if (e.key !== 'Enter') return;
-                                if (joinId.trim()) {
+                                if (joinId.trim() || inviteLooksValid) {
                                     handleJoin();
                                 } else {
                                     handleCreate();
@@ -266,7 +267,7 @@ export const Landing = () => {
                             <button
                                 onClick={handleJoin}
                                 className="btn-secondary px-6"
-                                disabled={!hasSafeName || !joinId.trim() || isConnecting}
+                                disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
                             >
                                 <ChevronRight className="w-5 h-5" />
                                 {isConnecting ? "..." : "Join"}

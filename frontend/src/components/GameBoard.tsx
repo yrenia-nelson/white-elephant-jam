@@ -18,6 +18,13 @@ export const GameBoard = () => {
     const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
     const activePlayerName = activePlayer?.name || "the next player";
     const actionsDisabled = !isConnected;
+    const turnLabel = actionsDisabled
+        ? "Reconnecting..."
+        : !gameState.activePlayerId
+            ? "Waiting for turn..."
+            : gameState.status === "FINAL_STEAL"
+                ? (isMyTurn ? "Final Choice!" : `${activePlayerName}'s Final Choice`)
+                : (isMyTurn ? "Your Turn!" : `${activePlayerName}'s Turn`);
 
     const handleUnwrap = (giftId: string) => {
         sendAction({ type: "UNWRAP", giftId });
@@ -168,14 +175,10 @@ export const GameBoard = () => {
                             <div className="flex items-center gap-2">
                                 <Clock className={`w-5 h-5 ${isMyTurn ? "text-festive-gold animate-spin-slow" : "text-gray-400"}`} />
                                 <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
-                                    {!gameState.activePlayerId
-                                        ? "Waiting for turn..."
-                                        : gameState.status === "FINAL_STEAL"
-                                            ? (isMyTurn ? "Final Choice!" : `${activePlayerName}'s Final Choice`)
-                                            : (isMyTurn ? "Your Turn!" : `${activePlayerName}'s Turn`)}
+                                    {turnLabel}
                                 </span>
                             </div>
-                            {isMyTurn && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
+                            {isMyTurn && !actionsDisabled && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
                         </motion.div>
                     </AnimatePresence>
 
@@ -344,7 +347,13 @@ export const GameBoard = () => {
                                                 <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
                                                     {(owner?.name?.trim()?.[0] || "?").toUpperCase()}
                                                 </div>
-                                                <span className="text-xs font-bold text-gray-500">{owner?.name}</span>
+                                                <span
+                                                    data-testid="opened-owner-name"
+                                                    title={owner?.name || ""}
+                                                    className="text-xs font-bold text-gray-500 max-w-[9rem] truncate"
+                                                >
+                                                    {owner?.name}
+                                                </span>
                                             </div>
                                         </div>
                                     );
