@@ -71,6 +71,17 @@ export const Lobby = () => {
     const handleReleaseSeat = (targetPlayerId: string) => {
         sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
+    const handleLeaveLobby = () => {
+        // Leaving the lobby is usually safe, but don't let a fat-finger wipe unsaved gift text.
+        const current = sanitizeGiftDescription(giftDesc);
+        const saved = sanitizeGiftDescription(mySubmittedGift?.description || "");
+        const hasUnsavedGiftText = !!current && current !== saved;
+        if (hasUnsavedGiftText) {
+            const ok = window.confirm("Leave this game? Your gift text isn't saved yet.");
+            if (!ok) return;
+        }
+        leaveGame();
+    };
 
     const copyInviteLink = async () => {
         if (!inviteUrl) {
@@ -168,7 +179,7 @@ export const Lobby = () => {
                         <div className="flex items-center justify-end mb-4">
                             <button
                                 type="button"
-                                onClick={leaveGame}
+                                onClick={handleLeaveLobby}
                                 className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
                                 aria-label="Leave game"
                             >

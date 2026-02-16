@@ -310,6 +310,27 @@ test('Leave returns to landing and clears game from URL', async ({ page }) => {
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
+test("Lobby leave confirms if gift text isn't saved (fat-finger protection)", async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text(\"Create New Game\")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+
+    await page.fill('#gift-description', '  A gift I forgot to submit  ');
+
+    page.once('dialog', d => d.dismiss());
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBe(gameId);
+
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
+});
+
 test('Lobby hides host tools if there are no host actions available', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
