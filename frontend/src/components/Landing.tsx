@@ -37,7 +37,7 @@ function isValidGameId(raw: string): boolean {
 
 export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
-    const [name, setName] = useState(() => localStorage.getItem('white_elephant_name') || "");
+    const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
     const [joinId, setJoinId] = useState(() => {
         const gRaw = new URLSearchParams(window.location.search).get("game")?.trim() || "";
         const g = normalizeGameId(gRaw);

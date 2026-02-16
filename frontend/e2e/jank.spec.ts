@@ -249,6 +249,16 @@ test('Create button stays disabled for control-character junk in player name', a
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
 });
 
+test('Landing sanitizes stale invalid name from localStorage', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('white_elephant_name', '\u0007');
+    });
+
+    await page.goto('/');
+    await expect(page.locator('#player-name')).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
+});
+
 test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
     await page.goto('/');
 
