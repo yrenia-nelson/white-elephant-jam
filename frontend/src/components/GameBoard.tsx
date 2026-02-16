@@ -16,6 +16,7 @@ export const GameBoard = () => {
 
     const isMyTurn = gameState.activePlayerId === playerId;
     const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
+    const activePlayerName = activePlayer?.name || "the next player";
     const actionsDisabled = !isConnected;
 
     const handleUnwrap = (giftId: string) => {
@@ -167,10 +168,11 @@ export const GameBoard = () => {
                             <div className="flex items-center gap-2">
                                 <Clock className={`w-5 h-5 ${isMyTurn ? "text-festive-gold animate-spin-slow" : "text-gray-400"}`} />
                                 <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
-                                    {gameState.status === "FINAL_STEAL"
-                                        ? (isMyTurn ? "Final Choice!" : `${activePlayer?.name}'s Final Choice`)
-                                        : (isMyTurn ? "Your Turn!" : `${activePlayer?.name}'s Turn`)
-                                    }
+                                    {!gameState.activePlayerId
+                                        ? "Waiting for turn..."
+                                        : gameState.status === "FINAL_STEAL"
+                                            ? (isMyTurn ? "Final Choice!" : `${activePlayerName}'s Final Choice`)
+                                            : (isMyTurn ? "Your Turn!" : `${activePlayerName}'s Turn`)}
                                 </span>
                             </div>
                             {isMyTurn && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
