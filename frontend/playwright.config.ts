@@ -22,13 +22,17 @@ export default defineConfig({
             command: 'npm run dev',
             url: 'http://localhost:5173',
             reuseExistingServer: !process.env.CI,
-            cwd: './'
+            cwd: './',
+            // Some environments set NODE_OPTIONS=--inspect, which makes Vite try to bind 9229 and crash/flake.
+            env: { ...process.env, NODE_OPTIONS: '' },
         },
         {
             command: 'npm run dev',
             url: 'http://localhost:8787',
             reuseExistingServer: !process.env.CI,
-            cwd: '../backend'
+            cwd: '../backend',
+            // Same for wrangler/dev server.
+            env: { ...process.env, NODE_OPTIONS: '' },
         }
     ],
 });
