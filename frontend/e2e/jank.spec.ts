@@ -90,6 +90,20 @@ test('Copy invite link success then failure clears prior success state', async (
     await expect(page.getByTestId('copy-invite-link').locator('span')).toHaveText('Copy');
 });
 
+test('Copy invite link is disabled when URL has no game id', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+
+    // Simulate a URL-manipulation mismatch where game param was stripped.
+    await page.evaluate(() => window.history.replaceState({}, '', '/'));
+    // Force a re-render so the component re-reads window.location.
+    await page.fill('#gift-description', 'x');
+    await expect(page.getByTestId('game-id-value')).toHaveText('(missing)');
+    await expect(page.getByTestId('copy-invite-link')).toBeDisabled();
+});
+
 test('Pressing Enter twice on gift input does not submit two gifts', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'FastGifter');
