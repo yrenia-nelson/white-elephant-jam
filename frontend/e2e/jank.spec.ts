@@ -235,6 +235,20 @@ test('If WebSocket cannot be created, URL does not change and user sees an error
     await expect(page.getByText('Could not start a connection. Try refreshing the page.')).toBeVisible();
 });
 
+test('Create button stays disabled for control-character junk in player name', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+        const input = document.querySelector<HTMLInputElement>('#player-name');
+        if (!input) throw new Error('missing #player-name');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (!setter) throw new Error('missing input.value setter');
+        setter.call(input, '\u0007');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
+});
+
 test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
     await page.goto('/');
 

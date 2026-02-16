@@ -50,6 +50,8 @@ export const Landing = () => {
     const normalizedJoinId = normalizeGameId(parseGameId(joinId));
     const joinLooksValid = isValidGameId(normalizedJoinId);
     const inviteDetected = inviteLooksValid && joinLooksValid;
+    const safeName = sanitizePlayerName(name);
+    const hasSafeName = !!safeName;
 
     const handleCreate = async () => {
         clearConnectionError();
@@ -182,16 +184,16 @@ export const Landing = () => {
                         {inviteDetected ? (
                             <button
                                 onClick={handleJoin}
-                                disabled={!name.trim() || isConnecting}
-                                className="btn-primary w-full"
-                            >
-                                <ChevronRight className="w-5 h-5" />
-                                {isConnecting ? "Connecting..." : "Join Game"}
-                            </button>
+                            disabled={!hasSafeName || isConnecting}
+                            className="btn-primary w-full"
+                        >
+                            <ChevronRight className="w-5 h-5" />
+                            {isConnecting ? "Connecting..." : "Join Game"}
+                        </button>
                         ) : (
                             <button
                                 onClick={handleCreate}
-                                disabled={!name.trim() || isConnecting}
+                                disabled={!hasSafeName || isConnecting}
                                 className="btn-primary w-full"
                             >
                                 <Plus className="w-5 h-5" />
@@ -204,7 +206,7 @@ export const Landing = () => {
                         {inviteDetected && (
                             <button
                                 onClick={handleCreate}
-                                disabled={!name.trim() || isConnecting}
+                                disabled={!hasSafeName || isConnecting}
                                 className="btn-secondary w-full"
                             >
                                 <Plus className="w-5 h-5" />
@@ -213,7 +215,7 @@ export const Landing = () => {
                         )}
                         <button
                             onClick={handleDemo}
-                            disabled={!name.trim() || isConnecting}
+                            disabled={!hasSafeName || isConnecting}
                             className="btn-secondary w-full"
                         >
                             <Plus className="w-5 h-5" />
@@ -247,7 +249,7 @@ export const Landing = () => {
                             <button
                                 onClick={handleJoin}
                                 className="btn-secondary px-6"
-                                disabled={!name.trim() || !joinId.trim() || isConnecting}
+                                disabled={!hasSafeName || !joinId.trim() || isConnecting}
                             >
                                 <ChevronRight className="w-5 h-5" />
                                 {isConnecting ? "..." : "Join"}
