@@ -293,4 +293,46 @@ describe('GameLogic', () => {
         expect(eventTypes).toContain('UNWRAPPED');
         expect(eventTypes).toContain('STOLEN');
     });
+
+    it('should recover from partial persisted state without throwing', () => {
+        expect(() => game.fromState({})).not.toThrow();
+        expect(game.players.size).toBe(0);
+        expect(game.status).toBe('LOBBY');
+        expect(game.turnOrder).toEqual([]);
+        expect(game.activePlayerId).toBeNull();
+    });
+
+    it('should sanitize and validate restored players/admin/co-admins', () => {
+        game.fromState({
+            players: [
+                ['p1', { id: 'ignored', name: '  Host   Name  ' }],
+                ['p2', { id: 'ignored', name: '\u0000Co\u0007 Admin' }],
+            ],
+            adminId: 'missing-admin',
+            coAdminIds: ['p2', 'missing'],
+        });
+
+        expect(game.players.get('p1')?.name).toBe('Host Name');
+        expect(game.players.get('p2')?.name).toBe('Co Admin');
+        expect(game.adminId).toBe('p1');
+        expect(Array.from(game.coAdminIds)).toEqual(['p2']);
+    });
+
+    it('should ignore invalid turn order and active player ids during restore', () => {
+        game.fromState({
+            players: [
+                ['p1', { name: 'A' }],
+                ['p2', { name: 'B' }],
+            ],
+            turnOrder: ['p1', 'missing', 'p2'],
+            activePlayerId: 'missing',
+            currentPlayerIndex: -5,
+            status: 'NOT_A_STATUS',
+        });
+
+        expect(game.turnOrder).toEqual(['p1', 'p2']);
+        expect(game.activePlayerId).toBeNull();
+        expect(game.currentPlayerIndex).toBe(0);
+        expect(game.status).toBe('LOBBY');
+    });
 });

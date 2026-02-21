@@ -388,17 +388,45 @@ export class GameLogic {
     }
 
     fromState(state: any) {
-        this.players = new Map(state.players);
-        this.gifts = (state.gifts ?? []).map((gift: any) => ({
+        const source = (state && typeof state === "object") ? state : {};
+        const rawPlayers = Array.isArray(source.players) ? source.players : [];
+        this.players = new Map(
+            rawPlayers
+                .filter((entry: any) => Array.isArray(entry) && typeof entry[0] === "string")
+                .map((entry: any) => {
+                    const id = entry[0];
+                    const rawPlayer = (entry[1] && typeof entry[1] === "object") ? entry[1] : {};
+                    const safeName = sanitizePlayerName(rawPlayer.name ?? "") || "Player";
+                    return [id, {
+                        id,
+                        name: safeName,
+                        ...(rawPlayer.isBot ? { isBot: true } : {})
+                    } satisfies Player] as const;
+                })
+        );
+        this.gifts = (Array.isArray(source.gifts) ? source.gifts : []).map((gift: any) => ({
             ...gift,
             submittedById: gift.submittedById ?? null
         }));
-        this.events = state.events ?? [];
-        this.status = state.status;
-        this.turnOrder = state.turnOrder;
-        this.currentPlayerIndex = state.currentPlayerIndex;
-        this.activePlayerId = state.activePlayerId;
-        this.adminId = state.adminId ?? (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
-        this.coAdminIds = new Set(state.coAdminIds ?? []);
+        this.events = Array.isArray(source.events) ? source.events : [];
+        this.status = source.status === "LOBBY" || source.status === "PLAYING" || source.status === "FINAL_STEAL" || source.status === "ENDED"
+            ? source.status
+            : "LOBBY";
+        this.turnOrder = Array.isArray(source.turnOrder)
+            ? source.turnOrder.filter((id: unknown): id is string => typeof id === "string" && this.players.has(id))
+            : [];
+        this.currentPlayerIndex = Number.isInteger(source.currentPlayerIndex) && source.currentPlayerIndex >= 0
+            ? source.currentPlayerIndex
+            : 0;
+        this.activePlayerId = typeof source.activePlayerId === "string" && this.players.has(source.activePlayerId)
+            ? source.activePlayerId
+            : null;
+        this.adminId = typeof source.adminId === "string" && this.players.has(source.adminId)
+            ? source.adminId
+            : (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
+        this.coAdminIds = new Set(
+            (Array.isArray(source.coAdminIds) ? source.coAdminIds : [])
+                .filter((id: unknown): id is string => typeof id === "string" && id !== this.adminId && this.players.has(id))
+        );
     }
 }
