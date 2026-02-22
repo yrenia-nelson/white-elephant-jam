@@ -20,6 +20,69 @@ This is the centralized UX document for the platform.
 - Secondary segment: friend and family groups, especially seasonal/holiday events.
 - Tertiary segment: clubs and online communities with moderators who manage rooms and participation.
 
+## Market Reality Check (Living E2E Stories)
+
+This section should be updated regularly to keep the product grounded in realistic user behavior across target segments.
+
+### How to Use This Section
+
+- Treat each story as an end-to-end scenario from discovery to post-game wrap-up.
+- Update stories when UX decisions change materially (rooms, emcee defaults, observer flow, admin roles, onboarding).
+- Note where the current UX creates friction, confusion, or extra work.
+- Prefer realistic constraints over idealized behavior (busy hosts, mobile users, mixed technical comfort).
+
+### Story Template (Keep Reusing)
+
+- Segment:
+- Who is the host/admin (and are there multiple admins?):
+- Why they need White Elephant Jam (what toil already exists):
+- Setup path (party creation, rooms, links, admins, emcee settings):
+- Invite/join path (host + participants):
+- During play (including hybrid coordination pain points):
+- What goes wrong (realistic hiccups):
+- Recovery behavior:
+- Post-game outcome:
+- Product fit verdict (`strong`, `okay`, `weak`) and why:
+
+### E2E Story: Workplace Hybrid Team (Primary Segment)
+
+- Segment: workplace/distributed team
+- Host/admins: one organizer plus one backup admin who can manage rooms and emcee settings
+- Why they need White Elephant Jam: they already must coordinate a meeting link, attendance, and game flow across office + remote teammates
+- Setup path: organizer creates party, keeps `Remote` room, adds one office room, pastes company-approved meeting link, assigns backup admin, leaves emcee on default, chooses `Office Friendly` sound theme
+- Invite/join path: organizer shares party link in chat/calendar; remote users join `Remote`; office users register in the office room; one non-playing admin joins as `Admin Only`
+- During play: remote users follow emcee/subtitles; office observer taps gift interactions so remote players can see who is handling gifts
+- What goes wrong: one office participant is on mobile and misses a turn cue due to muted phone
+- Recovery behavior: room observer marks gift interaction, emcee captions still show turn prompt, backup admin nudges via memo/chat
+- Post-game outcome: game completes with manageable chaos and less host narration burden
+- Product fit verdict: `strong` because the tool replaces unavoidable hybrid coordination toil
+
+### E2E Story: Family/Friends Online-Only Party (Secondary Segment)
+
+- Segment: friends/family seasonal event
+- Host/admins: one host, no backup admin
+- Why they need White Elephant Jam: they need a simple way to organize turns and keep the event fun in a remote-only call
+- Setup path: host creates party, uses only `Remote`, pastes Zoom/Meet link, picks `Warm Party` theme, switches emcee preset to `Family Friendly`
+- Invite/join path: host drops join link in group text; some users join on mobile and skip advanced settings
+- During play: emcee voice is fun for some people; one participant switches to `text_bleeps` / subtitles-only because they dislike talking audio
+- What goes wrong: an older family member joins late and is confused about where to click
+- Recovery behavior: host/admin uses clear play-state UI and simple room view to guide them; emcee captions reinforce next action
+- Post-game outcome: people remember the reveal moments more than the setup
+- Product fit verdict: `okay` to `strong` if onboarding stays simple and defaults are forgiving
+
+### E2E Story: Community / Club Moderator-Run Hybrid Event (Tertiary Segment)
+
+- Segment: community or club with moderators
+- Host/admins: multiple admins/moderators, some playing and one non-playing operator
+- Why they need White Elephant Jam: they need moderator tooling, room coordination, and a consistent game layer across mixed attendance
+- Setup path: primary admin creates party, adds multiple in-person rooms plus `Remote`, assigns room admins/observers, tunes emcee to `Snarky Robot`, tests lines in the `dev room`
+- Invite/join path: participants self-select rooms; moderators correct room assignments as needed
+- During play: observers use Quick Mode for gift handling signals; operator uses Admin Console to monitor state and trigger emcee cues if needed
+- What goes wrong: one room observer forgets to report interactions for a few minutes
+- Recovery behavior: system still works (core game state remains authoritative); interaction presence resumes without breaking flow
+- Post-game outcome: moderators value the operator tools and reduced chaos in large mixed groups
+- Product fit verdict: `strong` if multi-admin/operator workflows remain reliable and low-friction
+
 ## Product Scope
 
 - One unified room UX where each event can have multiple physical rooms as well as individual remote participants.
@@ -153,7 +216,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `room_id`
 - `user_id`
 - `mode` (`leader` or `observer`)
-- Can submit in-room updates (gift handling notes, room status cues) for remote participants
+- Can signal in-room gift interactions for remote participants (with optional details when helpful)
 
 ### `RoomRegistration`
 - `room_id`
@@ -229,28 +292,84 @@ This document covers the actual play experience as well as setup/admin UX.
 ### IRL Gift Handling (Hybrid Support)
 
 - Hybrid rooms need a way to communicate physical gift interactions to remote players.
-- Gift metadata capture should work for both in-person physical gifts and remote-shared gifts/links.
-- A room leader/observer (and remote users when relevant) can submit gift descriptions during play.
-- Start with freeform chat-style input, then extract structured metadata in the background.
-- The observer flow should feel conversational: if important details are missing, ask a short follow-up question in-thread.
-- Support optional prefill from:
-  - Natural-language description (for example, "small heavy red box that rattles")
-  - Product link (for example, Amazon or similar) to prefill title/category/brand/details when available
-- Suggested structured attributes to extract/populate (not all required up front):
+- The default interaction should be lightweight signaling, not heavy observer data entry.
+- A room leader/observer can mark when an in-person person is handling a gift (pick up, shake, squeeze, open, put back).
+- Remote participants should also show visible "interaction presence" when they inspect/select gifts in-app.
+- Structured descriptors (color, weight, rattle, etc.) are optional bonus details, not required for normal flow.
+- Any descriptors shown in play view are descriptive clues, not authoritative truth.
+
+### Gift Interaction UX (Desktop + Mobile)
+
+- Design principle: interaction state is the feature, not the cursor.
+- Show who is interacting with which gift for both in-person and remote participants.
+- Use the same event model across devices; desktop may show cursor-like flair, mobile should not depend on cursor concepts.
+
+### Quick Mode (Default)
+
+- Intended for low friction and fast reporting.
+- Click/tap a gift tile to open a small action menu.
+- Common actions:
+  - `picked_up`
+  - `shaken`
+  - `squeezed`
+  - `opened`
+  - `put_back`
+  - `considering`
+- Optional actor selection if the observer is reporting on behalf of someone in the physical room.
+
+### Detail Mode (Optional)
+
+- Available when the observer wants to add extra clues.
+- Optional attributes:
   - `gift_style` (box, bag, tube, irregular, envelope, mystery shape)
   - `color` (primary color or patterned)
   - `size` (small, medium, large)
   - `weight` (light, medium, heavy)
   - `rattle` (none, slight, obvious)
   - `squishiness` (rigid, semi-soft, soft)
-  - `notes` (free text for funny commentary or extra clues)
-- These observations should be visible in play view as descriptive metadata, not treated as authoritative truth.
+  - `notes` (free text for commentary or clues)
+- Should be skippable without blocking gameplay.
+
+### Desktop Interaction Behavior
+
+- Hovering a gift can create a soft "attention" signal (ephemeral visual hint).
+- Clicking a gift opens the quick action menu.
+- Cursor movement is optional visual flair; it should not be required to communicate state.
+
+### Mobile Interaction Behavior
+
+- No cursor assumptions.
+- Tap a gift to open the quick action menu.
+- Press-and-hold may indicate "currently handling" for a short-lived interaction state.
+- Show visible status chips (for example, `Priya is inspecting Gift 4`) instead of cursor pointers.
+
+### Interaction Presence Display (Shared for All Users)
+
+- Gift tiles should show lightweight interaction chips/badges such as:
+  - `Alex is inspecting`
+  - `Sam shook this`
+  - `Jordan opened this`
+- This applies to:
+  - remote player interactions in-app
+  - observer-reported in-person interactions
+- Presence signals should decay/clear automatically when stale.
+
+### Suggested Gift Interaction Events (Shared Model)
+
+- `gift_interaction_started`
+- `gift_interaction_ended`
+- `gift_action` (`picked_up`, `shaken`, `squeezed`, `opened`, `put_back`, `considering`, `selected`)
+- `actor_type` (`remote_player`, `room_observer`, `room_rep`)
+- `actor_name`
+- `gift_id`
+- `details` (optional structured descriptors)
 
 ### Observer/Leader UX Responsibilities (Hybrid Rooms)
 
 - Act as the "eyes and ears" for remote players when the physical room view is incomplete
-- Confirm which physical gift is being discussed/opened
-- Report notable physical interactions remote users cannot see clearly
+- Primarily report interaction state (who is handling what) with low-friction clicks/taps
+- Confirm which physical gift is being discussed/opened when unclear
+- Add optional descriptors only when useful (for example, for suspense or clarification)
 - Optionally trigger room-appropriate emcee/sound cues if designated as representative
 
 ## Interaction Model (Play View vs Admin Console)
@@ -265,6 +384,7 @@ This document covers the actual play experience as well as setup/admin UX.
 - Same core experience for participants and admins
 - Join room, view memo, use `Join Online`, register attendance mode
 - Gameplay interactions and party-state updates
+- Shared gift interaction presence (who is inspecting/handling/opening which gift)
 - Minimal admin shortcuts only (optional)
 - Admins who are not playing may skip `Play View` entirely.
 
@@ -431,6 +551,8 @@ This document covers the actual play experience as well as setup/admin UX.
 - Should the `Remote` room be archivable, or permanently present but hideable?
 - How much structured IRL gift metadata should observers be asked to provide before it becomes too much friction?
 - Should observer reporting be freeform, structured, or a hybrid of both?
+- Should desktop cursor-flair be included in v1, or ship interaction chips only first?
+- How long should interaction presence persist before auto-clearing?
 - Emcee/TTS defaults and packaging options to evaluate:
   - Default emcee engine mode: `pre_recorded_only` vs `hybrid`
   - Default emcee presentation mode: `spoken_voice` vs `text_bleeps` in some contexts
