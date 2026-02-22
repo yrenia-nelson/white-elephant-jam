@@ -41,6 +41,7 @@ This section should be updated regularly to keep the product grounded in realist
 - During play (including hybrid coordination pain points):
 - What goes wrong (realistic hiccups):
 - Recovery behavior:
+- If recovery fails (admin override / fallback outcome):
 - Post-game outcome:
 - Product fit verdict (`strong`, `okay`, `weak`) and why:
 
@@ -53,7 +54,8 @@ This section should be updated regularly to keep the product grounded in realist
 - Invite/join path: organizer shares party link in chat/calendar; remote users join `Remote`; office users register in the office room; one non-playing admin joins as `Admin Only`
 - During play: remote users follow emcee/subtitles; office observer taps gift interactions so remote players can see who is handling gifts
 - What goes wrong: one office participant is on mobile and misses a turn cue due to muted phone
-- Recovery behavior: room observer marks gift interaction, emcee captions still show turn prompt, backup admin nudges via memo/chat
+- Recovery behavior: room observer marks gift interaction, emcee captions still show turn prompt, backup admin nudges via memo/chat, and the in-office group can help identify the intended action (optionally via quick group vote/confirmation)
+- If recovery fails (admin override / fallback outcome): backup admin uses operator controls to pause the turn briefly, confirm the player's intended action, or apply a documented host/admin override with an audit note
 - Post-game outcome: game completes with manageable chaos and less host narration burden
 - Product fit verdict: `strong` because the tool replaces unavoidable hybrid coordination toil
 
@@ -62,24 +64,26 @@ This section should be updated regularly to keep the product grounded in realist
 - Segment: friends/family seasonal event
 - Host/admins: one host, no backup admin
 - Why they need White Elephant Jam: they need a simple way to organize turns and keep the event fun in a remote-only call
-- Setup path: host creates party, uses only `Remote`, pastes Zoom/Meet link, picks `Warm Party` theme, switches emcee preset to `Family Friendly`
+- Setup path: host creates party, uses only `Remote`, pastes Zoom/Meet/Discord link, picks `Warm Party` theme, switches emcee preset to `Family Friendly`
 - Invite/join path: host drops join link in group text; some users join on mobile and skip advanced settings
 - During play: emcee voice is fun for some people; one participant switches to `text_bleeps` / subtitles-only because they dislike talking audio
-- What goes wrong: an older family member joins late and is confused about where to click
-- Recovery behavior: host/admin uses clear play-state UI and simple room view to guide them; emcee captions reinforce next action
+- What goes wrong: an older family member joins late on mobile, lands in the room, but is unsure how to find the current turn action
+- Recovery behavior: host/admin guides them using the same participant UI everyone sees (room view + highlighted next action); emcee captions and large action buttons reinforce what to do next
+- If recovery fails (admin override / fallback outcome): host temporarily switches to operator/admin flow to apply a manual action or pause while the group talks them through it
 - Post-game outcome: people remember the reveal moments more than the setup
 - Product fit verdict: `okay` to `strong` if onboarding stays simple and defaults are forgiving
 
 ### E2E Story: Community / Club Moderator-Run Hybrid Event (Tertiary Segment)
 
-- Segment: community or club with moderators
+- Segment: community or club with moderators (for example: church groups, neighborhood associations, alumni groups, hobby clubs, gaming communities)
 - Host/admins: multiple admins/moderators, some playing and one non-playing operator
 - Why they need White Elephant Jam: they need moderator tooling, room coordination, and a consistent game layer across mixed attendance
 - Setup path: primary admin creates party, adds multiple in-person rooms plus `Remote`, assigns room admins/observers, tunes emcee to `Snarky Robot`, tests lines in the `dev room`
 - Invite/join path: participants self-select rooms; moderators correct room assignments as needed
-- During play: observers use Quick Mode for gift handling signals; operator uses Admin Console to monitor state and trigger emcee cues if needed
+- During play: observers use Quick Mode for gift handling signals; operator uses Admin Console to monitor state and trigger emcee cues if needed; one room may optionally point a camera at the physical gift pile for extra context
 - What goes wrong: one room observer forgets to report interactions for a few minutes
-- Recovery behavior: system still works (core game state remains authoritative); interaction presence resumes without breaking flow
+- Recovery behavior: system still works (core game state remains authoritative); interaction presence resumes without breaking flow; the optional gift-pile camera still gives remote participants some visual context
+- If recovery fails (admin override / fallback outcome): operator can pause briefly, ask for a verbal recap, and resume with a simplified interaction-only mode (no detailed observer updates)
 - Post-game outcome: moderators value the operator tools and reduced chaos in large mixed groups
 - Product fit verdict: `strong` if multi-admin/operator workflows remain reliable and low-friction
 
@@ -288,6 +292,29 @@ This document covers the actual play experience as well as setup/admin UX.
 - High-energy reveal moments (gift opens, steals, swaps, results)
 - Short, punchy transitions instead of constant animation
 - Clear recovery states if someone joins late or loses context
+
+### Recovery & Admin Intervention (Inspired by Board-Game Platforms, But More Social)
+
+- Recovery should be explicit and common, not treated as a rare exception.
+- Prefer helping the player recover over auto-skipping their turn.
+- Do not auto-skip turns by default; skipping should be an explicit admin/operator fallback policy.
+- Make recovery visible to the group so everyone understands what is happening.
+
+### Recovery Ladder (Recommended)
+
+- `Self-recovery`: player reorients using highlighted current action, captions, and room/play-state cues
+- `Group-assisted recovery`: nearby teammates/room participants help identify the intended action (optionally with quick confirmation/vote UX in hybrid office settings)
+- `Admin-assisted recovery`: host/admin/operator pauses briefly, guides the player, or replays the prompt
+- `Admin override fallback`: admin applies a documented manual action to keep the game moving
+- `Unrecoverable fallback`: if the player is fully unavailable, apply a configured policy (for example: temporary pause, delegate choice, or host-decides) and log the intervention
+
+### Recovery UX Requirements
+
+- Clear "current turn" focus and next-action prompts
+- "Replay prompt" / "Repeat emcee line" action
+- Admin/operator pause + resume controls
+- Audit trail for manual overrides and unrecoverable fallbacks
+- Optional team/group confirmation flow for hybrid in-room assistance
 
 ### IRL Gift Handling (Hybrid Support)
 
