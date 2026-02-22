@@ -110,7 +110,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Rooms may designate a leader/observer to represent or report in-room activity for remote participants.
 - The party/event has one primary external meeting link.
 - Participants pre-register for room attendance mode (`in_person` or `online`).
-- Room sound behavior is per-room configurable.
+- Sound theme is configured at the event level (shared across rooms for a unified vibe).
 
 ## Non-Goals
 
@@ -124,7 +124,8 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Owns many rooms.
 - `primary_online_meeting_url` (optional)
 - `primary_online_meeting_label` (optional, default from URL domain)
-- `remote_room_enabled` (default `true`)
+- `remote_room_enabled` (system-managed; effectively always `true`)
+- `estimated_party_duration_minutes` (optional)
 
 ### `EventAdmin` (Optional Collection)
 - `event_id`
@@ -138,8 +139,6 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `is_remote_room` (default `false`; `true` for special `Remote` room)
 - `online_join_enabled` (default `true` on `Remote`, `false` otherwise)
 - `admin_memo` (rich text/markdown)
-- `capacity` (optional)
-- `sound_theme` (optional; see Sound Effects)
 - `speaker_takeover_enabled` (default `true` on `Remote`, `false` otherwise)
 - `speaker_rep_user_id` (optional; only one active representative per room)
 - `is_active`
@@ -160,14 +159,13 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `room_id`
 - `user_id`
 - `attendance_mode` (`in_person` or `online`)
-- `status` (`registered`, `waitlisted`, `canceled`)
+- `status` (`registered`, `canceled`)
 - `notes` (optional)
 
 ## Room Modes (Configuration, Not Separate UX)
 
 - `online_only`: `Remote` room active with online join enabled; no in-person rooms required.
 - `hybrid`: `Remote` room active plus one or more in-person rooms.
-- `in_person_only` (deprioritized): disable online join across rooms and leave party link empty.
 
 The page layout and controls remain the same across all modes.
 
@@ -178,8 +176,7 @@ The page layout and controls remain the same across all modes.
 - Each room card shows:
   - Room name
   - Online join availability (`Join Online` when room has online join enabled and party link exists)
-  - Registration counts (`in_person`, `online`, `waitlisted`)
-  - Capacity status (if enabled)
+  - Registration counts (`in_person`, `online`)
 - Admin actions on the room list:
   - Create room
   - Reorder rooms
@@ -196,20 +193,21 @@ The page layout and controls remain the same across all modes.
   - Render last updated timestamp and editor name
 - Registration panel:
   - Register as `In Person` or `Online`
-  - Show current occupancy and waitlist state
+  - Show current attendee list/counts
+  - Allow moving to another room (updates registration instead of multi-room registration)
 - Admin controls:
   - Edit room metadata
   - Toggle online join for this room
   - Edit memo
-  - Configure sound theme
   - Assign/clear speaker representative
 
 ### 3) Registration Flow
 - User picks room and attendance mode.
+- If already registered for another room, prompt to move registration instead of allowing multi-room registration.
 - Conflict checks:
   - If same timeslot overlap policy disallows double-booking, block with clear message.
-- Capacity checks:
-  - If room is full for selected mode, move to waitlist (if enabled) or reject.
+- Capacity/waitlist handling is intentionally out of scope for the initial UX.
+- Consider a lightweight party time estimate instead (for example, projected duration/end time shown on the event page).
 
 ## White Elephant Experience
 
@@ -231,8 +229,14 @@ This document covers the actual play experience as well as setup/admin UX.
 ### IRL Gift Handling (Hybrid Support)
 
 - Hybrid rooms need a way to communicate physical gift interactions to remote players.
-- A room leader/observer can post structured gift observations during play.
-- Suggested observable attributes for wrapped physical gifts:
+- Gift metadata capture should work for both in-person physical gifts and remote-shared gifts/links.
+- A room leader/observer (and remote users when relevant) can submit gift descriptions during play.
+- Start with freeform chat-style input, then extract structured metadata in the background.
+- The observer flow should feel conversational: if important details are missing, ask a short follow-up question in-thread.
+- Support optional prefill from:
+  - Natural-language description (for example, "small heavy red box that rattles")
+  - Product link (for example, Amazon or similar) to prefill title/category/brand/details when available
+- Suggested structured attributes to extract/populate (not all required up front):
   - `gift_style` (box, bag, tube, irregular, envelope, mystery shape)
   - `color` (primary color or patterned)
   - `size` (small, medium, large)
@@ -286,7 +290,8 @@ This document covers the actual play experience as well as setup/admin UX.
 - Multiple event admins may manage the same party.
 - Event admins can edit the party primary meeting link.
 - Multiple room admins may manage the same room.
-- Room admins can edit room metadata, room online toggle, memo, and sound settings.
+- Room admins can edit room metadata, room online toggle, and memo.
+- Event admins manage event-level sound theme and emcee settings.
 - Non-admins can view room details, memo, and registration state.
 - Record audit entries for meeting link, memo, and representative changes.
 
@@ -306,6 +311,7 @@ This document covers the actual play experience as well as setup/admin UX.
 - `Minimal`: near-silent theme with only essential turn/reveal cues
 
 ### Behavior
+- `sound_theme` is an event-level setting shared across rooms.
 - `sound_theme` sets UI-triggered sounds (join/leave chirps, transitions, optional ambient loop).
 - Sounds are local playback in the client app.
 - Default sound behavior depends on participant context:
@@ -320,7 +326,7 @@ This document covers the actual play experience as well as setup/admin UX.
 
 - Emcee voice is enabled by default for new parties as part of the "Jam" experience.
 - Hosts can reduce, restyle, or disable spoken output if the group prefers less talking.
-- Emcee mode can be configured per party (and optionally overridden per room).
+- Emcee mode is configured per party/event (no per-room override by default).
 - Emcee output modes:
   - `off`
   - `pre_recorded_only` (uses a curated clip library)
@@ -365,9 +371,9 @@ This document covers the actual play experience as well as setup/admin UX.
 
 ### Premium Packaging Options (Product Idea)
 
-- Base tier: pre-recorded emcee clips + basic sound themes
-- Premium tier: reactive TTS emcee + advanced voice profiles + live tone controls
-- Voice/theme variants are not inherently premium; tiering should primarily reflect compute/runtime cost (especially reactive TTS usage)
+- Free tier: `pre_recorded_only` emcee mode
+- Premium tier: any emcee mode/presentation option (`pre_recorded_only`, `reactive_tts`, `hybrid`, voice/text styles, tone controls)
+- Voices are not tiered: all available voices/presets should be usable on both tiers when the selected emcee mode is allowed
 
 ### Accessibility
 - Provide a clear sound toggle and context-aware defaults (especially sound-off for in-person users in physical rooms).
