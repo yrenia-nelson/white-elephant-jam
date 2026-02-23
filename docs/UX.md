@@ -176,7 +176,8 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Rooms may also have multiple admins.
 - Rooms may designate a leader/observer to represent or report in-room activity for remote participants.
 - The party/event has one primary external meeting link.
-- Participants pre-register for room attendance mode (`in_person` or `online`).
+- Participants pre-register for room attendance mode (`in_person` or `online`) with one active room registration per party.
+- `Remote` is a system room and is non-deletable.
 - Sound theme is configured at the event level (shared across rooms for a unified vibe).
 
 ## Non-Goals
@@ -273,7 +274,7 @@ The page layout and controls remain the same across all modes.
 - If already registered for another room, prompt to move registration instead of allowing multi-room registration.
 - Conflict checks:
   - If same timeslot overlap policy disallows double-booking, block with clear message.
-- Capacity/waitlist handling is intentionally out of scope for the initial UX.
+- Capacity/waitlist handling is intentionally out of scope (the tool does not enforce party size limits).
 - Consider a lightweight party time estimate instead (for example, projected duration/end time shown on the event page).
 
 ## White Elephant Experience
@@ -484,6 +485,9 @@ This document covers the actual play experience as well as setup/admin UX.
   - `subtitles_only` (captions, no spoken audio)
   - `text_bleeps` (Animal Crossing-style bleeps plus subtitles)
   - `minimal_text` (critical announcements only)
+- Default presentation behavior:
+  - Individual users may change their own presentation mode
+  - Room displays / shared screens default to `spoken_voice`
 - Voice style can be themed (for example: neutral host, playful, dry/sarcastic, robotic).
 - Hosts should be able to adjust tone live and/or preconfigure it before the party.
 - Prompt-based customization is allowed, but should be bounded by safe presets and previewable output.
@@ -571,19 +575,13 @@ This document covers the actual play experience as well as setup/admin UX.
 
 ## Open Questions
 
-- Should capacity be per room overall, or per attendance mode?
-- Should users be allowed to register for multiple rooms in the same event by default?
-- Should waitlist auto-promote, and if so, in what order?
 - Should sound themes be event-level presets or fully custom per room?
-- Should the `Remote` room be archivable, or permanently present but hideable?
 - How much structured IRL gift metadata should observers be asked to provide before it becomes too much friction?
 - Should observer reporting be freeform, structured, or a hybrid of both?
 - Should desktop cursor-flair be included in v1, or ship interaction chips only first?
 - How long should interaction presence persist before auto-clearing?
 - Emcee/TTS defaults and packaging options to evaluate:
   - Default emcee engine mode: `pre_recorded_only` vs `hybrid`
-  - Default emcee presentation mode: `spoken_voice` vs `text_bleeps` in some contexts
-  - Party-level only config vs per-room override support
-  - Fixed preset sliders only vs host prompt customization
+  - Default emcee presentation mode for individual remote users: `spoken_voice` vs `text_bleeps`
   - Premium split: reactive TTS usage limits / quotas vs unlimited
   - Which preset voices ship in base vs premium (`Classic Host`, `Snarky Robot`, etc.)
