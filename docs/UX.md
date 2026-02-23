@@ -221,7 +221,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `room_id`
 - `user_id`
 - `mode` (`leader` or `observer`)
-- Can signal in-room gift interactions for remote participants (with optional details when helpful)
+- Can signal which gift an in-person turn-taker is looking at or holding
 
 ### `RoomRegistration`
 - `room_id`
@@ -321,10 +321,10 @@ This document covers the actual play experience as well as setup/admin UX.
 
 - Hybrid rooms need a way to communicate physical gift interactions to remote players.
 - The default interaction should be lightweight signaling, not heavy observer data entry.
-- A room leader/observer can mark when an in-person person is handling a gift (pick up, shake, squeeze, open, put back).
+- A room leader/observer should primarily signal attention/handling state for the in-person turn-taker.
 - Remote participants should also show visible "interaction presence" when they inspect/select gifts in-app.
-- Structured descriptors (color, weight, rattle, etc.) are optional bonus details, not required for normal flow.
-- Any descriptors shown in play view are descriptive clues, not authoritative truth.
+- If IRL gift details/descriptions are captured, the onus is on the participant adding/registering that IRL gift to enter them.
+- Observers should not be expected to type descriptions during normal play.
 
 ### Gift Interaction UX (Desktop + Mobile)
 
@@ -335,48 +335,30 @@ This document covers the actual play experience as well as setup/admin UX.
 ### Quick Mode (Default)
 
 - Intended for low friction and fast reporting.
-- Click/tap a gift tile to open a small action menu.
-- Common actions:
-  - `picked_up`
-  - `shaken`
-  - `squeezed`
-  - `opened`
-  - `put_back`
-  - `considering`
-- Optional actor selection if the observer is reporting on behalf of someone in the physical room.
-
-### Detail Mode (Optional)
-
-- Available when the observer wants to add extra clues.
-- Optional attributes:
-  - `gift_style` (box, bag, tube, irregular, envelope, mystery shape)
-  - `color` (primary color or patterned)
-  - `size` (small, medium, large)
-  - `weight` (light, medium, heavy)
-  - `rattle` (none, slight, obvious)
-  - `squishiness` (rigid, semi-soft, soft)
-  - `notes` (free text for commentary or clues)
-- Should be skippable without blocking gameplay.
+- Observer input is gesture-first:
+  - hover / touch = `looking_at`
+  - hold / press-and-hold = `holding`
+- No typing or descriptor entry required for observers.
 
 ### Desktop Interaction Behavior
 
 - Hovering a gift can create a soft "attention" signal (ephemeral visual hint).
-- Clicking a gift opens the quick action menu.
+- Click-and-hold on a gift can indicate "holding" while active.
 - Cursor movement is optional visual flair; it should not be required to communicate state.
 
 ### Mobile Interaction Behavior
 
 - No cursor assumptions.
-- Tap a gift to open the quick action menu.
-- Press-and-hold may indicate "currently handling" for a short-lived interaction state.
+- Tap a gift indicates `looking_at`.
+- Press-and-hold indicates `holding` for a short-lived interaction state.
 - Show visible status chips (for example, `Priya is inspecting Gift 4`) instead of cursor pointers.
 
 ### Interaction Presence Display (Shared for All Users)
 
 - Gift tiles should show lightweight interaction chips/badges such as:
   - `Alex is inspecting`
-  - `Sam shook this`
-  - `Jordan opened this`
+  - `Sam is holding this`
+  - `Jordan is looking at this`
 - This applies to:
   - remote player interactions in-app
   - observer-reported in-person interactions
@@ -386,18 +368,17 @@ This document covers the actual play experience as well as setup/admin UX.
 
 - `gift_interaction_started`
 - `gift_interaction_ended`
-- `gift_action` (`picked_up`, `shaken`, `squeezed`, `opened`, `put_back`, `considering`, `selected`)
+- `interaction_state` (`looking_at`, `holding`)
 - `actor_type` (`remote_player`, `room_observer`, `room_rep`)
 - `actor_name`
 - `gift_id`
-- `details` (optional structured descriptors)
 
 ### Observer/Leader UX Responsibilities (Hybrid Rooms)
 
 - Act as the "eyes and ears" for remote players when the physical room view is incomplete
-- Primarily report interaction state (who is handling what) with low-friction clicks/taps
-- Confirm which physical gift is being discussed/opened when unclear
-- Add optional descriptors only when useful (for example, for suspense or clarification)
+- Primarily report interaction state (who is looking at/holding what) with hover/touch and hold gestures
+- Confirm which physical gift the turn-taker is focused on when unclear
+- Avoid typing during normal gameplay; keep observer load minimal
 - Optionally trigger room-appropriate emcee/sound cues if designated as representative
 
 ## Interaction Model (Play View vs Admin Console)
@@ -412,7 +393,7 @@ This document covers the actual play experience as well as setup/admin UX.
 - Same core experience for participants and admins
 - Join room, view memo, use `Join Online`, register attendance mode
 - Gameplay interactions and party-state updates
-- Shared gift interaction presence (who is inspecting/handling/opening which gift)
+- Shared gift interaction presence (who is inspecting/handling which gift)
 - Minimal admin shortcuts only (optional)
 - Admins who are not playing may skip `Play View` entirely.
 
@@ -488,6 +469,7 @@ This document covers the actual play experience as well as setup/admin UX.
 - Default presentation behavior:
   - Individual users may change their own presentation mode
   - Room displays / shared screens default to `spoken_voice`
+  - Default presentation mode for individual remote users is `spoken_voice`
 - Voice style can be themed (for example: neutral host, playful, dry/sarcastic, robotic).
 - Hosts should be able to adjust tone live and/or preconfigure it before the party.
 - Prompt-based customization is allowed, but should be bounded by safe presets and previewable output.
@@ -524,6 +506,7 @@ This document covers the actual play experience as well as setup/admin UX.
 
 - Free tier: `pre_recorded_only` emcee mode
 - Premium tier: any emcee mode/presentation option (`pre_recorded_only`, `reactive_tts`, `hybrid`, voice/text styles, tone controls)
+- Premium reactive TTS usage is unlimited
 - Voices are not tiered: all available voices/presets should be usable on both tiers when the selected emcee mode is allowed
 
 ### Accessibility
@@ -561,6 +544,11 @@ This document covers the actual play experience as well as setup/admin UX.
 - Infer `primary_online_meeting_label` from host when omitted (Teams/Zoom/Discord/Meet/custom).
 - On party creation, auto-create `Remote` room and pin it first in sort order.
 - Store timestamps and editor IDs for memo, meeting link, and representative updates.
+- Interaction presence timeout defaults (tune during development/testing):
+  - `looking_at`: clear after ~4s of inactivity
+  - `holding`: active while press/hold is active, then linger ~2s after release
+- Desktop cursor-flair is optional and can be deferred; interaction chips/presence are the required v1 behavior.
+- IRL gift link import should use scraper + proxy infrastructure with LLM-assisted extraction/normalization and gift-form guessing.
 - Keep this UX decoupled from any future A/V integrations.
 
 ## Developer/Test Tooling (Non-UX, Adjacent)
@@ -575,13 +563,6 @@ This document covers the actual play experience as well as setup/admin UX.
 
 ## Open Questions
 
-- Should sound themes be event-level presets or fully custom per room?
-- How much structured IRL gift metadata should observers be asked to provide before it becomes too much friction?
-- Should observer reporting be freeform, structured, or a hybrid of both?
-- Should desktop cursor-flair be included in v1, or ship interaction chips only first?
-- How long should interaction presence persist before auto-clearing?
 - Emcee/TTS defaults and packaging options to evaluate:
   - Default emcee engine mode: `pre_recorded_only` vs `hybrid`
-  - Default emcee presentation mode for individual remote users: `spoken_voice` vs `text_bleeps`
-  - Premium split: reactive TTS usage limits / quotas vs unlimited
   - Which preset voices ship in base vs premium (`Classic Host`, `Snarky Robot`, etc.)
