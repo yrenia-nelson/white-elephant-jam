@@ -121,7 +121,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Primary CTA: `Create a Party`
 - Secondary CTA: `Join a Party`
 - Tertiary participant-oriented prompt (example): `Ask your organizer to use White Elephant Jam`
-- Optional setup hints: `Hybrid`, `Online`, `Multiple Rooms`
+- Optional capability hints: `Remote-friendly`, `Multi-room coordination`, `Host controls`
 
 ### Functional Landing Page Sections
 
@@ -149,7 +149,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Bold typography and strong color themes
 - Playful motion and personality in copy
 - Large obvious calls to action
-- Distinct room identity (including optional sound themes)
+- Distinct room identity (names, location labels, memo, and visual cues)
 
 ### Sound Design Inspiration (Jackbox-Inspired, Product-Specific)
 
@@ -241,6 +241,7 @@ The page layout and controls remain the same across all modes.
 
 ### 1) Event Page (Room Directory)
 - Show all active rooms in configured order.
+- Show party time estimate when available (for example, estimated duration and projected end time).
 - Each room card shows:
   - Room name
   - Online join availability (`Join Online` when room has online join enabled and party link exists)
@@ -400,9 +401,9 @@ This document covers the actual play experience as well as setup/admin UX.
 ### Admin Console (Secondary Control Surface)
 
 - Separate route or panel (for example, `/admin` or an admin drawer)
-- Party-level controls: primary meeting link, party settings
+- Party-level controls: primary meeting link, party settings, estimated party duration
 - Room-level controls: create/reorder/archive rooms, room memo, online toggle
-- Sound controls: theme settings, assign/clear speaker representative
+- Sound controls: event theme settings, assign/clear room speaker representative
 - Registration and coordination management
 - Operator workflow for non-playing admins (monitor state, trigger emcee events, resolve issues)
 
