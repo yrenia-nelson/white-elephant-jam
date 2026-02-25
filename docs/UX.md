@@ -193,6 +193,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `primary_online_meeting_url` (optional)
 - `primary_online_meeting_label` (optional, default from URL domain)
 - `remote_room_enabled` (system-managed; effectively always `true`)
+- `starts_at` (optional; used for reminders, party-time displays, and projected end time)
 - `estimated_party_duration_minutes` (optional)
 
 ### `EventAdmin` (Optional Collection)
@@ -205,7 +206,7 @@ The landing page should communicate one thing immediately: hosts can run a white
 - `slug`
 - `in_person_location` (optional)
 - `is_remote_room` (default `false`; `true` for special `Remote` room)
-- `online_join_enabled` (default `true` on `Remote`, `false` otherwise)
+- `online_join_enabled` (default `true` on `Remote`, `false` otherwise; controls whether this room surfaces the shared event meeting link)
 - `admin_memo` (rich text/markdown)
 - `speaker_takeover_enabled` (default `true` on `Remote`, `false` otherwise)
 - `speaker_rep_user_id` (optional; only one active representative per room)
@@ -281,6 +282,109 @@ The page layout and controls remain the same across all modes.
 ## White Elephant Experience
 
 This document covers the actual play experience as well as setup/admin UX.
+
+## Gameplay Rules & Variant Configuration (Must Be Explicit Before State Machine Work)
+
+The product needs a defined default ruleset and a bounded set of configurable variants so gameplay state and UX copy remain deterministic.
+
+### Default Ruleset (Recommended v1)
+
+- Gifts are added to a shared party gift pool before gameplay starts.
+- Each gift has a stable visible identifier/number used in UI and verbal coordination.
+- Turn order is predetermined before the first turn (host can randomize and lock).
+- On a player's turn, they may choose from the currently legal actions presented by the UI (for example: open a new gift or steal an eligible opened gift).
+- If a player steals a gift, the affected player immediately gets a recovery turn with only legal follow-up actions.
+- A gift becomes temporarily ineligible if the same turn would immediately reverse the previous steal (no instant ping-pong).
+- The game ends when all players have completed the configured turn sequence and any required final-turn/final-steal resolution is complete.
+- Manual admin overrides must record an audit note and visibly mark the affected turn in the timeline/log.
+
+### Rules Configuration (Host/Admin UX)
+
+- Show a `Game Rules` panel in setup and in Admin Console (read-only once the game starts unless admin confirms a mid-game rules change).
+- Host should see presets first (simple) and advanced toggles second (progressive disclosure).
+- Each rule change should update a short "How this party works" summary shown to participants.
+
+### Rules (Define These Explicitly, With v1 Defaults)
+
+These cannot remain placeholders for implementation. The product can expose them as configurable toggles later, but v1 needs a locked default for each.
+
+- `turn_order_mode`
+  - v1 default: `random` (host can reroll before game start; manual order is optional admin feature)
+- `gift_pool_mode`
+  - v1 default: `numbered_hidden`
+- `max_steals_per_gift`
+  - v1 default: `3`
+- `max_steals_per_turn`
+  - v1 default: `1`
+- `allow_immediate_reverse_steal`
+  - v1 default: `false`
+- `endgame_mode`
+  - v1 default: `standard_final_turn` (participant-facing explanation required)
+- `late_join_policy`
+  - v1 default: `observe_only` after game start, `play_if_not_started` before start
+- `absent_player_policy`
+  - v1 default: `pause_and_recover`, with admin fallback to `admin_decides`
+
+### Minimum Rules Toggles to Expose (If Configurable in UI)
+
+- `turn_order_mode` (`random`, `manual`)
+- `gift_pool_mode` (`numbered_hidden`, `named_visible`)
+- `max_steals_per_gift` (integer)
+- `max_steals_per_turn` (integer or `unlimited`)
+- `allow_immediate_reverse_steal` (`false` default recommended)
+- `endgame_mode` (for example: `standard_final_turn`, `host_selects_finale`)
+- `late_join_policy` (`observe_only`, `play_if_not_started`, `admin_assign`)
+- `absent_player_policy` (`pause_and_recover`, `delegate_choice`, `admin_decides`)
+- Add a short participant-facing description for each non-obvious toggle (especially endgame and late-join behavior).
+
+### Rules UX Requirements
+
+- Rules must be viewable from Play View (participants should not need Admin Console access to know the rules).
+- Mid-game rules edits require a confirmation modal with visible participant-facing announcement text.
+- The active rules summary should be available in the pause/recovery state to reduce arguments/confusion.
+
+## Gift Setup & Management UX (Missing Upstream Flow)
+
+Gift interaction/presence is only useful if gift setup, numbering, and reveal behaviors are clearly defined.
+
+### Gift Pool Setup (Pre-Game)
+
+- Add a `Gift Pool` setup step in party creation/checklist (or Admin Console preflight).
+- Support manual gift entry and optional link import.
+- Each gift gets:
+  - `gift_id` (system)
+  - display number/label (human-readable, stable in UI)
+  - optional title/description
+  - optional image/link
+  - source type (`irl`, `remote_link`, `admin_placeholder`)
+  - status (`unopened`, `opened`, `removed`, `flagged`)
+- Use participant-facing UI copy like `Needs Attention` for `flagged` state; avoid leaking internal status names directly into the UI.
+- Hosts/admins can reorder/renumber before game start, but numbering should lock once gameplay begins unless an admin confirms a disruptive renumber action.
+
+### Gift Entry Paths
+
+- `Quick add` (number only / placeholder) for fast setup.
+- `Manual add` (title, optional description/image/link).
+- `Link import` (paste retail URL; scraper/extraction attempts autofill, user reviews before save).
+- `Bulk placeholder add` (for in-person piles when only count is known at setup time).
+
+### Gift Reveal UX
+
+- Before a gift is opened, participants primarily see the gift number/placeholder (unless the chosen ruleset allows visible metadata).
+- On open, reveal animation/state should transition the gift to `opened` and expose any available metadata.
+- If no metadata exists (common for IRL gifts), the reveal UX should still work cleanly with number + status + optional participant-entered note.
+
+### Gift Setup Edge Cases
+
+- Duplicate gift numbers detected before game start should block start with one-tap fix options.
+- Missing metadata should not block play.
+- Imported link extraction failure should fall back to manual entry without losing pasted URL.
+- Mid-game gift correction (wrong number, wrong label) should require admin confirmation and produce an audit entry.
+
+### Participant Responsibilities (Optional/Guided)
+
+- If participants are expected to pre-register gifts, show a lightweight guided flow with defaults and "skip details" options.
+- If IRL details are missing, prompt the participant who brought the gift (when known) after reveal rather than during turn pressure.
 
 ### Experience Goals
 
@@ -382,6 +486,85 @@ This document covers the actual play experience as well as setup/admin UX.
 - Avoid typing during normal gameplay; keep observer load minimal
 - Optionally trigger room-appropriate emcee/sound cues if designated as representative
 
+## Concrete Gameplay Flow (Play View)
+
+The UX needs explicit state-by-state behavior so implementation can build a deterministic state machine and participants always know what to do.
+
+### Play States (Top-Level)
+
+- `pre_game_lobby`
+- `rules_review`
+- `turn_active`
+- `steal_resolution`
+- `turn_pause_recovery`
+- `endgame_resolution`
+- `results_summary`
+
+### 1) Pre-Game Lobby
+
+- Show party title, room, participant roster, registration state, and readiness indicators.
+- Show active rules summary and gift pool readiness (`X gifts ready`, `Y placeholders`).
+- Admin actions:
+  - randomize/lock turn order
+  - edit rules
+  - edit gift pool
+  - start game
+- Non-admin participants should see a clear "Waiting for host to start" state and what they can still do (set sound mode, verify room, view rules).
+- Late arrivals before start should land here and be guided through name/room registration quickly.
+
+### 2) Rules Review (Optional but Recommended)
+
+- Short participant-visible panel/modal shown immediately before turn 1:
+  - turn order summary
+  - key rule toggles (steal limits, endgame rule)
+  - absent-player fallback policy
+- Admin can skip if unchanged and everyone already acknowledged.
+- Useful for hybrid events to reduce verbal re-explaining.
+
+### 3) Active Turn UX (`turn_active`)
+
+- Large current-player header and explicit next action prompt.
+- Only legal actions appear as primary buttons; illegal actions are hidden or clearly disabled with a reason.
+- Gift grid/list shows state badges (`unopened`, `opened`, interaction presence).
+- Turn timeline panel (compact) shows the last few actions so reconnecting users can catch up.
+- If emcee is enabled, captions/subtitles should mirror the same action prompt text.
+
+### 4) Steal Resolution UX (`steal_resolution`)
+
+- When a steal occurs, visually anchor on:
+  - who stole what
+  - which player is now acting next
+  - what options are legal for that player
+- Prevent ambiguous "double active player" presentation.
+- Show temporary rule guardrails (for example, if an immediate reverse steal is disallowed, explain why in-line).
+- Admin override actions remain secondary and visually distinct from participant actions.
+
+### 5) Pause and Recovery UX (`turn_pause_recovery`)
+
+- Triggered by explicit admin pause, reconnect interruption, or recovery workflow.
+- Show a visible banner to all participants (`Game paused`, reason, who paused it).
+- Recovery panel should include:
+  - current player
+  - last committed action
+  - pending decision (if any)
+  - replay prompt / repeat emcee line
+  - rules summary shortcut
+- Resume requires a clear transition announcement to avoid silent restarts.
+
+### 6) Endgame Resolution
+
+- Endgame state should be visually distinct from normal turns.
+- Show participant-facing explanation of what final actions remain and why (rules-driven).
+- Admins need an explicit fallback if the final player is absent or confused.
+- The UI must prevent accidental "finish game" clicks while unresolved final actions remain.
+
+### 7) Results Summary
+
+- Show final gift ownership map and notable events (optional lightweight highlights: steals, longest chain, etc.).
+- Show any admin overrides/interventions in a non-accusatory audit summary.
+- Offer simple export/share options when available (text summary, results snapshot).
+- Provide a clear post-game path: restart new party, archive party, or return to event page.
+
 ## Interaction Model (Play View vs Admin Console)
 
 - All users, including admins, use the same `Play View` while participating.
@@ -415,6 +598,61 @@ This document covers the actual play experience as well as setup/admin UX.
 - Clear mode indicator while in console (`You are in Admin Console`).
 - One-click return to play (`Back to Play`).
 
+## Identity, Join, Rejoin, and Invite UX
+
+Role and registration models are defined, but the user identity and session flows must be explicit to avoid duplicate-user confusion during live play.
+
+### Identity Model (v1 Recommendation)
+
+- Support guest participation with display-name-first onboarding (lowest friction).
+- Optional account sign-in can exist, but should not be required for joining a party.
+- Party membership and permissions should bind to a stable participant session identifier, not only display name text.
+
+### Join Flow (Participant)
+
+- Entry from shared party link should land on a short join screen:
+  - display name
+  - room selection (or confirm preselected room)
+  - attendance mode
+  - optional "I am joining as observer/room helper" when role links permit it
+- If the user already has an active session on this device, offer `Rejoin as <name>` before showing a blank form.
+- Show a plain-language explanation if joining is blocked by policy (for example, game already started and late joins are observers only).
+- If late-join policy blocks play participation, allow an `Observer Request` path:
+  - user requests observer access (with optional short note)
+  - admins/operators see a lightweight approval queue/banner
+  - admin can approve as `observer`/`room helper` without requiring a full admin invite flow
+
+### Admin Invite / Access Flow
+
+- Admin links should be distinct from participant links (or require an additional confirmation/auth step).
+- Admin invitation UX should include:
+  - invite by link and/or user selection
+  - role scope (`event admin`, `room admin`, `observer/operator`)
+  - room scope where applicable
+- Promotions/demotions/removals should require confirmation and generate audit entries.
+- The UI should clearly show current admin scope to avoid accidental room-vs-event edits.
+
+### Duplicate Name Handling
+
+- Duplicate display names should trigger a non-blocking disambiguation flow before joining:
+  - suggest suffixes (for example, `Alex K.`, `Alex (Remote)`)
+  - or require a short custom suffix
+- In Play View, preserve readable disambiguation consistently (roster, interaction chips, turn banners, audit log).
+
+### Rejoin / Reclaim Flow
+
+- On refresh or device change, users should be able to reclaim their active participant identity with a short confirmation flow.
+- If the prior session is still connected, prompt whether to transfer control to the new device.
+- Rejoin should restore:
+  - room registration
+  - sound/emcee preferences (where possible)
+  - current play context (turn state, recent timeline)
+
+### Invalid / Expired Link Handling
+
+- Expired invite links should show a clear error with a path back to the event page or host contact instruction.
+- Links with insufficient permissions should degrade gracefully (for example, open as participant view instead of hard fail when safe).
+
 ## Permissions
 
 - Multiple event admins may manage the same party.
@@ -424,6 +662,24 @@ This document covers the actual play experience as well as setup/admin UX.
 - Event admins manage event-level sound theme and emcee settings.
 - Non-admins can view room details, memo, and registration state.
 - Record audit entries for meeting link, memo, and representative changes.
+- Event admins can assign/revoke room admins and observers (unless future policy narrows this).
+- Room admins cannot escalate themselves to event admin without event-admin action.
+- Admin UI should display scope labels on every destructive/high-impact action (`Event-level`, `Room-level`).
+
+## Audit Trail UX (Visibility, Not Just Storage)
+
+- Audit logging is not only a backend concern; users need visible explanations for trust during live events.
+- Minimum audit visibility:
+  - Admin Console activity feed (full detail)
+  - Play View intervention notices (compact, participant-readable)
+- Log entries should cover:
+  - rules changes
+  - manual turn overrides
+  - pause/resume and unrecoverable fallbacks
+  - gift corrections/renumbering
+  - admin role changes
+- Each entry should include actor, timestamp, action summary, and optional note.
+- Participant-facing audit notices should use plain language and avoid exposing internal IDs/technical jargon.
 
 ## Sound Effects
 
@@ -517,6 +773,22 @@ This document covers the actual play experience as well as setup/admin UX.
 - Provide subtitles/captions for emcee announcements.
 - Offer no-voice alternatives (`subtitles_only`, `text_bleeps`) for groups that do not want spoken emcee audio.
 - Provide transcripts/exportable logs for emcee announcements when feasible.
+- Support keyboard-only navigation for core gameplay and admin actions (including gift selection and recovery controls).
+- Use screen-reader announcements/live regions for turn changes, pauses, and critical state transitions.
+- Manage focus explicitly on modal opens/closes (rules confirm, pause, override, invalid action feedback).
+- Ensure contrast and motion choices support the "Jackbox energy" aesthetic without reducing readability.
+- Provide sufficiently large touch targets for mobile gameplay actions and observer quick mode.
+- Do not rely on color alone to communicate gift state, turn ownership, or interaction presence.
+
+### First-Run Sound/Autoplay UX (Required)
+
+- Because browsers may block autoplay and participants have different comfort levels, first-run audio behavior needs an explicit UX.
+- On first entry to Play View, show a lightweight sound setup prompt:
+  - `Enable sound + emcee`
+  - `Captions only`
+  - `Muted for now`
+- If autoplay is blocked, show a one-tap retry/enable action rather than silently failing.
+- The chosen mode should persist per user/device and remain easy to change in-view.
 
 ## Empty/Edge States
 
@@ -530,6 +802,24 @@ This document covers the actual play experience as well as setup/admin UX.
   - Hidden from default directory, still visible in admin filters.
 - Deleted external link domain or invalid URL:
   - Show validation error on save; preserve previous valid link.
+- Duplicate display name on join:
+  - Prompt for disambiguation and preview how the name will appear in play.
+- Late join during active game:
+  - Explain late-join policy and whether the user is joining as observer-only.
+- Reconnect during active turn:
+  - Show a "Reconnected" banner plus a compact recap of the last committed action.
+- Concurrent admin edits:
+  - Detect stale forms and prompt admin to refresh/merge before overwriting another admin's change.
+- Room archived while user is viewing it:
+  - Preserve read-only view briefly with a notice and CTA back to the event page.
+- Observer/representative disconnect:
+  - Clear stale interaction presence and notify admins if a designated representative drops.
+- Invalid/expired invite link:
+  - Show a friendly error state with host-contact guidance and safe fallback navigation.
+- Permission mismatch (user opens admin route without rights):
+  - Redirect to Play View with a clear non-error explanation.
+- Browser autoplay blocked:
+  - Show inline enable-audio prompt without interrupting gameplay state updates.
 
 ## Suggested UI Copy
 
@@ -545,6 +835,9 @@ This document covers the actual play experience as well as setup/admin UX.
 - Infer `primary_online_meeting_label` from host when omitted (Teams/Zoom/Discord/Meet/custom).
 - On party creation, auto-create `Remote` room and pin it first in sort order.
 - Store timestamps and editor IDs for memo, meeting link, and representative updates.
+- Store audit entries for gameplay interventions (pause/resume, overrides, rules changes, gift corrections), not only setup edits.
+- Treat `online_join_enabled` as room-level visibility/eligibility for the shared event meeting link unless/until per-room meeting links are introduced.
+- Add optimistic concurrency/version checks for admin forms that may be edited by multiple admins.
 - Interaction presence timeout defaults (tune during development/testing):
   - `looking_at`: clear after ~4s of inactivity
   - `holding`: active while press/hold is active, then linger ~2s after release
@@ -562,8 +855,74 @@ This document covers the actual play experience as well as setup/admin UX.
   - Test sarcasm/energy/frequency presets
 - Keep security simple for local/internal use (shared password), but do not expose by default in production navigation.
 
+### Demo / Showcase Mode (Needs More Product Attention)
+
+- Demo mode should be a first-class product/demo UX, not only an internal dev tool.
+- Goal: let a host (or us) run a convincing "fake party in progress" walkthrough cheaply and reliably.
+- Demo mode should support mixed participation: one or more real users can join/play alongside scripted bot participants.
+- Support two demo variants so cost and fidelity can be traded off intentionally:
+  - `interactive_demo` (cheap default): scripted bots + optional human participation
+  - `inference_showcase` (higher-fidelity, cost-controlled): auto-pick only playback used to demonstrate inference-driven emcee/behavior
+- Demo mode must remain low cost:
+  - use `pre_recorded_only` emcee mode
+  - no reactive/runtime TTS generation
+  - no live model calls required for bot chatter
+- Support scripted bot participants with:
+  - pre-authored names/avatars
+  - scripted turn decisions and timing
+  - deterministic or seeded randomness for repeatable demos
+  - optional "pause script" / "step next event" controls
+- Support human participant slots in demo scenarios:
+  - scenario can reserve one or more turns for a real participant
+  - scripted flow pauses when user input is required
+  - after user action resolves, script resumes from the next compatible state
+- For demo audience participants, support a toggleable turn-control mode:
+  - `manual_drive`: participant chooses actions normally
+  - `auto_pick_for_me`: demo script/bot logic selects a legal action on their turn
+  - presenter or participant can toggle between modes during the demo (takes effect on the next decision point, or immediately if waiting on that participant)
+- When `auto_pick_for_me` is enabled for a human participant, show a clear countdown/indicator before auto-selecting so they can switch back to manual in time.
+- If a real user takes an unexpected but legal action, demo mode should branch to a compatible scripted continuation when possible (or fall back to guided step mode).
+- `inference_showcase` mode (separate from cheap interactive demo):
+  - auto-pick only (no audience interaction on turns)
+  - optimized for demonstrating inference-driven emcee lines/behavior without inviting unpredictable user branches
+  - presenter controls playback (`pause`, `resume`, `step`, `replay moment`)
+  - participant/audience UI should clearly explain: "This showcase runs automatically to control cost and keep the demo on track."
+  - when feasible, show a small hint that interactive demo mode is available separately
+- "Bot voice" / pseudo-TTS option (pre-recorded only):
+  - allow bots/emcee to feel spoken by stitching from a curated clip library or phrase bank
+  - prefer short reusable phrases, canned reactions, and numbered gift callouts
+  - always mirror audio with captions/subtitles
+  - if a requested line cannot be assembled from clips, fall back to caption-only (no runtime TTS)
+- Demo UX requirements:
+  - clear visual indicator that the session is a demo/simulated party
+  - clear indicator of demo variant (`Interactive Demo` vs `Inference Showcase`)
+  - one-click reset to scripted start state
+  - scenario presets (online-only, hybrid office, recovery incident, late join, observer handoff)
+  - "Join demo as player" entry point (not just observer/admin)
+  - visible indicators for which participants are bots vs humans
+  - visible indicators for human control mode (`Manual` vs `Auto Pick`)
+  - graceful script pause/resume when waiting on human turns
+  - ability to showcase admin console interventions and audit trail entries
+- Pricing/ops implication:
+  - demo mode should be cheap enough to run locally and in hosted product demos without per-minute inference costs.
+
 ## Open Questions
 
 - Emcee/TTS defaults and packaging options to evaluate:
   - Default emcee engine mode: `pre_recorded_only` vs `hybrid`
   - Which preset voices ship in base vs premium (`Classic Host`, `Snarky Robot`, etc.)
+- Demo/showcase mode decisions:
+  - Which scripted scenarios ship in v1 demo mode
+  - How far the pre-recorded bot phrase bank goes before caption-only fallback
+  - Whether demo mode is internal-only at first or exposed as a public "Try Demo" flow
+  - Whether `inference_showcase` uses capped live inference calls, cached outputs, or fully pre-baked showcase recordings
+- Gameplay rules/productization decisions to finalize before implementation lock:
+  - Exact v1 default ruleset and which variants are supported in UI vs fixed
+  - Endgame/final-turn rule behavior and participant-facing copy
+  - Late-join and absent-player defaults by segment (`workplace`, `family`, `community`)
+- Identity/join decisions:
+  - Guest-only v1 vs optional account linking
+  - Admin invite/auth model (magic link, signed-in only, or mixed)
+- Gift setup decisions:
+  - Participant gift pre-registration required vs optional
+  - Minimum metadata requirements for remote-link and IRL gifts
