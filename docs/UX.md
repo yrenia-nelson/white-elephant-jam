@@ -167,6 +167,64 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Celebrate major moments, keep routine edits visually quiet
 - No surprise autoplay behavior; use context-aware sound defaults
 
+### Anti-Slop Design Guardrails
+
+- The product must not look like a generic AI-generated startup site or template.
+- The design should feel authored, specific, and product-native rather than statistically average.
+- Every major screen should make at least one product-specific design decision that would not make sense on a generic SaaS landing page.
+- The interface should feel like a party control room / game-show surface, not an "AI productivity assistant."
+
+### What To Avoid
+
+- Default "AI startup" styling: purple/indigo gradients, glassmorphism, pill-heavy controls, soft shadow cards everywhere, and generic 3-column feature grids
+- Visually polished but emotionally blank layouts with no strong point of view
+- Generic landing page structure that could belong to any SaaS product without product-specific sections or states
+- Overuse of decorative motion, blobs, sparkles, "magic" visuals, or fake-sophisticated generated illustrations
+- Chatbot-style interaction patterns in places where the product should instead use explicit game controls, boards, actions, and stateful UI
+- Copy that sounds mass-generated, padded, or interchangeable with any startup marketing site
+
+### Positive Design Signals
+
+- Strong typography choices and a distinct visual lane
+- Memorable, concrete gameplay objects (gift numbers, turn states, action buttons, room identity)
+- Product-specific layouts that center the social tension and coordination of white elephant play
+- Clear information hierarchy before decorative flourish
+- Tasteful restraint: fewer, bolder decisions instead of many safe ones
+
+### Landing Page Anti-Slop Requirements
+
+- Lead with the real product job: helping hosts run a white elephant party without losing the room
+- Show hybrid and remote coordination immediately, not buried as a feature bullet later
+- Prefer concrete product moments over generic feature cards
+- Use real product states/screens or product-native artwork, not abstract AI-looking visual filler
+- Include at least one landing-page section that would only make sense for White Elephant Jam (for example: room observer behavior, gift handling visibility, recovery/admin intervention, or demo mode examples)
+
+### Copy Guardrails
+
+- Favor concrete nouns and game-language over generic hype language
+- Prefer terms like `gift pile`, `turn order`, `steal limit`, `room observer`, and `demo mode`
+- Avoid padded marketing language such as `transform`, `elevate`, `revolutionary`, `intelligent`, `delightful`, and `seamless` unless a sentence truly earns it
+- Let copy sound like a host, game organizer, or participant helper, not a generic AI or SaaS brand voice
+- Wit is welcome, but should come from product context rather than random quirkiness
+
+### Product UI Character Rule
+
+- Core gameplay state should be understandable in roughly two seconds:
+  - whose turn it is
+  - which actions are legal
+  - what just happened
+  - what happens next
+- Gifts should feel like game objects, not database cards
+- Lobby, active turn, steal resolution, pause/recovery, and results should each have distinct emotional energy
+- Admin/recovery surfaces should feel calm, trustworthy, and procedural rather than flashy
+
+### Motion Rule
+
+- Use motion to emphasize reveals, steals, turn handoff, pause/resume, and endgame moments
+- Avoid ambient floatiness or unnecessary hover theatrics in ordinary setup/admin flows
+- Favor short, punchy transitions over constant animation
+- If motion can be removed without losing meaning, that is usually a good sign
+
 ## Product Decisions
 
 - Rooms are first-class objects under an event.
@@ -736,6 +794,15 @@ Role and registration models are defined, but the user identity and session flow
   - `Be family-friendly and avoid references to drinking, dating, or work politics.`
   - `Sound like a snarky robot emcee, but keep turn instructions crystal clear.`
 
+### AI/Emcee Presentation Guardrails
+
+- The presence of AI-ish or generated behavior should never become the primary product identity.
+- `Live Emcee` should be presented as a mode choice, not as the whole reason the product exists.
+- The default experience should still feel strong and intentional when emcee is off or the user is in captions-only mode.
+- Do not present generated output as "magic"; present it as optional theatricality layered on top of a strong underlying game flow.
+- Always mirror spoken/generated output with clear visible text so product clarity does not depend on AI output quality.
+- If generated behavior is constrained, cached, scripted, or automated, the UI should communicate that plainly rather than pretending it is more live or intelligent than it is.
+
 ### Emcee Voice Controls (Suggested)
 
 - `emcee_enabled`
@@ -919,6 +986,14 @@ Role and registration models are defined, but the user identity and session flow
   - When possible, include a link/CTA to try `UI Quickstart` or `Hybrid Office` for interactive participation
 - Pricing/ops implication:
   - demo mode should be cheap enough to run locally and in hosted product demos without per-minute inference costs.
+
+### Demo Authenticity Guardrails
+
+- Demo mode should feel deliberate and staged, not deceptively "live"
+- Bot participants must be clearly labeled as bots
+- Automated or scripted playback must be explained in plain language
+- Do not overclaim intelligence, spontaneity, or inference if the actual experience is mostly scripted or replayed
+- Reliability and trust are more important than making the demo look artificially impressive
 
 ### Demo / Showcase Mode (Recommended v1 Plan)
 
