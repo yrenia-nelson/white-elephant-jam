@@ -132,6 +132,143 @@ The landing page should communicate one thing immediately: hosts can run a white
 - Participant experience (find room, join online, follow instructions)
 - Clear note that A/V is handled by external tools
 
+### Recommended Front Page Wireframe (v1)
+
+- The front page should feel like a host-facing game board for a social event, not a generic SaaS marketing page.
+- The page should be legible in this order:
+  - what the product is
+  - who it is for
+  - how the party works
+  - why hybrid/remote coordination is hard
+  - why this product is specifically useful
+
+### 1) Hero: "Run the Party Without Losing the Room"
+
+- Headline should be concrete and host-oriented.
+- Recommended headline direction:
+  - `Run a white elephant party without losing the room.`
+- Supporting copy direction:
+  - `White Elephant Jam keeps turns, rooms, gifts, and recovery clear for remote and hybrid parties. Use the call tools you already have.`
+- Primary CTA: `Create a Party`
+- Secondary CTA: `Join a Party`
+- Tertiary line can be participant-oriented:
+  - `Already invited? Jump into your room.`
+- Avoid a generic illustration here; the hero visual should look like the product in motion.
+- Recommended hero visual composition:
+  - a large current-turn panel (`Santa's turn`)
+  - a visible numbered gift pile
+  - a room indicator (`Remote`, `Conference Room A`, etc.)
+  - a small activity log (`Jordan is holding Gift 4`)
+  - a host/recovery control (`Pause and Recover`)
+- The hero should immediately signal:
+  - this is about live party coordination
+  - this works across rooms and remote participants
+  - the product has an actual game-state UI, not just static event setup
+
+### 2) Party Shapes Section
+
+- Show the product through recognizable real-world party setups, not abstract "use cases"
+- Recommended cards or panels:
+  - `Online-Only Party`
+  - `Hybrid Office Exchange`
+  - `Community / Club Event`
+- Each card should describe:
+  - who is present
+  - what the coordination challenge is
+  - how White Elephant Jam helps
+- This section should make hybrid support feel concrete, not aspirational
+
+### 3) How It Works: Host Flow
+
+- Use a short 3-step or 4-step host flow
+- Recommended structure:
+  - `Create the party`
+  - `Set up rooms and the gift pile`
+  - `Share the link and start the game`
+  - `Keep things moving if someone gets lost`
+- The last step matters; it distinguishes the product from simpler event tools
+- Each step should reference a real object in the system (rooms, gift pool, party link, turn controls)
+
+### 4) Why This Exists / Product-Specific Tension Section
+
+- This section should explain the awkwardness of real white elephant coordination
+- Recommended framing:
+  - remote players cannot tell what the room is doing
+  - hosts end up narrating everything
+  - late joins and reconnects create confusion
+  - hybrid parties break down when turn state is unclear
+- Then show the product-specific answer:
+  - room-aware rosters
+  - numbered gift tracking
+  - interaction visibility
+  - pause/recovery controls
+- This should replace a generic "features" section
+
+### 5) What Hosts Actually Get
+
+- Present these as concrete tools, not benefit-flavored marketing bullets
+- Recommended modules:
+  - party and room setup
+  - one shared meeting-link layer
+  - gift pool and numbering
+  - turn control and rules visibility
+  - admin/recovery tools
+  - optional emcee/sound layer
+- Visual treatment can resemble instrument panels or game modules rather than feature cards
+
+### 6) What Players Actually See
+
+- Show the participant-facing side explicitly
+- Recommended items:
+  - current turn and legal actions
+  - gift grid with clear states
+  - recent activity / recap
+  - room context and memo
+  - easy rejoin path
+- This reassures hosts that guests will not be dropped into a confusing wall of controls
+
+### 7) Demo / Try-It Section
+
+- Do not make this the whole homepage identity
+- Position it as:
+  - `See a party in motion`
+  - or `Try a scripted demo`
+- Keep the explanation honest:
+  - some demos are interactive
+  - some showcases run automatically
+- Avoid presenting demo mode as "AI magic"
+
+### 8) Final CTA / Confidence Close
+
+- End with the host job again, not a vague aspirational statement
+- Recommended closing direction:
+  - `Start the party with the call tools you already use.`
+- CTAs:
+  - `Create a Party`
+  - `Join a Party`
+
+### Front Page Visual Direction Notes
+
+- Use real product states or stylized product scenes instead of abstract blobs or fake-generated imagery
+- Reuse recurring visual objects:
+  - numbered gifts
+  - turn banners
+  - room chips
+  - activity log snippets
+  - admin/recovery controls
+- The front page should have a little theatricality, but the information hierarchy must stay obvious
+- It should feel closer to a game-show control board or party dashboard than a polished B2B AI landing page
+
+### Front Page Copy Notes
+
+- Copy should sound like a host talking to another host
+- Prefer lines like:
+  - `Keep the game moving.`
+  - `Know whose turn it is.`
+  - `Let remote players see what the room is doing.`
+  - `Recover fast when somebody gets lost.`
+- Avoid generic startup language that could apply to any product category
+
 ## Tone & Visual Direction
 
 - Target tone: party-forward and playful, with host-grade clarity.
