@@ -715,9 +715,9 @@ Role and registration models are defined, but the user identity and session flow
 - Emcee mode is configured per party/event (no per-room override by default).
 - Emcee output modes:
   - `off`
-  - `pre_recorded_only` (uses a curated clip library)
-  - `reactive_tts` (generated on the fly from event state)
-  - `hybrid` (pre-recorded clips first, TTS fallback for dynamic events)
+  - `clips_only` (`Clips Only`; uses a curated clip library)
+  - `live_emcee` (`Live Emcee`; generated on the fly from event state)
+- Internal implementation may still prefer pre-recorded clips for common events and reserve TTS generation for unusual cases, but this should not require a separate user-facing mode.
 - Emcee presentation modes (audio/text style):
   - `spoken_voice` (normal emcee voice)
   - `subtitles_only` (captions, no spoken audio)
@@ -739,7 +739,7 @@ Role and registration models are defined, but the user identity and session flow
 ### Emcee Voice Controls (Suggested)
 
 - `emcee_enabled`
-- `emcee_mode` (`off`, `pre_recorded_only`, `reactive_tts`, `hybrid`)
+- `emcee_mode` (`off`, `clips_only`, `live_emcee`)
 - `emcee_voice_profile`
 - `emcee_presentation_mode` (`spoken_voice`, `subtitles_only`, `text_bleeps`, `minimal_text`)
 - `emcee_sarcasm_level` (`low`, `medium`, `high`)
@@ -761,10 +761,11 @@ Role and registration models are defined, but the user identity and session flow
 
 ### Premium Packaging Options (Product Idea)
 
-- Free tier: `pre_recorded_only` emcee mode
-- Premium tier: any emcee mode/presentation option (`pre_recorded_only`, `reactive_tts`, `hybrid`, voice/text styles, tone controls)
-- Premium reactive TTS usage is unlimited
+- Free tier: `clips_only` emcee mode
+- Premium tier: any emcee mode/presentation option (`clips_only`, `live_emcee`, voice/text styles, tone controls)
+- Premium `Live Emcee` usage is unlimited
 - Voices are not tiered: all available voices/presets should be usable on both tiers when the selected emcee mode is allowed
+- Voice/preset availability should not be used as a free/premium differentiator.
 
 ### Accessibility
 - Provide a clear sound toggle and context-aware defaults (especially sound-off for in-person users in physical rooms).
@@ -847,46 +848,50 @@ Role and registration models are defined, but the user identity and session flow
 
 ## Developer/Test Tooling (Non-UX, Adjacent)
 
+- `dev room` and `Demo / Showcase Mode` are separate concepts and should both exist.
+- `dev room` is internal/testing-oriented tooling for QA/dev validation and tuning.
+- `Demo / Showcase Mode` is a presenter/product-demo experience (including hosted demos and walkthroughs).
 - Add a password-protected `dev room` endpoint for testing emcee/sound behavior without a live party.
 - Primary use cases:
   - Preview TTS voices and prompt tuning
   - Trigger scripted event states (turn start, reveal, steal, endgame)
-  - Compare pre-recorded vs reactive TTS behavior
+  - Compare `clips_only` vs `live_emcee` behavior
   - Test sarcasm/energy/frequency presets
 - Keep security simple for local/internal use (shared password), but do not expose by default in production navigation.
 
 ### Demo / Showcase Mode (Needs More Product Attention)
 
 - Demo mode should be a first-class product/demo UX, not only an internal dev tool.
+- Demo mode is not a replacement for the `dev room`; it serves a different audience and workflow.
 - Goal: let a host (or us) run a convincing "fake party in progress" walkthrough cheaply and reliably.
 - Demo mode should support mixed participation: one or more real users can join/play alongside scripted bot participants.
 - Support two demo variants so cost and fidelity can be traded off intentionally:
   - `interactive_demo` (cheap default): scripted bots + optional human participation
-  - `inference_showcase` (higher-fidelity, cost-controlled): auto-pick only playback used to demonstrate inference-driven emcee/behavior
-- Demo mode must remain low cost:
-  - use `pre_recorded_only` emcee mode
-  - no reactive/runtime TTS generation
+  - `inference_showcase` (higher-fidelity, cost-controlled): auto-pick only playback used to demonstrate `Live Emcee` behavior
+- `interactive_demo` cost constraints (must remain low cost):
+  - use `clips_only` emcee mode
+  - no runtime TTS generation
   - no live model calls required for bot chatter
 - Support scripted bot participants with:
   - pre-authored names/avatars
   - scripted turn decisions and timing
   - deterministic or seeded randomness for repeatable demos
   - optional "pause script" / "step next event" controls
-- Support human participant slots in demo scenarios:
+- `interactive_demo` should support human participant slots in demo scenarios:
   - scenario can reserve one or more turns for a real participant
   - scripted flow pauses when user input is required
   - after user action resolves, script resumes from the next compatible state
-- For demo audience participants, support a toggleable turn-control mode:
+- For `interactive_demo` audience participants, support a toggleable turn-control mode:
   - `manual_drive`: participant chooses actions normally
   - `auto_pick_for_me`: demo script/bot logic selects a legal action on their turn
   - presenter or participant can toggle between modes during the demo (takes effect on the next decision point, or immediately if waiting on that participant)
-- When `auto_pick_for_me` is enabled for a human participant, show a clear countdown/indicator before auto-selecting so they can switch back to manual in time.
-- If a real user takes an unexpected but legal action, demo mode should branch to a compatible scripted continuation when possible (or fall back to guided step mode).
+- When `auto_pick_for_me` is enabled for a human participant in `interactive_demo`, show a clear countdown/indicator before auto-selecting so they can switch back to manual in time.
+- If a real user takes an unexpected but legal action in `interactive_demo`, the demo should branch to a compatible scripted continuation when possible (or fall back to guided step mode).
 - `inference_showcase` mode (separate from cheap interactive demo):
   - auto-pick only (no audience interaction on turns)
-  - optimized for demonstrating inference-driven emcee lines/behavior without inviting unpredictable user branches
+  - optimized for demonstrating `Live Emcee` lines/behavior without inviting unpredictable user branches
   - presenter controls playback (`pause`, `resume`, `step`, `replay moment`)
-  - participant/audience UI should clearly explain: "This showcase runs automatically to control cost and keep the demo on track."
+  - participant/audience UI should clearly explain this is an automated showcase for cost/reliability
   - when feasible, show a small hint that interactive demo mode is available separately
 - "Bot voice" / pseudo-TTS option (pre-recorded only):
   - allow bots/emcee to feel spoken by stitching from a curated clip library or phrase bank
@@ -897,32 +902,60 @@ Role and registration models are defined, but the user identity and session flow
   - clear visual indicator that the session is a demo/simulated party
   - clear indicator of demo variant (`Interactive Demo` vs `Inference Showcase`)
   - one-click reset to scripted start state
-  - scenario presets (online-only, hybrid office, recovery incident, late join, observer handoff)
+  - scenario presets should use the named v1 demos (`UI Quickstart`, `Hybrid Office`, `Hybrid Office Live Emcee`)
   - "Join demo as player" entry point (not just observer/admin)
   - visible indicators for which participants are bots vs humans
   - visible indicators for human control mode (`Manual` vs `Auto Pick`)
   - graceful script pause/resume when waiting on human turns
   - ability to showcase admin console interventions and audit trail entries
+- Demo entry UX requirements (scenario click behavior):
+  - `UI Quickstart` and `Hybrid Office` should open an entry step with a control choice:
+    - `Drive It Myself`
+    - `Auto-Pick for Me`
+  - Include helper text: `You can switch between Manual and Auto during the demo.`
+  - `Hybrid Office Live Emcee` should open as auto-run only (no turn interaction)
+  - Show clear non-blocking explanation text for `Hybrid Office Live Emcee`:
+    - `This demo runs automatically to keep costs low and the showcase consistent. Thanks for understanding.`
+  - When possible, include a link/CTA to try `UI Quickstart` or `Hybrid Office` for interactive participation
 - Pricing/ops implication:
   - demo mode should be cheap enough to run locally and in hosted product demos without per-minute inference costs.
+
+### Demo / Showcase Mode (Recommended v1 Plan)
+
+- Ship both demo variants in v1, but with different rollout surfaces:
+  - `interactive_demo`: product-facing (best for onboarding, hosted demos, and "try it" moments)
+  - `inference_showcase`: presenter-facing first (sales/support/internal demos), not the default public demo entry
+- Recommended v1 scenario presets:
+  - `UI Quickstart` (very small group; fast happy path; primarily to show the UI and flow)
+  - `Hybrid Office` (observer interactions + room presence; shows off hybrid/office coordination)
+  - `Hybrid Office Live Emcee` (office hybrid showcase with `Live Emcee` / inference-enabled emcee)
+- Recommended interaction policy:
+  - `interactive_demo` supports human participation and manual/auto-pick toggles
+  - `inference_showcase` remains auto-pick only and clearly labeled non-interactive (recommended default for `Hybrid Office Live Emcee`)
+- Recommended inference/cost strategy for `inference_showcase`:
+  - default to cached or pre-baked showcase outputs for repeatable demos
+  - optionally allow capped live inference only for internal/presenter use (not public default)
+  - capture/replay successful showcase runs to improve reliability and reduce repeat costs
+- Recommended rollout:
+  - v1: internal + hosted share links (no prominent public landing-page CTA)
+  - later: public `Try Demo` entry if retention/understanding is good and cost stays bounded
 
 ## Open Questions
 
 - Emcee/TTS defaults and packaging options to evaluate:
-  - Default emcee engine mode: `pre_recorded_only` vs `hybrid`
-  - Which preset voices ship in base vs premium (`Classic Host`, `Snarky Robot`, etc.)
+  - Default emcee engine mode: `clips_only` vs `live_emcee`
+  - Which emcee modes/features (not voices) are free vs premium in v1 packaging
 - Demo/showcase mode decisions:
-  - Which scripted scenarios ship in v1 demo mode
   - How far the pre-recorded bot phrase bank goes before caption-only fallback
-  - Whether demo mode is internal-only at first or exposed as a public "Try Demo" flow
-  - Whether `inference_showcase` uses capped live inference calls, cached outputs, or fully pre-baked showcase recordings
+  - Whether/when to expose a public `Try Demo` entry after the recommended internal/hosted-first rollout
+  - For `inference_showcase`, what hard caps/guardrails apply if optional live inference is enabled for internal demos
 - Gameplay rules/productization decisions to finalize before implementation lock:
-  - Exact v1 default ruleset and which variants are supported in UI vs fixed
-  - Endgame/final-turn rule behavior and participant-facing copy
+  - Confirm which rule controls are exposed in v1 UI vs kept fixed to defaults (recommended: keep most rules fixed initially)
+  - Decide v1 endgame/final-turn behavior (recommended to choose the simplest participant-explainable variant, then lock the copy)
   - Late-join and absent-player defaults by segment (`workplace`, `family`, `community`)
 - Identity/join decisions:
   - Guest-only v1 vs optional account linking
   - Admin invite/auth model (magic link, signed-in only, or mixed)
 - Gift setup decisions:
-  - Participant gift pre-registration required vs optional
-  - Minimum metadata requirements for remote-link and IRL gifts
+  - Minimum metadata requirements for remote-link gifts vs IRL placeholder gifts
+  - Whether remote-link gift prereg is required in v1 or only recommended
