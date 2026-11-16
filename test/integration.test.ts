@@ -645,10 +645,10 @@ describe('GameState Integration', () => {
         const c2 = await connect('Casey');
         const error = c2.msgs.find(m => m.type === 'ERROR');
         expect(error).toBeDefined();
-        expect(error.message).toContain('already connected');
+        expect(error.message).toContain('already taken');
     });
 
-    it('should allow same-name rejoin after disconnect', async () => {
+    it('a disconnected player rejoins with their personal link, not by retyping the name', async () => {
         const id = env.GAME_STATE.idFromName('test-game-rejoin-name');
         const stub = env.GAME_STATE.get(id);
 
@@ -660,17 +660,24 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
             await wait(80);
             return { ws, msgs };
         };
+        let playerToken: string | undefined;
 
         const first = await connect('MobilePlayer');
         expect(first.msgs.some(m => m.type === 'STATE_UPDATE')).toBe(true);
+        playerToken = first.msgs.find(m => m.type === 'JOINED').playerToken;
         first.ws.close();
         await wait(100);
 
-        const second = await connect('MobilePlayer');
+        // Typing the name again doesn't take the seat (anyone could do that)...
+        const stranger = await (async () => { const t = playerToken; playerToken = undefined; const r = await connect('MobilePlayer'); playerToken = t; return r; })();
+        expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already taken/);
+
+        // ...the personal link (token) does, with no name needed.
+        const second = await connect('');
         const error = second.msgs.find(m => m.type === 'ERROR');
         expect(error).toBeUndefined();
 
@@ -707,7 +714,7 @@ describe('GameState Integration', () => {
         const secondGuest = await connect('Guest');
         const error = secondGuest.msgs.find(m => m.type === 'ERROR');
         expect(error).toBeDefined();
-        expect(String(error.message)).toContain('currently connected');
+        expect(String(error.message)).toContain('already playing');
     });
 
     it('should allow admin to release seat so same-name player can rejoin mid-game', async () => {
@@ -1143,20 +1150,22 @@ describe('GameState Integration', () => {
             });
         });
 
-        it('a lobby name takeover gets a fresh token, so the old token cannot grab the seat mid-game', async () => {
+        it('nobody can take a disconnected seat (even the host\'s) by typing its name; links keep working', async () => {
             const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-takeover-token'));
             const host = await open(stub, 'Host');
             const alice = await open(stub, 'Alice');
             alice.ws.close();
-            await wait(80);
-            // Seat taken by name in the lobby (allowed: Alice's socket is gone).
-            const mallory = await open(stub, 'alice');
-            expect(mallory.id).toBe(alice.id);
-            expect(mallory.token).not.toBe(alice.token);
-            // Alice's old token no longer works for the seat.
-            const stale = await open(stub, 'Alice', alice.token);
-            expect(stale.token).not.toBe(alice.token);
             host.ws.close();
+            await wait(80);
+            const keeper = await open(stub, 'Keeper'); // someone stays so the lobby isn't empty
+            for (const name of ['alice', 'HOST']) {
+                const mallory = await open(stub, name);
+                expect(mallory.id).toBeUndefined();
+                expect(mallory.msgs.find(m => m.type === 'ERROR').message).toMatch(/already taken/);
+            }
+            expect(latestState(keeper.msgs).adminId).toBe(host.id);
+            expect((await open(stub, '', alice.token)).id).toBe(alice.id);
+            expect((await open(stub, '', host.token)).id).toBe(host.id);
         });
 
         it('a co-admin cannot release the host seat', async () => {

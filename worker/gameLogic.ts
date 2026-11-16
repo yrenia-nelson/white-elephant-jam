@@ -29,6 +29,8 @@ export class GameLogic {
     currentPlayerIndex: number = 0;
     activePlayerId: string | null = null;
     lastSteal: LastSteal | null = null;
+    /** Who made the first move: they get the final swap-or-keep (even if turns get reshuffled later). */
+    firstMoverId: string | null = null;
     /** When the current turn began; drives the host's "this turn is stuck" tools. */
     turnStartedAt: number | null = null;
     private readonly maxEvents = 250;
@@ -200,6 +202,7 @@ export class GameLogic {
 
         this.currentPlayerIndex = 0;
         this.lastSteal = null;
+        this.firstMoverId = null;
         // Picks the first player who can actually move (with no gifts at all, the game just ends).
         this.advanceTurn();
         if (requesterId) {
@@ -243,10 +246,16 @@ export class GameLogic {
         const deferredId = this.activePlayerId;
         const index = this.turnOrder.indexOf(deferredId);
         if (index < 0) return;
+        // Is anyone else still waiting for a turn? If not, "go last" would hand it straight back.
+        const someoneElseWaiting = this.turnOrder.slice(this.currentPlayerIndex)
+            .some(id => id !== deferredId && !this.gifts.some(g => g.ownerId === id) && this.hasLegalMove(id));
+        if (!someoneElseWaiting) {
+            throw new Error("Cannot move them to the back: nobody else is waiting. Mark them away instead.");
+        }
         this.turnOrder.splice(index, 1);
         if (index < this.currentPlayerIndex) this.currentPlayerIndex--;
         this.turnOrder.push(deferredId);
-        this.lastSteal = null;
+        // lastSteal stays: whoever was just robbed still can't take that gift straight back later.
         const requesterName = this.players.get(requesterId)?.name ?? "A player";
         const deferredName = this.players.get(deferredId)?.name ?? "A player";
         this.recordEvent("TURN_DEFERRED", `${requesterName} moved ${deferredName} to the back of the line.`, requesterId);
@@ -312,6 +321,7 @@ export class GameLogic {
             currentPlayerIndex: this.currentPlayerIndex,
             activePlayerId: this.activePlayerId,
             lastSteal: this.lastSteal,
+            firstMoverId: this.firstMoverId,
         });
     }
 
@@ -322,6 +332,7 @@ export class GameLogic {
         this.turnOrder = snapshot.turnOrder.filter(id => this.players.has(id));
         this.currentPlayerIndex = snapshot.currentPlayerIndex;
         this.lastSteal = snapshot.lastSteal ? { ...snapshot.lastSteal } : null;
+        this.firstMoverId = snapshot.firstMoverId ?? null;
         const active = snapshot.activePlayerId && this.players.has(snapshot.activePlayerId) ? snapshot.activePlayerId : null;
         this.setActive(null); // restart the turn clock
         this.setActive(active);
@@ -372,6 +383,7 @@ export class GameLogic {
         const gift = this.gifts.find(g => g.id === giftId);
         if (!gift || gift.ownerId || gift.isUnwrapped) return;
 
+        this.firstMoverId ??= playerId;
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
         this.lastSteal = null;
@@ -408,6 +420,7 @@ export class GameLogic {
         if (!this.isStealable(thiefId, gift)) return;
 
         const victimId = gift.ownerId!;
+        this.firstMoverId ??= thiefId;
         const thiefName = this.players.get(thiefId)?.name ?? "A player";
         const victimName = this.players.get(victimId)?.name ?? "another player";
 
@@ -463,7 +476,7 @@ export class GameLogic {
         this.currentPlayerIndex = this.turnOrder.length;
 
         // Everyone has had their turn: the first player gets a final swap-or-keep.
-        const firstPlayerId = this.turnOrder[0];
+        const firstPlayerId = this.firstMoverId ?? this.turnOrder[0];
         if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
             this.status = "FINAL_STEAL";
             this.setActive(firstPlayerId);
@@ -541,6 +554,7 @@ export class GameLogic {
             coAdminIds: Array.from(this.coAdminIds),
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
+            firstMoverId: this.firstMoverId,
         };
     }
 
@@ -582,6 +596,7 @@ export class GameLogic {
         this.adminId = typeof source.adminId === "string" && this.players.has(source.adminId)
             ? source.adminId
             : (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
+        this.firstMoverId = typeof source.firstMoverId === "string" && this.players.has(source.firstMoverId) ? source.firstMoverId : null;
         this.turnStartedAt = typeof source.turnStartedAt === "number" && this.activePlayerId ? source.turnStartedAt : (this.activePlayerId ? Date.now() : null);
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"

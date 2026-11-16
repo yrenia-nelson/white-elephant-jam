@@ -100,4 +100,24 @@ test.describe('Personal links', () => {
             await Promise.all(contexts.map(c => c.close()));
         }
     });
+
+    test('opening someone else\'s link in your own browser doesn\'t take over your seat', async ({ browser }) => {
+        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const [host, guest] = pages;
+        try {
+            await host.getByTestId('seat-link').first().click();
+            const link = await readDialogLink(host);
+            await host.getByRole('button', { name: 'Done' }).click();
+            // The host checks the link in a second tab of the same browser.
+            const tab = await host.context().newPage();
+            await tab.goto(link);
+            await expect(tab.getByText('Guest (You)')).toBeVisible();
+            // The host's own tab is still the host, even after a reload.
+            await host.reload();
+            await expect(host.getByText('Hostess (You)')).toBeVisible();
+            await expect(guest.getByText(/opened elsewhere/)).toBeVisible();
+        } finally {
+            await Promise.all(contexts.map(c => c.close()));
+        }
+    });
 });

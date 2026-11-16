@@ -52,6 +52,33 @@ describe('drop-out recovery (game rules)', () => {
         expect(['a', 'b', 'c'].every(id => g.gifts.some(x => x.ownerId === id))).toBe(true);
     });
 
+    it('a robbed player who is last to play can\'t be sent to the back, and the final swap stays with the first mover', () => {
+        g.unwrapGift('a', wrapped(g)[0].id);
+        g.unwrapGift('b', wrapped(g)[0].id);
+        const aGift = g.gifts.find(x => x.ownerId === 'a')!;
+        g.stealGift('c', aGift.id);
+        expect(g.activePlayerId).toBe('a');
+        // Nobody else is waiting: "go last" would just hand the turn straight back.
+        expect(() => g.deferTurn('a')).toThrow(/nobody else is waiting/);
+        // ...and a can't take the gift straight back.
+        expect(g.isStealable('a', aGift)).toBe(false);
+        g.unwrapGift('a', wrapped(g)[0].id);
+        expect(g.status).toBe('FINAL_STEAL');
+        expect(g.activePlayerId).toBe('a');
+    });
+
+    it('the final swap goes to whoever moved first even if they were moved to the back later', () => {
+        g.unwrapGift('a', wrapped(g)[0].id);
+        const aGift = g.gifts.find(x => x.ownerId === 'a')!;
+        g.stealGift('b', aGift.id); // a robbed, b holds a's gift; c still waiting
+        g.deferTurn('a'); // order becomes b, c, a
+        expect(g.turnOrder[0]).toBe('b');
+        g.unwrapGift('c', wrapped(g)[0].id);
+        g.unwrapGift('a', wrapped(g)[0].id);
+        expect(g.status).toBe('FINAL_STEAL');
+        expect(g.activePlayerId).toBe('a');
+    });
+
     it('only hosts can move a turn along, unless the turn is stuck (override)', () => {
         expect(() => g.deferTurn('c')).toThrow(/Only admin/);
         g.deferTurn('c', true);
@@ -165,18 +192,23 @@ describe('drop-out recovery (server)', () => {
         expect(vote.voterCount).toBe(2);
         expect(vote.options.map((o: any) => o.id)).toEqual(['unwrap']);
         // Bob (away) can't vote on his own move.
-        bob.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        const voteId = vote.id;
+        bob.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await wait(60);
         expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/can't vote/);
-        host.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await wait(60);
         expect(latest(cat.msgs).vote.tally).toEqual({ unwrap: 1 });
         expect(latest(host.msgs).vote.myBallot).toBe('unwrap');
-        cat.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        cat.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await wait(80);
         const s = latest(host.msgs);
         expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
         expect(s.events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
+        // A late (double-clicked) ballot for that vote doesn't count toward any later one.
+        host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already closed/);
         expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for herself
     });
 
@@ -189,7 +221,7 @@ describe('drop-out recovery (server)', () => {
         await wait(80);
         const steal = `steal:${bobGift.id}`;
         expect(latest(host.msgs).vote.options.map((o: any) => o.id)).toEqual(['unwrap', steal]);
-        bob.ws.send(JSON.stringify({ type: 'VOTE', optionId: steal }));
+        bob.ws.send(JSON.stringify({ type: 'VOTE', voteId: latest(bob.msgs).vote.id, optionId: steal }));
         await wait(60);
         // Only one of two voters voted: the clock decides.
         await runInDurableObject(stub, async (instance: GameState) => {
@@ -405,5 +437,45 @@ describe('drop-out recovery (server)', () => {
         expect(d.budget).toBe('$25');
         expect(d.notes.startsWith('Bring it wrapped.')).toBe(true);
         expect(Array.from(d.notes).length).toBe(280);
+    });
+
+    it('undo and "go last" refuse to act on a move or turn other than the one the host saw', async () => {
+        const { host, bob, cat } = await startThree('recovery-stale-target');
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
+        await wait(80);
+        host.ws.send(JSON.stringify({ type: 'UNDO', expectLabel: 'Somebody stole from someone.' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/last move changed/);
+        host.ws.send(JSON.stringify({ type: 'DEFER_TURN', targetPlayerId: bob.id })); // it's Cat's turn now
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already moved on/);
+        expect(latest(host.msgs).activePlayerId).toBe(cat.id);
+    });
+
+    it('the stuck-turn override can mark someone away but not take them off it', async () => {
+        const { stub, host, bob, cat } = await startThree('recovery-override-off');
+        host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
+        await wait(60);
+        await runInDurableObject(stub, async (instance: GameState) => {
+            (instance as any).game.turnStartedAt = Date.now() - ANYONE_CAN_NUDGE_MS - 1000;
+        });
+        cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
+        await wait(60);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+    });
+
+    it('stopping a demo forgets the undo, so it can\'t revive a game whose bots no longer move', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('recovery-demo-undo'));
+        const host = await open(stub, 'Host');
+        host.ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await wait(80);
+        for (let i = 0; i < 3; i++) await runDurableObjectAlarm(stub);
+        await wait(60);
+        host.ws.send(JSON.stringify({ type: 'STOP_DEMO' }));
+        await wait(80);
+        host.ws.send(JSON.stringify({ type: 'UNDO' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/nothing to undo/);
+        expect(latest(host.msgs).status).toBe('ENDED');
     });
 });

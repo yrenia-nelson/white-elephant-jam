@@ -275,7 +275,18 @@ export class GameState extends DurableObject<Env> {
         // Demo bots pause on their own while no human is connected (see shouldDriveAutoTurn)
         // and resume when someone rejoins.
         await this.checkHostPresence();
+        if (await this.resolveVoteIfEveryoneVoted()) return;
         this.broadcastState();
+    }
+
+    /** Ends a vote early once every remaining voter has voted (e.g. after a non-voter leaves). */
+    private async resolveVoteIfEveryoneVoted(): Promise<boolean> {
+        const vote = this.vote;
+        if (!vote) return false;
+        const voters = this.eligibleVoters();
+        if (voters.length === 0 || !voters.every(id => vote.ballots[id])) return false;
+        await this.resolveVote();
+        return true;
     }
 
     async alarm() {
@@ -312,7 +323,7 @@ export class GameState extends DurableObject<Env> {
     private async checkHostPresence(): Promise<boolean> {
         const now = this.now();
         const connectedHumans = Array.from(this.game.players.keys())
-            .filter((id) => this.sessions.has(id) && !this.isBotPlayer(id));
+            .filter((id) => this.sessions.has(id) && !this.isBotPlayer(id) && !this.game.players.get(id)?.autoPlay);
         const hostConnected = connectedHumans.some((id) => this.game.canManage(id));
         const previous = this.hostsAwaySince;
         if (hostConnected || connectedHumans.length === 0 || this.game.status === "ENDED") {
@@ -397,6 +408,20 @@ export class GameState extends DurableObject<Env> {
         this.lastActivePlayerId = null;
         this.lastActivityAt = 0;
         this.expiresAt = 0;
+    }
+
+    /** Closes a socket we've taken a seat away from, and forgets its seat even if the close never completes. */
+    private kickSocket(ws: WebSocket, code: number, reason: string) {
+        try {
+            ws.serializeAttachment(null);
+        } catch {
+            // Already closed.
+        }
+        try {
+            ws.close(code, reason);
+        } catch {
+            // Ignore close errors.
+        }
     }
 
     private findPlayerIdBySocket(ws: WebSocket): string | undefined {
@@ -575,8 +600,13 @@ export class GameState extends DurableObject<Env> {
 
         if (!this.isBotPlayer(activePlayerId)) {
             // Away player: the other players' vote decides (or a random gift, if nobody voted).
+            const hadVote = this.vote !== null;
             this.syncVote();
             if (this.vote && this.now() < this.vote.endsAt && this.eligibleVoters().length > 0) {
+                if (!hadVote) {
+                    await this.persistMeta();
+                    this.broadcastState();
+                }
                 await this.scheduleAlarm();
                 return;
             }
@@ -673,11 +703,7 @@ export class GameState extends DurableObject<Env> {
                         playerId = tokenPlayerId;
                         const existingSession = this.sessions.get(playerId);
                         if (existingSession && existingSession.ws !== ws) {
-                            try {
-                                existingSession.ws.close(4001, "Replaced by token-authenticated reconnect");
-                            } catch {
-                                // Ignore close errors.
-                            }
+                            this.kickSocket(existingSession.ws, 4001, "Replaced by token-authenticated reconnect");
                         }
                         this.reservedSeatIds.delete(playerId);
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
@@ -687,13 +713,12 @@ export class GameState extends DurableObject<Env> {
                             throw new Error("That name is saved for someone. If it's you, open the personal link the host sent you.");
                         }
                         const existingSession = this.sessions.get(existingPlayerId);
-                        if (this.game.status !== "LOBBY" && !this.releasedSeatIds.has(existingPlayerId)) {
-                            // Mid-game, a seat can only be retaken from the original device (player token)
-                            // or after an admin releases it. Otherwise anyone with the link could take
-                            // over a disconnected player, or a demo bot, just by typing the name.
-                            throw new Error(existingSession
-                                ? "That name is currently connected. Rejoin from your original device or ask an admin to release your seat."
-                                : "That name is already playing. Rejoin from your original device or ask an admin to release your seat.");
+                        if (!this.releasedSeatIds.has(existingPlayerId)) {
+                            // A seat is only ever retaken with its personal link (the token), so nobody
+                            // can take over someone else's seat (or the host's) just by typing the name.
+                            throw new Error(this.game.status === "LOBBY"
+                                ? "That name is already taken in this game. If it's you, open your personal link (the host can send it), or pick a different name."
+                                : "That name is already playing. Rejoin from your original device or open your personal link (the host can send it).");
                         }
                         this.releasedSeatIds.delete(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
@@ -702,11 +727,7 @@ export class GameState extends DurableObject<Env> {
                             if (!isStale) {
                                 throw new Error("That name is already connected in this game. Pick a different name.");
                             }
-                            try {
-                                existingSession.ws.close(4001, "Replaced by a newer connection");
-                            } catch {
-                                // Ignore close errors on stale sockets.
-                            }
+                            this.kickSocket(existingSession.ws, 4001, "Replaced by a newer connection");
                         }
                         playerId = existingPlayerId;
                         // Taken without a token (lobby takeover, stale session, released seat): issue a
@@ -777,6 +798,8 @@ export class GameState extends DurableObject<Env> {
                         if (!this.game.canManage(playerId)) {
                             throw new Error("Only admin or co-admin can stop demo mode.");
                         }
+                        // Undoing back into a bot turn would stall (bots only move in demo mode).
+                        this.undo = null;
                         // Bots can't take turns without autoplay, so stopping a running demo ends it.
                         if (this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL") {
                             this.game.forceEndGame(playerId);
@@ -817,11 +840,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
-                            try {
-                                targetSession.ws.close(4001, "Seat released by admin");
-                            } catch {
-                                // Ignore close errors.
-                            }
+                            this.kickSocket(targetSession.ws, 4001, "Seat released by admin");
                             this.sessions.delete(targetPlayerId);
                         }
                     }
@@ -834,6 +853,9 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "DEFER_TURN":
                     if (playerId) {
+                        if (typeof action.targetPlayerId === "string" && action.targetPlayerId !== this.game.activePlayerId) {
+                            throw new Error("Cannot do that: the turn already moved on.");
+                        }
                         const id = playerId;
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
                     }
@@ -893,11 +915,7 @@ export class GameState extends DurableObject<Env> {
                             const targetSession = this.sessions.get(targetPlayerId);
                             if (targetSession && !isSelf) {
                                 this.sessions.delete(targetPlayerId);
-                                try {
-                                    targetSession.ws.close(4001, "Personal link replaced");
-                                } catch {
-                                    // Ignore close errors.
-                                }
+                                this.kickSocket(targetSession.ws, 4001, "Personal link replaced");
                             }
                             if (action.regenerate) {
                                 const actorName = this.game.players.get(playerId)?.name ?? "A host";
@@ -914,22 +932,22 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         this.syncVote();
                         const vote = this.vote;
-                        if (!vote) throw new Error("There's nothing to vote on right now");
+                        if (!vote || action.voteId !== this.voteId(vote)) throw new Error("That vote has already closed");
                         if (!this.eligibleVoters().includes(playerId)) throw new Error("You can't vote on this move");
                         const optionId = typeof action.optionId === "string" ? action.optionId : "";
                         if (!this.game.moveOptions().some(o => o.id === optionId)) throw new Error("That move isn't possible");
                         vote.ballots[playerId] = optionId;
-                        if (this.eligibleVoters().every(id => vote.ballots[id])) {
-                            // Everyone has voted: no need to wait out the clock.
-                            await this.resolveVote();
-                            return;
-                        }
+                        // Everyone has voted: no need to wait out the clock.
+                        if (await this.resolveVoteIfEveryoneVoted()) return;
                     }
                     break;
                 case "UNDO":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can undo");
                         if (!this.undo) throw new Error("There's nothing to undo");
+                        if (typeof action.expectLabel === "string" && action.expectLabel !== this.undo.label) {
+                            throw new Error("Cannot undo: the last move changed. Check it and try again.");
+                        }
                         const { snapshot, label } = this.undo;
                         this.undo = null;
                         this.vote = null;
@@ -941,7 +959,8 @@ export class GameState extends DurableObject<Env> {
                 case "SET_AUTO_PLAY":
                     if (playerId) {
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
-                        this.game.setAutoPlay(playerId, targetPlayerId, !!action.enabled, this.turnIsStuck());
+                        // The stuck-turn override only marks someone away; it can't take them off it again.
+                        this.game.setAutoPlay(playerId, targetPlayerId, !!action.enabled, !!action.enabled && this.turnIsStuck());
                     }
                     break;
                 case "REMOVE_PLAYER":
@@ -957,11 +976,7 @@ export class GameState extends DurableObject<Env> {
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
                             this.sessions.delete(targetPlayerId);
-                            try {
-                                targetSession.ws.close(4002, "Removed by host");
-                            } catch {
-                                // Ignore close errors.
-                            }
+                            this.kickSocket(targetSession.ws, 4002, "Removed by host");
                         }
                     }
                     break;
@@ -1053,6 +1068,10 @@ export class GameState extends DurableObject<Env> {
         this.undo = { snapshot: before, label };
     }
 
+    private voteId(vote: VoteState): string {
+        return `${vote.forPlayerId}:${vote.turnStartedAt}`;
+    }
+
     /** Players who can vote on an away player's move: everyone connected except them and other away players. */
     private eligibleVoters(): string[] {
         const forId = this.vote?.forPlayerId ?? this.game.activePlayerId;
@@ -1140,6 +1159,7 @@ export class GameState extends DurableObject<Env> {
         for (const choice of Object.values(this.vote.ballots)) tally[choice] = (tally[choice] ?? 0) + 1;
         const voters = this.eligibleVoters();
         return {
+            id: this.voteId(this.vote),
             forPlayerId: this.vote.forPlayerId,
             endsAt: this.vote.endsAt,
             options: this.game.moveOptions(),

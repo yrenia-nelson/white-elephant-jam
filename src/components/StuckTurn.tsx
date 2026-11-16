@@ -83,7 +83,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                                     type="button"
                                     data-testid="stuck-defer"
                                     disabled={actionsDisabled}
-                                    onClick={() => sendAction({ type: "DEFER_TURN" })}
+                                    onClick={() => sendAction({ type: "DEFER_TURN", targetPlayerId: active.id })}
                                     className="text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-400 text-amber-900 bg-white hover:bg-amber-100 disabled:opacity-50"
                                 >
                                     Let them go last
@@ -175,7 +175,7 @@ export const AwayVotePanel = ({ gameState, actionsDisabled, sendAction }: Omit<P
                                 data-testid="vote-option"
                                 aria-pressed={mine}
                                 disabled={!vote.canVote || actionsDisabled}
-                                onClick={() => sendAction({ type: "VOTE", optionId: option.id })}
+                                onClick={() => sendAction({ type: "VOTE", voteId: vote.id, optionId: option.id })}
                                 className={`text-xs font-bold px-3 py-1.5 rounded-lg border max-w-full text-left break-words ${mine
                                     ? "bg-sky-600 border-sky-600 text-white"
                                     : "bg-white border-sky-300 text-sky-900 hover:bg-sky-100"

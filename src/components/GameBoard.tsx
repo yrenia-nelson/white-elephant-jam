@@ -65,7 +65,7 @@ export const GameBoard = () => {
     };
 
     const handleDeferTurn = () => {
-        sendAction({ type: "DEFER_TURN" });
+        sendAction({ type: "DEFER_TURN", targetPlayerId: gameState.activePlayerId });
     };
     const handleSetAutoPlay = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_AUTO_PLAY", targetPlayerId, enabled });
@@ -75,7 +75,7 @@ export const GameBoard = () => {
         if (!gameState.undoLabel) return;
         const ok = window.confirm(`Undo the last move for everyone?\n\n${gameState.undoLabel}`);
         if (!ok) return;
-        sendAction({ type: "UNDO" });
+        sendAction({ type: "UNDO", expectLabel: gameState.undoLabel });
     };
 
     const handleForceEndGame = () => {

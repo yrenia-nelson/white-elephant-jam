@@ -3,6 +3,7 @@ import { useGame } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FloatingDecor } from './fx';
 import { HowItWorksButton } from './HowItWorks';
+import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Gift, Plus, ChevronRight, Sparkles } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
 
@@ -136,7 +137,7 @@ export const Landing = () => {
         // A personal link (?game=...&seat=<secret>) signs this device in as that player.
         const seat = getSeatParamFromSearch(window.location.search);
         if (g && isValidGameId(g) && seat) {
-            localStorage.setItem(`white_elephant_token_${g}`, seat);
+            adoptLinkToken(g, seat);
             // Don't leave the secret sitting in the address bar (or in a copied URL).
             window.history.replaceState({}, "", `?game=${encodeURIComponent(g)}`);
             connectRef.current(g, "");
@@ -149,11 +150,11 @@ export const Landing = () => {
                 window.history.replaceState({}, "", canonicalSearch);
             }
             // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
-            const storedName = sanitizePlayerName(localStorage.getItem('white_elephant_name') || "");
-            const storedToken = localStorage.getItem(`white_elephant_token_${g}`) || "";
+            // The stored secret says which seat; no name needed (the server knows it).
+            const storedToken = getSeatToken(g);
             const activeGame = sessionStorage.getItem("white_elephant_active_game") || "";
-            if (activeGame === g && storedName && storedToken) {
-                connectRef.current(g, storedName);
+            if (activeGame === g && storedToken) {
+                connectRef.current(g, "");
             }
         } else if (gRaw) {
             // Busted invite link: drop it from the URL (the message is set in the initial state above).

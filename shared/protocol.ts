@@ -106,6 +106,8 @@ export type GameDetails = {
 export type MoveOption = { id: string; kind: "unwrap" | "steal" | "keep"; giftId?: string };
 
 export type MoveVote = {
+    /** Ballots name the vote they're for, so a late click can't count toward the next one. */
+    id: string;
     forPlayerId: string;
     /** Server time when the vote closes (it closes early once everyone has voted). */
     endsAt: number;
