@@ -1,6 +1,7 @@
 import { Gift as GiftIcon, Sparkles } from 'lucide-react';
 import { Gift } from '../../shared/protocol';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import type { GiftMoment } from './useGiftMoments';
 
 interface GiftCardProps {
     gift: Gift;
@@ -9,46 +10,71 @@ interface GiftCardProps {
     actionLabel: string;
     disabledLabel?: string;
     disabledAriaLabel?: string;
+    /** Something just happened to this gift: plays a one-off animation. */
+    moment?: { kind: GiftMoment; key: number };
+    /** Staggers idle animations so a grid of cards doesn't move in lockstep. */
+    index?: number;
 }
 
-export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel }) => {
+export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel, moment, index = 0 }) => {
     const isUnwrapped = gift.isUnwrapped;
     const inactiveLabel = (disabledLabel || "").trim() || "Not available";
     const aria = canInteract ? actionLabel : ((disabledAriaLabel || "").trim() || inactiveLabel);
+    const justUnwrapped = moment?.kind === "unwrapped";
+    const justStolen = moment?.kind === "stolen";
 
     return (
         <motion.button
             type="button"
             layout
             layoutId={gift.id}
-            whileHover={canInteract ? { scale: 1.05, rotate: 1 } : {}}
+            data-gift-id={gift.id}
+            whileHover={canInteract ? { scale: 1.05, rotate: isUnwrapped ? 0 : 1.5 } : {}}
             whileTap={canInteract ? { scale: 0.95 } : {}}
+            animate={justStolen ? { x: [0, -10, 10, -7, 7, -3, 0] } : { x: 0 }}
+            transition={justStolen ? { duration: 0.55 } : { type: "spring", stiffness: 300, damping: 25 }}
             disabled={!canInteract}
             aria-label={aria}
-            className={`relative w-full max-w-[11rem] sm:max-w-none h-56 sm:w-48 sm:h-64 rounded-2xl shadow-lg border-2 transition-all overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
-                ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-festive-gold focus-visible:ring-offset-2"
+            className={`relative w-full max-w-[11rem] sm:max-w-none h-56 sm:w-48 sm:h-64 rounded-2xl shadow-lg border-2 transition-colors overflow-hidden flex flex-col items-center justify-center text-center p-4 ${canInteract
+                ? "cursor-pointer border-festive-gold bg-white shadow-festive-gold/20 animate-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-festive-gold focus-visible:ring-offset-2"
                 : "cursor-not-allowed border-gray-100 bg-gray-50 opacity-90"
                 }`}
             onClick={onClick}
         >
             {isUnwrapped ? (
-                <div className="flex flex-col items-center gap-3">
-                    <div className="w-16 h-16 bg-festive-red/10 rounded-full flex items-center justify-center text-festive-red">
+                <motion.div
+                    key={justUnwrapped ? `reveal-${moment!.key}` : "opened"}
+                    initial={justUnwrapped ? { rotateY: 90, scale: 0.6, opacity: 0 } : false}
+                    animate={{ rotateY: 0, scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 220, damping: 16 }}
+                    className="flex flex-col items-center gap-3"
+                >
+                    <motion.div
+                        className="w-16 h-16 bg-festive-red/10 rounded-full flex items-center justify-center text-festive-red"
+                        animate={justUnwrapped ? { rotate: [0, -20, 20, -10, 0], scale: [1, 1.3, 1] } : {}}
+                        transition={{ duration: 0.8, delay: 0.2 }}
+                    >
                         <Sparkles className="w-8 h-8" />
-                    </div>
+                    </motion.div>
                     <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>
                         <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2 break-words overflow-hidden [display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical]">
                             {gift.description}
                         </h4>
                     </div>
-                    <div className={`mt-2 px-3 py-1 rounded-full text-[10px] font-bold ${gift.stealsLeft > 0 ? "bg-festive-gold/10 text-festive-gold" : "bg-red-100 text-red-500"}`}>
+                    <motion.div
+                        key={gift.stealsLeft}
+                        initial={{ scale: 1.4 }}
+                        animate={{ scale: 1 }}
+                        className={`mt-2 px-3 py-1 rounded-full text-[10px] font-bold ${gift.stealsLeft > 0 ? "bg-festive-gold/10 text-festive-gold" : "bg-red-100 text-red-500"}`}
+                    >
                         {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "Locked"}
-                    </div>
-                </div>
+                    </motion.div>
+                </motion.div>
             ) : (
                 <div className="flex flex-col items-center gap-4">
-                    <div className="text-festive-red">
+                    {/* Only the icon bobs: the button itself stays still so it's easy (and stable) to click. */}
+                    <div className="text-festive-red animate-bob" style={{ animationDelay: `${-(index % 5) * 0.45}s` }}>
                         <GiftIcon className="w-20 h-20 drop-shadow-md" />
                     </div>
                     <div className="space-y-1">
@@ -57,6 +83,22 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                     </div>
                 </div>
             )}
+
+            <AnimatePresence>
+                {justStolen && (
+                    <motion.div
+                        key={`stamp-${moment!.key}`}
+                        aria-hidden
+                        initial={{ scale: 2.4, opacity: 0, rotate: -25 }}
+                        animate={{ scale: 1, opacity: 1, rotate: -12 }}
+                        exit={{ opacity: 0, scale: 0.8 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 18 }}
+                        className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 px-3 py-1 border-4 border-festive-red text-festive-red font-display font-black text-xl rounded-lg bg-white/85"
+                    >
+                        STOLEN!
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {(canInteract || disabledLabel) && (
                 <motion.div

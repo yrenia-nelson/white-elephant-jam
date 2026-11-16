@@ -3,6 +3,7 @@ import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
+import { FloatingDecor } from './fx';
 import { sanitizeGiftDescription } from '../../shared/text';
 
 export const Lobby = () => {
@@ -123,7 +124,8 @@ export const Lobby = () => {
     const canManage = isAdmin || isCoAdmin;
     const actionsDisabled = !isConnected;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
-    const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
+    // Force start still needs at least one gift to play with.
+    const canForceStart = canManage && gameState.players.length >= 2 && gameState.gifts.length >= 1 && !canStart;
     const hasHostTools = canManage && (canForceStart || gameState.demoMode);
     // The server doesn't say who brought which gift; it only flags who has one (`hasGift`).
     const missingGiftPlayers = (gameState.players ?? []).filter(p => !p.hasGift);
@@ -161,11 +163,13 @@ export const Lobby = () => {
                         : "Start Game";
 
     return (
-        <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
+        <div className="relative min-h-screen p-4 md:p-8 flex flex-col items-center">
+            <FloatingDecor count={10} />
             <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="w-full max-w-5xl grid md:grid-cols-5 gap-6 items-start"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 24 }}
+                className="relative z-10 w-full max-w-5xl grid md:grid-cols-5 gap-6 items-start"
             >
                 {/* Left Column: Info & Start */}
                 <div className="md:col-span-2 space-y-6 order-1">
@@ -379,9 +383,24 @@ export const Lobby = () => {
                                     Gift submitted. You can edit or retract it until the game starts.
                                 </p>
                             )}
-                            <p className="text-xs text-center text-gray-400">
-                                {gameState.gifts.length} / {gameState.players.length} gifts ready
-                            </p>
+                            <div className="space-y-1.5">
+                                <div className="h-2 rounded-full bg-gray-100 overflow-hidden" aria-hidden>
+                                    <motion.div
+                                        className={`h-full rounded-full ${canStart ? "bg-festive-green" : "bg-festive-gold"}`}
+                                        initial={false}
+                                        animate={{ width: `${Math.min(100, (gameState.gifts.length / Math.max(1, gameState.players.length)) * 100)}%` }}
+                                        transition={{ type: "spring", stiffness: 140, damping: 20 }}
+                                    />
+                                </div>
+                                <motion.p
+                                    key={`${gameState.gifts.length}/${gameState.players.length}`}
+                                    initial={{ scale: 1.15, opacity: 0.6 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    className="text-xs text-center text-gray-400"
+                                >
+                                    {gameState.gifts.length} / {gameState.players.length} gifts ready
+                                </motion.p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -394,13 +413,15 @@ export const Lobby = () => {
                     </h3>
 
                     <div className="space-y-2 overflow-y-auto max-h-[400px] pr-2">
-                        <AnimatePresence initial={false}>
+                        <AnimatePresence initial={false} mode="popLayout">
                             {gameState.players.map((p, idx) => (
                                 <motion.div
                                     key={p.id}
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: idx * 0.1 }}
+                                    layout
+                                    initial={{ opacity: 0, x: -30, scale: 0.9 }}
+                                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                                    exit={{ opacity: 0, x: 30, scale: 0.9 }}
+                                    transition={{ type: "spring", stiffness: 320, damping: 24 }}
                                     data-testid="player-row"
                                     data-player-name={p.name}
                                     className={`flex items-center justify-between p-4 rounded-xl border transition-colors ${p.id === playerId
@@ -463,11 +484,20 @@ export const Lobby = () => {
                                                 Release Seat
                                             </button>
                                         )}
-                                        {p.hasGift && (
-                                            <div className="text-festive-green">
-                                                <Gift className="w-5 h-5 fill-current" />
-                                            </div>
-                                        )}
+                                        <AnimatePresence>
+                                            {p.hasGift && (
+                                                <motion.div
+                                                    key="has-gift"
+                                                    className="text-festive-green"
+                                                    initial={{ scale: 0, rotate: -45, y: -10 }}
+                                                    animate={{ scale: 1, rotate: 0, y: 0 }}
+                                                    exit={{ scale: 0, opacity: 0 }}
+                                                    transition={{ type: "spring", stiffness: 500, damping: 14 }}
+                                                >
+                                                    <Gift className="w-5 h-5 fill-current" />
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
                                     </div>
                                 </motion.div>
                             ))}

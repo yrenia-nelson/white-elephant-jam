@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
+import { useGiftMoments } from './useGiftMoments';
+import { motion } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
+
+const NO_GIFTS: never[] = [];
 
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
@@ -11,6 +15,7 @@ export const GameBoard = () => {
     const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
+    const giftMoments = useGiftMoments(gameState?.gifts ?? NO_GIFTS);
 
     useEffect(() => {
         const el = wrappedRef.current;
@@ -87,14 +92,27 @@ export const GameBoard = () => {
 
     if (gameState.status === "ENDED") {
         return (
-            <div className="min-h-screen bg-festive-white flex items-center justify-center p-4">
+            <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
+                <ConfettiRain />
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="max-w-4xl w-full card-festive p-10 text-center"
+                    initial={{ opacity: 0, scale: 0.85, y: 30 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ type: "spring", stiffness: 180, damping: 18 }}
+                    className="relative z-10 max-w-4xl w-full card-festive p-10 text-center"
                 >
-                    <Trophy className="w-20 h-20 text-festive-gold mx-auto mb-6" />
-                    <h1 className="text-5xl font-black text-festive-red-dark mb-4">The Exchange is Complete!</h1>
+                    <motion.div
+                        className="inline-flex mb-6"
+                        initial={{ scale: 0, rotate: -30 }}
+                        animate={{ scale: 1, rotate: 0, y: [0, -10, 0] }}
+                        transition={{
+                            scale: { type: "spring", stiffness: 300, damping: 12, delay: 0.2 },
+                            rotate: { type: "spring", stiffness: 300, damping: 12, delay: 0.2 },
+                            y: { duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: 1 },
+                        }}
+                    >
+                        <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
+                    </motion.div>
+                    <h1 className="text-5xl font-black mb-4 text-shimmer">The Exchange is Complete!</h1>
                     <p className="text-xl text-festive-green font-medium mb-10">Look at these jolly new owners!</p>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -103,9 +121,9 @@ export const GameBoard = () => {
                             return (
                                 <motion.div
                                     key={g.id}
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: idx * 0.1 }}
+                                    initial={{ opacity: 0, y: 24, rotateX: -60 }}
+                                    animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                                    transition={{ delay: 0.5 + idx * 0.12, type: "spring", stiffness: 260, damping: 20 }}
                                     className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4 text-left"
                                 >
                                     <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-festive-green shrink-0">
@@ -133,6 +151,7 @@ export const GameBoard = () => {
 
     return (
         <div className="min-h-screen bg-festive-white pb-20">
+            <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
             <header className="sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
                 {!isConnected && (
@@ -163,14 +182,14 @@ export const GameBoard = () => {
                         <h2 className="text-2xl font-black text-gray-800 tracking-tight">White Elephant <span className="text-festive-red">Jam</span></h2>
                     </div>
 
-                    <AnimatePresence mode="wait">
+                    {/* No exit animation: the previous player's "Your Turn!" must disappear at once. */}
                         <motion.div
-                            key={gameState.activePlayerId}
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: 10 }}
-                            className={`flex items-center gap-4 px-6 py-2 rounded-2xl border-2 transition-all ${isMyTurn
-                                ? "bg-festive-gold/10 border-festive-gold shadow-gold-sm"
+                            key={`${gameState.activePlayerId}-${gameState.status}`}
+                            initial={{ opacity: 0, y: -14, scale: isMyTurn ? 0.7 : 0.95 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ type: "spring", stiffness: 420, damping: isMyTurn ? 14 : 26 }}
+                            className={`flex items-center gap-4 px-6 py-2 rounded-2xl border-2 transition-colors ${isMyTurn
+                                ? "bg-festive-gold/10 border-festive-gold animate-glow"
                                 : "bg-white border-gray-100"
                                 }`}
                         >
@@ -182,7 +201,6 @@ export const GameBoard = () => {
                             </div>
                             {isMyTurn && !actionsDisabled && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
                         </motion.div>
-                    </AnimatePresence>
 
                     {isMyTurn && gameState.status === "FINAL_STEAL" && (
                         <motion.button
@@ -357,11 +375,21 @@ export const GameBoard = () => {
                                                 canInteract={canSteal}
                                                 actionLabel={isFinalTurn ? "Swap" : "Steal"}
                                                 disabledLabel={stealDisabledLabel}
+                                                moment={giftMoments.get(gift.id)}
                                             />
+                                            {giftMoments.get(gift.id)?.kind === "unwrapped" && (
+                                                <ConfettiBurst burstKey={giftMoments.get(gift.id)!.key} />
+                                            )}
                                             <div className="mt-3 flex items-center justify-center gap-2">
-                                                <div className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center">
+                                                <motion.div
+                                                    key={owner?.id ?? "none"}
+                                                    initial={{ scale: 0, rotate: -90 }}
+                                                    animate={{ scale: 1, rotate: 0 }}
+                                                    transition={{ type: "spring", stiffness: 400, damping: 15 }}
+                                                    className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center"
+                                                >
                                                     {(owner?.name?.trim()?.[0] || "?").toUpperCase()}
-                                                </div>
+                                                </motion.div>
                                                 <span
                                                     data-testid="opened-owner-name"
                                                     title={owner?.name || ""}
@@ -390,9 +418,10 @@ export const GameBoard = () => {
                             Wrapped Gifts
                         </h3>
                         <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
-                            {wrappedGifts.map(gift => (
+                            {wrappedGifts.map((gift, idx) => (
                                 <GiftCard
                                     key={gift.id}
+                                    index={idx}
                                     gift={gift}
                                     onClick={() => handleUnwrap(gift.id)}
                                     canInteract={isMyTurn && !actionsDisabled && !isFinalTurn}

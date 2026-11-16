@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
-import { motion } from 'framer-motion';
-import { Gift, Plus, ChevronRight } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { FloatingDecor } from './fx';
+import { Gift, Plus, ChevronRight, Sparkles } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
 
 function parseGameId(raw: string): string {
@@ -145,28 +146,53 @@ export const Landing = () => {
 
     return (
         <div className="relative min-h-screen flex items-center justify-center p-4">
+            <FloatingDecor />
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8 }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
                 className="relative z-10 w-full max-w-md"
             >
                 <div className="text-center mb-10">
                     <motion.div
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: "spring", stiffness: 260, damping: 20, delay: 0.2 }}
-                        className="inline-flex items-center justify-center w-24 h-24 bg-festive-red rounded-3xl shadow-2xl mb-6 transform -rotate-6"
+                        initial={{ scale: 0, rotate: -40 }}
+                        animate={{ scale: 1, rotate: -6 }}
+                        transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.15 }}
+                        whileHover={{ rotate: [-6, 6, -10, 4, -6], transition: { duration: 0.6 } }}
+                        className="inline-flex items-center justify-center w-24 h-24 bg-festive-red rounded-3xl shadow-2xl mb-6"
                     >
-                        <Gift className="w-12 h-12 text-white" />
+                        <motion.span
+                            className="inline-flex"
+                            animate={{ y: [0, -5, 0], rotate: [0, -4, 4, 0] }}
+                            transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+                        >
+                            <Gift className="w-12 h-12 text-white" />
+                        </motion.span>
                     </motion.div>
-                    <h1 className="text-5xl font-extrabold text-festive-red-dark mb-2">
-                        White Elephant <span className="text-festive-red">Jam</span>
-                    </h1>
-                    <p className="text-festive-green font-medium">The ultimate festive gift exchange</p>
+                    <motion.h1
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.3, duration: 0.5 }}
+                        className="text-5xl font-extrabold text-festive-red-dark mb-2"
+                    >
+                        White Elephant <span className="text-shimmer">Jam</span>
+                    </motion.h1>
+                    <motion.p
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.5, duration: 0.5 }}
+                        className="text-festive-green font-medium"
+                    >
+                        The ultimate festive gift exchange
+                    </motion.p>
                 </div>
 
-                <div className="glass p-8 rounded-3xl space-y-6">
+                <motion.div
+                    initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ delay: 0.35, type: "spring", stiffness: 200, damping: 22 }}
+                    className="glass p-8 rounded-3xl space-y-6"
+                >
                     <div>
                         <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2 ml-1">Your Name</label>
                         <input
@@ -239,7 +265,7 @@ export const Landing = () => {
                             disabled={!hasSafeName || isConnecting}
                             className="btn-secondary w-full"
                         >
-                            <Plus className="w-5 h-5" />
+                            <Sparkles className="w-5 h-5" />
                             {isConnecting ? "Connecting..." : "Start Demo Mode"}
                         </button>
                         <p className="text-xs text-gray-500 leading-relaxed px-1">
@@ -280,18 +306,32 @@ export const Landing = () => {
                             </button>
                         </div>
 
-                        {validationError && (
-                            <p role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                                {validationError}
-                            </p>
-                        )}
-                        {connectionError && (
-                            <p role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                                {connectionError}
-                            </p>
-                        )}
+                        <AnimatePresence initial={false}>
+                            {validationError && (
+                                <motion.p
+                                    key="validation"
+                                    initial={{ opacity: 0, height: 0, x: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {validationError}
+                                </motion.p>
+                            )}
+                            {connectionError && (
+                                <motion.p
+                                    key="connection"
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {connectionError}
+                                </motion.p>
+                            )}
+                        </AnimatePresence>
                     </div>
-                </div>
+                </motion.div>
 
                 <p className="text-center mt-8 text-gray-400 text-sm">
                     Crafted for the Jam

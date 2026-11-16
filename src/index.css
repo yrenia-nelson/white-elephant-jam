@@ -11,6 +11,39 @@
 
     --font-display: "Outfit", sans-serif;
     --font-body: "Inter", sans-serif;
+
+    --shadow-gold-sm: 0 0 0 4px rgb(248 178 41 / 0.18), 0 8px 24px -8px rgb(248 178 41 / 0.6);
+
+    --animate-spin-slow: spin 6s linear infinite;
+    --animate-bounce-x: bounce-x 1s ease-in-out infinite;
+    --animate-drift: drift 24s ease-in-out infinite;
+    --animate-glow: glow 1.8s ease-in-out infinite;
+    --animate-bob: bob 2.6s ease-in-out infinite;
+    --animate-shimmer: shimmer 3.5s linear infinite;
+
+    @keyframes bounce-x {
+        0%, 100% { transform: translateX(0); }
+        50% { transform: translateX(5px); }
+    }
+    @keyframes drift {
+        0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+        25% { transform: translate3d(18px, -26px, 0) rotate(8deg); }
+        50% { transform: translate3d(-10px, -48px, 0) rotate(-6deg); }
+        75% { transform: translate3d(-22px, -18px, 0) rotate(4deg); }
+    }
+    /* Box-shadow only, so the element's box never moves (keeps clicks stable). */
+    @keyframes glow {
+        0%, 100% { box-shadow: 0 0 0 0 rgb(248 178 41 / 0.55), 0 8px 24px -8px rgb(248 178 41 / 0.6); }
+        50% { box-shadow: 0 0 0 10px rgb(248 178 41 / 0), 0 8px 28px -6px rgb(248 178 41 / 0.75); }
+    }
+    @keyframes bob {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-6px) rotate(-3deg); }
+    }
+    @keyframes shimmer {
+        from { background-position: 0% 50%; }
+        to { background-position: 200% 50%; }
+    }
 }
 
 @layer base {
@@ -61,6 +94,16 @@
 
     .card-festive {
         @apply bg-white rounded-2xl shadow-xl border border-gray-100 p-6 transition-all hover:shadow-2xl;
+    }
+
+    /* Animated gradient text for headings. */
+    .text-shimmer {
+        background-image: linear-gradient(90deg, var(--color-festive-red-dark), var(--color-festive-red), var(--color-festive-gold), var(--color-festive-red), var(--color-festive-red-dark));
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        @apply animate-shimmer;
     }
 }
 
