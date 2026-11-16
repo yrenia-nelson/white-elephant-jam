@@ -92,7 +92,29 @@ describe('drop-out recovery (game rules)', () => {
         expect(lobby.gifts.map(x => x.submittedById)).toEqual(['h', 'x']);
         lobby.startGame(undefined, 'h'); // a gift per player again: a normal start works
         expect(lobby.status).toBe('PLAYING');
-        expect(() => lobby.removePlayer('h', 'x')).toThrow(/auto-play/);
+        expect(() => lobby.removePlayer('h', 'x')).toThrow(/Mark them away/);
+    });
+
+    it('lists the moves an away player could make, including swaps on the final turn', () => {
+        expect(g.moveOptions()).toEqual([{ id: 'unwrap', kind: 'unwrap' }]);
+        g.unwrapGift('a', wrapped(g)[0].id);
+        const aGift = g.gifts.find(x => x.ownerId === 'a')!;
+        expect(g.moveOptions().map(o => o.id)).toEqual(['unwrap', `steal:${aGift.id}`]);
+        expect(g.applyMoveOption(`steal:${aGift.id}`)).toBe(true);
+        expect(aGift.ownerId).toBe('b');
+        expect(g.applyMoveOption('steal:nope')).toBe(false);
+        playToEnd(g);
+        expect(g.status).toBe('ENDED');
+    });
+
+    it('undo puts gifts and turns back but keeps the activity log', () => {
+        const before = g.moveState();
+        g.unwrapGift('a', wrapped(g)[0].id);
+        const events = g.events.length;
+        g.restoreMoveState(before);
+        expect(g.activePlayerId).toBe('a');
+        expect(wrapped(g)).toHaveLength(3);
+        expect(g.events).toHaveLength(events);
     });
 
     it('turn timer and auto-play survive a save/restore', () => {
@@ -132,16 +154,102 @@ describe('drop-out recovery (server)', () => {
         return { stub, host, bob, cat };
     };
 
-    it('an auto-played player gets a gift opened for them automatically', async () => {
-        const { stub, host, bob } = await startThree('recovery-autoplay');
+    it('the other players vote on an away player\'s move; it happens as soon as everyone has voted', async () => {
+        const { host, bob, cat } = await startThree('recovery-vote');
         expect(latest(host.msgs).activePlayerId).toBe(bob.id);
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
         await wait(80);
-        await runDurableObjectAlarm(stub);
-        await wait(50);
+        const vote = latest(cat.msgs).vote;
+        expect(vote.forPlayerId).toBe(bob.id);
+        expect(vote.canVote).toBe(true);
+        expect(vote.voterCount).toBe(2);
+        expect(vote.options.map((o: any) => o.id)).toEqual(['unwrap']);
+        // Bob (away) can't vote on his own move.
+        bob.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        await wait(60);
+        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/can't vote/);
+        host.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        await wait(60);
+        expect(latest(cat.msgs).vote.tally).toEqual({ unwrap: 1 });
+        expect(latest(host.msgs).vote.myBallot).toBe('unwrap');
+        cat.ws.send(JSON.stringify({ type: 'VOTE', optionId: 'unwrap' }));
+        await wait(80);
         const s = latest(host.msgs);
         expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
-        expect(s.players.find((p: any) => p.id === bob.id).autoPlay).toBe(true);
+        expect(s.events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
+        expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for herself
+    });
+
+    it('the group can vote to steal for an away player, and the most votes wins', async () => {
+        const { stub, host, bob, cat } = await startThree('recovery-vote-steal');
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
+        await wait(80);
+        const bobGift = latest(cat.msgs).gifts.find((g: any) => g.ownerId === bob.id);
+        cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true })); // "Step away"
+        await wait(80);
+        const steal = `steal:${bobGift.id}`;
+        expect(latest(host.msgs).vote.options.map((o: any) => o.id)).toEqual(['unwrap', steal]);
+        bob.ws.send(JSON.stringify({ type: 'VOTE', optionId: steal }));
+        await wait(60);
+        // Only one of two voters voted: the clock decides.
+        await runInDurableObject(stub, async (instance: GameState) => {
+            (instance as any).vote.endsAt = Date.now() - 1;
+        });
+        await runDurableObjectAlarm(stub);
+        await wait(60);
+        const s = latest(host.msgs);
+        expect(s.gifts.find((g: any) => g.id === bobGift.id).ownerId).toBe(cat.id);
+        expect(s.activePlayerId).toBe(bob.id); // robbed, so Bob goes next
+    });
+
+    it('with nobody voting, the game opens a gift for the away player when time is up', async () => {
+        const { stub, host, bob } = await startThree('recovery-vote-timeout');
+        host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
+        await wait(80);
+        await runInDurableObject(stub, async (instance: GameState) => {
+            (instance as any).vote.endsAt = Date.now() - 1;
+        });
+        await runDurableObjectAlarm(stub);
+        await wait(60);
+        const s = latest(host.msgs);
+        expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
+        expect(s.events.some((e: any) => e.type === 'VOTED_FOR' && /Nobody voted/.test(e.message))).toBe(true);
+    });
+
+    it('hosts can undo the last move; others cannot, and only hosts see what can be undone', async () => {
+        const { host, bob, cat } = await startThree('recovery-undo');
+        const giftId = latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id;
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await wait(80);
+        expect(latest(host.msgs).undoLabel).toBe('Bob unwrapped a gift.');
+        expect(latest(cat.msgs).undoLabel ?? null).toBeNull();
+        cat.ws.send(JSON.stringify({ type: 'UNDO' }));
+        await wait(60);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        host.ws.send(JSON.stringify({ type: 'UNDO' }));
+        await wait(80);
+        const s = latest(host.msgs);
+        expect(s.activePlayerId).toBe(bob.id);
+        expect(s.gifts.every((g: any) => !g.isUnwrapped && !g.ownerId)).toBe(true);
+        expect(s.events.at(-1).message).toBe('Host undid: Bob unwrapped a gift.');
+        expect(s.undoLabel ?? null).toBeNull(); // one level only
+    });
+
+    it('undo can take back the final move that ended the game', async () => {
+        const { host, bob, cat } = await startThree('recovery-undo-final');
+        for (const p of [bob, cat, host]) {
+            p.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(p.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
+            await wait(80);
+        }
+        expect(latest(host.msgs).status).toBe('FINAL_STEAL');
+        bob.ws.send(JSON.stringify({ type: 'PASS' }));
+        await wait(80);
+        expect(latest(host.msgs).status).toBe('ENDED');
+        host.ws.send(JSON.stringify({ type: 'UNDO' }));
+        await wait(80);
+        const s = latest(bob.msgs);
+        expect(s.status).toBe('FINAL_STEAL');
+        expect(s.activePlayerId).toBe(bob.id);
     });
 
     it('a stuck turn can be moved along by any player once the host is unresponsive', async () => {

@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS } from "../shared/protocol";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 
@@ -60,6 +60,20 @@ type SessionInfo = {
     lastSeen: number;
 };
 
+/** The other players' vote on an away player's move. */
+type VoteState = {
+    forPlayerId: string;
+    /** Ties the vote to one turn: a new turn (or an undo) starts a new vote. */
+    turnStartedAt: number;
+    endsAt: number;
+    ballots: Record<string, string>;
+};
+
+type UndoState = {
+    snapshot: ReturnType<GameLogic["moveState"]>;
+    label: string;
+};
+
 type PersistedMeta = {
     lastActivityAt: number;
     expiresAt: number;
@@ -81,6 +95,8 @@ export class GameState extends DurableObject<Env> {
     expiresAt: number = 0;
     /** Since when no host or co-host has been connected (null while one is). */
     hostsAwaySince: number | null = null;
+    vote: VoteState | null = null;
+    undo: UndoState | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -107,6 +123,8 @@ export class GameState extends DurableObject<Env> {
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
+                    this.vote = stored.vote ?? null;
+                    this.undo = stored.undo ?? null;
                     const meta = stored.meta as PersistedMeta | undefined;
                     if (meta && typeof meta.lastActivityAt === "number" && typeof meta.expiresAt === "number") {
                         this.lastActivityAt = meta.lastActivityAt;
@@ -332,7 +350,9 @@ export class GameState extends DurableObject<Env> {
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
         const candidates = [expiryAt];
         if (this.shouldDriveAutoTurn()) {
-            candidates.push(now + (this.isBotPlayer(this.game.activePlayerId) ? DEMO_STEP_DELAY_MS : AUTO_PLAY_DELAY_MS));
+            if (this.isBotPlayer(this.game.activePlayerId)) candidates.push(now + DEMO_STEP_DELAY_MS);
+            // Nobody around to vote: just a short pause so people can follow along.
+            else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
         }
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
         const next = Math.min(...candidates);
@@ -362,6 +382,8 @@ export class GameState extends DurableObject<Env> {
         this.demoMode = false;
         this.demoStopReason = null;
         this.hostsAwaySince = null;
+        this.vote = null;
+        this.undo = null;
         this.lastStatus = "LOBBY";
         this.lastActivePlayerId = null;
         this.lastActivityAt = 0;
@@ -508,6 +530,8 @@ export class GameState extends DurableObject<Env> {
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
             hostsAwaySince: this.hostsAwaySince,
+            vote: this.vote,
+            undo: this.undo,
             meta: {
                 lastActivityAt: this.lastActivityAt,
                 expiresAt: this.expiresAt,
@@ -539,22 +563,31 @@ export class GameState extends DurableObject<Env> {
         }
 
         if (!this.isBotPlayer(activePlayerId)) {
-            // Away player: open a gift for them (or keep, on the final turn).
-            this.game.playForActivePlayer();
+            // Away player: the other players' vote decides (or a random gift, if nobody voted).
+            this.syncVote();
+            if (this.vote && this.now() < this.vote.endsAt && this.eligibleVoters().length > 0) {
+                await this.scheduleAlarm();
+                return;
+            }
+            await this.resolveVote();
+            return;
         } else if (this.game.status === "FINAL_STEAL") {
-            this.game.passFinalSteal(activePlayerId);
+            this.withUndo(() => this.game.passFinalSteal(activePlayerId));
         } else if (this.game.status === "PLAYING") {
             // Bots mix it up: usually unwrap, sometimes steal a random eligible gift.
             const stealable = this.game.gifts.filter((gift) => this.game.isStealable(activePlayerId, gift));
             const wrapped = this.game.gifts.filter((gift) => !gift.isUnwrapped && !gift.ownerId);
             const wantsToSteal = stealable.length > 0 && (wrapped.length === 0 || Math.random() < DEMO_BOT_STEAL_CHANCE);
-            if (wantsToSteal) {
-                this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
-            } else if (wrapped.length > 0) {
-                this.game.unwrapGift(activePlayerId, this.randomItem(wrapped).id);
-            }
+            this.withUndo(() => {
+                if (wantsToSteal) {
+                    this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
+                } else if (wrapped.length > 0) {
+                    this.game.unwrapGift(activePlayerId, this.randomItem(wrapped).id);
+                }
+            });
         }
 
+        this.syncVote();
         await this.persistState();
         this.broadcastState();
         await this.syncDemoDriver();
@@ -578,6 +611,8 @@ export class GameState extends DurableObject<Env> {
                 "DEFER_TURN",
                 "SET_AUTO_PLAY",
                 "REMOVE_PLAYER",
+                "VOTE",
+                "UNDO",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -772,12 +807,42 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "FORCE_NEXT_TURN":
                     if (playerId) {
-                        this.game.forceAdvanceTurn(playerId);
+                        const id = playerId;
+                        this.withUndo(() => this.game.forceAdvanceTurn(id));
                     }
                     break;
                 case "DEFER_TURN":
                     if (playerId) {
-                        this.game.deferTurn(playerId, this.turnIsStuck());
+                        const id = playerId;
+                        this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
+                    }
+                    break;
+                case "VOTE":
+                    if (playerId) {
+                        this.syncVote();
+                        const vote = this.vote;
+                        if (!vote) throw new Error("There's nothing to vote on right now");
+                        if (!this.eligibleVoters().includes(playerId)) throw new Error("You can't vote on this move");
+                        const optionId = typeof action.optionId === "string" ? action.optionId : "";
+                        if (!this.game.moveOptions().some(o => o.id === optionId)) throw new Error("That move isn't possible");
+                        vote.ballots[playerId] = optionId;
+                        if (this.eligibleVoters().every(id => vote.ballots[id])) {
+                            // Everyone has voted: no need to wait out the clock.
+                            await this.resolveVote();
+                            return;
+                        }
+                    }
+                    break;
+                case "UNDO":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can undo");
+                        if (!this.undo) throw new Error("There's nothing to undo");
+                        const { snapshot, label } = this.undo;
+                        this.undo = null;
+                        this.vote = null;
+                        this.game.restoreMoveState(snapshot);
+                        const actorName = this.game.players.get(playerId)?.name ?? "A host";
+                        this.game.recordEvent("UNDONE", `${actorName} undid: ${label}`, playerId);
                     }
                     break;
                 case "SET_AUTO_PLAY":
@@ -808,7 +873,8 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "FORCE_END_GAME":
                     if (playerId) {
-                        this.game.forceEndGame(playerId);
+                        const id = playerId;
+                        this.withUndo(() => this.game.forceEndGame(id));
                     }
                     break;
                 case "ADD_GIFT":
@@ -828,23 +894,27 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "UNWRAP":
                     if (playerId) {
-                        this.game.unwrapGift(playerId, action.giftId);
+                        const id = playerId;
+                        this.withUndo(() => this.game.unwrapGift(id, action.giftId));
                     }
                     break;
                 case "STEAL":
                     if (playerId) {
-                        this.game.stealGift(playerId, action.giftId);
+                        const id = playerId;
+                        this.withUndo(() => this.game.stealGift(id, action.giftId));
                     }
                     break;
                 case "PASS":
                     if (playerId) {
-                        this.game.passFinalSteal(playerId);
+                        const id = playerId;
+                        this.withUndo(() => this.game.passFinalSteal(id));
                     }
                     break;
                 default:
                     throw new Error("Unsupported action type");
             }
 
+            this.syncVote();
             await this.persistState();
             this.broadcastState();
             await this.syncDemoDriver();
@@ -876,6 +946,69 @@ export class GameState extends DurableObject<Env> {
         }
     }
 
+    /** Runs a move and, if it changed the game, remembers how to undo it (one level, hosts only). */
+    private withUndo(move: () => void) {
+        const before = this.game.moveState();
+        const beforeJson = JSON.stringify(before);
+        move();
+        if (JSON.stringify(this.game.moveState()) === beforeJson) return;
+        const label = this.game.events.at(-1)?.message ?? "the last move";
+        this.undo = { snapshot: before, label };
+    }
+
+    /** Players who can vote on an away player's move: everyone connected except them and other away players. */
+    private eligibleVoters(): string[] {
+        const forId = this.vote?.forPlayerId ?? this.game.activePlayerId;
+        return Array.from(this.sessions.keys()).filter((id) => {
+            const p = this.game.players.get(id);
+            return !!p && !p.isBot && !p.autoPlay && id !== forId;
+        });
+    }
+
+    /** Opens a vote when an away player is up, and drops a vote that no longer applies. */
+    private syncVote() {
+        const active = this.game.activePlayerId ? this.game.players.get(this.game.activePlayerId) : undefined;
+        const inPlay = this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL";
+        const startedAt = this.game.turnStartedAt ?? 0;
+        if (!inPlay || !active || active.isBot || !active.autoPlay) {
+            this.vote = null;
+            return;
+        }
+        if (this.vote && this.vote.forPlayerId === active.id && this.vote.turnStartedAt === startedAt) return;
+        this.vote = { forPlayerId: active.id, turnStartedAt: startedAt, endsAt: this.now() + VOTE_MS, ballots: {} };
+    }
+
+    /** Makes the move the group picked for the away player (most votes; ties and no votes: random). */
+    private async resolveVote() {
+        const vote = this.vote;
+        this.vote = null;
+        const forId = this.game.activePlayerId;
+        if (forId) {
+            const options = this.game.moveOptions();
+            const counts = new Map<string, number>();
+            for (const choice of Object.values(vote?.ballots ?? {})) {
+                if (options.some(o => o.id === choice)) counts.set(choice, (counts.get(choice) ?? 0) + 1);
+            }
+            const forName = this.game.players.get(forId)?.name ?? "the away player";
+            this.withUndo(() => {
+                if (counts.size === 0) {
+                    this.game.recordEvent("VOTED_FOR", `Nobody voted, so the game picked for ${forName}.`, null);
+                    this.game.playForActivePlayer();
+                    return;
+                }
+                const top = Math.max(...counts.values());
+                const winners = [...counts.entries()].filter(([, n]) => n === top).map(([id]) => id);
+                const total = [...counts.values()].reduce((a, b) => a + b, 0);
+                this.game.recordEvent("VOTED_FOR", `The group voted for ${forName} (${top} of ${total} vote${total === 1 ? "" : "s"}${winners.length > 1 ? ", tie broken at random" : ""}).`, null);
+                this.game.applyMoveOption(this.randomItem(winners));
+            });
+        }
+        this.syncVote(); // the next player may be away too
+        await this.persistState();
+        this.broadcastState();
+        await this.syncDemoDriver();
+    }
+
     /** A turn stuck this long can be moved along by any player, so an away host can't stall the game. */
     private turnIsStuck(): boolean {
         const startedAt = this.game.turnStartedAt;
@@ -892,8 +1025,26 @@ export class GameState extends DurableObject<Env> {
             ...this.game.getState(viewerId),
             connectedPlayerIds: Array.from(this.sessions.keys()),
             serverNow: this.now(),
+            vote: this.publicVote(viewerId),
+            undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
+        };
+    }
+
+    private publicVote(viewerId: string | null): PublicGameState["vote"] {
+        if (!this.vote) return null;
+        const tally: Record<string, number> = {};
+        for (const choice of Object.values(this.vote.ballots)) tally[choice] = (tally[choice] ?? 0) + 1;
+        const voters = this.eligibleVoters();
+        return {
+            forPlayerId: this.vote.forPlayerId,
+            endsAt: this.vote.endsAt,
+            options: this.game.moveOptions(),
+            tally,
+            voterCount: voters.length,
+            myBallot: viewerId ? this.vote.ballots[viewerId] ?? null : null,
+            canVote: !!viewerId && voters.includes(viewerId),
         };
     }
 

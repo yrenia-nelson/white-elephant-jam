@@ -1,4 +1,4 @@
-import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, Player as PublicPlayer } from "../shared/protocol";
+import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
@@ -275,6 +275,57 @@ export class GameLogic {
         }
     }
 
+    /** The moves the active player could make right now (what the group votes on when they're away). */
+    moveOptions(): MoveOption[] {
+        const playerId = this.activePlayerId;
+        if (!playerId || (this.status !== "PLAYING" && this.status !== "FINAL_STEAL")) return [];
+        const options: MoveOption[] = [];
+        if (this.status === "FINAL_STEAL") options.push({ id: "keep", kind: "keep" });
+        else if (this.gifts.some(g => !g.isUnwrapped && !g.ownerId)) options.push({ id: "unwrap", kind: "unwrap" });
+        for (const g of this.gifts) {
+            if (this.isStealable(playerId, g)) options.push({ id: `steal:${g.id}`, kind: "steal", giftId: g.id });
+        }
+        return options;
+    }
+
+    /** Makes one of `moveOptions()` for the active player. Returns false if it's no longer possible. */
+    applyMoveOption(optionId: string): boolean {
+        const playerId = this.activePlayerId;
+        const option = this.moveOptions().find(o => o.id === optionId);
+        if (!playerId || !option) return false;
+        if (option.kind === "keep") this.passFinalSteal(playerId);
+        else if (option.kind === "steal") this.stealGift(playerId, option.giftId!);
+        else {
+            const wrapped = this.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+            this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
+        }
+        return true;
+    }
+
+    /** The parts of the state a move changes (used for undo). */
+    moveState() {
+        return structuredClone({
+            gifts: this.gifts,
+            status: this.status,
+            turnOrder: this.turnOrder,
+            currentPlayerIndex: this.currentPlayerIndex,
+            activePlayerId: this.activePlayerId,
+            lastSteal: this.lastSteal,
+        });
+    }
+
+    /** Puts back a `moveState()`. Players, hosts and the activity log are left as they are. */
+    restoreMoveState(snapshot: ReturnType<GameLogic["moveState"]>) {
+        this.gifts = structuredClone(snapshot.gifts);
+        this.status = snapshot.status;
+        this.turnOrder = snapshot.turnOrder.filter(id => this.players.has(id));
+        this.currentPlayerIndex = snapshot.currentPlayerIndex;
+        this.lastSteal = snapshot.lastSteal ? { ...snapshot.lastSteal } : null;
+        const active = snapshot.activePlayerId && this.players.has(snapshot.activePlayerId) ? snapshot.activePlayerId : null;
+        this.setActive(null); // restart the turn clock
+        this.setActive(active);
+    }
+
     /**
      * Puts a player on (or takes them off) auto-play. They stay in the game and get a gift; the game
      * just moves for them. Hosts can do this for anyone; with `override` (the turn has been stuck
@@ -293,14 +344,14 @@ export class GameLogic {
         else delete target.autoPlay;
         const requesterName = this.players.get(requesterId)?.name ?? "A player";
         this.recordEvent("AUTO_PLAY", enabled
-            ? `${requesterName} set ${isSelf ? "themselves" : target.name} to auto-play.`
+            ? (isSelf ? `${target.name} stepped away. Everyone else votes on their moves until they're back.` : `${requesterName} marked ${target.name} away. Everyone else votes on their moves until they're back.`)
             : `${target.name} is back and playing again.`, requesterId);
     }
 
     /** Lobby only (like kicking someone from a table before it starts): the player and their gift are removed. */
     removePlayer(requesterId: string, targetId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can remove players");
-        if (this.status !== "LOBBY") throw new Error("Cannot remove players once the game has started. Use auto-play instead.");
+        if (this.status !== "LOBBY") throw new Error("Cannot remove players once the game has started. Mark them away instead.");
         const target = this.players.get(targetId);
         if (!target) throw new Error("Player not found");
         if (targetId === requesterId) throw new Error("You cannot remove yourself");

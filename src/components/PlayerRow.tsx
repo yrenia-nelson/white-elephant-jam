@@ -52,7 +52,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         </p>
                     )}
                     {player.autoPlay && (
-                        <p className="text-[10px] font-bold uppercase text-sky-700">Auto-play</p>
+                        <p className="text-[10px] font-bold uppercase text-sky-700">Away</p>
                     )}
                 </div>
             </div>
@@ -62,7 +62,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         type="button"
                         onClick={() => onSetAutoPlay(player.id, !player.autoPlay)}
                         disabled={actionsDisabled}
-                        title={player.autoPlay ? undefined : "Have to leave? The game will open a gift for you on your turn."}
+                        title={player.autoPlay ? undefined : "Have to leave? The other players will vote on your moves until you're back."}
                         className={smallButton(actionsDisabled, "sky")}
                     >
                         {player.autoPlay ? "I'm back" : "Step away"}
@@ -76,7 +76,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         disabled={actionsDisabled}
                         className={smallButton(actionsDisabled, "sky")}
                     >
-                        {player.autoPlay ? "Stop auto-play" : "Auto-play"}
+                        {player.autoPlay ? "Mark back" : "Mark away"}
                     </button>
                 )}
                 {isHuman && !isMe && canManage && isOnline && !player.isAdmin && (

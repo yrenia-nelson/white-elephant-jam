@@ -64,20 +64,48 @@ async function guestUp(t: Table): Promise<number> {
 const closeAll = (t: Table) => Promise.all(t.contexts.map(c => c.close()));
 
 test.describe('Drop-out recovery', () => {
-    test('host puts an away player on auto-play and the game opens a gift for them', async ({ browser }) => {
+    test('host marks a player away and the others vote on their move', async ({ browser }) => {
         const t = await openLobby(browser, ['Hostess', 'Bob', 'Cat']);
         try {
             await startGame(t);
             const idx = await guestUp(t);
             const name = t.names[idx];
             const host = t.pages[0];
-            await host.locator(`[data-testid="player-row"][data-player-name="${name}"]:visible`).getByTestId('toggle-autoplay').click();
-            await expect(host.locator(`[data-testid="player-row"][data-player-name="${name}"]:visible`)).toContainText('Auto-play');
-            // The away player sees why their turn is being played for them, and can take back over.
+            const other = t.pages[3 - idx]; // the guest who isn't up
+            const row = host.locator(`[data-testid="player-row"][data-player-name="${name}"]:visible`);
+            await row.getByTestId('toggle-autoplay').click();
+            await expect(row).toContainText('Away');
+            // The away player sees why, and can't vote on their own move.
             await expect(t.pages[idx].getByTestId('autoplay-notice')).toBeVisible();
-            await expect(host.getByText(`${name} unwrapped a gift.`).first()).toBeVisible({ timeout: 8000 });
+            await expect(t.pages[idx].getByTestId('vote-option').first()).toBeDisabled();
+            // Everyone else votes; with every vote in, the move happens straight away.
+            for (const voter of [host, other]) {
+                await voter.getByTestId('vote-option').filter({ hasText: 'Open a wrapped gift' }).click();
+            }
+            await expect(host.getByText(`${name} unwrapped a gift.`).first()).toBeVisible({ timeout: 5000 });
+            await expect(host.getByText(/The group voted for .*2 of 2 votes/).first()).toBeVisible();
             await t.pages[idx].getByTestId('autoplay-notice').getByRole('button', { name: "I'm back" }).click();
             await expect(t.pages[idx].getByTestId('autoplay-notice')).toHaveCount(0);
+        } finally {
+            await closeAll(t);
+        }
+    });
+
+    test('host can undo the last move', async ({ browser }) => {
+        const t = await openLobby(browser, ['Hostess', 'Bob']);
+        try {
+            await startGame(t);
+            const idx = await activeIndex(t);
+            const mover = t.pages[idx];
+            await mover.getByRole('button', { name: 'Unwrap', exact: true }).first().click();
+            await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
+            const host = t.pages[0];
+            await host.getByRole('button', { name: 'Host tools' }).click();
+            host.once('dialog', d => d.accept());
+            await host.getByTestId('undo-move').click();
+            await expect.poll(() => activeIndex(t), { timeout: 5000 }).toBe(idx);
+            await expect(host.getByText(`Hostess undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
+            await expect(t.pages[1].getByRole('button', { name: 'Host tools' })).toHaveCount(0);
         } finally {
             await closeAll(t);
         }

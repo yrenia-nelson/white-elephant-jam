@@ -66,16 +66,21 @@ audio after the first click or key press on the page.
 ## When people drop out
 
 The exchange always finishes: nobody is kicked out mid-game and no gift is left behind.
-(This borrows Board Game Arena's "zombie player" idea, without its option to abandon the game.)
+(This borrows Board Game Arena's "zombie player" idea, but the group plays for the missing person
+instead of a bot, and the game is never abandoned.)
 
 - **Refreshes and flaky connections**: a device rejoins its own seat automatically.
 - **Stuck turn**: after a minute (sooner if the player is offline), hosts see a prompt to either
-  **let them go last** (they play later) or **auto-play** them (the game opens a gift for them on
-  each of their turns, or keeps on the final turn). Players can also **step away** themselves.
-  Coming back, or pressing **I'm back**, ends auto-play.
-- **Away host**: once a turn has been stuck for 3 minutes, any player gets the same two options.
+  **let them go last** (they play later) or **mark them away**. Players can also **step away**
+  themselves.
+- **Away players**: on each of their turns, everyone else gets 30 seconds to vote on their move
+  (open a wrapped gift, steal a specific gift, or on the final turn keep/swap). Most votes wins,
+  ties are broken at random, and with no votes a gift is opened for them. The vote closes early
+  once everyone has voted. Coming back, or pressing **I'm back**, ends it.
+- **Away host**: once a turn has been stuck for 3 minutes, any player gets the same options.
   If no host or co-host is connected for 2 minutes, the earliest-joined connected player becomes
   a stand-in co-host.
+- **Undo**: hosts can undo the last move (one level), including the final swap that ends the game.
 - **Lobby**: hosts can remove a player (and their gift) before the game starts.
 
 Timings live in `shared/protocol.ts`; the server enforces them, the UI only displays them.

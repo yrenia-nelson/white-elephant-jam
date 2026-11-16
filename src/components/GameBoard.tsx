@@ -4,7 +4,7 @@ import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
-import { AutoPlayNotice, StuckTurnBanner } from './StuckTurn';
+import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
@@ -68,6 +68,13 @@ export const GameBoard = () => {
     };
     const handleSetAutoPlay = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_AUTO_PLAY", targetPlayerId, enabled });
+    };
+
+    const handleUndo = () => {
+        if (!gameState.undoLabel) return;
+        const ok = window.confirm(`Undo the last move for everyone?\n\n${gameState.undoLabel}`);
+        if (!ok) return;
+        sendAction({ type: "UNDO" });
     };
 
     const handleForceEndGame = () => {
@@ -147,6 +154,19 @@ export const GameBoard = () => {
                     </div>
 
                     <div className="absolute top-4 right-4"><SoundToggle /></div>
+                    {canManage && gameState.undoLabel && (
+                        <p className="mt-10 text-sm text-gray-500">
+                            Wrong click at the end?{" "}
+                            <button
+                                type="button"
+                                data-testid="undo-move"
+                                onClick={handleUndo}
+                                className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900"
+                            >
+                                Undo: {gameState.undoLabel}
+                            </button>
+                        </p>
+                    )}
                     <button
                         onClick={() => window.location.href = '/'}
                         className="btn-primary mt-12 mx-auto"
@@ -274,6 +294,20 @@ export const GameBoard = () => {
                                 >
                                     Let current player go last
                                 </button>
+                                {gameState.undoLabel && (
+                                    <button
+                                        onClick={handleUndo}
+                                        disabled={actionsDisabled}
+                                        data-testid="undo-move"
+                                        title={gameState.undoLabel}
+                                        className={`text-xs font-bold px-3 py-1.5 rounded-lg border max-w-xs truncate ${actionsDisabled
+                                            ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                            : "border-sky-300 text-sky-800 hover:bg-sky-50"
+                                            }`}
+                                    >
+                                        Undo: {gameState.undoLabel}
+                                    </button>
+                                )}
                                 <button
                                     onClick={handleForceEndGame}
                                     disabled={actionsDisabled}
@@ -311,6 +345,11 @@ export const GameBoard = () => {
                     gameState={gameState}
                     playerId={playerId}
                     canManage={canManage}
+                    actionsDisabled={actionsDisabled}
+                    sendAction={sendAction}
+                />
+                <AwayVotePanel
+                    gameState={gameState}
                     actionsDisabled={actionsDisabled}
                     sendAction={sendAction}
                 />

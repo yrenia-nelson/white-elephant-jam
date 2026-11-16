@@ -52,6 +52,8 @@ export type GameEventType =
     | "DEMO_STOPPED"
     | "TURN_DEFERRED"
     | "AUTO_PLAY"
+    | "VOTED_FOR"
+    | "UNDONE"
     | "PLAYER_REMOVED"
     | "STAND_IN_HOST";
 
@@ -80,8 +82,34 @@ export type GameState = {
     turnStartedAt?: number | null;
     /** Server clock when this update was sent, so clients can correct for clock skew. */
     serverNow?: number;
+    /** While an away player is up, the other players vote on their move. */
+    vote?: MoveVote | null;
+    /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
+    undoLabel?: string | null;
 };
 
+/**
+ * A move that can be made for a player: open a (random) wrapped gift, steal a specific opened gift
+ * (on the final turn: swap for it), or keep (final turn only).
+ */
+export type MoveOption = { id: string; kind: "unwrap" | "steal" | "keep"; giftId?: string };
+
+export type MoveVote = {
+    forPlayerId: string;
+    /** Server time when the vote closes (it closes early once everyone has voted). */
+    endsAt: number;
+    options: MoveOption[];
+    /** Votes per option id. */
+    tally: Record<string, number>;
+    /** How many players can vote. */
+    voterCount: number;
+    /** This viewer's vote, if any. */
+    myBallot: string | null;
+    canVote: boolean;
+};
+
+/** How long the other players get to vote on an away player's move. */
+export const VOTE_MS = 30_000;
 /** A host gets a "this turn is stuck" prompt after this long. */
 export const STALL_PROMPT_MS = 60_000;
 /** After this long on one turn, any player can move it along (so an away host can't stall the game). */
@@ -95,5 +123,5 @@ export type ServerMessage =
     | { type: "JOINED"; playerId: string; playerToken: string }
     | { type: "ERROR"; message: string }
     | { type: "PONG" };
-/** How long an auto-played player's turn waits before the game moves for them (so people can follow along). */
+/** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
