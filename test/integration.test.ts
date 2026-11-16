@@ -1,4 +1,4 @@
-import { env, evictDurableObject, runInDurableObject, SELF } from 'cloudflare:test';
+import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { GameState } from '../worker/gameState';
 
@@ -78,8 +78,8 @@ describe('GameState Integration', () => {
         expect(observedBotTurn).toBe(true);
     }, 12000);
 
-    it('should stop demo mode after all human players disconnect', async () => {
-        const id = env.GAME_STATE.idFromName('test-game-demo-stop-on-disconnect');
+    it('pauses demo bots while no human is connected and resumes when the host returns', async () => {
+        const id = env.GAME_STATE.idFromName('test-game-demo-pause-on-disconnect');
         const stub = env.GAME_STATE.get(id);
 
         const connect = async (name: string, token = '') => {
@@ -96,32 +96,51 @@ describe('GameState Integration', () => {
         };
 
         const first = await connect('Host');
-        const joined = first.messages.find((m) => m.type === 'JOINED');
-        const token = joined?.playerToken ?? '';
+        const token = first.messages.find((m) => m.type === 'JOINED')?.playerToken ?? '';
         expect(token).not.toBe('');
 
         first.ws.send(JSON.stringify({ type: 'START_DEMO' }));
         await wait(200);
         expect(latestState(first.messages)?.demoMode).toBe(true);
 
+        // Host refreshes the page: the only human socket closes.
         first.ws.close();
         await wait(200);
+        const eventsWhilePaused = await runInDurableObject(stub, async (instance: GameState) => instance.game.events.length);
+        await wait(2600); // longer than one bot step
+        const eventsAfterPause = await runInDurableObject(stub, async (instance: GameState) => {
+            expect(instance.demoMode).toBe(true);
+            return instance.game.events.length;
+        });
+        expect(eventsAfterPause).toBe(eventsWhilePaused); // bots waited
 
+        // Host comes back: demo is still on and bots keep playing.
         const second = await connect('Host', token);
-
-        const maxRetries = 60;
-        let stopped = false;
-        for (let i = 0; i < maxRetries; i++) {
+        let progressed = false;
+        for (let i = 0; i < 60 && !progressed; i++) {
             await wait(100);
             const state = latestState(second.messages);
-            if (!state) continue;
-            if (!state.demoMode && typeof state.demoStopReason === 'string' && state.demoStopReason.includes('disconnected')) {
-                stopped = true;
-                break;
-            }
+            progressed = !!state && state.demoMode === true && state.events.length > eventsAfterPause;
         }
+        expect(progressed).toBe(true);
+    }, 15_000);
 
-        expect(stopped).toBe(true);
+    it('stopping demo mode mid-game ends the game instead of freezing on a bot turn', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-demo-stop-ends'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const messages: any[] = [];
+        ws.addEventListener('message', (e: any) => messages.push(JSON.parse(e.data as string)));
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        await wait(80);
+        ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await wait(150);
+        ws.send(JSON.stringify({ type: 'STOP_DEMO' }));
+        await wait(150);
+        const state = latestState(messages);
+        expect(state.demoMode).toBe(false);
+        expect(state.status).toBe('ENDED');
     });
 
     it('should broadcast updates to multiple clients', async () => {
@@ -357,12 +376,14 @@ describe('GameState Integration', () => {
             giftIds.set(g.desc, own.gifts.find((x: any) => x.submittedById === g.client.id).id);
         }
 
-        // Privacy: other players can't read the contents of wrapped gifts.
+        // Privacy in the lobby: Bob sees his own gift only. Others' gifts have no contents, no
+        // giver, and no real ID (so he can't match them up after the start).
         const bobView = await waitForState(bob, (state) => state.gifts.length === 5);
-        // Bob sees his own gift, and neither the contents nor the giver of anyone else's.
-        expect(bobView.gifts.find((x: any) => x.id === giftIds.get('Toy Car'))).toMatchObject({ description: '', submittedById: null });
         expect(bobView.gifts.filter((x: any) => x.submittedById !== null)).toHaveLength(1);
         expect(bobView.gifts.find((x: any) => x.submittedById === bob.id).description).toBe('Scented Candle');
+        const othersInLobby = bobView.gifts.filter((x: any) => x.submittedById === null);
+        expect(othersInLobby.every((x: any) => x.description === '' && x.id.startsWith('pending-'))).toBe(true);
+        expect(othersInLobby.some((x: any) => [...giftIds.values()].includes(x.id))).toBe(false);
 
         // 3. Start Game (Explicit Turn Order)
         const turnOrder = [alice.id, bob.id, charlie.id, dave.id, eve.id];
@@ -373,6 +394,10 @@ describe('GameState Integration', () => {
         }));
 
         await waitForTurn('Alice');
+
+        // Privacy once playing: still no contents or giver for anyone else's wrapped gift.
+        const bobPlaying = await waitForState(bob, (state) => state.status === 'PLAYING');
+        expect(bobPlaying.gifts.find((x: any) => x.id === giftIds.get('Toy Car'))).toMatchObject({ description: '', submittedById: null });
 
         // 4. Execute "Max Chaos" Scenario
 
@@ -1084,6 +1109,87 @@ describe('GameState Integration', () => {
             await wait(100);
             const oldDevice = await open(stub, 'Guest', guest.token);
             expect(oldDevice.id).toBeUndefined();
+        });
+    });
+    describe('review regressions', () => {
+        const open = async (stub: DurableObjectStub, name: string, playerToken?: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            await wait(80);
+            const joined = msgs.find(m => m.type === 'JOINED');
+            return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
+        };
+
+        it('waking up past the expiry time does not wipe a game that players still have open', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-wake-past-expiry'));
+            const a = await open(stub, 'Idler');
+            await runInDurableObject(stub, async (instance: GameState) => {
+                const inst = instance as any;
+                inst.expiresAt = Date.now() - 1000;
+                await inst.persistMeta();
+                await inst.ctx.storage.setAlarm(Date.now() + 100_000);
+            });
+            await evictDurableObject(stub); // hibernate: the socket stays open
+            await runDurableObjectAlarm(stub);
+            await runInDurableObject(stub, async (instance: GameState) => {
+                const inst = instance as any;
+                expect(inst.game.players.size).toBe(1);
+                expect([...inst.sessions.keys()]).toEqual([a.id]);
+                expect(inst.expiresAt).toBeGreaterThan(Date.now());
+            });
+        });
+
+        it('a lobby name takeover gets a fresh token, so the old token cannot grab the seat mid-game', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-takeover-token'));
+            const host = await open(stub, 'Host');
+            const alice = await open(stub, 'Alice');
+            alice.ws.close();
+            await wait(80);
+            // Seat taken by name in the lobby (allowed: Alice's socket is gone).
+            const mallory = await open(stub, 'alice');
+            expect(mallory.id).toBe(alice.id);
+            expect(mallory.token).not.toBe(alice.token);
+            // Alice's old token no longer works for the seat.
+            const stale = await open(stub, 'Alice', alice.token);
+            expect(stale.token).not.toBe(alice.token);
+            host.ws.close();
+        });
+
+        it('a co-admin cannot release the host seat', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-coadmin-release-host'));
+            const host = await open(stub, 'Host');
+            const co = await open(stub, 'Co');
+            host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: co.id, enabled: true }));
+            await wait(80);
+            co.ws.send(JSON.stringify({ type: 'RELEASE_SEAT', targetPlayerId: host.id }));
+            await wait(80);
+            expect(co.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/host seat/);
+            expect(latestState(host.msgs).connectedPlayerIds).toContain(host.id);
+        });
+
+        it('mid-game, a valid token rejoins its own seat even with a retyped name, and strangers cannot join', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-retyped-name'));
+            const host = await open(stub, 'Host');
+            const bob = await open(stub, 'Bob');
+            host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
+            bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+            await wait(80);
+            host.ws.send(JSON.stringify({ type: 'START_GAME' }));
+            await wait(80);
+            bob.ws.close();
+            await wait(80);
+
+            const back = await open(stub, 'Bobby', bob.token);
+            expect(back.id).toBe(bob.id);
+
+            const stranger = await open(stub, 'Carol');
+            expect(stranger.id).toBeUndefined();
+            expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already started/);
+            expect(latestState(host.msgs).players).toHaveLength(2);
         });
     });
 });

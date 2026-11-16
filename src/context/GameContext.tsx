@@ -348,6 +348,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         || message.includes("original device")
                         || message.includes("Name is required")
                         || message.includes("game is full")
+                        || message.includes("already started")
                     );
 
                     if (isRecoverableSessionError) {

@@ -416,7 +416,8 @@ describe('GameLogic', () => {
             game.addGift('Secret fish', 'p2');
 
             const forP2 = game.getState('p2');
-            expect(forP2.gifts.find(g => g.id === g1.id)?.description).toBe('');
+            expect(forP2.gifts.find(g => g.id === g1.id)).toBeUndefined(); // lobby: no real ID for others' gifts
+            expect(forP2.gifts.filter(g => g.submittedById === null).map(g => g.description)).toEqual(['']);
             expect(forP2.gifts.find(g => g.submittedById === 'p2')?.description).toBe('Secret fish');
             expect(game.getState(null).gifts.every(g => g.description === '')).toBe(true);
             // Redaction must not touch the real data.
@@ -435,6 +436,7 @@ describe('GameLogic', () => {
             game.addPlayer('p1', 'P1');
             game.addPlayer('p2', 'P2');
             game.addPlayer('p3', 'P3');
+            game.addGift('G1', 'p1');
             game.startGame(['p2', 'p2', 'ghost', 42 as any, 'p1'], undefined, true);
             expect(game.turnOrder).toEqual(['p2', 'p1', 'p3']);
             expect(game.activePlayerId).toBe('p2');
@@ -507,5 +509,12 @@ describe('GameLogic', () => {
             expect(() => game.addGift({ evil: true } as any, 'p1')).toThrow(/cannot be empty/);
             expect(() => game.addGift(12345 as any, 'p1')).toThrow(/cannot be empty/);
         });
+    });
+    it('force-starting with no gifts ends the game instead of leaving a player stuck', () => {
+        game.addPlayer('p1', 'P1');
+        game.addPlayer('p2', 'P2');
+        game.startGame(['p1', 'p2'], 'p1', true);
+        expect(game.status).toBe('ENDED');
+        expect(game.activePlayerId).toBeNull();
     });
 });

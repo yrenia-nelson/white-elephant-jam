@@ -87,8 +87,11 @@ export class GameState extends DurableObject<Env> {
         this.ctx.blockConcurrencyWhile(async () => {
             let stored = await this.ctx.storage.get<any>("game_state");
             const storedExpiresAt = stored?.meta?.expiresAt;
-            if (typeof storedExpiresAt === "number" && Number.isFinite(storedExpiresAt) && storedExpiresAt <= Date.now()) {
-                // If this game is past its expiry, wipe persistent state so the ID can be reused.
+            const hasOpenSockets = this.ctx.getWebSockets().length > 0;
+            if (typeof storedExpiresAt === "number" && Number.isFinite(storedExpiresAt) && storedExpiresAt <= Date.now() && !hasOpenSockets) {
+                // Past its expiry and nobody connected: wipe persistent state so the ID can be reused.
+                // (With sockets still open, alarm() pushes the expiry out instead. A wake from
+                // hibernation always runs this constructor first, so it must not decide alone.)
                 await this.ctx.storage.deleteAll();
                 await this.ctx.storage.deleteAlarm();
                 stored = null;
@@ -240,11 +243,8 @@ export class GameState extends DurableObject<Env> {
             }
         }
 
-        if (this.demoMode && !this.hasConnectedHumanSession()) {
-            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
-            return;
-        }
-
+        // Demo bots pause on their own while no human is connected (see shouldDriveDemoBots)
+        // and resume when someone rejoins.
         this.broadcastState();
     }
 
@@ -297,10 +297,10 @@ export class GameState extends DurableObject<Env> {
     }
 
     private async expireGame(reason: string) {
-        // Close any lingering sockets (normally there are none when we expire).
-        for (const session of this.sessions.values()) {
+        // Close any lingering sockets, including ones that never joined (normally there are none).
+        for (const ws of this.ctx.getWebSockets()) {
             try {
-                session.ws.close(4000, reason);
+                ws.close(4000, reason);
             } catch {
                 // Ignore close errors.
             }
@@ -480,22 +480,15 @@ export class GameState extends DurableObject<Env> {
             return;
         }
 
-        if (!this.hasConnectedHumanSession()) {
-            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
-            return;
-        }
-
-        if (!this.isBotPlayer(this.game.activePlayerId)) {
-            await this.scheduleAlarm();
-            return;
-        }
+        // scheduleAlarm only books a bot turn while a human is connected and a bot is up.
         await this.scheduleAlarm();
     }
 
     private async runDemoTurnFromAlarm() {
         if (!this.demoMode) return;
         if (!this.hasConnectedHumanSession()) {
-            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            // Paused: nobody is watching. Resumes when a human rejoins.
+            await this.scheduleAlarm();
             return;
         }
 
@@ -577,7 +570,8 @@ export class GameState extends DurableObject<Env> {
                     const tokenOwner = tokenPlayerId ? this.game.players.get(tokenPlayerId) : undefined;
                     const tokenNameMatches = !!tokenOwner && sanitizePlayerName(tokenOwner.name).toLowerCase() === normalizedName;
 
-                    if (tokenPlayerId && tokenOwner && tokenNameMatches) {
+                    if (tokenPlayerId && tokenOwner && (tokenNameMatches || this.game.status !== "LOBBY")) {
+                        // Mid-game, a valid token always means "my seat", even if the name was retyped.
                         playerId = tokenPlayerId;
                         const existingSession = this.sessions.get(playerId);
                         if (existingSession && existingSession.ws !== ws) {
@@ -613,9 +607,15 @@ export class GameState extends DurableObject<Env> {
                             }
                         }
                         playerId = existingPlayerId;
+                        // Taken without a token (lobby takeover, stale session, released seat): issue a
+                        // new token so whoever held the old one can't use it to grab the seat later.
+                        this.playerTokens.delete(playerId);
                         console.log(`Player re-joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
+                        if (this.game.status !== "LOBBY") {
+                            throw new Error("Cannot join: this game has already started. Ask the host to start a new one.");
+                        }
                         if (this.game.players.size >= MAX_PLAYERS) {
                             throw new Error(`Cannot join: this game is full (${MAX_PLAYERS} players).`);
                         }
@@ -670,6 +670,10 @@ export class GameState extends DurableObject<Env> {
                         if (!this.game.canManage(playerId)) {
                             throw new Error("Only admin or co-admin can stop demo mode.");
                         }
+                        // Bots can't take turns without autoplay, so stopping a running demo ends it.
+                        if (this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL") {
+                            this.game.forceEndGame(playerId);
+                        }
                         await this.stopDemoInternal("Stopped by admin.", playerId);
                         return;
                     }
@@ -693,6 +697,9 @@ export class GameState extends DurableObject<Env> {
                         }
                         if (this.isBotPlayer(targetPlayerId)) {
                             throw new Error("Bot seats can't be released");
+                        }
+                        if (targetPlayerId === this.game.adminId) {
+                            throw new Error("Only the host's own device can reclaim the host seat");
                         }
                         const actorName = this.game.players.get(playerId)?.name ?? "Admin";
                         const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";

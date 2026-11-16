@@ -181,8 +181,9 @@ export class GameLogic {
         this.gifts = shuffled(this.gifts);
 
         this.currentPlayerIndex = 0;
-        this.activePlayerId = this.turnOrder[0];
         this.lastSteal = null;
+        // Picks the first player who can actually move (with no gifts at all, the game just ends).
+        this.advanceTurn();
         if (requesterId) {
             const requesterName = this.players.get(requesterId)?.name ?? "A player";
             this.recordEvent(
@@ -349,10 +350,14 @@ export class GameLogic {
      */
     getState(viewerId: string | null = null): Omit<PublicGameState, "connectedPlayerIds" | "demoMode" | "demoStopReason"> {
         const revealAll = this.status === "ENDED";
-        const gifts = this.gifts.map(g => {
+        const inLobby = this.status === "LOBBY";
+        const gifts = this.gifts.map((g, index) => {
             const isMine = viewerId !== null && g.submittedById === viewerId;
             return {
                 ...g,
+                // In the lobby each gift arrives next to a "<name> added a gift" event, so a real ID
+                // would let players track whose gift is whose after the start. Others get a placeholder.
+                id: inLobby && !isMine ? `pending-${index}` : g.id,
                 description: revealAll || g.isUnwrapped || isMine ? g.description : "",
                 // Who brought which gift stays private; players only see their own.
                 submittedById: isMine ? g.submittedById : null,
