@@ -25,6 +25,7 @@ interface GameContextType {
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 const HEARTBEAT_INTERVAL_MS = 10000;
+const HEARTBEAT_TIMEOUT_MS = 25000;
 const RESYNC_REPLAY_WINDOW_MS = 2500;
 const RECONNECT_MAX_ATTEMPTS = 6;
 const RECONNECT_MAX_DELAY_MS = 8000;
@@ -262,7 +263,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return false;
         }
 
+        // A replaced socket can still deliver late events. Ignore them so an old socket's close
+        // can't clobber the state of the connection that replaced it.
+        const isCurrent = () => wsRef.current === ws;
+        let lastHeardAt = Date.now();
+        let oldestUnansweredPingAt = 0;
+
         ws.onopen = () => {
+            if (!isCurrent()) return;
             if (DEBUG_WS) console.log('Connected');
             setIsConnected(true);
             setIsConnecting(false);
@@ -271,14 +279,28 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
             localStorage.setItem('white_elephant_name', normalizedName);
+            lastHeardAt = Date.now();
             heartbeatRef.current = window.setInterval(() => {
+                if (!isCurrent()) return;
+                // The server answers every PING with a PONG. A ping that stays unanswered means the
+                // connection is dead even though the browser hasn't noticed (sleeping phone, flaky
+                // Wi-Fi). Measured from the ping itself so throttled background tabs aren't penalised.
+                const now = Date.now();
+                const unanswered = oldestUnansweredPingAt > lastHeardAt;
+                if (unanswered && now - oldestUnansweredPingAt > HEARTBEAT_TIMEOUT_MS) {
+                    beginResync("close");
+                    return;
+                }
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: "PING" }));
+                    if (!unanswered) oldestUnansweredPingAt = now;
                 }
             }, HEARTBEAT_INTERVAL_MS);
         };
 
         ws.onmessage = (event) => {
+            if (!isCurrent()) return;
+            lastHeardAt = Date.now();
             if (DEBUG_WS) console.log("WS Message:", event.data);
             try {
                 const data = JSON.parse(event.data);
@@ -339,11 +361,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         ws.onerror = () => {
+            if (!isCurrent()) return;
             setIsConnecting(false);
             setConnectionError("Could not reach the server. Check your connection and try again.");
         };
 
         ws.onclose = (event) => {
+            if (!isCurrent()) return;
             if (DEBUG_WS) console.log('Disconnected');
             setIsConnected(false);
             setIsConnecting(false);

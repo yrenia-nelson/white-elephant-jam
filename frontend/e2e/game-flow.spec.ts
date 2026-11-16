@@ -102,8 +102,8 @@ async function getActionableTurnPage(pages: Page[], timeoutMs = 5000): Promise<P
             if (!isTurn) continue;
 
             const hasKeep = await page.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false);
-            const canUnwrap = await page.getByRole('button', { name: 'Unwrap' }).first().isVisible().catch(() => false);
-            const canSteal = await page.getByRole('button', { name: 'Steal' }).first().isVisible().catch(() => false);
+            const canUnwrap = await page.getByRole('button', { name: 'Unwrap', exact: true }).first().isVisible().catch(() => false);
+            const canSteal = await page.getByRole('button', { name: 'Steal', exact: true }).first().isVisible().catch(() => false);
             if (hasKeep || canUnwrap || canSteal) {
                 return page;
             }
@@ -127,63 +127,29 @@ async function countActiveTurnPages(pages: Page[]): Promise<number> {
 async function takeTurn(
     page: Page,
     preferSteal = true,
-    timeoutMs = 4000
+    timeoutMs = 8000
 ): Promise<'steal' | 'unwrap' | 'keep' | 'none'> {
     const deadline = Date.now() + timeoutMs;
+    // Enabled action buttons only, matched by their exact accessible name.
+    const action = (name: string) => page.locator('button:enabled').and(page.getByRole('button', { name, exact: true })).first();
+    const tryClick = async (name: string): Promise<boolean> => {
+        const target = action(name);
+        if (!(await target.isVisible().catch(() => false))) return false;
+        try {
+            // Cards animate into place and sit under a sticky header, so give the click time to settle.
+            await target.click({ timeout: 3000 });
+            return true;
+        } catch {
+            return false;
+        }
+    };
 
     while (Date.now() < deadline) {
-        const keep = page.getByRole('button', { name: /Keep My Gift/i }).first();
-        const keepVisible = await keep.isVisible().catch(() => false);
-        if (keepVisible) {
-            try {
-                await keep.click({ timeout: 1000 });
-                return 'keep';
-            } catch {
-                await page.waitForTimeout(100);
-            }
+        if (await tryClick('Keep My Gift')) return 'keep';
+        const order: Array<'steal' | 'unwrap'> = preferSteal ? ['steal', 'unwrap'] : ['unwrap', 'steal'];
+        for (const kind of order) {
+            if (await tryClick(kind === 'steal' ? 'Steal' : 'Unwrap')) return kind;
         }
-
-        const steal = page.getByRole('button', { name: 'Steal' }).first();
-        const unwrap = page.getByRole('button', { name: 'Unwrap' }).first();
-        const stealVisible = await steal.isVisible().catch(() => false);
-        const unwrapVisible = await unwrap.isVisible().catch(() => false);
-
-        if (preferSteal) {
-            if (stealVisible) {
-                try {
-                    await steal.click({ timeout: 1000 });
-                    return 'steal';
-                } catch {
-                    await page.waitForTimeout(100);
-                }
-            }
-            if (unwrapVisible) {
-                try {
-                    await unwrap.click({ timeout: 1000 });
-                    return 'unwrap';
-                } catch {
-                    await page.waitForTimeout(100);
-                }
-            }
-        } else {
-            if (unwrapVisible) {
-                try {
-                    await unwrap.click({ timeout: 1000 });
-                    return 'unwrap';
-                } catch {
-                    await page.waitForTimeout(100);
-                }
-            }
-            if (stealVisible) {
-                try {
-                    await steal.click({ timeout: 1000 });
-                    return 'steal';
-                } catch {
-                    await page.waitForTimeout(100);
-                }
-            }
-        }
-
         await page.waitForTimeout(100);
     }
 
@@ -756,8 +722,8 @@ test.describe('White Elephant Game Flow', () => {
             const action = await takeTurn(activePage, false);
             expect(action).not.toBe('none');
 
-            await expect(page1.getByText('Opened Gifts')).toBeVisible();
-            await expect(page2.getByText('Opened Gifts')).toBeVisible();
+            await expect(page1.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
+            await expect(page2.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
         } finally {
             await closeContexts(contexts);
         }
@@ -782,7 +748,7 @@ test.describe('White Elephant Game Flow', () => {
             expect(firstAction).not.toBe('none');
 
             for (const page of pages) {
-                await expect(page.getByText('Opened Gifts')).toBeVisible();
+                await expect(page.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
             }
 
             const secondActivePage = await getActionableTurnPage(pages, 8000);
@@ -813,7 +779,7 @@ test.describe('White Elephant Game Flow', () => {
             expect(action).not.toBe('none');
 
             for (const page of pages) {
-                await expect(page.getByText('Opened Gifts')).toBeVisible();
+                await expect(page.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
             }
         } finally {
             await closeContexts(contexts);

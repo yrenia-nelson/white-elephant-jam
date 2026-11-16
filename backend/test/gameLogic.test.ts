@@ -430,4 +430,63 @@ describe('GameLogic', () => {
             expect(game.getState(null).gifts.map(g => g.description).sort()).toEqual(['Secret fish', 'Secret lamp']);
         });
     });
+    describe('robustness', () => {
+        it('dedupes and completes a custom turn order', () => {
+            game.addPlayer('p1', 'P1');
+            game.addPlayer('p2', 'P2');
+            game.addPlayer('p3', 'P3');
+            game.startGame(['p2', 'p2', 'ghost', 42 as any, 'p1'], undefined, true);
+            expect(game.turnOrder).toEqual(['p2', 'p1', 'p3']);
+            expect(game.activePlayerId).toBe('p2');
+        });
+
+        it('does not strand a robbed player when there is nothing else to take (short-handed game)', () => {
+            // Force-started with 1 gift for 2 players.
+            game.addPlayer('p1', 'P1');
+            game.addPlayer('p2', 'P2');
+            const g1 = game.addGift('G1', 'p1');
+            game.startGame(['p1', 'p2'], 'p1', true);
+            game.unwrapGift('p1', g1.id);
+            expect(game.activePlayerId).toBe('p2');
+            game.stealGift('p2', g1.id);
+            // p1 has no wrapped gift to open, so the steal-back block is waived.
+            expect(game.activePlayerId).toBe('p1');
+            expect(game.isStealable('p1', g1)).toBe(true);
+            game.stealGift('p1', g1.id);
+            game.stealGift('p2', g1.id);
+            // Gift is now locked (3 steals) and nobody can move: the game ends instead of freezing.
+            expect(g1.stealsLeft).toBe(0);
+            expect(game.status).toBe('ENDED');
+            expect(game.activePlayerId).toBeNull();
+        });
+
+        it('skips a player who has nothing to unwrap or steal', () => {
+            game.addPlayer('p1', 'P1');
+            game.addPlayer('p2', 'P2');
+            game.addPlayer('p3', 'P3');
+            const g1 = game.addGift('G1', 'p1');
+            game.startGame(['p1', 'p2', 'p3'], 'p1', true);
+            g1.stealsLeft = 0; // locked
+            game.unwrapGift('p1', g1.id);
+            // p2 and p3 have no possible move, so play goes straight to p1's final choice.
+            expect(game.status).toBe('FINAL_STEAL');
+            expect(game.activePlayerId).toBe('p1');
+        });
+
+        it('does not tell players who brought other gifts, and shuffles the pile at start', () => {
+            game.addPlayer('p1', 'P1');
+            game.addPlayer('p2', 'P2');
+            for (let i = 0; i < 12; i++) game.addGift(`Extra ${i}`);
+            const mine = game.addGift('Mine', 'p1');
+            game.addGift('Theirs', 'p2');
+            const before = game.gifts.map(g => g.id);
+            game.startGame(['p1', 'p2']);
+            expect(game.gifts.map(g => g.id).sort()).toEqual([...before].sort());
+            expect(game.gifts.map(g => g.id)).not.toEqual(before); // 14 gifts: same order is ~1 in 87 billion
+
+            const view = game.getState('p1');
+            expect(view.gifts.filter(g => g.submittedById !== null).map(g => g.id)).toEqual([mine.id]);
+            expect(view.players.every(p => p.hasGift)).toBe(true);
+        });
+    });
 });

@@ -360,8 +360,9 @@ describe('GameState Integration', () => {
 
         // Privacy: other players can't read the contents of wrapped gifts.
         const bobView = await waitForState(bob, (state) => state.gifts.length === 5);
-        const alicesGiftForBob = bobView.gifts.find((x: any) => x.submittedById === alice.id);
-        expect(alicesGiftForBob.description).toBe('');
+        // Bob sees his own gift, and neither the contents nor the giver of anyone else's.
+        expect(bobView.gifts.find((x: any) => x.id === giftIds.get('Toy Car'))).toMatchObject({ description: '', submittedById: null });
+        expect(bobView.gifts.filter((x: any) => x.submittedById !== null)).toHaveLength(1);
         expect(bobView.gifts.find((x: any) => x.submittedById === bob.id).description).toBe('Scented Candle');
 
         // 3. Start Game (Explicit Turn Order)
@@ -947,5 +948,51 @@ describe('GameState Integration', () => {
         expect(ok.status).toBe(101);
         ok.webSocket?.accept();
         ok.webSocket?.close();
+    });
+    it('does not reschedule the expiry alarm in the past while a player is still connected', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-alarm-no-loop'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Idler' }));
+        await wait(100);
+
+        await runInDurableObject(stub, async (instance: GameState, state) => {
+            const anyInstance = instance as any;
+            anyInstance.expiresAt = Date.now() - 60_000; // long idle, tab still open
+            await instance.alarm();
+            expect(anyInstance.expiresAt).toBeGreaterThan(Date.now());
+            const next = await state.storage.getAlarm();
+            expect(next).not.toBeNull();
+            expect(next!).toBeGreaterThan(Date.now() + 60_000);
+            expect(instance.game.players.size).toBe(1); // not expired
+        });
+    });
+
+    it('rejects a malformed turn order without half-starting the game', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-bad-turn-order'));
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
+        };
+        const a = await connect('A');
+        const b = await connect('B');
+        a.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
+        b.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
+        await wait(100);
+
+        // Junk order: not an array at all. The game still starts cleanly with every player once.
+        a.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: 'nope' }));
+        await wait(100);
+        let state = latestState(a.msgs);
+        expect(state.status).toBe('PLAYING');
+        expect([...state.turnOrder].sort()).toEqual([a.id, b.id].sort());
+        expect(state.turnOrder).toContain(state.activePlayerId);
     });
 });

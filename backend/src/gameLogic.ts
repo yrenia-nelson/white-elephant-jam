@@ -70,6 +70,15 @@ function sanitizeGiftDescription(raw: string): string {
     return cleaned.slice(0, MAX_GIFT_DESC_LEN);
 }
 
+function shuffled<T>(items: T[]): T[] {
+    const out = [...items];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+}
+
 export class GameLogic {
     players: Map<string, Player> = new Map();
     gifts: Gift[] = [];
@@ -208,26 +217,31 @@ export class GameLogic {
             if (this.players.size < 2) throw new Error("Need at least 2 players to start");
             if (this.gifts.length < this.players.size) throw new Error("Need at least one gift per player");
         }
-        this.status = "PLAYING";
+        if (this.players.size === 0) throw new Error("Need at least 1 player to start");
 
-        // Shuffle players or use custom order
-        if (customOrder) {
-            // Validate custom order contains all players
-            // For simplicity, we just use it and assume checking done or just filter valid IDs
-            const validIds = new Set(this.players.keys());
-            this.turnOrder = customOrder.filter(id => validIds.has(id));
-            // Append anyone missing?
-            const present = new Set(this.turnOrder);
+        // Work out the turn order first so a bad request can't leave the game half-started.
+        let turnOrder: string[];
+        if (Array.isArray(customOrder)) {
+            // Keep known players once each, in the requested order, then append anyone left out.
+            const seen = new Set<string>();
+            turnOrder = [];
+            for (const id of customOrder) {
+                if (typeof id === "string" && this.players.has(id) && !seen.has(id)) {
+                    seen.add(id);
+                    turnOrder.push(id);
+                }
+            }
             for (const id of this.players.keys()) {
-                if (!present.has(id)) this.turnOrder.push(id);
+                if (!seen.has(id)) turnOrder.push(id);
             }
         } else {
-            this.turnOrder = Array.from(this.players.keys());
-            for (let i = this.turnOrder.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [this.turnOrder[i], this.turnOrder[j]] = [this.turnOrder[j], this.turnOrder[i]];
-            }
+            turnOrder = shuffled(Array.from(this.players.keys()));
         }
+
+        this.status = "PLAYING";
+        this.turnOrder = turnOrder;
+        // Shuffle the pile so a gift's position doesn't reveal who added it.
+        this.gifts = shuffled(this.gifts);
 
         this.currentPlayerIndex = 0;
         this.activePlayerId = this.turnOrder[0];
@@ -336,37 +350,42 @@ export class GameLogic {
 
         // The victim goes next (out of the normal turn order).
         this.activePlayerId = victimId;
+        if (!this.hasLegalMove(victimId)) {
+            // Nothing else to do (no wrapped gifts, nothing else stealable): waive the steal-back block.
+            this.lastSteal = null;
+            if (!this.hasLegalMove(victimId)) {
+                // Still stuck (everything is locked): move on rather than freezing the game.
+                this.advanceTurn();
+            }
+        }
+    }
+
+    /** True when `playerId` could unwrap or steal something right now. */
+    hasLegalMove(playerId: string): boolean {
+        if (this.gifts.some(g => !g.isUnwrapped && !g.ownerId)) return true;
+        return this.gifts.some(g => this.isStealable(playerId, g));
     }
 
     advanceTurn() {
-        let nextIndex = this.currentPlayerIndex;
-
-        // If the scheduled player has a gift, move to next.
-        // We loop because the next scheduled player might already have a gift (if they were a victim earlier and picked one).
-        // Actually, in standard play, you only skip if they have a gift.
-
-        // But we need to update currentPlayerIndex to the first person who needs a turn.
-        // However, we only increment `currentPlayerIndex` if the *current scheduled player* is satisfied (has a gift).
-
-        // Let's check the player at `currentPlayerIndex`.
-        while (nextIndex < this.turnOrder.length) {
-            const scheduledPlayerId = this.turnOrder[nextIndex];
+        // Next scheduled player who still needs a gift and can actually do something.
+        // (Players can already hold a gift if they were robbed earlier and picked again. With a
+        // force-started game there may be fewer gifts than players, so some players get skipped.)
+        for (let i = this.currentPlayerIndex; i < this.turnOrder.length; i++) {
+            const scheduledPlayerId = this.turnOrder[i];
             const hasGift = this.gifts.some(g => g.ownerId === scheduledPlayerId);
-
-            if (!hasGift) {
-                // This player needs to go
-                this.currentPlayerIndex = nextIndex;
+            if (!hasGift && this.hasLegalMove(scheduledPlayerId)) {
+                this.currentPlayerIndex = i;
                 this.activePlayerId = scheduledPlayerId;
                 return;
             }
-            nextIndex++;
         }
+        this.currentPlayerIndex = this.turnOrder.length;
 
-        // Check if everyone has a gift?
-        // Special rule: First player might get to steal at the end.
-        if (this.status === "PLAYING" && nextIndex >= this.turnOrder.length) {
+        // Everyone has had their turn: the first player gets a final swap-or-keep.
+        const firstPlayerId = this.turnOrder[0];
+        if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
             this.status = "FINAL_STEAL";
-            this.activePlayerId = this.turnOrder[0];
+            this.activePlayerId = firstPlayerId;
             return;
         }
 
@@ -388,15 +407,20 @@ export class GameLogic {
 
     /**
      * Public state for one viewer. While the game is in progress, the contents of wrapped
-     * gifts are hidden from everyone except the person who brought that gift.
+     * gifts are hidden from everyone except the person who brought that gift, and nobody
+     * is told who brought anyone else's gift.
      */
     getState(viewerId: string | null = null) {
         const revealAll = this.status === "ENDED";
-        const gifts = this.gifts.map(g =>
-            revealAll || g.isUnwrapped || (viewerId !== null && g.submittedById === viewerId)
-                ? { ...g }
-                : { ...g, description: "" }
-        );
+        const gifts = this.gifts.map(g => {
+            const isMine = viewerId !== null && g.submittedById === viewerId;
+            return {
+                ...g,
+                description: revealAll || g.isUnwrapped || isMine ? g.description : "",
+                // Who brought which gift stays private; players only see their own.
+                submittedById: isMine ? g.submittedById : null,
+            };
+        });
         return {
             players: Array.from(this.players.values()).map(p => ({
                 ...p,

@@ -121,8 +121,8 @@ export const Lobby = () => {
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     const canForceStart = canManage && gameState.players.length >= 2 && !canStart;
     const hasHostTools = canManage && (canForceStart || gameState.demoMode);
-    const submittedBy = new Set((gameState.gifts ?? []).map(g => g.submittedById));
-    const missingGiftPlayers = (gameState.players ?? []).filter(p => !submittedBy.has(p.id));
+    // The server doesn't say who brought which gift; it only flags who has one (`hasGift`).
+    const missingGiftPlayers = (gameState.players ?? []).filter(p => !p.hasGift);
     const missingMe = !!playerId && missingGiftPlayers.some(p => p.id === playerId);
     const missingOtherNames = missingGiftPlayers.filter(p => p.id !== playerId).map(p => p.name);
     const missingOtherLabel = missingOtherNames.length <= 3
@@ -459,7 +459,7 @@ export const Lobby = () => {
                                                 Release Seat
                                             </button>
                                         )}
-                                        {gameState.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id) && (
+                                        {p.hasGift && (
                                             <div className="text-festive-green">
                                                 <Gift className="w-5 h-5 fill-current" />
                                             </div>

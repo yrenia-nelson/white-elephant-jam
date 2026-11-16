@@ -347,7 +347,7 @@ export const GameBoard = () => {
                                             : gift.stealsLeft <= 0
                                                 ? "Locked"
                                                 : justTakenFromMe
-                                                    ? "No steal-backs"
+                                                    ? "Just taken from you"
                                                     : "Not available";
                                     return (
                                         <div key={gift.id} className="relative group">

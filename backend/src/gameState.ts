@@ -16,6 +16,9 @@ const STALE_SESSION_MS = 7 * 60 * 1000;
 const DEMO_BOT_COUNT = 4;
 const DEMO_STEP_DELAY_MS = 2200;
 const DEMO_BOT_STEAL_CHANCE = 0.35;
+const MIN_ALARM_DELAY_MS = 1000;
+// Keeps the persisted game comfortably inside Durable Object storage limits.
+const MAX_PLAYERS = 60;
 const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
     { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
     { name: "Velvet Vixen", gift: "A faux-fur blanket with dramatic pom-poms" },
@@ -171,6 +174,16 @@ export class GameState extends DurableObject {
 
     async webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
         console.log(`WebSocket closed: ${code} ${reason}`);
+        // Finish the close handshake so the browser's socket closes promptly instead of timing out.
+        try {
+            ws.close(code, reason);
+        } catch {
+            try {
+                ws.close();
+            } catch {
+                // Already closed.
+            }
+        }
         // Remove from sessions Map
         for (const [id, session] of this.sessions) {
             if (session.ws === ws) {
@@ -190,10 +203,16 @@ export class GameState extends DurableObject {
     async alarm() {
         const now = this.now();
 
-        // Expire storage for idle games. We only delete when there are no connected sessions.
-        if (!this.demoMode && this.sessions.size === 0 && this.expiresAt > 0 && now >= this.expiresAt) {
-            await this.expireGame("Expired due to inactivity.");
-            return;
+        if (this.expiresAt > 0 && now >= this.expiresAt) {
+            // Expire storage for idle games, but only once nobody is connected.
+            if (this.sessions.size === 0) {
+                await this.expireGame("Expired due to inactivity.");
+                return;
+            }
+            // Someone still has the game open (e.g. a tab left on the results screen). Push the
+            // expiry out; otherwise the alarm would be rescheduled in the past and fire in a loop.
+            this.expiresAt = now + this.currentTtlMs();
+            await this.persistMeta();
         }
 
         if (this.shouldDriveDemoBots()) {
@@ -225,7 +244,8 @@ export class GameState extends DurableObject {
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
         const demoAt = this.shouldDriveDemoBots() ? now + DEMO_STEP_DELAY_MS : null;
         const next = demoAt !== null ? Math.min(demoAt, expiryAt) : expiryAt;
-        await this.ctx.storage.setAlarm(next);
+        // Never schedule in the past: a past alarm fires immediately and can spin.
+        await this.ctx.storage.setAlarm(Math.max(next, now + MIN_ALARM_DELAY_MS));
     }
 
     private async expireGame(reason: string) {
@@ -381,6 +401,12 @@ export class GameState extends DurableObject {
         const now = this.now();
         this.lastActivityAt = now;
         this.expiresAt = now + this.currentTtlMs();
+        await this.persistMeta();
+        await this.scheduleAlarm();
+    }
+
+    /** Writes the game to storage without touching the activity clock or the alarm. */
+    private async persistMeta() {
         await this.ctx.storage.put("game_state", {
             game: this.game.toState(),
             playerTokens: Array.from(this.playerTokens.entries()),
@@ -391,7 +417,6 @@ export class GameState extends DurableObject {
                 expiresAt: this.expiresAt,
             } satisfies PersistedMeta,
         });
-        await this.scheduleAlarm();
     }
 
     private async syncDemoDriver() {
@@ -535,6 +560,9 @@ export class GameState extends DurableObject {
                         console.log(`Player re-joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
+                        if (this.game.players.size >= MAX_PLAYERS) {
+                            throw new Error(`Cannot join: this game is full (${MAX_PLAYERS} players).`);
+                        }
                         playerId = crypto.randomUUID();
                         this.game.addPlayer(playerId, requestedName);
                         console.log(`Player joined: ${requestedName} (${playerId})`);
