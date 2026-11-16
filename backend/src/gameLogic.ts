@@ -15,6 +15,13 @@ export type Gift = {
 };
 
 export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
+
+// Tracks the most recent steal so the victim can't immediately take the same gift back
+// (no "ping-pong" steals). Cleared as soon as any other turn action happens.
+export type LastSteal = {
+    giftId: string;
+    victimId: string;
+};
 export type GameEventType =
     | "JOINED"
     | "REJOINED"
@@ -25,6 +32,7 @@ export type GameEventType =
     | "GIFT_REMOVED"
     | "UNWRAPPED"
     | "STOLEN"
+    | "SWAPPED"
     | "PASSED_FINAL"
     | "FORCED_NEXT_TURN"
     | "FORCED_END_GAME"
@@ -52,7 +60,7 @@ function collapseWhitespace(value: string): string {
     return value.replace(/\s+/g, " ").trim();
 }
 
-function sanitizePlayerName(raw: string): string {
+export function sanitizePlayerName(raw: string): string {
     const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
     return cleaned.slice(0, MAX_PLAYER_NAME_LEN);
 }
@@ -73,6 +81,7 @@ export class GameLogic {
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
     activePlayerId: string | null = null;
+    lastSteal: LastSteal | null = null;
     private readonly maxEvents = 250;
 
     // Helper to generate UUIDs, can be overridden for testing if needed
@@ -222,6 +231,7 @@ export class GameLogic {
 
         this.currentPlayerIndex = 0;
         this.activePlayerId = this.turnOrder[0];
+        this.lastSteal = null;
         if (requesterId) {
             const requesterName = this.players.get(requesterId)?.name ?? "A player";
             this.recordEvent(
@@ -245,6 +255,7 @@ export class GameLogic {
         }
         const requesterName = this.players.get(requesterId)?.name ?? "A player";
         this.recordEvent("FORCED_NEXT_TURN", `${requesterName} forced the game to the next turn.`, requesterId);
+        this.lastSteal = null;
         this.advanceTurn();
     }
 
@@ -253,12 +264,14 @@ export class GameLogic {
         if (this.status === "ENDED") return;
         this.status = "ENDED";
         this.activePlayerId = null;
+        this.lastSteal = null;
         const requesterName = this.players.get(requesterId)?.name ?? "A player";
         this.recordEvent("FORCED_END_GAME", `${requesterName} force-ended the game.`, requesterId);
     }
 
     unwrapGift(playerId: string, giftId: string) {
-        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
+        // During the final turn the first player already holds a gift: they may only swap or keep.
+        if (this.status !== "PLAYING") return;
         if (playerId !== this.activePlayerId) return;
 
         const gift = this.gifts.find(g => g.id === giftId);
@@ -266,16 +279,26 @@ export class GameLogic {
 
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
+        this.lastSteal = null;
         const playerName = this.players.get(playerId)?.name ?? "A player";
         this.recordEvent("UNWRAPPED", `${playerName} unwrapped a gift.`, playerId);
 
-        if (this.status === "FINAL_STEAL") {
-            // If someone was forced to unwrap during final steal (unlikely but possible if gifts left)
-            this.status = "ENDED";
-            this.activePlayerId = null;
-        } else {
-            this.advanceTurn();
+        this.advanceTurn();
+    }
+
+    /** True when `playerId` may steal `gift` right now (ignores whose turn it is). */
+    isStealable(playerId: string, gift: Gift): boolean {
+        if (!gift.isUnwrapped || !gift.ownerId || gift.ownerId === playerId || gift.stealsLeft <= 0) {
+            return false;
         }
+        if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === playerId) {
+            return false;
+        }
+        if (this.status === "FINAL_STEAL" && !this.gifts.some(g => g.ownerId === playerId)) {
+            // A final swap needs a gift to hand over.
+            return false;
+        }
+        return true;
     }
 
     stealGift(thiefId: string, giftId: string) {
@@ -283,26 +306,36 @@ export class GameLogic {
         if (thiefId !== this.activePlayerId) return;
 
         const gift = this.gifts.find(g => g.id === giftId);
-        if (!gift || !gift.isUnwrapped || !gift.ownerId || gift.ownerId === thiefId || gift.stealsLeft <= 0) {
+        if (!gift) return;
+        if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === thiefId) {
+            throw new Error("You can't steal back the gift that was just taken from you. Pick another gift or unwrap a new one.");
+        }
+        if (!this.isStealable(thiefId, gift)) return;
+
+        const victimId = gift.ownerId!;
+        const thiefName = this.players.get(thiefId)?.name ?? "A player";
+        const victimName = this.players.get(victimId)?.name ?? "another player";
+
+        if (this.status === "FINAL_STEAL") {
+            // Final turn: the first player swaps their gift for any eligible opened gift, then the game ends.
+            const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
+            gift.ownerId = thiefId;
+            gift.stealsLeft--;
+            thiefGift.ownerId = victimId;
+            this.lastSteal = null;
+            this.status = "ENDED";
+            this.activePlayerId = null;
+            this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId);
             return;
         }
 
-        const victimId = gift.ownerId;
-
-        // Transfer
         gift.ownerId = thiefId;
         gift.stealsLeft--;
-        const thiefName = this.players.get(thiefId)?.name ?? "A player";
-        const victimName = this.players.get(victimId)?.name ?? "another player";
+        this.lastSteal = { giftId: gift.id, victimId };
         this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
 
-        if (this.status === "FINAL_STEAL") {
-            // In final steal, the victim gets the next turn to steal back or unwrap
-            this.activePlayerId = victimId;
-        } else {
-            // Victim goes next
-            this.activePlayerId = victimId;
-        }
+        // The victim goes next (out of the normal turn order).
+        this.activePlayerId = victimId;
     }
 
     advanceTurn() {
@@ -345,14 +378,25 @@ export class GameLogic {
         if (this.status !== "FINAL_STEAL") return;
         if (this.activePlayerId !== playerId) return;
 
-        // First player (or whoever is active in the final steal chain) chooses to keep their gift
+        // The first player chooses to keep their gift.
         this.status = "ENDED";
+        this.lastSteal = null;
         this.activePlayerId = null;
         const playerName = this.players.get(playerId)?.name ?? "A player";
         this.recordEvent("PASSED_FINAL", `${playerName} kept their gift and ended the game.`, playerId);
     }
 
-    getState() {
+    /**
+     * Public state for one viewer. While the game is in progress, the contents of wrapped
+     * gifts are hidden from everyone except the person who brought that gift.
+     */
+    getState(viewerId: string | null = null) {
+        const revealAll = this.status === "ENDED";
+        const gifts = this.gifts.map(g =>
+            revealAll || g.isUnwrapped || (viewerId !== null && g.submittedById === viewerId)
+                ? { ...g }
+                : { ...g, description: "" }
+        );
         return {
             players: Array.from(this.players.values()).map(p => ({
                 ...p,
@@ -361,14 +405,15 @@ export class GameLogic {
                 isAdmin: p.id === this.adminId,
                 isCoAdmin: this.coAdminIds.has(p.id)
             })),
-            gifts: this.gifts,
+            gifts,
             events: this.events,
             status: this.status,
             turnOrder: this.turnOrder,
             activePlayerId: this.activePlayerId,
             currentPlayerIndex: this.currentPlayerIndex,
             adminId: this.adminId,
-            coAdminIds: Array.from(this.coAdminIds)
+            coAdminIds: Array.from(this.coAdminIds),
+            lastSteal: this.lastSteal
         };
     }
 
@@ -384,6 +429,7 @@ export class GameLogic {
             activePlayerId: this.activePlayerId,
             adminId: this.adminId,
             coAdminIds: Array.from(this.coAdminIds),
+            lastSteal: this.lastSteal,
         };
     }
 
@@ -424,6 +470,10 @@ export class GameLogic {
         this.adminId = typeof source.adminId === "string" && this.players.has(source.adminId)
             ? source.adminId
             : (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
+        const rawLastSteal = source.lastSteal;
+        this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
+            ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }
+            : null;
         this.coAdminIds = new Set(
             (Array.isArray(source.coAdminIds) ? source.coAdminIds : [])
                 .filter((id: unknown): id is string => typeof id === "string" && id !== this.adminId && this.players.has(id))

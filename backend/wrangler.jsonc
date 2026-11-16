@@ -6,6 +6,10 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // Workers Logs: keeps console output from the Worker and Durable Objects searchable in the dashboard.
+  "observability": {
+    "enabled": true
+  },
   "durable_objects": {
     "bindings": [
       {
@@ -17,7 +21,9 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_classes": [
+      // SQLite-backed storage is Cloudflare's recommended backend for new Durable Object classes.
+      // (If v1 was already applied to a deployed Worker, Cloudflare skips it and keeps the old backend.)
+      "new_sqlite_classes": [
         "GameState"
       ]
     }

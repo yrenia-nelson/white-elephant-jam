@@ -335,4 +335,99 @@ describe('GameLogic', () => {
         expect(game.currentPlayerIndex).toBe(0);
         expect(game.status).toBe('LOBBY');
     });
+    describe('steal rules', () => {
+        // p1, p2, p3 in fixed order with one gift each.
+        const setup = () => {
+            game.addPlayer('p1', 'Player 1');
+            game.addPlayer('p2', 'Player 2');
+            game.addPlayer('p3', 'Player 3');
+            const g1 = game.addGift('G1', 'p1');
+            const g2 = game.addGift('G2', 'p2');
+            const g3 = game.addGift('G3', 'p3');
+            game.startGame(['p1', 'p2', 'p3']);
+            return { g1, g2, g3 };
+        };
+
+        it('blocks the victim from immediately stealing the same gift back', () => {
+            const { g1, g2 } = setup();
+            game.unwrapGift('p1', g1.id);            // p1 has G1
+            game.stealGift('p2', g1.id);             // p2 steals G1, p1 is up
+            expect(game.activePlayerId).toBe('p1');
+            expect(game.isStealable('p1', g1)).toBe(false);
+            expect(() => game.stealGift('p1', g1.id)).toThrow(/can't steal back/);
+            expect(g1.ownerId).toBe('p2');
+
+            // p1 unwraps instead; the block clears and normal play resumes.
+            game.unwrapGift('p1', g2.id);
+            expect(game.lastSteal).toBeNull();
+            expect(game.activePlayerId).toBe('p3'); // p2 already holds G1
+        });
+
+        it('still lets the victim steal a different gift', () => {
+            const { g1, g2 } = setup();
+            game.unwrapGift('p1', g1.id);
+            game.unwrapGift('p2', g2.id);            // p3 is up
+            game.stealGift('p3', g1.id);             // p1 is victim
+            expect(game.isStealable('p1', g2)).toBe(true);
+            game.stealGift('p1', g2.id);             // p2 is victim
+            expect(game.activePlayerId).toBe('p2');
+            expect(game.isStealable('p2', g2)).toBe(false);
+            expect(game.isStealable('p2', g1)).toBe(true);
+        });
+
+        it('final turn is a swap that ends the game with one gift per player', () => {
+            const { g1, g2, g3 } = setup();
+            game.unwrapGift('p1', g1.id);
+            game.unwrapGift('p2', g2.id);
+            game.unwrapGift('p3', g3.id);
+            expect(game.status).toBe('FINAL_STEAL');
+            expect(game.activePlayerId).toBe('p1');
+
+            // No unwrapping a second gift during the final turn.
+            game.unwrapGift('p1', g3.id);
+            expect(game.status).toBe('FINAL_STEAL');
+
+            game.stealGift('p1', g3.id);
+            expect(game.status).toBe('ENDED');
+            expect(g3.ownerId).toBe('p1');
+            expect(g1.ownerId).toBe('p3');
+            for (const id of ['p1', 'p2', 'p3']) {
+                expect(game.gifts.filter(g => g.ownerId === id)).toHaveLength(1);
+            }
+            expect(game.events.at(-1)?.type).toBe('SWAPPED');
+        });
+
+        it('persists the steal-back block across save/restore', () => {
+            const { g1 } = setup();
+            game.unwrapGift('p1', g1.id);
+            game.stealGift('p2', g1.id);
+            const restored = new GameLogic();
+            restored.fromState(JSON.parse(JSON.stringify(game.toState())));
+            expect(restored.lastSteal).toEqual({ giftId: g1.id, victimId: 'p1' });
+            expect(() => restored.stealGift('p1', g1.id)).toThrow();
+        });
+    });
+
+    describe('gift privacy', () => {
+        it('hides wrapped gift contents from everyone except the giver until the game ends', () => {
+            game.addPlayer('p1', 'Player 1');
+            game.addPlayer('p2', 'Player 2');
+            const g1 = game.addGift('Secret lamp', 'p1');
+            game.addGift('Secret fish', 'p2');
+
+            const forP2 = game.getState('p2');
+            expect(forP2.gifts.find(g => g.id === g1.id)?.description).toBe('');
+            expect(forP2.gifts.find(g => g.submittedById === 'p2')?.description).toBe('Secret fish');
+            expect(game.getState(null).gifts.every(g => g.description === '')).toBe(true);
+            // Redaction must not touch the real data.
+            expect(g1.description).toBe('Secret lamp');
+
+            game.startGame(['p1', 'p2']);
+            game.unwrapGift('p1', g1.id);
+            expect(game.getState('p2').gifts.find(g => g.id === g1.id)?.description).toBe('Secret lamp');
+
+            game.forceEndGame('p1');
+            expect(game.getState(null).gifts.map(g => g.description).sort()).toEqual(['Secret fish', 'Secret lamp']);
+        });
+    });
 });

@@ -28,7 +28,7 @@ export default defineConfig({
         },
         {
             command: 'npm run dev',
-            url: 'http://localhost:8787',
+            url: 'http://localhost:8787/health',
             reuseExistingServer: !process.env.CI,
             cwd: '../backend',
             // Same for wrangler/dev server.

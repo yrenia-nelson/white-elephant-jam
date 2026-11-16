@@ -60,6 +60,8 @@ export const GameBoard = () => {
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
+    const isFinalTurn = gameState.status === "FINAL_STEAL";
+    const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     const unwrappedIsSingle = unwrappedGifts.length === 1;
     const wrappedIsSingle = wrappedGifts.length === 1;
@@ -215,7 +217,7 @@ export const GameBoard = () => {
                     </button>
                 </div>
 
-                {canManage && gameState.status !== "ENDED" && (
+                {canManage && (
                     <div className="max-w-7xl mx-auto mt-3 flex flex-wrap items-center gap-3">
                         <button
                             type="button"
@@ -274,11 +276,20 @@ export const GameBoard = () => {
                         </p>
                     </div>
                 )}
+                {isMyTurn && isFinalTurn && (
+                    <div className="max-w-7xl mx-auto mt-3">
+                        <p className="text-xs font-bold text-festive-red-dark bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
+                            Final turn: swap your gift for any opened gift that isn't locked, or keep yours. Either way, the game ends.
+                        </p>
+                    </div>
+                )}
                 {isMyTurn && gameState.status === "PLAYING" && (
                     <div className="max-w-7xl mx-auto mt-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
                             <p className="text-xs font-bold text-festive-red-dark">
-                                Your turn. Unwrap a gift or steal an opened one.
+                                {gameState.lastSteal?.victimId === playerId
+                                    ? "Your gift was stolen! Unwrap a new one or steal a different opened gift (no instant steal-backs)."
+                                    : "Your turn. Unwrap a gift or steal an opened one."}
                             </p>
                             {!wrappedInView && (
                                 <button
@@ -324,7 +335,9 @@ export const GameBoard = () => {
                             ) : (
                                 unwrappedGifts.map(gift => {
                                     const owner = gameState.players.find(p => p.id === gift.ownerId);
-                                    const canSteal = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0;
+                                    const justTakenFromMe = gameState.lastSteal?.giftId === gift.id && gameState.lastSteal?.victimId === playerId;
+                                    const canSteal = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
+                                        && !justTakenFromMe && (!isFinalTurn || iHoldAGift);
                                     const stealDisabledLabel = !isMyTurn
                                         ? "Not your turn"
                                         : actionsDisabled
@@ -333,14 +346,16 @@ export const GameBoard = () => {
                                             ? "Yours"
                                             : gift.stealsLeft <= 0
                                                 ? "Locked"
-                                                : "Not available";
+                                                : justTakenFromMe
+                                                    ? "No steal-backs"
+                                                    : "Not available";
                                     return (
                                         <div key={gift.id} className="relative group">
                                             <GiftCard
                                                 gift={gift}
                                                 onClick={() => handleSteal(gift.id)}
                                                 canInteract={canSteal}
-                                                actionLabel="Steal"
+                                                actionLabel={isFinalTurn ? "Swap" : "Steal"}
                                                 disabledLabel={stealDisabledLabel}
                                             />
                                             <div className="mt-3 flex items-center justify-center gap-2">
@@ -380,9 +395,9 @@ export const GameBoard = () => {
                                     key={gift.id}
                                     gift={gift}
                                     onClick={() => handleUnwrap(gift.id)}
-                                    canInteract={isMyTurn && !actionsDisabled}
+                                    canInteract={isMyTurn && !actionsDisabled && !isFinalTurn}
                                     actionLabel="Unwrap"
-                                    disabledLabel={actionsDisabled ? "Reconnecting..." : (isMyTurn ? undefined : "Not your turn")}
+                                    disabledLabel={actionsDisabled ? "Reconnecting..." : isFinalTurn ? "Final turn" : (isMyTurn ? undefined : "Not your turn")}
                                 />
                             ))}
                         </div>

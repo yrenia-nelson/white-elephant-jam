@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { GameState } from '../src/gameState';
 import { GameLogic } from '../src/gameLogic';
@@ -317,13 +317,14 @@ describe('GameState Integration', () => {
         };
 
         /**
-         * Helper to get gift ID by description from latest state
+         * Helper to get gift ID by description. Wrapped gift contents are hidden from other players,
+         * so IDs are captured from each giver's own view during the lobby phase.
          */
+        const giftIds = new Map<string, string>();
         const getGiftId = (description: string) => {
-            const state = clients[0].msgs[clients[0].msgs.length - 1].state;
-            const gift = state.gifts.find((g: any) => g.description === description);
-            if (!gift) throw new Error(`Gift not found: ${description}`);
-            return gift.id;
+            const id = giftIds.get(description);
+            if (!id) throw new Error(`Gift not found: ${description}`);
+            return id;
         };
 
         // 1. Connect Players
@@ -351,6 +352,17 @@ describe('GameState Integration', () => {
         }
 
         await waitForState(alice, (state) => state.gifts.length === 5);
+        for (const g of gifts) {
+            const own = await waitForState(g.client, (state) =>
+                state.gifts.some((x: any) => x.submittedById === g.client.id && x.description === g.desc));
+            giftIds.set(g.desc, own.gifts.find((x: any) => x.submittedById === g.client.id).id);
+        }
+
+        // Privacy: other players can't read the contents of wrapped gifts.
+        const bobView = await waitForState(bob, (state) => state.gifts.length === 5);
+        const alicesGiftForBob = bobView.gifts.find((x: any) => x.submittedById === alice.id);
+        expect(alicesGiftForBob.description).toBe('');
+        expect(bobView.gifts.find((x: any) => x.submittedById === bob.id).description).toBe('Scented Candle');
 
         // 3. Start Game (Explicit Turn Order)
         const turnOrder = [alice.id, bob.id, charlie.id, dave.id, eve.id];
@@ -884,5 +896,56 @@ describe('GameState Integration', () => {
         const latest = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(latest.gifts.some((g: any) => g.description === 'Current Socket Gift')).toBe(true);
         expect(latest.gifts.some((g: any) => g.description === 'Old Socket Gift')).toBe(false);
+    });
+    it('answers heartbeats automatically (no wake-up needed)', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-heartbeat'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+        ws.send(JSON.stringify({ type: 'PING' }));
+        await wait(100);
+        expect(msgs).toContainEqual({ type: 'PONG' });
+    });
+
+    it('rebuilds player sessions from socket attachments after hibernation', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-hibernation'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Sleepy' }));
+        await wait(100);
+        const playerId = msgs.find(m => m.type === 'JOINED')?.playerId;
+        expect(playerId).toBeDefined();
+
+        // Simulate the in-memory state being wiped by hibernation, then the wake-up path.
+        await runInDurableObject(stub, async (instance: GameState) => {
+            const anyInstance = instance as any;
+            anyInstance.sessions.clear();
+            anyInstance.restoreSessionsAfterWake();
+            expect(Array.from(anyInstance.sessions.keys())).toEqual([playerId]);
+        });
+
+        // The existing socket can still act as that player.
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Still here' }));
+        await wait(100);
+        const latest = latestState(msgs);
+        expect(latest.gifts.some((g: any) => g.description === 'Still here' && g.submittedById === playerId)).toBe(true);
+    });
+
+    it('router rejects bad game IDs and non-WebSocket requests', async () => {
+        expect((await SELF.fetch('http://localhost/health')).status).toBe(200);
+        expect((await SELF.fetch('http://localhost/ws/game/abc1234')).status).toBe(426);
+        const bad = await SELF.fetch('http://localhost/ws/game/../../x', { headers: { Upgrade: 'websocket' } });
+        expect([400, 404]).toContain(bad.status);
+        const tooLong = await SELF.fetch('http://localhost/ws/game/abcdefghijk', { headers: { Upgrade: 'websocket' } });
+        expect(tooLong.status).toBe(400);
+        const ok = await SELF.fetch('http://localhost/ws/game/ABC1234', { headers: { Upgrade: 'websocket' } });
+        expect(ok.status).toBe(101);
+        ok.webSocket?.accept();
+        ok.webSocket?.close();
     });
 });

@@ -39,4 +39,6 @@ export type GameState = {
     connectedPlayerIds?: string[];
     demoMode?: boolean;
     demoStopReason?: string | null;
+    /** The most recent steal; its victim can't take that gift straight back. */
+    lastSteal?: { giftId: string; victimId: string } | null;
 };

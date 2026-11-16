@@ -58,14 +58,9 @@ function resolveWsUrl(rawGameId: string): string {
         return `${configuredBase.replace(/\/+$/, '')}/ws/game/${gameId}`;
     }
 
+    // Same origin everywhere: in dev/preview Vite proxies /ws to wrangler (see vite.config.js),
+    // and in production the Worker serves both the frontend and /ws/*.
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const { hostname, port } = window.location;
-
-    // Local frontend dev servers usually run on 5173/4173 while backend WS is 8787.
-    if ((hostname === 'localhost' || hostname === '127.0.0.1') && (port === '5173' || port === '4173')) {
-        return `${protocol}//${hostname}:8787/ws/game/${gameId}`;
-    }
-
     return `${protocol}//${window.location.host}/ws/game/${gameId}`;
 }
 

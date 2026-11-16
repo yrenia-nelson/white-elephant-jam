@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { GameLogic, GameStatus } from "./gameLogic";
+import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 
 interface Env {
     GAME_STATE: DurableObjectNamespace<GameState>;
@@ -15,6 +15,7 @@ const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
 const STALE_SESSION_MS = 7 * 60 * 1000;
 const DEMO_BOT_COUNT = 4;
 const DEMO_STEP_DELAY_MS = 2200;
+const DEMO_BOT_STEAL_CHANCE = 0.35;
 const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
     { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
     { name: "Velvet Vixen", gift: "A faux-fur blanket with dramatic pom-poms" },
@@ -38,20 +39,16 @@ const DEMO_HUMAN_GIFT_TEMPLATES = [
     "a tiny trophy for surviving family game night",
 ];
 
-const MAX_PLAYER_NAME_LEN = 24;
+// Heartbeats are answered by the runtime without waking the Durable Object, so idle games
+// can hibernate. The exact request string must match what the client sends.
+const HEARTBEAT_REQUEST = JSON.stringify({ type: "PING" });
+const HEARTBEAT_RESPONSE = JSON.stringify({ type: "PONG" });
 
-function stripControlChars(value: string): string {
-    return value.replace(/[\u0000-\u001f\u007f]/g, "");
-}
-
-function collapseWhitespace(value: string): string {
-    return value.replace(/\s+/g, " ").trim();
-}
-
-function sanitizePlayerName(raw: string): string {
-    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
-    return cleaned.slice(0, MAX_PLAYER_NAME_LEN);
-}
+// Stored on each WebSocket so the player<->socket mapping survives hibernation.
+type SocketAttachment = {
+    playerId: string;
+    joinedAt: number;
+};
 
 type SessionInfo = {
     ws: WebSocket;
@@ -78,6 +75,8 @@ export class GameState extends DurableObject {
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
         this.game = new GameLogic();
+        this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_REQUEST, HEARTBEAT_RESPONSE));
+        this.restoreSessionsAfterWake();
         this.ctx.blockConcurrencyWhile(async () => {
             let stored = await this.ctx.storage.get<any>("game_state");
             const storedExpiresAt = stored?.meta?.expiresAt;
@@ -116,6 +115,34 @@ export class GameState extends DurableObject {
         });
     }
 
+    /**
+     * After hibernation the object is rebuilt from scratch but its WebSockets stay open.
+     * Re-create the in-memory session map from the attachments stored on each socket.
+     */
+    private restoreSessionsAfterWake() {
+        for (const ws of this.ctx.getWebSockets()) {
+            let attachment: SocketAttachment | null = null;
+            try {
+                attachment = ws.deserializeAttachment() as SocketAttachment | null;
+            } catch {
+                attachment = null;
+            }
+            if (!attachment || typeof attachment.playerId !== "string") continue;
+            this.sessions.set(attachment.playerId, { ws, lastSeen: this.socketLastSeen(ws, attachment.joinedAt) });
+        }
+    }
+
+    /** Latest sign of life from a socket: the stored timestamp or the last auto-answered heartbeat. */
+    private socketLastSeen(ws: WebSocket, fallback: number): number {
+        let heartbeatAt = 0;
+        try {
+            heartbeatAt = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+        } catch {
+            heartbeatAt = 0;
+        }
+        return Math.max(fallback, heartbeatAt);
+    }
+
     async fetch(_request: Request): Promise<Response> {
         const webSocketPair = new WebSocketPair();
         const [client, server] = Object.values(webSocketPair);
@@ -135,6 +162,11 @@ export class GameState extends DurableObject {
         } catch (e) {
             console.error("Failed to parse message", e);
         }
+    }
+
+    async webSocketError(ws: WebSocket, error: unknown) {
+        console.warn("WebSocket error:", error);
+        await this.webSocketClose(ws, 1011, "WebSocket error", false);
     }
 
     async webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
@@ -297,9 +329,8 @@ export class GameState extends DurableObject {
         const alreadySubmitted = this.game.gifts.some((gift) => gift.submittedById === humanPlayerId);
         if (alreadySubmitted) return;
 
-        const humanName = this.game.players.get(humanPlayerId)?.name ?? "Player";
         const giftTemplate = this.randomItem(DEMO_HUMAN_GIFT_TEMPLATES);
-        this.game.addGift(`${humanName} brought ${giftTemplate}`, humanPlayerId);
+        this.game.addGift(giftTemplate.charAt(0).toUpperCase() + giftTemplate.slice(1), humanPlayerId);
     }
 
     private startDemo(requesterId: string) {
@@ -402,16 +433,14 @@ export class GameState extends DurableObject {
         if (this.game.status === "FINAL_STEAL") {
             this.game.passFinalSteal(activePlayerId);
         } else if (this.game.status === "PLAYING") {
-            const stealable = this.game.gifts.filter(
-                (gift) => gift.isUnwrapped && gift.ownerId && gift.ownerId !== activePlayerId && gift.stealsLeft > 0
-            );
-            if (stealable.length > 0) {
-                this.game.stealGift(activePlayerId, stealable[0].id);
-            } else {
-                const wrapped = this.game.gifts.find((gift) => !gift.isUnwrapped && !gift.ownerId);
-                if (wrapped) {
-                    this.game.unwrapGift(activePlayerId, wrapped.id);
-                }
+            // Bots mix it up: usually unwrap, sometimes steal a random eligible gift.
+            const stealable = this.game.gifts.filter((gift) => this.game.isStealable(activePlayerId, gift));
+            const wrapped = this.game.gifts.filter((gift) => !gift.isUnwrapped && !gift.ownerId);
+            const wantsToSteal = stealable.length > 0 && (wrapped.length === 0 || Math.random() < DEMO_BOT_STEAL_CHANCE);
+            if (wantsToSteal) {
+                this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
+            } else if (wrapped.length > 0) {
+                this.game.unwrapGift(activePlayerId, this.randomItem(wrapped).id);
             }
         }
 
@@ -491,7 +520,8 @@ export class GameState extends DurableObject {
                             if (this.game.status !== "LOBBY") {
                                 throw new Error("That name is currently connected. Rejoin from your original device or ask an admin to release your seat.");
                             }
-                            const isStale = this.now() - existingSession.lastSeen > STALE_SESSION_MS;
+                            const lastSeen = this.socketLastSeen(existingSession.ws, existingSession.lastSeen);
+                            const isStale = this.now() - lastSeen > STALE_SESSION_MS;
                             if (!isStale) {
                                 throw new Error("That name is already connected in this game. Pick a different name.");
                             }
@@ -523,6 +553,7 @@ export class GameState extends DurableObject {
                         }
                     }
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
+                    ws.serializeAttachment({ playerId, joinedAt: this.now() } satisfies SocketAttachment);
                     ws.send(JSON.stringify({ type: "JOINED", playerId, playerToken }));
                     break;
                 }
@@ -665,28 +696,32 @@ export class GameState extends DurableObject {
         }
     }
 
-    broadcastState() {
-        const state = {
-            ...this.game.getState(),
+    /** State as seen by one player (wrapped gift contents are hidden from everyone but their giver). */
+    stateFor(viewerId: string | null) {
+        return {
+            ...this.game.getState(viewerId),
             connectedPlayerIds: Array.from(this.sessions.keys()),
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
         };
-        const message = JSON.stringify({ type: "STATE_UPDATE", state });
-        console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${state.players.length}`);
+    }
 
-        for (const session of this.sessions.values()) {
+    broadcastState() {
+        console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${this.game.players.size}`);
+
+        for (const [viewerId, session] of this.sessions) {
             try {
-                session.ws.send(message);
+                session.ws.send(JSON.stringify({ type: "STATE_UPDATE", state: this.stateFor(viewerId) }));
             } catch (e) {
                 console.error("Failed to send to a socket", e);
             }
         }
 
         // Handle end transition log
-        if (this.lastStatus !== "ENDED" && state.status === "ENDED") {
+        const status = this.game.status;
+        if (this.lastStatus !== "ENDED" && status === "ENDED") {
             console.log("Game Ended!");
         }
-        this.lastStatus = state.status;
+        this.lastStatus = status;
     }
 }

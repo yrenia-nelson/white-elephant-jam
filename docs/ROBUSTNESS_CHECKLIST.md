@@ -6,7 +6,7 @@
 - [x] No silent auto-join on `?game=` URL load; user must explicitly join.
 - [x] Heartbeat is sent from clients to keep active sessions fresh.
 - [x] Stale session takeover is allowed after timeout.
-- [ ] Rejoin with explicit server-issued player token instead of name matching.
+- [x] Rejoin with explicit server-issued player token instead of name matching.
 
 ## Multi-Tab Footguns
 - [x] Two tabs in same browser can join as distinct players and both take turns.
@@ -21,7 +21,15 @@
 - [x] Full game flows pass for 2/3/5 players.
 - [x] Steal-heavy ("Max Chaos") flow completes and validates final ownership.
 
+## Game Rules & Privacy
+- [x] Wrapped gift contents are only sent to the gift's giver until the gift is opened (or the game ends).
+- [x] No instant steal-backs: a victim can't immediately re-steal the gift just taken from them.
+- [x] Final turn is a swap (or keep) that ends the game; every player finishes with exactly one gift.
+
 ## Network & Reliability
+- [x] Player/socket mapping survives Durable Object hibernation (socket attachments).
+- [x] Heartbeats are answered by the runtime (auto-response) without waking the Durable Object.
+- [x] Router only accepts 7-char game IDs and WebSocket upgrades.
 - [x] Backend handles duplicate join race with deterministic error.
 - [ ] Simulate packet delay/out-of-order client actions.
 - [ ] Simulate rapid reconnect loop from unstable mobile network.
@@ -30,11 +38,11 @@
 
 ## Abuse & Input Hardening
 - [x] Empty join names are rejected server-side.
-- [ ] Enforce max lengths for player names and gift descriptions.
-- [ ] Normalize and dedupe whitespace-only names.
+- [x] Enforce max lengths for player names (24) and gift descriptions (120).
+- [x] Normalize whitespace and reject whitespace-only names.
 - [ ] Add rate limits for high-frequency action spam.
 
 ## Test Mapping
-- Frontend e2e: `/Users/nelson/code/white-elephant-jam/frontend/e2e/game-flow.spec.ts`
-- Backend integration: `/Users/nelson/code/white-elephant-jam/backend/test/integration.test.ts`
-- Core game rules: `/Users/nelson/code/white-elephant-jam/backend/test/gameLogic.test.ts`
+- Frontend e2e: `frontend/e2e/game-flow.spec.ts`, `frontend/e2e/jank.spec.ts`
+- Backend integration: `backend/test/integration.test.ts`
+- Core game rules: `backend/test/gameLogic.test.ts`
