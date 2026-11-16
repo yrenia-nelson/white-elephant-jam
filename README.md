@@ -33,7 +33,8 @@ preview or tunnel hostname, start it with `VITE_ALLOW_ALL_HOSTS=1`.
 ```bash
 npm run test:backend   # Vitest in the Workers runtime (rules + Durable Object integration)
 npm run test:e2e       # Playwright (starts both dev servers if they aren't running)
-npm run lint           # ESLint for the frontend
+npm run lint           # ESLint for the frontend (TypeScript + React rules)
+npm run typecheck      # TypeScript for backend and frontend
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these plus a deploy dry run on every PR.

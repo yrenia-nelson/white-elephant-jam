@@ -1,16 +1,19 @@
-# React + Vite
+# White Elephant Jam: frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite + Tailwind single-page app.
 
-Currently, two official plugins are available:
+- `src/context/GameContext.tsx`: WebSocket connection, reconnects, and game state.
+- `src/components/`: `Landing`, `Lobby`, `GameBoard`, `GiftCard`, `ActivityLog`.
+- `e2e/`: Playwright tests (they start both dev servers if they aren't running).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+npm install
+npm run dev         # http://localhost:5173, proxies /ws to the backend on :8787
+npm run lint
+npm run typecheck
+npm run build       # type-checks, then builds to dist/
+npm run test:e2e
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The app always connects to `/ws/game/:id` on its own origin. Set `VITE_WS_BASE_URL`
+(for example `wss://example.com`) only if the backend lives on a different host.

@@ -7,30 +7,25 @@ import { sanitizeGiftDescription } from '../utils/sanitize';
 
 export const Lobby = () => {
     const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
-    const [giftDesc, setGiftDesc] = useState("");
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
-    if (!gameState) return <div>Loading...</div>;
-    const gameIdRaw = new URLSearchParams(window.location.search).get("game") || "";
-    const gameId = gameIdRaw.trim().toLowerCase();
-    const inviteUrl = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
-    const mySubmittedGift = playerId ? gameState.gifts.find(g => g.submittedById === playerId) : undefined;
-    const myHasSubmittedGift = !!mySubmittedGift;
-    const safeGiftDesc = sanitizeGiftDescription(giftDesc);
-    const savedGiftDesc = sanitizeGiftDescription(mySubmittedGift?.description || "");
-    const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc;
+    const mySubmittedGift = playerId ? gameState?.gifts.find(g => g.submittedById === playerId) : undefined;
+    const myGiftId = mySubmittedGift?.id;
+    const myGiftDescription = mySubmittedGift?.description;
 
-    useEffect(() => {
-        if (mySubmittedGift) {
-            setGiftDesc(mySubmittedGift.description);
-        } else {
-            setGiftDesc("");
-        }
-    }, [mySubmittedGift?.id, mySubmittedGift?.description]);
+    // Keep the input in sync with the saved gift: start from it, and reset whenever the saved
+    // gift changes (saved, retracted, or restored after a reconnect).
+    const savedGiftKey = myGiftId ? `${myGiftId}:${myGiftDescription ?? ""}` : "";
+    const [giftDesc, setGiftDesc] = useState(myGiftDescription ?? "");
+    const [syncedGiftKey, setSyncedGiftKey] = useState(savedGiftKey);
+    if (syncedGiftKey !== savedGiftKey) {
+        setSyncedGiftKey(savedGiftKey);
+        setGiftDesc(myGiftDescription ?? "");
+    }
 
     useEffect(() => {
         return () => {
@@ -40,6 +35,15 @@ export const Lobby = () => {
             }
         };
     }, []);
+
+    if (!gameState) return <div>Loading...</div>;
+    const gameIdRaw = new URLSearchParams(window.location.search).get("game") || "";
+    const gameId = gameIdRaw.trim().toLowerCase();
+    const inviteUrl = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
+    const myHasSubmittedGift = !!mySubmittedGift;
+    const safeGiftDesc = sanitizeGiftDescription(giftDesc);
+    const savedGiftDesc = sanitizeGiftDescription(mySubmittedGift?.description || "");
+    const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc;
 
     const handleSaveGift = () => {
         if (!safeGiftDesc || !hasGiftChanges) return;

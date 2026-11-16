@@ -1,21 +1,22 @@
 export const MAX_PLAYER_NAME_LEN = 24;
 export const MAX_GIFT_DESC_LEN = 120;
 
-function stripControlChars(value: string): string {
-    return value.replace(/[\u0000-\u001f\u007f]/g, "");
-}
+// Control characters plus invisible formatting characters (zero-width space, bidi overrides,
+// byte-order mark) that could make two different names look identical or reorder text.
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 
-function collapseWhitespace(value: string): string {
-    return value.replace(/\s+/g, " ").trim();
+function cleanText(raw: unknown, maxLength: number): string {
+    if (typeof raw !== "string") return "";
+    const cleaned = raw.normalize("NFC").replace(UNSAFE_CHARS, "").replace(/\s+/g, " ").trim();
+    // Cut by whole characters so an emoji is never split in half.
+    return Array.from(cleaned).slice(0, maxLength).join("").trim();
 }
 
 export function sanitizePlayerName(raw: string): string {
-    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
-    return cleaned.slice(0, MAX_PLAYER_NAME_LEN);
+    return cleanText(raw, MAX_PLAYER_NAME_LEN);
 }
 
 export function sanitizeGiftDescription(raw: string): string {
-    const cleaned = collapseWhitespace(stripControlChars(String(raw ?? "")));
-    return cleaned.slice(0, MAX_GIFT_DESC_LEN);
+    return cleanText(raw, MAX_GIFT_DESC_LEN);
 }
-

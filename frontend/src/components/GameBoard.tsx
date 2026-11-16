@@ -12,6 +12,21 @@ export const GameBoard = () => {
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
 
+    useEffect(() => {
+        const el = wrappedRef.current;
+        if (!el) return;
+
+        const obs = new IntersectionObserver(
+            ([entry]) => {
+                setWrappedInView(entry.isIntersecting);
+            },
+            { threshold: 0.15 }
+        );
+
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, []);
+
     if (!gameState) return null;
 
     const isMyTurn = gameState.activePlayerId === playerId;
@@ -69,21 +84,6 @@ export const GameBoard = () => {
     const wrappedGridCols = wrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
     const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
     const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
-
-    useEffect(() => {
-        const el = wrappedRef.current;
-        if (!el) return;
-
-        const obs = new IntersectionObserver(
-            ([entry]) => {
-                setWrappedInView(entry.isIntersecting);
-            },
-            { threshold: 0.15 }
-        );
-
-        obs.observe(el);
-        return () => obs.disconnect();
-    }, []);
 
     if (gameState.status === "ENDED") {
         return (

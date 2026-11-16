@@ -23,7 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npm test
 
   frontend:
@@ -46,7 +46,7 @@ jobs:
       - run: npm run build
         working-directory: frontend
       - name: Check the one-Worker deploy bundle
-        run: npx wrangler deploy --assets ../frontend/dist --dry-run --outdir .wrangler/dry-run
+        run: npm run deploy -- --dry-run --outdir .wrangler/dry-run
         working-directory: backend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend

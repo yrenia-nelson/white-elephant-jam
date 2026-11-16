@@ -489,4 +489,23 @@ describe('GameLogic', () => {
             expect(view.players.every(p => p.hasGift)).toBe(true);
         });
     });
+    describe('text cleaning', () => {
+        it('strips invisible and direction-changing characters from names', () => {
+            game.addPlayer('p1', 'Ali\u200bce\u202e \ufeff');
+            expect(game.players.get('p1')?.name).toBe('Alice');
+        });
+
+        it('never cuts an emoji in half when clamping length', () => {
+            game.addPlayer('p1', '🎁'.repeat(40));
+            const name = game.players.get('p1')!.name;
+            expect(Array.from(name)).toHaveLength(24);
+            expect(name).toBe('🎁'.repeat(24));
+        });
+
+        it('rejects gift descriptions that are not text', () => {
+            game.addPlayer('p1', 'P1');
+            expect(() => game.addGift({ evil: true } as any, 'p1')).toThrow(/cannot be empty/);
+            expect(() => game.addGift(12345 as any, 'p1')).toThrow(/cannot be empty/);
+        });
+    });
 });

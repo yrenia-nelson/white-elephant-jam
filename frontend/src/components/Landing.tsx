@@ -55,7 +55,13 @@ export const Landing = () => {
         const g = normalizeGameId(gRaw);
         return isValidGameId(g) ? g : "";
     });
-    const [validationError, setValidationError] = useState<string | null>(null);
+    const [validationError, setValidationError] = useState<string | null>(() => {
+        // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
+        const gRaw = getGameParamFromSearch(window.location.search);
+        return gRaw && !isValidGameId(normalizeGameId(gRaw))
+            ? "That invite link doesn't look right. Ask the host for a fresh link."
+            : null;
+    });
     const urlGameIdRaw = getGameParamFromSearch(window.location.search);
     const urlGameId = normalizeGameId(urlGameIdRaw);
     const inviteLooksValid = !!urlGameId && isValidGameId(urlGameId);
@@ -124,18 +130,16 @@ export const Landing = () => {
                 // Canonicalize URL to a single lower-case `game` param for consistent sharing/rejoin.
                 window.history.replaceState({}, "", canonicalSearch);
             }
-            setJoinId((prev) => prev || g);
             // Auto-rejoin only if this exact tab was previously in this game (sessionStorage marker).
-            const storedName = name.trim();
+            const storedName = sanitizePlayerName(localStorage.getItem('white_elephant_name') || "");
             const storedToken = localStorage.getItem(`white_elephant_token_${g}`) || "";
             const activeGame = sessionStorage.getItem("white_elephant_active_game") || "";
             if (activeGame === g && storedName && storedToken) {
                 connectRef.current(g, storedName);
             }
         } else if (gRaw) {
-            // If someone followed a busted invite link, don't leave them in a confusing half-state.
+            // Busted invite link: drop it from the URL (the message is set in the initial state above).
             window.history.replaceState({}, "", "/");
-            setValidationError("That invite link doesn't look right. Ask the host for a fresh link.");
         }
     }, []);
 

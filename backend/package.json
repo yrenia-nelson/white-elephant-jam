@@ -3,9 +3,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy --minify",
+    "deploy": "wrangler deploy --minify --assets ../frontend/dist",
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
-    "test": "WRANGLER_LOG_PATH=./.wrangler/logs vitest run"
+    "test": "WRANGLER_LOG_PATH=./.wrangler/logs vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "hono": "^4.13.18"

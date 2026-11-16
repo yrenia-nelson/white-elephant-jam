@@ -2,6 +2,9 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../types';
 import { sanitizePlayerName } from '../utils/sanitize';
 
+/** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
+export type GameAction = { type: string; [key: string]: unknown };
+
 interface GameContextType {
     gameState: GameState | null;
     playerId: string | null;
@@ -10,12 +13,11 @@ interface GameContextType {
     isConnecting: boolean;
     // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
     connect: (gameId: string, name: string) => boolean;
-    joinGame: (name: string) => void;
     createGame: () => Promise<string>;
     startDemoGame: (name: string) => Promise<void>;
     stopDemoGame: () => void;
     leaveGame: () => void;
-    sendAction: (action: any) => void;
+    sendAction: (action: GameAction) => void;
     isConnected: boolean;
     connectionError: string | null;
     actionError: string | null;
@@ -105,8 +107,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
     const reconnectingRef = useRef(false);
-    const pendingActionRef = useRef<any | null>(null);
-    const lastSentActionRef = useRef<any | null>(null);
+    const pendingActionRef = useRef<GameAction | null>(null);
+    const lastSentActionRef = useRef<GameAction | null>(null);
     const lastSentAtRef = useRef<number>(0);
 
     const clearHeartbeat = () => {
@@ -173,6 +175,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         window.addEventListener("popstate", onPopState);
         return () => window.removeEventListener("popstate", onPopState);
+        // resetClientState only touches refs and state setters, so the first render's copy stays valid.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const scheduleReconnect = (reason: string, immediate = false) => {
@@ -197,7 +201,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }, delay);
     };
 
-    const beginResync = (reason: "session" | "close", replayAction?: any) => {
+    const beginResync = (reason: "session" | "close", replayAction?: GameAction | null) => {
         if (replayAction) {
             pendingActionRef.current = replayAction;
         }
@@ -266,7 +270,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // A replaced socket can still deliver late events. Ignore them so an old socket's close
         // can't clobber the state of the connection that replaced it.
         const isCurrent = () => wsRef.current === ws;
-        let lastHeardAt = Date.now();
+        let lastHeardAt = 0;
         let oldestUnansweredPingAt = 0;
 
         ws.onopen = () => {
@@ -415,10 +419,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return generateGameId();
     };
 
-    const joinGame = (_name: string) => {
-        // This is handled in connect for now
-    };
-
     const startDemoGame = async (name: string) => {
         const gameId = await createGame();
         pendingStartDemoRef.current = true;
@@ -441,7 +441,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActionError(null);
     };
 
-    const sendAction = (action: any) => {
+    const sendAction = (action: GameAction) => {
         if (DEBUG_WS) console.log("Sending action:", action, "IsConnected:", isConnected);
         setActionError(null);
         if (!action || typeof action.type !== "string") {
@@ -482,12 +482,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, joinGame, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
             {children}
         </GameContext.Provider>
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook lives next to its provider
 export const useGame = () => {
     const context = useContext(GameContext);
     if (!context) throw new Error("useGame must be used within a GameProvider");
