@@ -784,3 +784,19 @@ test('Mobile game header leave button keeps visible text label', async ({ page }
     await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Leave game' })).toContainText('Leave');
 });
+
+test('Confetti bursts never make the phone page scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Start Demo Mode")');
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+
+    // Demo bots unwrap every couple of seconds, each firing a confetti burst. Sample while they play.
+    let widest = 0;
+    for (let i = 0; i < 40; i++) {
+        widest = Math.max(widest, await page.evaluate(() => document.documentElement.scrollWidth));
+        await page.waitForTimeout(200);
+    }
+    expect(widest).toBeLessThanOrEqual(390);
+});

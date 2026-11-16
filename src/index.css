@@ -47,6 +47,13 @@
 }
 
 @layer base {
+    /* Confetti and shake animations can poke past the screen edge; clip them so phones
+       never get a sideways scroll or zoom-out. `clip` (unlike `hidden`) keeps sticky headers working. */
+    html,
+    body {
+        overflow-x: clip;
+    }
+
     body {
         @apply bg-festive-surface text-gray-900 font-body antialiased;
         background-image:
