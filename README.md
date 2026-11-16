@@ -63,6 +63,23 @@ synthesized with the Web Audio API in `src/audio/sfx.ts` — no audio files. The
 the lobby and game header mutes them; the choice is remembered per browser. Browsers only play
 audio after the first click or key press on the page.
 
+## When people drop out
+
+The exchange always finishes: nobody is kicked out mid-game and no gift is left behind.
+(This borrows Board Game Arena's "zombie player" idea, without its option to abandon the game.)
+
+- **Refreshes and flaky connections**: a device rejoins its own seat automatically.
+- **Stuck turn**: after a minute (sooner if the player is offline), hosts see a prompt to either
+  **let them go last** (they play later) or **auto-play** them (the game opens a gift for them on
+  each of their turns, or keeps on the final turn). Players can also **step away** themselves.
+  Coming back, or pressing **I'm back**, ends auto-play.
+- **Away host**: once a turn has been stuck for 3 minutes, any player gets the same two options.
+  If no host or co-host is connected for 2 minutes, the earliest-joined connected player becomes
+  a stand-in co-host.
+- **Lobby**: hosts can remove a player (and their gift) before the game starts.
+
+Timings live in `shared/protocol.ts`; the server enforces them, the UI only displays them.
+
 ## Demo mode
 
 Start a one-player exhibition game from the landing page with **Start Demo Mode**. Bot players

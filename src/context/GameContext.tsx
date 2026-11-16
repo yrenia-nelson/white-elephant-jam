@@ -390,6 +390,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (event?.code === 4000) {
                 return;
             }
+            // Removed from the lobby by the host: back to the landing page, no reconnect.
+            if (event?.code === 4002) {
+                if (gameIdRef.current) {
+                    try {
+                        localStorage.removeItem(`white_elephant_token_${gameIdRef.current}`);
+                    } catch {
+                        // ignore
+                    }
+                }
+                resetClientState("The host removed you from this game.");
+                return;
+            }
             // If the server replaced our socket (token reclaim), don't auto-fight for the seat.
             if (event?.code === 4001) {
                 const reason = (event as CloseEvent | undefined)?.reason || "";

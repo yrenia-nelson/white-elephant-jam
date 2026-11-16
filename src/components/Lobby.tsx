@@ -79,6 +79,10 @@ export const Lobby = () => {
     const handleToggleCoAdmin = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_CO_ADMIN", targetPlayerId, enabled });
     };
+    const handleRemovePlayer = (targetPlayerId: string, name: string) => {
+        if (!window.confirm(`Remove ${name} and their gift from the game?`)) return;
+        sendAction({ type: "REMOVE_PLAYER", targetPlayerId });
+    };
     const handleReleaseSeat = (targetPlayerId: string) => {
         sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
@@ -487,6 +491,19 @@ export const Lobby = () => {
                                                     }`}
                                             >
                                                 Release Seat
+                                            </button>
+                                        )}
+                                        {canManage && p.id !== playerId && !p.isAdmin && !p.isBot && (
+                                            <button
+                                                onClick={() => handleRemovePlayer(p.id, p.name)}
+                                                disabled={actionsDisabled}
+                                                data-testid="remove-player"
+                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
+                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+                                                    : "border-gray-300 text-gray-600 hover:bg-gray-100"
+                                                    }`}
+                                            >
+                                                Remove
                                             </button>
                                         )}
                                         <AnimatePresence>

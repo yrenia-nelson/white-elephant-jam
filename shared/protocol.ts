@@ -9,6 +9,8 @@ export type Player = {
     hasGift?: boolean;
     isAdmin?: boolean;
     isCoAdmin?: boolean;
+    /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
+    autoPlay?: boolean;
 };
 
 export type Gift = {
@@ -47,7 +49,11 @@ export type GameEventType =
     | "CO_ADMIN_UPDATED"
     | "SEAT_RELEASED"
     | "DEMO_STARTED"
-    | "DEMO_STOPPED";
+    | "DEMO_STOPPED"
+    | "TURN_DEFERRED"
+    | "AUTO_PLAY"
+    | "PLAYER_REMOVED"
+    | "STAND_IN_HOST";
 
 export type LastSteal = {
     giftId: string;
@@ -70,7 +76,18 @@ export type GameState = {
     demoStopReason?: string | null;
     /** The most recent steal; its victim can't take that gift straight back. */
     lastSteal?: LastSteal | null;
+    /** When the current turn began (server clock). */
+    turnStartedAt?: number | null;
+    /** Server clock when this update was sent, so clients can correct for clock skew. */
+    serverNow?: number;
 };
+
+/** A host gets a "this turn is stuck" prompt after this long. */
+export const STALL_PROMPT_MS = 60_000;
+/** After this long on one turn, any player can move it along (so an away host can't stall the game). */
+export const ANYONE_CAN_NUDGE_MS = 180_000;
+/** With every host offline this long, a connected player is made a stand-in host. */
+export const STAND_IN_HOST_AFTER_MS = 120_000;
 
 /** Messages the server sends. */
 export type ServerMessage =
@@ -78,3 +95,5 @@ export type ServerMessage =
     | { type: "JOINED"; playerId: string; playerToken: string }
     | { type: "ERROR"; message: string }
     | { type: "PONG" };
+/** How long an auto-played player's turn waits before the game moves for them (so people can follow along). */
+export const AUTO_PLAY_DELAY_MS = 2_000;

@@ -3,6 +3,8 @@ import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
+import { PlayerRow } from './PlayerRow';
+import { AutoPlayNotice, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
@@ -61,8 +63,11 @@ export const GameBoard = () => {
         sendAction({ type: "PASS" });
     };
 
-    const handleForceNextTurn = () => {
-        sendAction({ type: "FORCE_NEXT_TURN" });
+    const handleDeferTurn = () => {
+        sendAction({ type: "DEFER_TURN" });
+    };
+    const handleSetAutoPlay = (targetPlayerId: string, enabled: boolean) => {
+        sendAction({ type: "SET_AUTO_PLAY", targetPlayerId, enabled });
     };
 
     const handleForceEndGame = () => {
@@ -259,14 +264,15 @@ export const GameBoard = () => {
                         {hostToolsOpen && (
                             <>
                                 <button
-                                    onClick={handleForceNextTurn}
-                                    disabled={actionsDisabled}
-                                    className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled
+                                    onClick={handleDeferTurn}
+                                    disabled={actionsDisabled || isFinalTurn}
+                                    title="The current player goes to the back of the line and plays later."
+                                    className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled || isFinalTurn
                                         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
                                         : "border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
                                         }`}
                                 >
-                                    Force Next Turn
+                                    Let current player go last
                                 </button>
                                 <button
                                     onClick={handleForceEndGame}
@@ -301,6 +307,19 @@ export const GameBoard = () => {
                         </p>
                     </div>
                 )}
+                <StuckTurnBanner
+                    gameState={gameState}
+                    playerId={playerId}
+                    canManage={canManage}
+                    actionsDisabled={actionsDisabled}
+                    sendAction={sendAction}
+                />
+                <AutoPlayNotice
+                    gameState={gameState}
+                    playerId={playerId}
+                    actionsDisabled={actionsDisabled}
+                    sendAction={sendAction}
+                />
                 {isMyTurn && isFinalTurn && (
                     <div className="max-w-7xl mx-auto mt-3">
                         <p className="text-xs font-bold text-festive-red-dark bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
@@ -478,50 +497,20 @@ export const GameBoard = () => {
                         <div className="lg:hidden">
                             {sidebarTab === "players" ? (
                                 <div data-testid="sidebar-panel-players" className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
-                                    {gameState.turnOrder.map((pid, idx) => {
-                                        const p = gameState.players.find(pl => pl.id === pid);
-                                        const isActive = pid === gameState.activePlayerId;
-                                        const isMe = pid === playerId;
-                                        return (
-                                            <div
-                                                key={pid}
-                                                className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive
-                                                    ? "bg-festive-gold/5 border-festive-gold shadow-sm"
-                                                    : "border-transparent text-gray-400"
-                                                    }`}
-                                            >
-                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-offset-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
-                                                    }`}>
-                                                    {idx + 1}
-                                                </div>
-                                        <div className="flex-1">
-                                            <span className={`font-bold block min-w-0 truncate ${isActive ? "text-gray-800" : ""}`}>
-                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                            </span>
-                                            {p?.isBot && (
-                                                <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
-                                            )}
-                                            {!p?.isBot && (
-                                                        <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
-                                                            {connectedPlayers.has(pid) ? "Online" : "Offline"}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                                {canManage && !isMe && connectedPlayers.has(pid) && (
-                                                    <button
-                                                        onClick={() => handleReleaseSeat(pid)}
-                                                        disabled={actionsDisabled}
-                                                        className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
-                                                            ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                                            : "border-festive-red/30 text-festive-red hover:bg-festive-red/10"
-                                                            }`}
-                                                    >
-                                                        Release Seat
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                    {gameState.turnOrder.map((pid, idx) => (
+                                <PlayerRow
+                                    key={pid}
+                                    player={gameState.players.find(pl => pl.id === pid)}
+                                    position={idx + 1}
+                                    isActive={pid === gameState.activePlayerId}
+                                    isMe={pid === playerId}
+                                    isOnline={connectedPlayers.has(pid)}
+                                    canManage={canManage}
+                                    actionsDisabled={actionsDisabled}
+                                    onReleaseSeat={handleReleaseSeat}
+                                    onSetAutoPlay={handleSetAutoPlay}
+                                />
+                            ))}
                                 </div>
                             ) : (
                                 <div data-testid="sidebar-panel-log">
@@ -532,50 +521,20 @@ export const GameBoard = () => {
 
                         <div className="hidden lg:block">
                         <div className="space-y-3">
-                            {gameState.turnOrder.map((pid, idx) => {
-                                const p = gameState.players.find(pl => pl.id === pid);
-                                const isActive = pid === gameState.activePlayerId;
-                                const isMe = pid === playerId;
-                                return (
-                                    <div
-                                        key={pid}
-                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive
-                                            ? "bg-festive-gold/5 border-festive-gold shadow-sm scale-105"
-                                            : "border-transparent text-gray-400"
-                                            }`}
-                                    >
-                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-offset-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
-                                            }`}>
-                                            {idx + 1}
-                                        </div>
-                                        <div className="flex-1">
-                                            <span className={`font-bold block min-w-0 truncate ${isActive ? "text-gray-800" : ""}`}>
-                                                {p?.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(YOU)</span>}
-                                            </span>
-                                            {p?.isBot && (
-                                                <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
-                                            )}
-                                            {!p?.isBot && (
-                                            <p className={`text-[10px] font-bold uppercase ${connectedPlayers.has(pid) ? "text-festive-green" : "text-gray-400"}`}>
-                                                {connectedPlayers.has(pid) ? "Online" : "Offline"}
-                                            </p>
-                                        )}
-                                    </div>
-                                        {canManage && !isMe && connectedPlayers.has(pid) && (
-                                            <button
-                                                onClick={() => handleReleaseSeat(pid)}
-                                                disabled={actionsDisabled}
-                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
-                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                                    : "border-festive-red/30 text-festive-red hover:bg-festive-red/10"
-                                                    }`}
-                                            >
-                                                Release Seat
-                                            </button>
-                                        )}
-                                    </div>
-                                );
-                            })}
+                            {gameState.turnOrder.map((pid, idx) => (
+                                <PlayerRow
+                                    key={pid}
+                                    player={gameState.players.find(pl => pl.id === pid)}
+                                    position={idx + 1}
+                                    isActive={pid === gameState.activePlayerId}
+                                    isMe={pid === playerId}
+                                    isOnline={connectedPlayers.has(pid)}
+                                    canManage={canManage}
+                                    actionsDisabled={actionsDisabled}
+                                    growWhenActive onReleaseSeat={handleReleaseSeat}
+                                    onSetAutoPlay={handleSetAutoPlay}
+                                />
+                            ))}
                         </div>
                         </div>
                     </div>

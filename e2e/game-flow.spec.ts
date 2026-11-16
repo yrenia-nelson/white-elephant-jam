@@ -445,9 +445,9 @@ test.describe('White Elephant Game Flow', () => {
             await expect(guestPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
-            await expect(hostPage.getByRole('button', { name: 'Force Next Turn' })).toBeVisible();
+            await expect(hostPage.getByRole('button', { name: 'Let current player go last' })).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'End Game' })).toBeVisible();
-            await expect(guestPage.getByRole('button', { name: 'Force Next Turn' })).toHaveCount(0);
+            await expect(guestPage.getByRole('button', { name: 'Let current player go last' })).toHaveCount(0);
             await expect(guestPage.getByRole('button', { name: 'End Game' })).toHaveCount(0);
         } finally {
             await closeContexts(contexts);
@@ -525,7 +525,7 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
-    test('Admin force-next-turn rotates active player', async ({ browser }) => {
+    test('Admin can let the current player go last', async ({ browser }) => {
         const playerNames = ['Maker', 'Guest'];
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
         const [hostPage, guestPage] = pages;
@@ -537,7 +537,7 @@ test.describe('White Elephant Game Flow', () => {
 
             const firstActive = await getActiveTurnPage(pages);
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
-            await hostPage.getByRole('button', { name: 'Force Next Turn' }).click();
+            await hostPage.getByRole('button', { name: 'Let current player go last' }).click();
             const firstActiveIndex = pages.indexOf(firstActive);
             await expect
                 .poll(async () => {

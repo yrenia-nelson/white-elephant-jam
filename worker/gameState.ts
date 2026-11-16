@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 
@@ -78,6 +79,8 @@ export class GameState extends DurableObject<Env> {
     demoStopReason: string | null = null;
     lastActivityAt: number = 0;
     expiresAt: number = 0;
+    /** Since when no host or co-host has been connected (null while one is). */
+    hostsAwaySince: number | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -103,6 +106,7 @@ export class GameState extends DurableObject<Env> {
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
+                    this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
                     const meta = stored.meta as PersistedMeta | undefined;
                     if (meta && typeof meta.lastActivityAt === "number" && typeof meta.expiresAt === "number") {
                         this.lastActivityAt = meta.lastActivityAt;
@@ -243,8 +247,9 @@ export class GameState extends DurableObject<Env> {
             }
         }
 
-        // Demo bots pause on their own while no human is connected (see shouldDriveDemoBots)
+        // Demo bots pause on their own while no human is connected (see shouldDriveAutoTurn)
         // and resume when someone rejoins.
+        await this.checkHostPresence();
         this.broadcastState();
     }
 
@@ -263,12 +268,44 @@ export class GameState extends DurableObject<Env> {
             await this.persistMeta();
         }
 
-        if (this.shouldDriveDemoBots()) {
-            await this.runDemoTurnFromAlarm();
+        if (await this.checkHostPresence()) {
+            this.broadcastState();
+        }
+
+        if (this.shouldDriveAutoTurn()) {
+            await this.runAutoTurnFromAlarm();
             return;
         }
 
         await this.scheduleAlarm();
+    }
+
+    /**
+     * If no host or co-host has been connected for a while, a connected player becomes a stand-in
+     * host so the lobby can still start and someone can manage the game. Returns true if it promoted someone.
+     */
+    private async checkHostPresence(): Promise<boolean> {
+        const now = this.now();
+        const connectedHumans = Array.from(this.game.players.keys())
+            .filter((id) => this.sessions.has(id) && !this.isBotPlayer(id));
+        const hostConnected = connectedHumans.some((id) => this.game.canManage(id));
+        const previous = this.hostsAwaySince;
+        if (hostConnected || connectedHumans.length === 0 || this.game.status === "ENDED") {
+            this.hostsAwaySince = null;
+        } else if (this.hostsAwaySince === null) {
+            this.hostsAwaySince = now;
+        } else if (now - this.hostsAwaySince >= STAND_IN_HOST_AFTER_MS) {
+            // The player who joined earliest (and is here) stands in.
+            this.game.promoteStandInHost(connectedHumans[0]);
+            this.hostsAwaySince = null;
+            await this.persistState();
+            return true;
+        }
+        if (previous !== this.hostsAwaySince) {
+            await this.persistMeta();
+            await this.scheduleAlarm();
+        }
+        return false;
     }
 
     private now(): number {
@@ -279,19 +316,26 @@ export class GameState extends DurableObject<Env> {
         return this.game.status === "ENDED" ? ENDED_GAME_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
     }
 
-    private shouldDriveDemoBots(): boolean {
-        if (!this.demoMode) return false;
+    /** True when the game should move for the active player: a demo bot, or a player on auto-play. */
+    private shouldDriveAutoTurn(): boolean {
         if (!this.hasConnectedHumanSession()) return false;
         if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") return false;
-        return this.isBotPlayer(this.game.activePlayerId);
+        const active = this.game.activePlayerId ? this.game.players.get(this.game.activePlayerId) : undefined;
+        if (!active) return false;
+        return (this.demoMode && !!active.isBot) || !!active.autoPlay;
     }
 
     private async scheduleAlarm() {
-        // Single DO alarm drives BOTH demo autoplay and TTL expiry.
+        // A single DO alarm drives auto-play turns (demo bots, away players), the stand-in host
+        // check and TTL expiry.
         const now = this.now();
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
-        const demoAt = this.shouldDriveDemoBots() ? now + DEMO_STEP_DELAY_MS : null;
-        const next = demoAt !== null ? Math.min(demoAt, expiryAt) : expiryAt;
+        const candidates = [expiryAt];
+        if (this.shouldDriveAutoTurn()) {
+            candidates.push(now + (this.isBotPlayer(this.game.activePlayerId) ? DEMO_STEP_DELAY_MS : AUTO_PLAY_DELAY_MS));
+        }
+        if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
+        const next = Math.min(...candidates);
         // Never schedule in the past: a past alarm fires immediately and can spin.
         await this.ctx.storage.setAlarm(Math.max(next, now + MIN_ALARM_DELAY_MS));
     }
@@ -317,6 +361,7 @@ export class GameState extends DurableObject<Env> {
         this.releasedSeatIds.clear();
         this.demoMode = false;
         this.demoStopReason = null;
+        this.hostsAwaySince = null;
         this.lastStatus = "LOBBY";
         this.lastActivePlayerId = null;
         this.lastActivityAt = 0;
@@ -462,6 +507,7 @@ export class GameState extends DurableObject<Env> {
             releasedSeatIds: Array.from(this.releasedSeatIds),
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
+            hostsAwaySince: this.hostsAwaySince,
             meta: {
                 lastActivityAt: this.lastActivityAt,
                 expiresAt: this.expiresAt,
@@ -484,21 +530,18 @@ export class GameState extends DurableObject<Env> {
         await this.scheduleAlarm();
     }
 
-    private async runDemoTurnFromAlarm() {
-        if (!this.demoMode) return;
-        if (!this.hasConnectedHumanSession()) {
-            // Paused: nobody is watching. Resumes when a human rejoins.
+    private async runAutoTurnFromAlarm() {
+        const activePlayerId = this.game.activePlayerId;
+        if (!this.shouldDriveAutoTurn() || !activePlayerId) {
+            // Paused (nobody is watching) or nothing to do: resumes when someone rejoins or acts.
             await this.scheduleAlarm();
             return;
         }
 
-        const activePlayerId = this.game.activePlayerId;
-        if (!this.isBotPlayer(activePlayerId) || !activePlayerId) {
-            await this.ctx.storage.deleteAlarm();
-            return;
-        }
-
-        if (this.game.status === "FINAL_STEAL") {
+        if (!this.isBotPlayer(activePlayerId)) {
+            // Away player: open a gift for them (or keep, on the final turn).
+            this.game.playForActivePlayer();
+        } else if (this.game.status === "FINAL_STEAL") {
             this.game.passFinalSteal(activePlayerId);
         } else if (this.game.status === "PLAYING") {
             // Bots mix it up: usually unwrap, sometimes steal a random eligible gift.
@@ -532,6 +575,9 @@ export class GameState extends DurableObject<Env> {
                 "SET_CO_ADMIN",
                 "RELEASE_SEAT",
                 "FORCE_NEXT_TURN",
+                "DEFER_TURN",
+                "SET_AUTO_PLAY",
+                "REMOVE_PLAYER",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -639,6 +685,11 @@ export class GameState extends DurableObject<Env> {
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
                     ws.serializeAttachment({ playerId, joinedAt: this.now() } satisfies SocketAttachment);
                     this.send(ws, { type: "JOINED", playerId, playerToken });
+                    if (this.game.players.get(playerId)?.autoPlay) {
+                        // Welcome back: they play their own turns again.
+                        this.game.setAutoPlay(playerId, playerId, false);
+                    }
+                    await this.checkHostPresence();
                     break;
                 }
                 case "PING":
@@ -724,6 +775,37 @@ export class GameState extends DurableObject<Env> {
                         this.game.forceAdvanceTurn(playerId);
                     }
                     break;
+                case "DEFER_TURN":
+                    if (playerId) {
+                        this.game.deferTurn(playerId, this.turnIsStuck());
+                    }
+                    break;
+                case "SET_AUTO_PLAY":
+                    if (playerId) {
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
+                        this.game.setAutoPlay(playerId, targetPlayerId, !!action.enabled, this.turnIsStuck());
+                    }
+                    break;
+                case "REMOVE_PLAYER":
+                    if (playerId) {
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
+                        if (this.isBotPlayer(targetPlayerId)) {
+                            throw new Error("Bots can't be removed");
+                        }
+                        this.game.removePlayer(playerId, targetPlayerId);
+                        this.playerTokens.delete(targetPlayerId);
+                        this.releasedSeatIds.delete(targetPlayerId);
+                        const targetSession = this.sessions.get(targetPlayerId);
+                        if (targetSession) {
+                            this.sessions.delete(targetPlayerId);
+                            try {
+                                targetSession.ws.close(4002, "Removed by host");
+                            } catch {
+                                // Ignore close errors.
+                            }
+                        }
+                    }
+                    break;
                 case "FORCE_END_GAME":
                     if (playerId) {
                         this.game.forceEndGame(playerId);
@@ -794,6 +876,12 @@ export class GameState extends DurableObject<Env> {
         }
     }
 
+    /** A turn stuck this long can be moved along by any player, so an away host can't stall the game. */
+    private turnIsStuck(): boolean {
+        const startedAt = this.game.turnStartedAt;
+        return startedAt !== null && this.now() - startedAt >= ANYONE_CAN_NUDGE_MS;
+    }
+
     private send(ws: WebSocket, message: ServerMessage) {
         ws.send(JSON.stringify(message));
     }
@@ -803,6 +891,7 @@ export class GameState extends DurableObject<Env> {
         return {
             ...this.game.getState(viewerId),
             connectedPlayerIds: Array.from(this.sessions.keys()),
+            serverNow: this.now(),
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
         };

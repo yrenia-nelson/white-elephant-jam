@@ -257,8 +257,9 @@ describe('GameLogic', () => {
 
         game.forceAdvanceTurn('p1');
 
+        // "Force next turn" now means "let them go last": p1 still gets a turn later.
         expect(game.activePlayerId).toBe('p2');
-        expect(game.currentPlayerIndex).toBe(1);
+        expect(game.turnOrder).toEqual(['p2', 'p1']);
     });
 
     it('should ignore duplicate force-end calls after game is already ended', () => {

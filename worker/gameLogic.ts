@@ -5,7 +5,7 @@ export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
 export { sanitizePlayerName };
 
 /** A player as stored on the server (the public view adds hasGift/isAdmin/isCoAdmin). */
-export type Player = Pick<PublicPlayer, "id" | "name" | "isBot">;
+export type Player = Pick<PublicPlayer, "id" | "name" | "isBot" | "autoPlay">;
 
 function shuffled<T>(items: T[]): T[] {
     const out = [...items];
@@ -28,7 +28,16 @@ export class GameLogic {
     currentPlayerIndex: number = 0;
     activePlayerId: string | null = null;
     lastSteal: LastSteal | null = null;
+    /** When the current turn began; drives the host's "this turn is stuck" tools. */
+    turnStartedAt: number | null = null;
     private readonly maxEvents = 250;
+
+    private setActive(playerId: string | null) {
+        if (playerId !== this.activePlayerId || playerId === null) {
+            this.turnStartedAt = playerId ? Date.now() : null;
+        }
+        this.activePlayerId = playerId;
+    }
 
     // Helper to generate UUIDs, can be overridden for testing if needed
     generateId(): string {
@@ -145,6 +154,14 @@ export class GameLogic {
         }
     }
 
+    /** Gives a player co-host powers because no host is around (see GameState.checkHostPresence). */
+    promoteStandInHost(playerId: string) {
+        if (!this.players.has(playerId) || this.isAdminLike(playerId)) return;
+        this.coAdminIds.add(playerId);
+        const name = this.players.get(playerId)?.name ?? "A player";
+        this.recordEvent("STAND_IN_HOST", `The host is away, so ${name} is standing in as host.`, playerId);
+    }
+
     startGame(customOrder?: string[], requesterId?: string, force = false) {
         if (this.status !== "LOBBY") return;
         if (requesterId && !this.isAdminLike(requesterId)) {
@@ -194,31 +211,105 @@ export class GameLogic {
         }
     }
 
+    /**
+     * Older "Force Next Turn" action. It used to drop the player for good (they never got a gift);
+     * now it means "move them to the back", or "keep for them" on the final turn.
+     */
     forceAdvanceTurn(requesterId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can advance turns");
-        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
-        if (this.status === "PLAYING") {
-            const activeIndex = this.activePlayerId ? this.turnOrder.indexOf(this.activePlayerId) : -1;
-            if (activeIndex >= 0) {
-                this.currentPlayerIndex = activeIndex + 1;
-            } else {
-                this.currentPlayerIndex += 1;
-            }
-        }
-        const requesterName = this.players.get(requesterId)?.name ?? "A player";
-        this.recordEvent("FORCED_NEXT_TURN", `${requesterName} forced the game to the next turn.`, requesterId);
-        this.lastSteal = null;
-        this.advanceTurn();
+        if (this.status === "FINAL_STEAL") this.playForActivePlayer();
+        else this.deferTurn(requesterId);
     }
 
     forceEndGame(requesterId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can end the game");
         if (this.status === "ENDED") return;
         this.status = "ENDED";
-        this.activePlayerId = null;
+        this.setActive(null);
         this.lastSteal = null;
         const requesterName = this.players.get(requesterId)?.name ?? "A player";
         this.recordEvent("FORCED_END_GAME", `${requesterName} force-ended the game.`, requesterId);
+    }
+
+    /**
+     * Host tool for a stuck turn: the active player goes to the back of the line and plays later.
+     * `override` lets a non-host do it once a turn has been stuck long enough (an away host).
+     */
+    deferTurn(requesterId: string, override = false) {
+        if (!override && !this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can move a turn along");
+        if (this.status === "FINAL_STEAL") throw new Error("Cannot move the final turn to the back. Pick for them or remove them instead.");
+        if (this.status !== "PLAYING" || !this.activePlayerId) return;
+        const deferredId = this.activePlayerId;
+        const index = this.turnOrder.indexOf(deferredId);
+        if (index < 0) return;
+        this.turnOrder.splice(index, 1);
+        if (index < this.currentPlayerIndex) this.currentPlayerIndex--;
+        this.turnOrder.push(deferredId);
+        this.lastSteal = null;
+        const requesterName = this.players.get(requesterId)?.name ?? "A player";
+        const deferredName = this.players.get(deferredId)?.name ?? "A player";
+        this.recordEvent("TURN_DEFERRED", `${requesterName} moved ${deferredName} to the back of the line.`, requesterId);
+        this.setActive(null);
+        this.advanceTurn();
+    }
+
+    /**
+     * Makes a move for the active player: opens a random wrapped gift (or steals, if none are left),
+     * or keeps on the final turn. Used for players on auto-play.
+     */
+    playForActivePlayer() {
+        const targetId = this.activePlayerId;
+        if (!targetId || (this.status !== "PLAYING" && this.status !== "FINAL_STEAL")) return;
+        if (this.status === "FINAL_STEAL") {
+            this.passFinalSteal(targetId);
+            return;
+        }
+        const wrapped = this.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+        if (wrapped.length > 0) {
+            this.unwrapGift(targetId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
+            return;
+        }
+        const stealable = this.gifts.filter(g => this.isStealable(targetId, g));
+        if (stealable.length > 0) {
+            this.stealGift(targetId, stealable[Math.floor(Math.random() * stealable.length)].id);
+        }
+    }
+
+    /**
+     * Puts a player on (or takes them off) auto-play. They stay in the game and get a gift; the game
+     * just moves for them. Hosts can do this for anyone; with `override` (the turn has been stuck
+     * a long time) any player can do it for the player whose turn it is.
+     */
+    setAutoPlay(requesterId: string, targetId: string, enabled: boolean, override = false) {
+        const target = this.players.get(targetId);
+        if (!target) throw new Error("Player not found");
+        const isSelf = requesterId === targetId;
+        if (!isSelf && !this.isAdminLike(requesterId) && !(override && targetId === this.activePlayerId)) {
+            throw new Error("Only admin or co-admin can do that");
+        }
+        if (this.status === "ENDED") return;
+        if (!!target.autoPlay === enabled) return;
+        if (enabled) target.autoPlay = true;
+        else delete target.autoPlay;
+        const requesterName = this.players.get(requesterId)?.name ?? "A player";
+        this.recordEvent("AUTO_PLAY", enabled
+            ? `${requesterName} set ${isSelf ? "themselves" : target.name} to auto-play.`
+            : `${target.name} is back and playing again.`, requesterId);
+    }
+
+    /** Lobby only (like kicking someone from a table before it starts): the player and their gift are removed. */
+    removePlayer(requesterId: string, targetId: string) {
+        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can remove players");
+        if (this.status !== "LOBBY") throw new Error("Cannot remove players once the game has started. Use auto-play instead.");
+        const target = this.players.get(targetId);
+        if (!target) throw new Error("Player not found");
+        if (targetId === requesterId) throw new Error("You cannot remove yourself");
+        if (targetId === this.adminId) throw new Error("The host can't be removed");
+        const requesterName = this.players.get(requesterId)?.name ?? "Admin";
+        this.coAdminIds.delete(targetId);
+        this.players.delete(targetId);
+        this.gifts = this.gifts.filter(g => g.submittedById !== targetId);
+        this.recordEvent("PLAYER_REMOVED", `${requesterName} removed ${target.name}.`, requesterId);
     }
 
     unwrapGift(playerId: string, giftId: string) {
@@ -276,7 +367,7 @@ export class GameLogic {
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
             this.status = "ENDED";
-            this.activePlayerId = null;
+            this.setActive(null);
             this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId);
             return;
         }
@@ -287,7 +378,7 @@ export class GameLogic {
         this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
 
         // The victim goes next (out of the normal turn order).
-        this.activePlayerId = victimId;
+        this.setActive(victimId);
         if (!this.hasLegalMove(victimId)) {
             // Nothing else to do (no wrapped gifts, nothing else stealable): waive the steal-back block.
             this.lastSteal = null;
@@ -313,7 +404,7 @@ export class GameLogic {
             const hasGift = this.gifts.some(g => g.ownerId === scheduledPlayerId);
             if (!hasGift && this.hasLegalMove(scheduledPlayerId)) {
                 this.currentPlayerIndex = i;
-                this.activePlayerId = scheduledPlayerId;
+                this.setActive(scheduledPlayerId);
                 return;
             }
         }
@@ -323,12 +414,12 @@ export class GameLogic {
         const firstPlayerId = this.turnOrder[0];
         if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
             this.status = "FINAL_STEAL";
-            this.activePlayerId = firstPlayerId;
+            this.setActive(firstPlayerId);
             return;
         }
 
         this.status = "ENDED";
-        this.activePlayerId = null;
+        this.setActive(null);
     }
 
     passFinalSteal(playerId: string) {
@@ -338,7 +429,7 @@ export class GameLogic {
         // The first player chooses to keep their gift.
         this.status = "ENDED";
         this.lastSteal = null;
-        this.activePlayerId = null;
+        this.setActive(null);
         const playerName = this.players.get(playerId)?.name ?? "A player";
         this.recordEvent("PASSED_FINAL", `${playerName} kept their gift and ended the game.`, playerId);
     }
@@ -379,7 +470,8 @@ export class GameLogic {
             currentPlayerIndex: this.currentPlayerIndex,
             adminId: this.adminId,
             coAdminIds: Array.from(this.coAdminIds),
-            lastSteal: this.lastSteal
+            lastSteal: this.lastSteal,
+            turnStartedAt: this.turnStartedAt,
         };
     }
 
@@ -396,6 +488,7 @@ export class GameLogic {
             adminId: this.adminId,
             coAdminIds: Array.from(this.coAdminIds),
             lastSteal: this.lastSteal,
+            turnStartedAt: this.turnStartedAt,
         };
     }
 
@@ -412,7 +505,8 @@ export class GameLogic {
                     return [id, {
                         id,
                         name: safeName,
-                        ...(rawPlayer.isBot ? { isBot: true } : {})
+                        ...(rawPlayer.isBot ? { isBot: true } : {}),
+                        ...(rawPlayer.autoPlay ? { autoPlay: true } : {})
                     } satisfies Player] as const;
                 })
         );
@@ -436,6 +530,7 @@ export class GameLogic {
         this.adminId = typeof source.adminId === "string" && this.players.has(source.adminId)
             ? source.adminId
             : (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
+        this.turnStartedAt = typeof source.turnStartedAt === "number" && this.activePlayerId ? source.turnStartedAt : (this.activePlayerId ? Date.now() : null);
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
             ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }
