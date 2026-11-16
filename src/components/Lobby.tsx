@@ -129,6 +129,7 @@ export const Lobby = () => {
 
     const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
     const canManage = isAdmin || isCoAdmin;
+    const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     // Force start still needs at least one gift to play with.
@@ -493,7 +494,7 @@ export const Lobby = () => {
                                                 {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
                                             </button>
                                         )}
-                                        {canManage && p.id !== playerId && !p.isAdmin && !p.isBot && (
+                                        {canLink && p.id !== playerId && !p.isAdmin && !p.isBot && (
                                             <button
                                                 onClick={() => requestSeatLink(p.id)}
                                                 disabled={actionsDisabled}

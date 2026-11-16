@@ -325,6 +325,10 @@ describe('drop-out recovery (server)', () => {
         const s = latest(bob.msgs);
         expect(s.coAdminIds).toEqual([bob.id]); // Bob joined before Cat
         expect(s.events.at(-1).type).toBe('STAND_IN_HOST');
+        // A stand-in can keep the game going but can't get other people's personal links.
+        bob.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: s.players.find((p: any) => p.name === 'Cat').id }));
+        await wait(60);
+        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/co-host they picked/);
     });
 
     it('the host can remove a lobby player, who is disconnected and cannot sneak back with the old token', async () => {

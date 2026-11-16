@@ -93,6 +93,7 @@ export const GameBoard = () => {
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
+    const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const isFinalTurn = gameState.status === "FINAL_STEAL";
     const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
@@ -564,6 +565,7 @@ export const GameBoard = () => {
                                     isMe={pid === playerId}
                                     isOnline={connectedPlayers.has(pid)}
                                     canManage={canManage}
+                                    canLink={canLink}
                                     actionsDisabled={actionsDisabled}
                                     onSeatLink={requestSeatLink}
                                     onSetAutoPlay={handleSetAutoPlay}
@@ -588,6 +590,7 @@ export const GameBoard = () => {
                                     isMe={pid === playerId}
                                     isOnline={connectedPlayers.has(pid)}
                                     canManage={canManage}
+                                    canLink={canLink}
                                     actionsDisabled={actionsDisabled}
                                     growWhenActive onSeatLink={requestSeatLink}
                                     onSetAutoPlay={handleSetAutoPlay}

@@ -7,6 +7,8 @@ type Props = {
     isMe: boolean;
     isOnline: boolean;
     canManage: boolean;
+    /** May get other players' personal links (the host, or a co-host the host picked). */
+    canLink: boolean;
     actionsDisabled: boolean;
     /** Desktop rows grow a little when it's their turn. */
     growWhenActive?: boolean;
@@ -24,7 +26,7 @@ const smallButton = (disabled: boolean, tone: "red" | "sky") =>
     }`;
 
 /** One row of the in-game "Player Rotation" list. */
-export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, actionsDisabled, growWhenActive, onSeatLink, onSetAutoPlay }: Props) => {
+export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, canLink, actionsDisabled, growWhenActive, onSeatLink, onSetAutoPlay }: Props) => {
     if (!player) return null;
     const isHuman = !player.isBot;
     return (
@@ -80,7 +82,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         {player.autoPlay ? "Mark back" : "Mark away"}
                     </button>
                 )}
-                {isHuman && (isMe || (canManage && !player.isAdmin)) && (
+                {isHuman && (isMe || (canLink && !player.isAdmin)) && (
                     <button
                         type="button"
                         data-testid="seat-link"

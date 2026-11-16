@@ -24,6 +24,8 @@ export class GameLogic {
     status: GameStatus = "LOBBY";
     adminId: string | null = null;
     coAdminIds: Set<string> = new Set();
+    /** Co-hosts the game promoted on its own because no host was around (not picked by the host). */
+    standInIds: Set<string> = new Set();
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -142,6 +144,8 @@ export class GameLogic {
         if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
         if (!this.players.has(targetId)) throw new Error("Player not found");
         if (targetId === this.adminId) throw new Error("Admin is already the primary admin");
+        // The host's own choice either way: a stand-in they confirm becomes a regular co-host.
+        this.standInIds.delete(targetId);
         const alreadyCoAdmin = this.coAdminIds.has(targetId);
         if ((enabled && alreadyCoAdmin) || (!enabled && !alreadyCoAdmin)) {
             return;
@@ -161,6 +165,7 @@ export class GameLogic {
     promoteStandInHost(playerId: string) {
         if (!this.players.has(playerId) || this.isAdminLike(playerId)) return;
         this.coAdminIds.add(playerId);
+        this.standInIds.add(playerId);
         const name = this.players.get(playerId)?.name ?? "A player";
         this.recordEvent("STAND_IN_HOST", `The host is away, so ${name} is standing in as host.`, playerId);
     }
@@ -370,6 +375,7 @@ export class GameLogic {
         if (targetId === this.adminId) throw new Error("The host can't be removed");
         const requesterName = this.players.get(requesterId)?.name ?? "Admin";
         this.coAdminIds.delete(targetId);
+        this.standInIds.delete(targetId);
         this.players.delete(targetId);
         this.gifts = this.gifts.filter(g => g.submittedById !== targetId);
         this.recordEvent("PLAYER_REMOVED", `${requesterName} removed ${target.name}.`, requesterId);
@@ -525,7 +531,8 @@ export class GameLogic {
                 name: sanitizePlayerName(p.name) || (p.isBot ? "Bot" : "Player"),
                 hasGift: this.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id),
                 isAdmin: p.id === this.adminId,
-                isCoAdmin: this.coAdminIds.has(p.id)
+                isCoAdmin: this.coAdminIds.has(p.id),
+                ...(this.standInIds.has(p.id) ? { isStandIn: true } : {})
             })),
             gifts,
             events: this.events,
@@ -552,6 +559,7 @@ export class GameLogic {
             activePlayerId: this.activePlayerId,
             adminId: this.adminId,
             coAdminIds: Array.from(this.coAdminIds),
+            standInIds: Array.from(this.standInIds),
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
             firstMoverId: this.firstMoverId,
@@ -605,6 +613,10 @@ export class GameLogic {
         this.coAdminIds = new Set(
             (Array.isArray(source.coAdminIds) ? source.coAdminIds : [])
                 .filter((id: unknown): id is string => typeof id === "string" && id !== this.adminId && this.players.has(id))
+        );
+        this.standInIds = new Set(
+            (Array.isArray(source.standInIds) ? source.standInIds : [])
+                .filter((id: unknown): id is string => typeof id === "string" && this.coAdminIds.has(id))
         );
     }
 }

@@ -902,6 +902,10 @@ export class GameState extends DurableObject<Env> {
                         if (!isSelf && !this.game.canManage(playerId)) {
                             throw new Error("Only admin or co-admin can get someone else's link");
                         }
+                        if (!isSelf && this.game.standInIds.has(playerId)) {
+                            // Promoted automatically, not picked by the host: no access to other people's identities.
+                            throw new Error("Only the host or a co-host they picked can get someone else's link");
+                        }
                         if (!isSelf && targetPlayerId === this.game.adminId && playerId !== this.game.adminId) {
                             throw new Error("Only the host can get the host's link");
                         }

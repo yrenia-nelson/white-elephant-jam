@@ -9,6 +9,8 @@ export type Player = {
     hasGift?: boolean;
     isAdmin?: boolean;
     isCoAdmin?: boolean;
+    /** A co-host the game promoted on its own while no host was around. */
+    isStandIn?: boolean;
     /** A seat the host saved for someone who hasn't opened their personal link yet. */
     invited?: boolean;
     /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
