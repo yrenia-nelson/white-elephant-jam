@@ -1,4 +1,5 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
+import { STEALS_PER_GIFT } from "../shared/protocol";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
@@ -69,7 +70,7 @@ export class GameLogic {
             submittedById: submittedById ?? null,
             ownerId: null,
             isUnwrapped: false,
-            stealsLeft: 3
+            stealsLeft: STEALS_PER_GIFT
         };
         this.gifts.push(gift);
         if (submittedById) {

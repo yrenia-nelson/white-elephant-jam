@@ -3,6 +3,8 @@
  */
 export const MAX_PLAYER_NAME_LEN = 24;
 export const MAX_GIFT_DESC_LEN = 120;
+export const MAX_BUDGET_LEN = 40;
+export const MAX_NOTES_LEN = 280;
 
 // Control characters plus invisible formatting characters (zero-width space, bidi overrides,
 // byte-order mark) that could make two different names look identical or reorder text.
@@ -22,4 +24,14 @@ export function sanitizePlayerName(raw: unknown): string {
 
 export function sanitizeGiftDescription(raw: unknown): string {
     return cleanText(raw, MAX_GIFT_DESC_LEN);
+}
+
+/** The host's gift budget, e.g. "$25". */
+export function sanitizeBudget(raw: unknown): string {
+    return cleanText(raw, MAX_BUDGET_LEN);
+}
+
+/** The host's notes on handing gifts over, e.g. "Bring it wrapped to the party on the 18th". */
+export function sanitizeNotes(raw: unknown): string {
+    return cleanText(raw, MAX_NOTES_LEN);
 }

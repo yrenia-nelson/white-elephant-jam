@@ -358,4 +358,45 @@ describe('drop-out recovery (server)', () => {
         const again = await open(stub, '', fresh);
         expect(again.id).toBe(bob.id);
     });
+
+    it('hosts can save a seat for someone; only that person\'s link claims it', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('seats-hosted'));
+        const host = await open(stub, 'Host');
+        const guest = await open(stub, 'Guest');
+        guest.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
+        await wait(60);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
+        await wait(60);
+        const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
+        const nana = latest(host.msgs).players.find((p: any) => p.name === 'Nana');
+        expect(nana.id).toBe(link.playerId);
+        expect(nana.invited).toBe(true);
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'nana' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already has that name/);
+        // Typing the name doesn't take the seat...
+        const imposter = await open(stub, 'Nana');
+        expect(imposter.id).toBeUndefined();
+        expect(imposter.msgs.find(m => m.type === 'ERROR').message).toMatch(/saved for someone/);
+        // ...but the link does, and then the seat is a normal one.
+        const real = await open(stub, '', link.token);
+        expect(real.id).toBe(nana.id);
+        expect(latest(real.msgs).players.find((p: any) => p.id === nana.id).invited).toBeUndefined();
+    });
+
+    it('hosts set the gift budget and hand-off notes; everyone sees them, cleaned up', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('gift-details'));
+        const host = await open(stub, 'Host');
+        const guest = await open(stub, 'Guest');
+        guest.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '$1', notes: 'hi' }));
+        await wait(60);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        host.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '  $25\u200b ', notes: 'Bring it   wrapped. ' + 'x'.repeat(400) }));
+        await wait(60);
+        const d = latest(guest.msgs).details;
+        expect(d.budget).toBe('$25');
+        expect(d.notes.startsWith('Bring it wrapped.')).toBe(true);
+        expect(Array.from(d.notes).length).toBe(280);
+    });
 });

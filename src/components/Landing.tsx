@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FloatingDecor } from './fx';
+import { HowItWorksButton } from './HowItWorks';
 import { Gift, Plus, ChevronRight, Sparkles } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
 
@@ -349,7 +350,10 @@ export const Landing = () => {
                     </div>
                 </motion.div>
 
-                <p className="text-center mt-8 text-gray-400 text-sm">
+                <div className="flex justify-center mt-6">
+                    <HowItWorksButton />
+                </div>
+                <p className="text-center mt-4 text-gray-400 text-sm">
                     Crafted for the Jam
                 </p>
             </motion.div>

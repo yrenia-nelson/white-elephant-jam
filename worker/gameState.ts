@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
+import { sanitizeBudget, sanitizeNotes } from "../shared/text";
+import type { GameDetails } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -85,6 +87,9 @@ export class GameState extends DurableObject<Env> {
     playerTokens: Map<string, string> = new Map();
     /** Mid-game seats an admin released: the next person to join with that name may take it once. */
     releasedSeatIds: Set<string> = new Set();
+    /** Seats a host saved for someone: only their personal link can claim them (not typing the name). */
+    reservedSeatIds: Set<string> = new Set();
+    details: GameDetails = { budget: "", notes: "" };
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
@@ -120,6 +125,8 @@ export class GameState extends DurableObject<Env> {
                     this.game.fromState(stored.game);
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
+                    this.reservedSeatIds = new Set(Array.isArray(stored.reservedSeatIds) ? stored.reservedSeatIds : []);
+                    this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes) };
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
@@ -379,6 +386,8 @@ export class GameState extends DurableObject<Env> {
         this.game = new GameLogic();
         this.playerTokens.clear();
         this.releasedSeatIds.clear();
+        this.reservedSeatIds.clear();
+        this.details = { budget: "", notes: "" };
         this.demoMode = false;
         this.demoStopReason = null;
         this.hostsAwaySince = null;
@@ -527,6 +536,8 @@ export class GameState extends DurableObject<Env> {
             game: this.game.toState(),
             playerTokens: Array.from(this.playerTokens.entries()),
             releasedSeatIds: Array.from(this.releasedSeatIds),
+            reservedSeatIds: Array.from(this.reservedSeatIds),
+            details: this.details,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
             hostsAwaySince: this.hostsAwaySince,
@@ -614,6 +625,8 @@ export class GameState extends DurableObject<Env> {
                 "VOTE",
                 "UNDO",
                 "SEAT_LINK",
+                "ADD_SEAT",
+                "SET_DETAILS",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -666,9 +679,13 @@ export class GameState extends DurableObject<Env> {
                                 // Ignore close errors.
                             }
                         }
+                        this.reservedSeatIds.delete(playerId);
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else if (existingPlayerId) {
+                        if (this.reservedSeatIds.has(existingPlayerId)) {
+                            throw new Error("That name is saved for someone. If it's you, open the personal link the host sent you.");
+                        }
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (this.game.status !== "LOBBY" && !this.releasedSeatIds.has(existingPlayerId)) {
                             // Mid-game, a seat can only be retaken from the original device (player token)
@@ -821,6 +838,37 @@ export class GameState extends DurableObject<Env> {
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
                     }
                     break;
+                case "ADD_SEAT":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can add players");
+                        if (this.game.status !== "LOBBY") throw new Error("Cannot add players once the game has started");
+                        const seatName = sanitizePlayerName(action.name);
+                        if (!seatName) throw new Error("Name is required");
+                        const taken = Array.from(this.game.players.values())
+                            .some(p => sanitizePlayerName(p.name).toLowerCase() === seatName.toLowerCase());
+                        if (taken) throw new Error("Someone in this game already has that name");
+                        if (this.game.players.size >= MAX_PLAYERS) throw new Error(`Cannot add: this game is full (${MAX_PLAYERS} players).`);
+                        const seatId = crypto.randomUUID();
+                        this.game.addPlayer(seatId, seatName);
+                        const token = this.generatePlayerToken();
+                        this.playerTokens.set(seatId, token);
+                        this.reservedSeatIds.add(seatId);
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("JOINED", `${actorName} saved a seat for ${seatName}.`, playerId);
+                        // Hand the host the new seat's link straight away so they can send it.
+                        this.send(ws, { type: "SEAT_LINK", playerId: seatId, token });
+                    }
+                    break;
+                case "SET_DETAILS":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the gift details");
+                        const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
+                        if (next.budget === this.details.budget && next.notes === this.details.notes) return;
+                        this.details = next;
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("GIFT_UPDATED", `${actorName} updated the gift details.`, playerId);
+                    }
+                    break;
                 case "SEAT_LINK":
                     if (playerId) {
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : playerId;
@@ -901,6 +949,7 @@ export class GameState extends DurableObject<Env> {
                             throw new Error("Bots can't be removed");
                         }
                         this.game.removePlayer(playerId, targetPlayerId);
+                        this.reservedSeatIds.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
                         this.releasedSeatIds.delete(targetPlayerId);
                         const targetSession = this.sessions.get(targetPlayerId);
@@ -977,6 +1026,8 @@ export class GameState extends DurableObject<Env> {
                 /^gift /i,
                 /^player /i,
                 /^that personal link/i,
+                /^that name/i,
+                /^someone /i,
             ];
             const isRejected = rejectedPatterns.some((re) => re.test(message));
 
@@ -1065,10 +1116,15 @@ export class GameState extends DurableObject<Env> {
 
     /** State as seen by one player (wrapped gift contents are hidden from everyone but their giver). */
     stateFor(viewerId: string | null): PublicGameState {
+        const base = this.game.getState(viewerId);
         return {
-            ...this.game.getState(viewerId),
+            ...base,
+            players: this.reservedSeatIds.size === 0
+                ? base.players
+                : base.players.map(p => this.reservedSeatIds.has(p.id) ? { ...p, invited: true } : p),
             connectedPlayerIds: Array.from(this.sessions.keys()),
             serverNow: this.now(),
+            details: this.details,
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,

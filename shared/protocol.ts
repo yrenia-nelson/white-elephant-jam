@@ -9,6 +9,8 @@ export type Player = {
     hasGift?: boolean;
     isAdmin?: boolean;
     isCoAdmin?: boolean;
+    /** A seat the host saved for someone who hasn't opened their personal link yet. */
+    invited?: boolean;
     /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
     autoPlay?: boolean;
 };
@@ -84,8 +86,17 @@ export type GameState = {
     serverNow?: number;
     /** While an away player is up, the other players vote on their move. */
     vote?: MoveVote | null;
+    /** The host's practical details for the real-world gifts. */
+    details?: GameDetails;
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
+};
+
+export type GameDetails = {
+    /** e.g. "$25" */
+    budget: string;
+    /** How the real gifts get handed over, e.g. "Bring it wrapped to the office party on Dec 18". */
+    notes: string;
 };
 
 /**
@@ -108,6 +119,8 @@ export type MoveVote = {
     canVote: boolean;
 };
 
+/** After this many steals a gift is locked with its owner. */
+export const STEALS_PER_GIFT = 3;
 /** How long the other players get to vote on an away player's move. */
 export const VOTE_MS = 30_000;
 /** A host gets a "this turn is stuck" prompt after this long. */

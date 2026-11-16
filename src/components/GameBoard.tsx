@@ -8,6 +8,7 @@ import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
+import { HowItWorksButton } from './HowItWorks';
 import { motion } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
 
@@ -102,6 +103,7 @@ export const GameBoard = () => {
     const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
     const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
 
+    const myEndGift = gameState.gifts.find(g => g.ownerId === playerId);
     if (gameState.status === "ENDED") {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
@@ -125,7 +127,25 @@ export const GameBoard = () => {
                         <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
                     </motion.div>
                     <h1 className="text-5xl font-black mb-4 text-shimmer">The Exchange is Complete!</h1>
-                    <p className="text-xl text-festive-green font-medium mb-10">Look at these jolly new owners!</p>
+                    <p className="text-xl text-festive-green font-medium mb-8">Look at these jolly new owners!</p>
+
+                    {myEndGift && (
+                        <motion.div
+                            data-testid="my-end-gift"
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.3, type: "spring", stiffness: 260, damping: 18 }}
+                            className="mb-6 mx-auto max-w-xl rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-5 py-4"
+                        >
+                            <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
+                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words">{myEndGift.description}</p>
+                        </motion.div>
+                    )}
+                    {gameState.details?.notes && (
+                        <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl rounded-xl bg-white border border-gray-200 px-4 py-3 text-left text-sm text-gray-700">
+                            <span className="font-bold text-gray-900">What happens next:</span> {gameState.details.notes}
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {gameState.gifts.map((g, idx) => {
@@ -142,7 +162,7 @@ export const GameBoard = () => {
                                         <Zap className="w-6 h-6" />
                                     </div>
                                     <div>
-                                        <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "No one"}</p>
+                                        <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "Not taken"}</p>
                                         <p className="font-bold text-gray-800">{g.description}</p>
                                     </div>
                                 </motion.div>
@@ -150,7 +170,7 @@ export const GameBoard = () => {
                         })}
                     </div>
 
-                    <div className="absolute top-4 right-4"><SoundToggle /></div>
+                    <div className="absolute top-4 right-4 flex items-center gap-2"><HowItWorksButton details={gameState.details} compact /><SoundToggle /></div>
                     {canManage && gameState.undoLabel && (
                         <p className="mt-10 text-sm text-gray-500">
                             Wrong click at the end?{" "}
@@ -249,6 +269,7 @@ export const GameBoard = () => {
                     </div>
 
                     <div className="flex items-center gap-2">
+                    <HowItWorksButton details={gameState.details} compact />
                     <SoundToggle />
                     <button
                         type="button"

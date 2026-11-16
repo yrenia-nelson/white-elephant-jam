@@ -5,6 +5,8 @@ import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut, KeyRound } from 'l
 import { ActivityLog } from './ActivityLog';
 import { FloatingDecor } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
+import { HowItWorksButton } from './HowItWorks';
+import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { sanitizeGiftDescription } from '../../shared/text';
 
@@ -192,6 +194,7 @@ export const Lobby = () => {
                             </div>
                         </div>
                         <div className="flex items-center justify-end gap-2 mb-4">
+                            <HowItWorksButton details={gameState.details} />
                             <SoundToggle />
                             <button
                                 type="button"
@@ -352,6 +355,9 @@ export const Lobby = () => {
                             <Gift className="w-5 h-5 text-festive-gold" />
                             Add Your Gift
                         </h3>
+                        {gameState.details?.budget && (
+                            <p className="text-xs text-gray-600 -mt-2 mb-3" data-testid="budget-hint">Budget: <span className="font-bold">{gameState.details.budget}</span></p>
+                        )}
                         <div className="space-y-3">
                             <label htmlFor="gift-description" className="sr-only">Gift description</label>
                             <input
@@ -462,7 +468,7 @@ export const Lobby = () => {
                                                     ? "bg-festive-green/10 text-festive-green"
                                                     : "bg-gray-200 text-gray-500"
                                                     }`}>
-                                                    {connectedPlayers.has(p.id) ? "Online" : "Offline"}
+                                                    {connectedPlayers.has(p.id) ? "Online" : p.invited ? "Invited" : "Offline"}
                                                 </span>
                                             )}
                                             {p.isAdmin && (
@@ -533,9 +539,17 @@ export const Lobby = () => {
                             ))}
                         </AnimatePresence>
                     </div>
+                    {canManage && !gameState.demoMode && <AddSeatForm disabled={actionsDisabled} sendAction={sendAction} />}
                 </div>
 
-                <div className="md:col-span-2 order-3">
+                <div className="md:col-span-2 order-3 space-y-6">
+                    <GiftDetailsCard
+                        key={`${gameState.details?.budget ?? ""}|${gameState.details?.notes ?? ""}|${canManage}`}
+                        details={gameState.details}
+                        canManage={canManage}
+                        disabled={actionsDisabled}
+                        sendAction={sendAction}
+                    />
                     <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
             </motion.div>

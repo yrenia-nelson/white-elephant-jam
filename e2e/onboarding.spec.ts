@@ -1,0 +1,113 @@
+import { test, expect } from '@playwright/test';
+
+// Onboarding: rules are reachable from every screen; hosts can pre-add people and set gift details.
+
+const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
+const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+const BOARD_TITLE = 'h2:has-text("White Elephant")';
+
+async function expectRules(page: import('@playwright/test').Page) {
+    await page.getByTestId('how-it-works').first().click();
+    const dialog = page.getByTestId('how-it-works-dialog');
+    await expect(dialog).toContainText('Locked gifts');
+    await expect(dialog).toContainText('Last word');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+}
+
+test('the rules can be opened on the landing page and during the game', async ({ page }) => {
+    await page.goto('/');
+    await expectRules(page);
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Start Demo Mode")');
+    await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
+    await expectRules(page);
+});
+
+test('the rules can be opened from the lobby', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    await expectRules(page);
+});
+
+test('host adds someone by name and their link drops them straight into the lobby', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const host = await hostCtx.newPage();
+    const contexts = [hostCtx];
+    try {
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+
+        await host.getByTestId('add-seat-name').fill('Nana');
+        await host.getByTestId('add-seat-submit').click();
+        await expect(host.getByTestId('seat-link-dialog')).toContainText("Nana's personal link");
+        const link = await host.getByTestId('seat-link-value').inputValue();
+        await host.getByRole('button', { name: 'Done' }).click();
+        await expect(host.locator('[data-player-name="Nana"]')).toContainText('Invited');
+
+        // Someone typing "Nana" can't take the seat.
+        const otherCtx = await browser.newContext();
+        contexts.push(otherCtx);
+        const other = await otherCtx.newPage();
+        await other.goto(host.url());
+        await other.fill(PLAYER_NAME_INPUT, 'Nana');
+        await other.click('button:has-text("Join")');
+        await expect(other.getByText(/saved for someone/)).toBeVisible();
+
+        const nanaCtx = await browser.newContext();
+        contexts.push(nanaCtx);
+        const nana = await nanaCtx.newPage();
+        await nana.goto(link);
+        await expect(nana.locator(LOBBY_TITLE)).toBeVisible();
+        await expect(nana.getByText('Nana (You)')).toBeVisible();
+        await expect(host.locator('[data-player-name="Nana"]')).toContainText('Online');
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('gift details set by the host show up for guests, in the rules, and on the results screen', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const guestCtx = await browser.newContext();
+    const host = await hostCtx.newPage();
+    const guest = await guestCtx.newPage();
+    try {
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        await guest.goto(host.url());
+        await guest.fill(PLAYER_NAME_INPUT, 'Guest');
+        await guest.click('button:has-text("Join")');
+        await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
+
+        await host.getByTestId('details-budget').fill('$25');
+        await host.getByTestId('details-notes').fill('Bring it wrapped to the party on the 18th.');
+        await host.getByTestId('details-save').click();
+        await expect(host.getByTestId('details-save')).toHaveText('Saved');
+        await expect(guest.getByTestId('gift-details')).toContainText('Bring it wrapped');
+        await expect(guest.getByTestId('budget-hint')).toContainText('$25');
+        await guest.getByTestId('how-it-works').first().click();
+        await expect(guest.getByTestId('how-it-works-dialog')).toContainText('Budget: $25');
+        await guest.keyboard.press('Escape');
+
+        for (const [page, gift] of [[host, 'Candle'], [guest, 'Socks']] as const) {
+            await page.fill(GIFT_INPUT, gift);
+            await page.click('button:has-text("Add to Pile")');
+        }
+        await host.getByTestId('start-game').click();
+        await expect(guest.locator(BOARD_TITLE)).toBeVisible();
+        await host.getByRole('button', { name: 'Host tools' }).click();
+        host.once('dialog', d => d.accept());
+        await host.getByRole('button', { name: 'End Game' }).click();
+        await expect(guest.getByTestId('end-notes')).toContainText('Bring it wrapped');
+    } finally {
+        await hostCtx.close();
+        await guestCtx.close();
+    }
+});

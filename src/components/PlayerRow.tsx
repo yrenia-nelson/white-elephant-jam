@@ -49,7 +49,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         <p className="text-[10px] font-bold uppercase text-amber-900">Bot</p>
                     ) : (
                         <p className={`text-[10px] font-bold uppercase ${isOnline ? "text-festive-green" : "text-gray-400"}`}>
-                            {isOnline ? "Online" : "Offline"}
+                            {isOnline ? "Online" : player.invited ? "Not joined yet" : "Offline"}
                         </p>
                     )}
                     {player.autoPlay && (

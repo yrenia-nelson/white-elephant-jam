@@ -63,6 +63,15 @@ synthesized with the Web Audio API in `src/audio/sfx.ts` — no audio files. The
 the lobby and game header mutes them; the choice is remembered per browser. Browsers only play
 audio after the first click or key press on the page.
 
+## Onboarding
+
+- **How it works**: the rules open from a button on every screen (landing page, lobby, game, results).
+- **Invite link**: anyone with it can join the lobby by typing a name.
+- **Host-made seats**: hosts can add people by name in the lobby and send each their personal link.
+  Opening it puts them straight in, with no name to type; typing that name instead won't take the seat.
+- **Gift details**: hosts set a budget and how gifts get handed over. Everyone sees them in the
+  lobby, under "How it works" and on the results screen ("What happens next").
+
 ## When people drop out
 
 The exchange always finishes: nobody is kicked out mid-game and no gift is left behind.

@@ -377,6 +377,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         || message.includes("game is full")
                         || message.includes("already started")
                         || message.includes("personal link")
+                        || message.includes("saved for someone")
                     );
 
                     if (isRecoverableSessionError) {
