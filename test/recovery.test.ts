@@ -162,8 +162,8 @@ describe('drop-out recovery (server)', () => {
         ws.accept();
         const msgs: any[] = [];
         const closes: number[] = [];
-        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
-        ws.addEventListener('close', (e: any) => closes.push(e.code));
+        ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
+        ws.addEventListener('close', (e: any) => { closes.push(e.code); });
         ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
         await wait(80);
         const joined = msgs.find(m => m.type === 'JOINED');
@@ -481,5 +481,38 @@ describe('drop-out recovery (server)', () => {
         await wait(60);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/nothing to undo/);
         expect(latest(host.msgs).status).toBe('ENDED');
+    });
+
+    it('live gift details: fields sync per keystroke, show who is editing, and log once per edit', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('details-live'));
+        const host = await open(stub, 'Host');
+        const co = await open(stub, 'Co');
+        const guest = await open(stub, 'Guest');
+        host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: co.id, enabled: true }));
+        await wait(60);
+        guest.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$1', editing: true }));
+        await wait(60);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+
+        host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', editing: true })); // focus
+        host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$2', editing: true }));
+        host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$25', editing: true }));
+        co.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'notes', value: 'Bring it', editing: true }));
+        await wait(80);
+        let s = latest(guest.msgs);
+        expect(s.details).toEqual({ budget: '$25', notes: 'Bring it' }); // separate fields don't clobber each other
+        expect(s.detailsEditors.budget.playerId).toBe(host.id);
+        expect(s.detailsEditors.notes.playerId).toBe(co.id);
+
+        host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$25', editing: false })); // blur
+        await wait(60);
+        s = latest(guest.msgs);
+        expect(s.detailsEditors.budget).toBeUndefined();
+        expect(s.events.filter((e: any) => e.message === 'Host updated the gift budget.')).toHaveLength(1);
+
+        co.ws.close(); // leaving mid-edit clears their indicator
+        await wait(80);
+        expect(latest(guest.msgs).detailsEditors.notes).toBeUndefined();
+        expect(latest(guest.msgs).details.notes).toBe('Bring it');
     });
 });

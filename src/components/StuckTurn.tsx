@@ -1,25 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useServerClock } from './useServerClock';
 import { Hourglass, Vote } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, STALL_PROMPT_MS, type GameState, type MoveOption } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
 
 /** Show the host prompt sooner when the active player has dropped offline. */
 const OFFLINE_PROMPT_MS = 15_000;
-
-/** The server's clock (corrected for this device's clock skew), ticking once a second. */
-function useServerClock(serverNow: number | undefined): number | null {
-    const skewRef = useRef(0);
-    useEffect(() => {
-        if (serverNow) skewRef.current = serverNow - Date.now();
-    }, [serverNow]);
-    const [clock, setClock] = useState<number | null>(null);
-    useEffect(() => {
-        const t = window.setInterval(() => setClock(Date.now() + skewRef.current), 1000);
-        return () => window.clearInterval(t);
-    }, []);
-    return clock;
-}
 
 function formatElapsed(ms: number): string {
     const s = Math.max(0, Math.floor(ms / 1000));

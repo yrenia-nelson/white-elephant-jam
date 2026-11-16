@@ -131,7 +131,7 @@ describe('GameState Integration', () => {
         const ws = resp.webSocket!;
         ws.accept();
         const messages: any[] = [];
-        ws.addEventListener('message', (e: any) => messages.push(JSON.parse(e.data as string)));
+        ws.addEventListener('message', (e: any) => { messages.push(JSON.parse(e.data as string)); });
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
         await wait(80);
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
@@ -940,7 +940,7 @@ describe('GameState Integration', () => {
         const ws = resp.webSocket!;
         ws.accept();
         const msgs: any[] = [];
-        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+        ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.send(JSON.stringify({ type: 'PING' }));
         await wait(100);
         expect(msgs).toContainEqual({ type: 'PONG' });
@@ -953,7 +953,7 @@ describe('GameState Integration', () => {
             const ws = resp.webSocket!;
             ws.accept();
             const msgs: any[] = [];
-            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
             await wait(100);
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
@@ -1018,7 +1018,7 @@ describe('GameState Integration', () => {
             const ws = resp.webSocket!;
             ws.accept();
             const msgs: any[] = [];
-            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
             await wait(80);
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
@@ -1043,7 +1043,7 @@ describe('GameState Integration', () => {
             const ws = resp.webSocket!;
             ws.accept();
             const msgs: any[] = [];
-            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
             await wait(80);
             const joined = msgs.find(m => m.type === 'JOINED');
@@ -1124,7 +1124,7 @@ describe('GameState Integration', () => {
             const ws = resp.webSocket!;
             ws.accept();
             const msgs: any[] = [];
-            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
             await wait(80);
             const joined = msgs.find(m => m.type === 'JOINED');

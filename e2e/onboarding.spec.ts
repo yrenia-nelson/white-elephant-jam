@@ -89,8 +89,8 @@ test('gift details set by the host show up for guests, in the rules, and on the 
 
         await host.getByTestId('details-budget').fill('$25');
         await host.getByTestId('details-notes').fill('Bring it wrapped to the party on the 18th.');
-        await host.getByTestId('details-save').click();
-        await expect(host.getByTestId('details-save')).toHaveText('Saved');
+        await host.getByTestId('details-notes').blur();
+        await expect(host.getByTestId('details-status')).toHaveText('Saved');
         await expect(guest.getByTestId('gift-details')).toContainText('Bring it wrapped');
         await expect(guest.getByTestId('budget-hint')).toContainText('$25');
         await guest.getByTestId('how-it-works').first().click();
@@ -110,5 +110,41 @@ test('gift details set by the host show up for guests, in the rules, and on the 
     } finally {
         await hostCtx.close();
         await guestCtx.close();
+    }
+});
+
+test('two hosts edit gift details live: no save button, and each sees who is typing where', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const coCtx = await browser.newContext();
+    const host = await hostCtx.newPage();
+    const co = await coCtx.newPage();
+    try {
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        await co.goto(host.url());
+        await co.fill(PLAYER_NAME_INPUT, 'Cohost');
+        await co.click('button:has-text("Join")');
+        await expect(co.locator(LOBBY_TITLE)).toBeVisible();
+        await host.getByTestId('toggle-coadmin').click();
+        await expect(co.getByTestId('details-budget')).toBeVisible();
+
+        // The host types; the co-host watches it appear, with an indicator.
+        await host.getByTestId('details-budget').pressSequentially('$30', { delay: 50 });
+        await expect(co.getByTestId('details-budget')).toHaveValue('$30');
+        await expect(co.getByTestId('details-budget-editor')).toHaveText('Hostess is editing…');
+
+        // Meanwhile the co-host writes the notes: neither wipes the other.
+        await co.getByTestId('details-notes').pressSequentially('Ship it', { delay: 30 });
+        await expect(host.getByTestId('details-notes')).toHaveValue('Ship it');
+        await expect(host.getByTestId('details-notes-editor')).toHaveText('Cohost is editing…');
+        await expect(host.getByTestId('details-budget')).toHaveValue('$30');
+
+        await co.getByTestId('details-notes').blur();
+        await expect(host.getByTestId('details-notes-editor')).toHaveCount(0);
+    } finally {
+        await hostCtx.close();
+        await coCtx.close();
     }
 });

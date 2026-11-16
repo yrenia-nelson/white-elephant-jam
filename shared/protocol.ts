@@ -90,9 +90,22 @@ export type GameState = {
     vote?: MoveVote | null;
     /** The host's practical details for the real-world gifts. */
     details?: GameDetails;
+    /** Which host is typing in which gift-details field right now (shown as "Ann is editing…"). */
+    detailsEditors?: Partial<Record<DetailsField, DetailsEditor>>;
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
 };
+
+export type DetailsField = "budget" | "notes";
+
+export type DetailsEditor = {
+    playerId: string;
+    /** Server time after which the indicator goes away if they've stopped typing. */
+    until: number;
+};
+
+/** How long "Ann is editing…" lingers after their last keystroke (or focus). */
+export const DETAILS_EDITING_TTL_MS = 8_000;
 
 export type GameDetails = {
     /** e.g. "$25" */

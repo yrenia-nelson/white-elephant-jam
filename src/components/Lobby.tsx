@@ -545,8 +545,8 @@ export const Lobby = () => {
 
                 <div className="md:col-span-2 order-3 space-y-6">
                     <GiftDetailsCard
-                        key={`${gameState.details?.budget ?? ""}|${gameState.details?.notes ?? ""}|${canManage}`}
-                        details={gameState.details}
+                        gameState={gameState}
+                        playerId={playerId}
                         canManage={canManage}
                         disabled={actionsDisabled}
                         sendAction={sendAction}

@@ -3,7 +3,8 @@ import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_M
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
-import type { GameDetails } from "../shared/protocol";
+import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
+import { DETAILS_EDITING_TTL_MS } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -90,6 +91,8 @@ export class GameState extends DurableObject<Env> {
     /** Seats a host saved for someone: only their personal link can claim them (not typing the name). */
     reservedSeatIds: Set<string> = new Set();
     details: GameDetails = { budget: "", notes: "" };
+    /** Live "who's typing where" for the gift details (in memory only: it's gone in seconds anyway). */
+    detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
@@ -268,6 +271,9 @@ export class GameState extends DurableObject<Env> {
         for (const [id, session] of this.sessions) {
             if (session.ws === ws) {
                 this.sessions.delete(id);
+                for (const field of ["budget", "notes"] as const) {
+                    if (this.detailsEditors[field]?.playerId === id) delete this.detailsEditors[field];
+                }
                 break;
             }
         }
@@ -657,6 +663,7 @@ export class GameState extends DurableObject<Env> {
                 "SEAT_LINK",
                 "ADD_SEAT",
                 "SET_DETAILS",
+                "EDIT_DETAILS",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -891,6 +898,34 @@ export class GameState extends DurableObject<Env> {
                         this.details = next;
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
                         this.game.recordEvent("GIFT_UPDATED", `${actorName} updated the gift details.`, playerId);
+                    }
+                    break;
+                case "EDIT_DETAILS":
+                    if (playerId) {
+                        // Live editing: each field syncs as a host types, and others see who's typing where.
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the gift details");
+                        const field: DetailsField | null = action.field === "budget" || action.field === "notes" ? action.field : null;
+                        if (!field) throw new Error("Gift details: unknown field");
+                        const clean = field === "budget" ? sanitizeBudget : sanitizeNotes;
+                        const current = this.detailsEditors[field];
+                        if (typeof action.value === "string") {
+                            this.details = { ...this.details, [field]: clean(action.value) };
+                        }
+                        if (action.editing) {
+                            this.detailsEditors[field] = {
+                                playerId,
+                                until: this.now() + DETAILS_EDITING_TTL_MS,
+                                startValue: current?.playerId === playerId ? current.startValue : this.details[field],
+                            };
+                        } else {
+                            if (current?.playerId === playerId) delete this.detailsEditors[field];
+                            // One log line per editing session, not one per keystroke.
+                            const startValue = current?.playerId === playerId ? current.startValue : null;
+                            if (startValue !== null && startValue !== this.details[field]) {
+                                const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                                this.game.recordEvent("GIFT_UPDATED", `${actorName} updated the gift ${field === "budget" ? "budget" : "notes"}.`, playerId);
+                            }
+                        }
                     }
                     break;
                 case "SEAT_LINK":
@@ -1150,11 +1185,22 @@ export class GameState extends DurableObject<Env> {
             connectedPlayerIds: Array.from(this.sessions.keys()),
             serverNow: this.now(),
             details: this.details,
+            detailsEditors: this.publicDetailsEditors(),
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
         };
+    }
+
+    private publicDetailsEditors(): PublicGameState["detailsEditors"] {
+        const now = this.now();
+        const out: PublicGameState["detailsEditors"] = {};
+        for (const field of ["budget", "notes"] as const) {
+            const e = this.detailsEditors[field];
+            if (e && e.until > now && this.sessions.has(e.playerId)) out[field] = { playerId: e.playerId, until: e.until };
+        }
+        return out;
     }
 
     private publicVote(viewerId: string | null): PublicGameState["vote"] {

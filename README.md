@@ -69,7 +69,8 @@ audio after the first click or key press on the page.
 - **Invite link**: anyone with it can join the lobby by typing a name.
 - **Host-made seats**: hosts can add people by name in the lobby and send each their personal link.
   Opening it puts them straight in, with no name to type; typing that name instead won't take the seat.
-- **Gift details**: hosts set a budget and how gifts get handed over. Everyone sees them in the
+- **Gift details**: hosts set a budget and how gifts get handed over, live: each field syncs as
+  they type (no save button) and other hosts see "Ann is editing…" next to the field. Everyone sees them in the
   lobby, under "How it works" and on the results screen ("What happens next").
 
 ## When people drop out
