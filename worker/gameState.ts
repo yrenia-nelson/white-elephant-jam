@@ -14,6 +14,10 @@ const DEMO_BOT_COUNT = 4;
 const DEMO_STEP_DELAY_MS = 2200;
 const DEMO_BOT_STEAL_CHANCE = 0.35;
 const MIN_ALARM_DELAY_MS = 1000;
+// Per-socket action rate limit (token bucket) and max message size.
+const RATE_LIMIT_BURST = 20;
+const RATE_LIMIT_PER_SECOND = 5;
+const MAX_MESSAGE_BYTES = 4096;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
@@ -64,6 +68,9 @@ export class GameState extends DurableObject<Env> {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
     playerTokens: Map<string, string> = new Map();
+    /** Mid-game seats an admin released: the next person to join with that name may take it once. */
+    releasedSeatIds: Set<string> = new Set();
+    rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -90,6 +97,7 @@ export class GameState extends DurableObject<Env> {
                 if (stored.game) {
                     this.game.fromState(stored.game);
                     this.playerTokens = new Map(stored.playerTokens ?? []);
+                    this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
                     const meta = stored.meta as PersistedMeta | undefined;
@@ -155,12 +163,55 @@ export class GameState extends DurableObject<Env> {
         });
     }
 
-    async webSocketMessage(ws: WebSocket, message: string) {
+    async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+        if (typeof message !== "string" || message.length > MAX_MESSAGE_BYTES) {
+            this.sendRateLimitedError(ws, "Message rejected.");
+            return;
+        }
+        if (!this.takeActionToken(ws)) {
+            this.sendRateLimitedError(ws, "Slow down: too many actions. Try again in a moment.");
+            return;
+        }
+        let data: unknown;
         try {
-            const data = JSON.parse(message);
-            await this.handleAction(ws, data);
-        } catch (e) {
-            console.error("Failed to parse message", e);
+            data = JSON.parse(message);
+        } catch {
+            this.sendRateLimitedError(ws, "Message rejected.");
+            return;
+        }
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+            this.sendRateLimitedError(ws, "Message rejected.");
+            return;
+        }
+        await this.handleAction(ws, data);
+    }
+
+    /**
+     * Per-socket token bucket. Normal play is a handful of actions per minute; this only bites
+     * scripted spam. Kept in memory: a hibernation wake-up simply starts each socket with a full bucket.
+     */
+    private takeActionToken(ws: WebSocket): boolean {
+        const now = this.now();
+        const bucket = this.rateBuckets.get(ws) ?? { tokens: RATE_LIMIT_BURST, updatedAt: now, lastErrorAt: 0 };
+        bucket.tokens = Math.min(RATE_LIMIT_BURST, bucket.tokens + ((now - bucket.updatedAt) / 1000) * RATE_LIMIT_PER_SECOND);
+        bucket.updatedAt = now;
+        this.rateBuckets.set(ws, bucket);
+        if (bucket.tokens < 1) return false;
+        bucket.tokens -= 1;
+        return true;
+    }
+
+    /** Sends an error at most once per second per socket, so a flood can't turn into a reply flood. */
+    private sendRateLimitedError(ws: WebSocket, message: string) {
+        const now = this.now();
+        const bucket = this.rateBuckets.get(ws) ?? { tokens: RATE_LIMIT_BURST, updatedAt: now, lastErrorAt: 0 };
+        this.rateBuckets.set(ws, bucket);
+        if (now - bucket.lastErrorAt < 1000) return;
+        bucket.lastErrorAt = now;
+        try {
+            this.send(ws, { type: "ERROR", message });
+        } catch {
+            // Socket already closed.
         }
     }
 
@@ -263,6 +314,7 @@ export class GameState extends DurableObject<Env> {
         // Reset in-memory state so subsequent messages don't interact with stale objects.
         this.game = new GameLogic();
         this.playerTokens.clear();
+        this.releasedSeatIds.clear();
         this.demoMode = false;
         this.demoStopReason = null;
         this.lastStatus = "LOBBY";
@@ -407,6 +459,7 @@ export class GameState extends DurableObject<Env> {
         await this.ctx.storage.put("game_state", {
             game: this.game.toState(),
             playerTokens: Array.from(this.playerTokens.entries()),
+            releasedSeatIds: Array.from(this.releasedSeatIds),
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
             meta: {
@@ -538,10 +591,16 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else if (existingPlayerId) {
                         const existingSession = this.sessions.get(existingPlayerId);
+                        if (this.game.status !== "LOBBY" && !this.releasedSeatIds.has(existingPlayerId)) {
+                            // Mid-game, a seat can only be retaken from the original device (player token)
+                            // or after an admin releases it. Otherwise anyone with the link could take
+                            // over a disconnected player, or a demo bot, just by typing the name.
+                            throw new Error(existingSession
+                                ? "That name is currently connected. Rejoin from your original device or ask an admin to release your seat."
+                                : "That name is already playing. Rejoin from your original device or ask an admin to release your seat.");
+                        }
+                        this.releasedSeatIds.delete(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
-                            if (this.game.status !== "LOBBY") {
-                                throw new Error("That name is currently connected. Rejoin from your original device or ask an admin to release your seat.");
-                            }
                             const lastSeen = this.socketLastSeen(existingSession.ws, existingSession.lastSeen);
                             const isStale = this.now() - lastSeen > STALE_SESSION_MS;
                             if (!isStale) {
@@ -632,11 +691,18 @@ export class GameState extends DurableObject<Env> {
                         if (targetPlayerId === playerId) {
                             throw new Error("You cannot release your own seat");
                         }
+                        if (this.isBotPlayer(targetPlayerId)) {
+                            throw new Error("Bot seats can't be released");
+                        }
+                        const actorName = this.game.players.get(playerId)?.name ?? "Admin";
+                        const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";
+                        // The next person to join with this name takes the seat; the old device's
+                        // token stops working so it can't snatch the seat back.
+                        this.releasedSeatIds.add(targetPlayerId);
+                        this.playerTokens.delete(targetPlayerId);
+                        this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
-                            const actorName = this.game.players.get(playerId)?.name ?? "Admin";
-                            const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";
-                            this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                             try {
                                 targetSession.ws.close(4001, "Seat released by admin");
                             } catch {

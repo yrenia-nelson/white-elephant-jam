@@ -1005,4 +1005,85 @@ describe('GameState Integration', () => {
         expect([...state.turnOrder].sort()).toEqual([a.id, b.id].sort());
         expect(state.turnOrder).toContain(state.activePlayerId);
     });
+    describe('abuse protection', () => {
+        const open = async (stub: DurableObjectStub, name: string, playerToken?: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            await wait(80);
+            const joined = msgs.find(m => m.type === 'JOINED');
+            return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
+        };
+        const startTwoPlayerGame = async (gameName: string) => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName(gameName));
+            const admin = await open(stub, 'Admin');
+            const guest = await open(stub, 'Guest');
+            admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
+            guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+            await wait(80);
+            admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
+            await wait(80);
+            return { stub, admin, guest };
+        };
+
+        it('rate-limits action spam from one socket', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-rate-limit'));
+            const spammer = await open(stub, 'Spammer');
+            for (let i = 0; i < 60; i++) {
+                spammer.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: 'nobody', enabled: true }));
+            }
+            await wait(200);
+            const errors = spammer.msgs.filter(m => m.type === 'ERROR');
+            expect(errors.some(m => /slow down/i.test(m.message))).toBe(true);
+            // Rejections are throttled too: far fewer error replies than messages sent.
+            expect(errors.length).toBeLessThan(30);
+        });
+
+        it('rejects oversized and non-JSON messages', async () => {
+            const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-bad-messages'));
+            const p = await open(stub, 'Sender');
+            p.ws.send('x'.repeat(10_000));
+            await wait(80);
+            expect(p.msgs.at(-1)).toEqual({ type: 'ERROR', message: 'Message rejected.' });
+            await wait(1100); // error replies are throttled to one per second
+            p.ws.send('not json');
+            await wait(80);
+            expect(p.msgs.at(-1)).toEqual({ type: 'ERROR', message: 'Message rejected.' });
+        });
+
+        it('does not let someone take a disconnected player\'s seat by name mid-game', async () => {
+            const { stub, guest } = await startTwoPlayerGame('test-game-seat-by-name');
+            guest.ws.close();
+            await wait(100);
+            const impostor = await open(stub, 'Guest');
+            expect(impostor.id).toBeUndefined();
+            expect(impostor.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/original device/);
+
+            // The real player, with their token, gets back in.
+            const back = await open(stub, 'Guest', guest.token);
+            expect(back.id).toBe(guest.id);
+        });
+
+        it('lets an admin release a disconnected seat once, and retires the old token', async () => {
+            const { stub, admin, guest } = await startTwoPlayerGame('test-game-release-offline');
+            guest.ws.close();
+            await wait(100);
+            admin.ws.send(JSON.stringify({ type: 'RELEASE_SEAT', targetPlayerId: guest.id }));
+            await wait(100);
+
+            const newDevice = await open(stub, 'Guest');
+            expect(newDevice.id).toBe(guest.id);
+            expect(newDevice.token).toBeDefined();
+            expect(newDevice.token).not.toBe(guest.token);
+
+            // The old device's token no longer works, and the release was single-use.
+            newDevice.ws.close();
+            await wait(100);
+            const oldDevice = await open(stub, 'Guest', guest.token);
+            expect(oldDevice.id).toBeUndefined();
+        });
+    });
 });

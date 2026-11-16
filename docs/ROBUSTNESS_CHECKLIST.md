@@ -49,8 +49,8 @@
 - [x] Strip invisible/bidi characters; reject non-text names and gift descriptions.
 - [x] Cap players per game (60).
 - [x] Security headers and a content security policy on the deployed site (`public/_headers`).
-- [ ] Add rate limits for high-frequency action spam.
-- [ ] Mid-game, a disconnected player's seat can be reclaimed by name alone (kept so people can switch devices; admins can release seats).
+- [x] Per-socket rate limit on actions (burst 20, 5/s), throttled error replies, 4 KB message cap.
+- [x] Mid-game seats (including demo bots) can only be retaken with the player's token or after an admin releases the seat; a release is single-use and retires the old token.
 
 ## Test Mapping
 - Browser e2e: `e2e/game-flow.spec.ts`, `e2e/jank.spec.ts`

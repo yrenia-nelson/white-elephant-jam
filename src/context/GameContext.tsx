@@ -342,7 +342,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 } else if (data.type === "ERROR") {
                     const message = data.message || "Unable to process action.";
                     const isRecoverableSessionError = message.includes("Session is no longer active");
-                    const isFatalSessionError = message.includes("already connected") || message.includes("Name is required");
+                    // Join refusals: show them on the landing page instead of leaving the user half-joined.
+                    const isFatalSessionError = !joinedRef.current && (
+                        message.includes("already connected")
+                        || message.includes("original device")
+                        || message.includes("Name is required")
+                        || message.includes("game is full")
+                    );
 
                     if (isRecoverableSessionError) {
                         const now = Date.now();
