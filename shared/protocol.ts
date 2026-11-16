@@ -113,7 +113,7 @@ export const VOTE_MS = 30_000;
 /** A host gets a "this turn is stuck" prompt after this long. */
 export const STALL_PROMPT_MS = 60_000;
 /** After this long on one turn, any player can move it along (so an away host can't stall the game). */
-export const ANYONE_CAN_NUDGE_MS = 180_000;
+export const ANYONE_CAN_NUDGE_MS = 120_000;
 /** With every host offline this long, a connected player is made a stand-in host. */
 export const STAND_IN_HOST_AFTER_MS = 120_000;
 
