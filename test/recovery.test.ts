@@ -379,6 +379,13 @@ describe('drop-out recovery (server)', () => {
         const imposter = await open(stub, 'Nana');
         expect(imposter.id).toBeUndefined();
         expect(imposter.msgs.find(m => m.type === 'ERROR').message).toMatch(/saved for someone/);
+        // The host can bring someone's gift along too.
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Grandpa', gift: 'A jar of pickles' }));
+        await wait(60);
+        const grandpa = latest(host.msgs).players.find((p: any) => p.name === 'Grandpa');
+        expect(latest(host.msgs).gifts).toHaveLength(1);
+        const grandpaLink = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
+        expect(grandpaLink.playerId).toBe(grandpa.id);
         // ...but the link does, and then the seat is a normal one.
         const real = await open(stub, '', link.token);
         expect(real.id).toBe(nana.id);

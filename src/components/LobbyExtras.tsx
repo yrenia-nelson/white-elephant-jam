@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { UserPlus, Wallet } from 'lucide-react';
-import { MAX_BUDGET_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeBudget, sanitizeNotes, sanitizePlayerName } from '../../shared/text';
+import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeBudget, sanitizeGiftDescription, sanitizeNotes, sanitizePlayerName } from '../../shared/text';
 import type { GameDetails } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
 
@@ -74,11 +74,13 @@ export const GiftDetailsCard = ({ details, canManage, disabled, sendAction }: {
 /** Hosts add people by name and get a personal link to send them (they never type a name). */
 export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendAction: (action: GameAction) => void }) => {
     const [name, setName] = useState("");
+    const [gift, setGift] = useState("");
     const safe = sanitizePlayerName(name);
     const submit = () => {
         if (!safe || disabled) return;
-        sendAction({ type: "ADD_SEAT", name: safe });
+        sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift) });
         setName("");
+        setGift("");
     };
     return (
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat">
@@ -108,6 +110,17 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
                     Add
                 </button>
             </div>
+            <input
+                className="input-field w-full"
+                value={gift}
+                maxLength={MAX_GIFT_DESC_LEN}
+                placeholder="Their gift (optional, they can change it)"
+                aria-label="Their gift (optional)"
+                disabled={disabled}
+                onChange={e => setGift(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
+                data-testid="add-seat-gift"
+            />
         </div>
     );
 };

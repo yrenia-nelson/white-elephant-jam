@@ -32,7 +32,7 @@ export const HowItWorksButton = ({ details, compact = false }: { details?: GameD
                 data-testid="how-it-works"
                 aria-label="How it works"
                 title="How it works"
-                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
             >
                 <HelpCircle className="w-4 h-4" />
                 <span className={compact ? "hidden sm:inline" : ""}>How it works</span>

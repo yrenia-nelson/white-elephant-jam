@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
-import { sanitizeBudget, sanitizeNotes } from "../shared/text";
+import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { GameDetails } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
@@ -855,6 +855,8 @@ export class GameState extends DurableObject<Env> {
                         this.reservedSeatIds.add(seatId);
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
                         this.game.recordEvent("JOINED", `${actorName} saved a seat for ${seatName}.`, playerId);
+                        // Optional: the host enters their gift too (e.g. for someone who won't use the app until game time).
+                        if (sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId);
                         // Hand the host the new seat's link straight away so they can send it.
                         this.send(ws, { type: "SEAT_LINK", playerId: seatId, token });
                     }

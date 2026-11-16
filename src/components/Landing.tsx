@@ -202,6 +202,9 @@ export const Landing = () => {
                     >
                         The ultimate festive gift exchange
                     </motion.p>
+                    <div className="flex justify-center mt-4">
+                        <HowItWorksButton />
+                    </div>
                 </div>
 
                 <motion.div
@@ -303,7 +306,7 @@ export const Landing = () => {
                             <input
                                 id="game-id"
                                 name="game-id"
-                                className="input-field flex-1"
+                                className="input-field flex-1 min-w-0"
                                 value={joinId}
                                 onChange={e => {
                                     clearConnectionError();
@@ -315,7 +318,7 @@ export const Landing = () => {
                             />
                             <button
                                 onClick={handleJoin}
-                                className="btn-secondary px-6"
+                                className="btn-secondary px-4 sm:px-6 shrink-0"
                                 disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
                             >
                                 <ChevronRight className="w-5 h-5" />
@@ -350,10 +353,7 @@ export const Landing = () => {
                     </div>
                 </motion.div>
 
-                <div className="flex justify-center mt-6">
-                    <HowItWorksButton />
-                </div>
-                <p className="text-center mt-4 text-gray-400 text-sm">
+                <p className="text-center mt-8 text-gray-400 text-sm">
                     Crafted for the Jam
                 </p>
             </motion.div>
