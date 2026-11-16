@@ -69,6 +69,10 @@ The exchange always finishes: nobody is kicked out mid-game and no gift is left 
 (This borrows Board Game Arena's "zombie player" idea, but the group plays for the missing person
 instead of a bot, and the game is never abandoned.)
 
+- **Personal links**: every player has a secret link (`?game=…&seat=…`) that *is* their identity:
+  opening it plays as them on any device, no name to type. Players can copy their own; hosts can
+  copy anyone's to send them (co-hosts can't get the host's). **Make a new link** retires the old
+  one and signs out any device using it. The secret is removed from the address bar on open.
 - **Refreshes and flaky connections**: a device rejoins its own seat automatically.
 - **Stuck turn**: after a minute (sooner if the player is offline), hosts see a prompt to either
   **let them go last** (they play later) or **mark them away**. Players can also **step away**

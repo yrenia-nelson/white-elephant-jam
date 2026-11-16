@@ -10,7 +10,8 @@ type Props = {
     actionsDisabled: boolean;
     /** Desktop rows grow a little when it's their turn. */
     growWhenActive?: boolean;
-    onReleaseSeat: (playerId: string) => void;
+    /** Opens a player's personal link (their own, or anyone's for hosts). */
+    onSeatLink: (playerId: string) => void;
     onSetAutoPlay: (playerId: string, enabled: boolean) => void;
 };
 
@@ -23,7 +24,7 @@ const smallButton = (disabled: boolean, tone: "red" | "sky") =>
     }`;
 
 /** One row of the in-game "Player Rotation" list. */
-export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, actionsDisabled, growWhenActive, onReleaseSeat, onSetAutoPlay }: Props) => {
+export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, actionsDisabled, growWhenActive, onSeatLink, onSetAutoPlay }: Props) => {
     if (!player) return null;
     const isHuman = !player.isBot;
     return (
@@ -79,14 +80,16 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                         {player.autoPlay ? "Mark back" : "Mark away"}
                     </button>
                 )}
-                {isHuman && !isMe && canManage && isOnline && !player.isAdmin && (
+                {isHuman && (isMe || (canManage && !player.isAdmin)) && (
                     <button
                         type="button"
-                        onClick={() => onReleaseSeat(player.id)}
+                        data-testid="seat-link"
+                        onClick={() => onSeatLink(player.id)}
                         disabled={actionsDisabled}
+                        title={isMe ? "Open the game as you on another device" : `A link that signs in as ${player.name} on any device`}
                         className={smallButton(actionsDisabled, "red")}
                     >
-                        Release Seat
+                        {isMe ? "My link" : "Link"}
                     </button>
                 )}
             </div>

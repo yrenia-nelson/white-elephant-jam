@@ -310,4 +310,52 @@ describe('drop-out recovery (server)', () => {
         const again = await open(stub, 'Ghost', gone.token);
         expect(again.id).not.toBe(gone.id); // a fresh seat, not the removed one
     });
+
+    it('personal links: the token alone signs a player back in; only hosts get others\' links', async () => {
+        const { stub, host, bob, cat } = await startThree('seat-links');
+        cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
+        await wait(60);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        host.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
+        await wait(60);
+        const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
+        expect(link).toEqual({ type: 'SEAT_LINK', playerId: bob.id, token: bob.token });
+        // A new device with just the token (no name) gets Bob's seat mid-game; the old one is closed.
+        const phone = await open(stub, '', link.token);
+        expect(phone.id).toBe(bob.id);
+        expect(phone.msgs.find(m => m.type === 'JOINED').name).toBe('Bob');
+        await wait(50);
+        expect(bob.closes).toContain(4001);
+    });
+
+    it('a co-host cannot get the host\'s link, and a new link retires the old one', async () => {
+        const { stub, host, bob, cat } = await startThree('seat-links-regen');
+        host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: cat.id, enabled: true }));
+        await wait(60);
+        cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: host.id }));
+        await wait(60);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only the host/);
+        cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id, regenerate: true }));
+        await wait(80);
+        const fresh = cat.msgs.filter(m => m.type === 'SEAT_LINK').at(-1).token;
+        expect(fresh).not.toBe(bob.token);
+        expect(bob.closes).toContain(4001);
+        const stale = await open(stub, '', bob.token);
+        expect(stale.id).toBeUndefined();
+        expect(stale.msgs.find(m => m.type === 'ERROR').message).toMatch(/expired or was replaced/);
+        const back = await open(stub, '', fresh);
+        expect(back.id).toBe(bob.id);
+    });
+
+    it('making your own new link keeps this device signed in', async () => {
+        const { stub, bob } = await startThree('seat-links-self');
+        bob.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id, regenerate: true }));
+        await wait(80);
+        const fresh = bob.msgs.filter(m => m.type === 'SEAT_LINK').at(-1).token;
+        expect(fresh).not.toBe(bob.token);
+        expect(bob.closes).toHaveLength(0);
+        bob.ws.send(JSON.stringify({ type: 'PING' }));
+        const again = await open(stub, '', fresh);
+        expect(again.id).toBe(bob.id);
+    });
 });

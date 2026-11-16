@@ -1,0 +1,103 @@
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+// Personal links: a secret URL is a player's identity. Hosts can hand them out and replace them.
+
+const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
+const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+const BOARD_TITLE = 'h2:has-text("White Elephant")';
+
+async function lobbyWith(browser: Browser, names: string[]) {
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
+    let gameId = '';
+    for (const [i, name] of names.entries()) {
+        const ctx = await browser.newContext();
+        const page = await ctx.newPage();
+        contexts.push(ctx);
+        pages.push(page);
+        await page.goto(i === 0 ? '/' : `/?game=${gameId}`);
+        await page.fill(PLAYER_NAME_INPUT, name);
+        await page.click(i === 0 ? 'button:has-text("Create New Game")' : 'button:has-text("Join")');
+        await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+        if (i === 0) gameId = (page.url().match(/game=([^&]+)/) || [])[1] ?? '';
+    }
+    return { contexts, pages, gameId };
+}
+
+async function readDialogLink(page: Page): Promise<string> {
+    const value = page.getByTestId('seat-link-value');
+    await expect(value).toHaveValue(/seat=/);
+    return value.inputValue();
+}
+
+test.describe('Personal links', () => {
+    test('a host-made link signs that player in on a new device, no name needed', async ({ browser }) => {
+        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const [host, guest] = pages;
+        try {
+            await host.getByTestId('seat-link').first().click();
+            await expect(host.getByTestId('seat-link-dialog')).toContainText("Guest's personal link");
+            const link = await readDialogLink(host);
+
+            const phone = await (await browser.newContext()).newPage();
+            contexts.push(phone.context());
+            await phone.goto(link);
+            await expect(phone.locator(LOBBY_TITLE)).toBeVisible();
+            await expect(phone.getByText('Guest (You)')).toBeVisible();
+            expect(phone.url()).not.toContain('seat='); // the secret doesn't linger in the address bar
+            // The same seat can't be in two places: the old device is told why it was signed out.
+            await expect(guest.getByText(/opened elsewhere/)).toBeVisible();
+        } finally {
+            await Promise.all(contexts.map(c => c.close()));
+        }
+    });
+
+    test('a new link replaces the old one mid-game', async ({ browser }) => {
+        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const [host, guest] = pages;
+        try {
+            for (const [i, page] of pages.entries()) {
+                await page.fill(GIFT_INPUT, `Gift ${i}`);
+                await page.click('button:has-text("Add to Pile")');
+            }
+            await host.getByTestId('start-game').click();
+            await expect(guest.locator(BOARD_TITLE)).toBeVisible();
+
+            await guest.getByTestId('seat-link').filter({ hasText: /^My link$/, visible: true }).click();
+            const oldLink = await readDialogLink(guest);
+            await guest.getByRole('button', { name: 'Done' }).click();
+
+            await host.getByTestId('seat-link').filter({ hasText: /^Link$/, visible: true }).first().click();
+            host.once('dialog', d => d.accept());
+            await host.getByTestId('seat-link-regenerate').click();
+            await expect.poll(() => host.getByTestId('seat-link-value').inputValue()).not.toBe(oldLink);
+            const newLink = await readDialogLink(host);
+            await expect(guest.getByText(/new personal link/)).toBeVisible();
+
+            const stranger = await (await browser.newContext()).newPage();
+            contexts.push(stranger.context());
+            await stranger.goto(oldLink);
+            await expect(stranger.getByText(/expired or was replaced/)).toBeVisible();
+
+            const phone = await (await browser.newContext()).newPage();
+            contexts.push(phone.context());
+            await phone.goto(newLink);
+            await expect(phone.locator(BOARD_TITLE)).toBeVisible();
+        } finally {
+            await Promise.all(contexts.map(c => c.close()));
+        }
+    });
+
+    test('players can open their own link from the lobby', async ({ browser }) => {
+        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        try {
+            await pages[1].getByTestId('my-seat-link').click();
+            await expect(pages[1].getByTestId('seat-link-dialog')).toContainText('Your personal link');
+            await readDialogLink(pages[1]);
+            await expect(pages[1].getByTestId('seat-link')).toHaveCount(0); // guests can't get others' links
+        } finally {
+            await Promise.all(contexts.map(c => c.close()));
+        }
+    });
+});

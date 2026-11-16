@@ -3,6 +3,7 @@ import { GameProvider, useGame } from './context/GameContext';
 import { Landing } from './components/Landing';
 import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
+import { SeatLinkDialog } from './components/SeatLinkDialog';
 
 const GameContainer = () => {
     const { gameState } = useGame();
@@ -21,6 +22,7 @@ const GameContainer = () => {
             transition={{ duration: 0.35, ease: "easeOut" }}
         >
             {content}
+            <SeatLinkDialog />
         </motion.div>
     );
 };

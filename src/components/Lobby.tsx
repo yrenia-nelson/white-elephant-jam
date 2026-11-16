@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut } from 'lucide-react';
+import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut, KeyRound } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 import { FloatingDecor } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
@@ -9,7 +9,7 @@ import { useLobbySounds } from '../audio/useGameSounds';
 import { sanitizeGiftDescription } from '../../shared/text';
 
 export const Lobby = () => {
-    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
+    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
@@ -83,10 +83,7 @@ export const Lobby = () => {
         if (!window.confirm(`Remove ${name} and their gift from the game?`)) return;
         sendAction({ type: "REMOVE_PLAYER", targetPlayerId });
     };
-    const handleReleaseSeat = (targetPlayerId: string) => {
-        sendAction({ type: "RELEASE_SEAT", targetPlayerId });
-    };
-    const handleLeaveLobby = () => {
+        const handleLeaveLobby = () => {
         // Leaving the lobby is usually safe, but don't let a fat-finger wipe unsaved gift text.
         const current = sanitizeGiftDescription(giftDesc);
         const saved = sanitizeGiftDescription(mySubmittedGift?.description || "");
@@ -244,6 +241,16 @@ export const Lobby = () => {
                                     </button>
                                 </div>
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => playerId && requestSeatLink(playerId)}
+                                disabled={!playerId || actionsDisabled}
+                                data-testid="my-seat-link"
+                                className="w-full text-xs font-bold text-gray-600 hover:text-festive-red flex items-center justify-center gap-1.5 py-1"
+                            >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                Your personal link (play from another device)
+                            </button>
                             {copyError && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-festive-red font-semibold">
                                     {copyError}
@@ -480,17 +487,18 @@ export const Lobby = () => {
                                                 {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
                                             </button>
                                         )}
-                                        {canManage && p.id !== playerId && connectedPlayers.has(p.id) && (
+                                        {canManage && p.id !== playerId && !p.isAdmin && !p.isBot && (
                                             <button
-                                                onClick={() => handleReleaseSeat(p.id)}
+                                                onClick={() => requestSeatLink(p.id)}
                                                 disabled={actionsDisabled}
-                                                data-testid="release-seat"
+                                                data-testid="seat-link"
+                                                title={`A link that signs in as ${p.name} on any device`}
                                                 className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
                                                     ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
                                                     : "border-festive-red/30 text-festive-red hover:bg-festive-red/10"
                                                     }`}
                                             >
-                                                Release Seat
+                                                Link
                                             </button>
                                         )}
                                         {canManage && p.id !== playerId && !p.isAdmin && !p.isBot && (

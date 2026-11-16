@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { CheckCircle2, Copy, KeyRound, RefreshCw, X } from 'lucide-react';
+import { useGame } from '../context/GameContext';
+
+/**
+ * Shows a personal link: opening it signs in as that player on any device, no name needed.
+ * The link is the identity, so a new one can be made at any time (the old one stops working).
+ */
+export const SeatLinkDialog = () => {
+    const { gameState, playerId, seatLink, requestSeatLink, clearSeatLink } = useGame();
+    const [copied, setCopied] = useState<string | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (!seatLink) return;
+        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && clearSeatLink();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [seatLink, clearSeatLink]);
+
+    if (!seatLink || !gameState) return null;
+    const isMe = seatLink.playerId === playerId;
+    const name = gameState.players.find(p => p.id === seatLink.playerId)?.name ?? "this player";
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(seatLink.url);
+            setCopied(seatLink.url);
+        } catch {
+            // Clipboard blocked: select the text so it can be copied by hand.
+            inputRef.current?.select();
+        }
+    };
+
+    const regenerate = () => {
+        const ok = window.confirm(isMe
+            ? "Make a new personal link? The old one stops working."
+            : `Make a new link for ${name}? The old one stops working, and any device using it is signed out.`);
+        if (ok) requestSeatLink(seatLink.playerId, true);
+    };
+
+    return (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40" onClick={clearSeatLink}>
+            <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="seat-link-title"
+                data-testid="seat-link-dialog"
+                initial={{ opacity: 0, scale: 0.92, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4"
+                onClick={e => e.stopPropagation()}
+            >
+                <div className="flex items-start justify-between gap-3">
+                    <h2 id="seat-link-title" className="font-display font-bold text-lg text-gray-900 flex items-center gap-2">
+                        <KeyRound className="w-5 h-5 text-festive-gold" />
+                        {isMe ? "Your personal link" : `${name}'s personal link`}
+                    </h2>
+                    <button type="button" onClick={clearSeatLink} aria-label="Close" className="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100">
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+                <p className="text-sm text-gray-600">
+                    {isMe
+                        ? "Open this on any phone or computer to play as you. No name to type."
+                        : `Send this to ${name}. Opening it plays as ${name} on any device, no name to type.`}
+                    {" "}Anyone with the link can play as {isMe ? "you" : name}, so keep it private.
+                </p>
+                <div className="flex items-center gap-2 bg-gray-50 rounded-xl p-2">
+                    <input
+                        ref={inputRef}
+                        data-testid="seat-link-value"
+                        readOnly
+                        value={seatLink.url}
+                        aria-label="Personal link"
+                        onFocus={e => e.currentTarget.select()}
+                        className="flex-1 min-w-0 bg-transparent font-mono text-xs text-gray-700 outline-none"
+                    />
+                    <button
+                        type="button"
+                        onClick={copy}
+                        data-testid="seat-link-copy"
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-festive-gold hover:bg-white hover:shadow-sm"
+                    >
+                        {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                        {copied === seatLink.url ? "Copied" : "Copy"}
+                    </button>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                    <button
+                        type="button"
+                        onClick={regenerate}
+                        data-testid="seat-link-regenerate"
+                        className="flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-red"
+                    >
+                        <RefreshCw className="w-4 h-4" />
+                        Make a new link
+                    </button>
+                    <button type="button" onClick={clearSeatLink} className="text-sm font-bold px-4 py-2 rounded-xl bg-gray-900 text-white hover:bg-gray-700">
+                        Done
+                    </button>
+                </div>
+            </motion.div>
+        </div>
+    );
+};

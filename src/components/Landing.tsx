@@ -36,6 +36,13 @@ function getGameParamFromSearchParams(params: URLSearchParams): string | null {
     return latest;
 }
 
+function getSeatParamFromSearch(search: string): string {
+    for (const [key, value] of new URLSearchParams(search).entries()) {
+        if (key.toLowerCase() === "seat" && /^[A-Za-z0-9-]{8,100}$/.test(value.trim())) return value.trim();
+    }
+    return "";
+}
+
 function getGameParamFromSearch(search: string): string {
     return getGameParamFromSearchParams(new URLSearchParams(search))?.trim() || "";
 }
@@ -125,6 +132,15 @@ export const Landing = () => {
     useEffect(() => {
         const gRaw = getGameParamFromSearch(window.location.search);
         const g = normalizeGameId(gRaw);
+        // A personal link (?game=...&seat=<secret>) signs this device in as that player.
+        const seat = getSeatParamFromSearch(window.location.search);
+        if (g && isValidGameId(g) && seat) {
+            localStorage.setItem(`white_elephant_token_${g}`, seat);
+            // Don't leave the secret sitting in the address bar (or in a copied URL).
+            window.history.replaceState({}, "", `?game=${encodeURIComponent(g)}`);
+            connectRef.current(g, "");
+            return;
+        }
         if (g && isValidGameId(g)) {
             const canonicalSearch = `?game=${encodeURIComponent(g)}`;
             if (window.location.search !== canonicalSearch) {

@@ -613,6 +613,7 @@ export class GameState extends DurableObject<Env> {
                 "REMOVE_PLAYER",
                 "VOTE",
                 "UNDO",
+                "SEAT_LINK",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -628,13 +629,16 @@ export class GameState extends DurableObject<Env> {
             switch (action.type) {
                 case "JOIN": {
                     const rawName = typeof action.name === "string" ? action.name : "";
-                    const requestedName = sanitizePlayerName(rawName);
-                    if (!requestedName) {
-                        throw new Error("Name is required to join");
-                    }
-
                     const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
                     const tokenPlayerId = requestedToken ? this.findPlayerIdByToken(requestedToken) : undefined;
+                    // A personal link carries only the token: the seat it belongs to supplies the name.
+                    const requestedName = sanitizePlayerName(rawName)
+                        || (tokenPlayerId ? sanitizePlayerName(this.game.players.get(tokenPlayerId)?.name ?? "") : "");
+                    if (!requestedName) {
+                        throw new Error(requestedToken
+                            ? "That personal link has expired or was replaced. Ask the host for a new one."
+                            : "Name is required to join");
+                    }
 
                     // Check if player name already exists to allow safe re-joining.
                     // We reject joining as a currently connected player from another tab/device.
@@ -719,7 +723,7 @@ export class GameState extends DurableObject<Env> {
                     }
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
                     ws.serializeAttachment({ playerId, joinedAt: this.now() } satisfies SocketAttachment);
-                    this.send(ws, { type: "JOINED", playerId, playerToken });
+                    this.send(ws, { type: "JOINED", playerId, playerToken, name: this.game.players.get(playerId)?.name ?? requestedName });
                     if (this.game.players.get(playerId)?.autoPlay) {
                         // Welcome back: they play their own turns again.
                         this.game.setAutoPlay(playerId, playerId, false);
@@ -815,6 +819,45 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         const id = playerId;
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
+                    }
+                    break;
+                case "SEAT_LINK":
+                    if (playerId) {
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : playerId;
+                        const target = this.game.players.get(targetPlayerId);
+                        if (!target || target.isBot) throw new Error("Player not found");
+                        const isSelf = targetPlayerId === playerId;
+                        if (!isSelf && !this.game.canManage(playerId)) {
+                            throw new Error("Only admin or co-admin can get someone else's link");
+                        }
+                        if (!isSelf && targetPlayerId === this.game.adminId && playerId !== this.game.adminId) {
+                            throw new Error("Only the host can get the host's link");
+                        }
+                        let token = this.playerTokens.get(targetPlayerId);
+                        const regenerate = !!action.regenerate || !token;
+                        if (regenerate) {
+                            // The old link (and any device still using it) stops working.
+                            token = this.generatePlayerToken();
+                            this.playerTokens.set(targetPlayerId, token);
+                            this.releasedSeatIds.delete(targetPlayerId);
+                            const targetSession = this.sessions.get(targetPlayerId);
+                            if (targetSession && !isSelf) {
+                                this.sessions.delete(targetPlayerId);
+                                try {
+                                    targetSession.ws.close(4001, "Personal link replaced");
+                                } catch {
+                                    // Ignore close errors.
+                                }
+                            }
+                            if (action.regenerate) {
+                                const actorName = this.game.players.get(playerId)?.name ?? "A host";
+                                this.game.recordEvent("SEAT_RELEASED", isSelf
+                                    ? `${actorName} made a new personal link.`
+                                    : `${actorName} made a new personal link for ${target.name}.`, playerId);
+                            }
+                        }
+                        this.send(ws, { type: "SEAT_LINK", playerId: targetPlayerId, token: token! });
+                        if (!regenerate) return; // nothing changed for anyone else
                     }
                     break;
                 case "VOTE":
@@ -933,6 +976,7 @@ export class GameState extends DurableObject<Env> {
                 /^you /i,
                 /^gift /i,
                 /^player /i,
+                /^that personal link/i,
             ];
             const isRejected = rejectedPatterns.some((re) => re.test(message));
 

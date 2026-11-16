@@ -497,34 +497,6 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
-    test('Admin can release a connected seat and player can rejoin with same name', async ({ browser }) => {
-        const playerNames = ['Maker', 'Guest'];
-        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
-        const [hostPage, guestPage] = pages;
-
-        try {
-            await expect(hostPage.locator(LOBBY_TITLE)).toBeVisible();
-            await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
-
-            await playerRow(hostPage, 'Guest').getByTestId('release-seat').click();
-            const lobby = guestPage.locator(LOBBY_TITLE);
-            const landingName = guestPage.locator(PLAYER_NAME_INPUT);
-            await Promise.race([
-                lobby.waitFor({ timeout: 8000 }).catch(() => null),
-                landingName.waitFor({ timeout: 8000 }).catch(() => null),
-            ]);
-
-            // Rejoin may now be automatic (refresh-style) when the tab has a stored token/session marker.
-            if (!(await lobby.isVisible())) {
-                await guestPage.click('button:has-text("Join")');
-                await expect(lobby).toBeVisible({ timeout: 8000 });
-            }
-            await expect(playerRow(hostPage, 'Guest')).toBeVisible();
-        } finally {
-            await closeContexts(contexts);
-        }
-    });
-
     test('Admin can let the current player go last', async ({ browser }) => {
         const playerNames = ['Maker', 'Guest'];
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);

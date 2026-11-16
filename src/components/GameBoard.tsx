@@ -14,7 +14,7 @@ import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-reac
 const NO_GIFTS: never[] = [];
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError } = useGame();
+    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
     const wrappedRef = useRef<HTMLElement | null>(null);
@@ -87,9 +87,6 @@ export const GameBoard = () => {
         const ok = window.confirm("Leave this game? You can rejoin using the invite link.");
         if (!ok) return;
         leaveGame();
-    };
-    const handleReleaseSeat = (targetPlayerId: string) => {
-        sendAction({ type: "RELEASE_SEAT", targetPlayerId });
     };
 
     const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
@@ -546,7 +543,7 @@ export const GameBoard = () => {
                                     isOnline={connectedPlayers.has(pid)}
                                     canManage={canManage}
                                     actionsDisabled={actionsDisabled}
-                                    onReleaseSeat={handleReleaseSeat}
+                                    onSeatLink={requestSeatLink}
                                     onSetAutoPlay={handleSetAutoPlay}
                                 />
                             ))}
@@ -570,7 +567,7 @@ export const GameBoard = () => {
                                     isOnline={connectedPlayers.has(pid)}
                                     canManage={canManage}
                                     actionsDisabled={actionsDisabled}
-                                    growWhenActive onReleaseSeat={handleReleaseSeat}
+                                    growWhenActive onSeatLink={requestSeatLink}
                                     onSetAutoPlay={handleSetAutoPlay}
                                 />
                             ))}

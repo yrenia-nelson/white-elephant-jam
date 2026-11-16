@@ -120,7 +120,9 @@ export const STAND_IN_HOST_AFTER_MS = 120_000;
 /** Messages the server sends. */
 export type ServerMessage =
     | { type: "STATE_UPDATE"; state: GameState }
-    | { type: "JOINED"; playerId: string; playerToken: string }
+    | { type: "JOINED"; playerId: string; playerToken: string; name: string }
+    /** A player's personal link token (the secret that is their identity in this game). */
+    | { type: "SEAT_LINK"; playerId: string; token: string }
     | { type: "ERROR"; message: string }
     | { type: "PONG" };
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */

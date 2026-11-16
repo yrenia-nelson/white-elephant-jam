@@ -23,6 +23,10 @@ interface GameContextType {
     actionError: string | null;
     clearConnectionError: () => void;
     clearActionError: () => void;
+    /** The personal link the server last sent us (for ourselves, or a host asking for someone's). */
+    seatLink: { playerId: string; url: string } | null;
+    requestSeatLink: (targetPlayerId: string, regenerate?: boolean) => void;
+    clearSeatLink: () => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -67,6 +71,11 @@ function resolveWsUrl(rawGameId: string): string {
     return `${protocol}//${window.location.host}/ws/game/${gameId}`;
 }
 
+/** A personal link: opening it signs you in as that player, on any device. */
+function personalLinkUrl(gameId: string, token: string): string {
+    return `${window.location.origin}/?game=${encodeURIComponent(gameId)}&seat=${encodeURIComponent(token)}`;
+}
+
 function generateGameId(): string {
     const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
     const out: string[] = [];
@@ -103,6 +112,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const gameIdRef = useRef<string | null>(null);
     const joinNameRef = useRef<string | null>(null);
     const joinedRef = useRef(false);
+    const localPlayerIdRef = useRef<string | null>(null);
+    const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
     const pendingStartDemoRef = useRef(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
@@ -150,6 +161,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsConnected(false);
         setGameState(null);
         setLocalPlayerId(null);
+        localPlayerIdRef.current = null;
+        setSeatLink(null);
         setActionError(null);
         setConnectionError(connectionMessage ?? null);
 
@@ -228,7 +241,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const normalizedName = sanitizePlayerName(name);
         const normalizedGameId = normalizeGameId(gameId);
-        if (!normalizedName) {
+        // With a personal link (stored token) the server knows who we are, so no name is needed.
+        const hasStoredToken = !!localStorage.getItem(`white_elephant_token_${normalizedGameId}`);
+        if (!normalizedName && !hasStoredToken) {
             setConnectionError("Enter a name to join.");
             return false;
         }
@@ -312,8 +327,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "SEAT_LINK") {
+                    if (data.playerId === localPlayerIdRef.current && gameIdRef.current) {
+                        // We made ourselves a new link: this device keeps working with the new secret.
+                        localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.token);
+                    }
+                    if (gameIdRef.current) {
+                        setSeatLink({ playerId: data.playerId, url: personalLinkUrl(gameIdRef.current, data.token) });
+                    }
                 } else if (data.type === "JOINED") {
                     setLocalPlayerId(data.playerId || null);
+                    localPlayerIdRef.current = data.playerId || null;
+                    const joinedName = sanitizePlayerName(data.name || "") || normalizedName;
+                    joinNameRef.current = joinedName;
+                    localStorage.setItem('white_elephant_name', joinedName);
                     joinedRef.current = true;
                     reconnectAttemptsRef.current = 0;
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
@@ -323,7 +350,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (gameIdRef.current) {
                         try {
                             sessionStorage.setItem("white_elephant_active_game", gameIdRef.current);
-                            sessionStorage.setItem("white_elephant_active_name", normalizedName);
+                            sessionStorage.setItem("white_elephant_active_name", joinedName);
                         } catch {
                             // ignore
                         }
@@ -349,6 +376,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         || message.includes("Name is required")
                         || message.includes("game is full")
                         || message.includes("already started")
+                        || message.includes("personal link")
                     );
 
                     if (isRecoverableSessionError) {
@@ -407,9 +435,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const reason = (event as CloseEvent | undefined)?.reason || "";
                 const msg = reason.includes("Seat released")
                     ? "Seat released by admin. Rejoin the game."
-                    : "This session was opened elsewhere. Rejoin to take it back.";
+                    : reason.includes("Personal link replaced")
+                        ? "The host made you a new personal link. Open the new one to keep playing."
+                        : "This session was opened elsewhere. Open your personal link to take it back.";
+                if (reason.includes("Personal link replaced") && gameIdRef.current) {
+                    localStorage.removeItem(`white_elephant_token_${gameIdRef.current}`);
+                }
                 setConnectionError(msg);
                 setLocalPlayerId(null);
+                localPlayerIdRef.current = null;
+                setSeatLink(null);
                 setGameState(null);
                 try {
                     sessionStorage.removeItem("white_elephant_active_game");
@@ -495,13 +530,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActionError("You are disconnected. Rejoin the game before sending actions.");
     };
 
+    const requestSeatLink = (targetPlayerId: string, regenerate = false) => {
+        sendAction({ type: "SEAT_LINK", targetPlayerId, regenerate });
+    };
+    const clearSeatLink = () => setSeatLink(null);
+
     const playerId = localPlayerId;
     const myPlayer = gameState?.players.find(p => p.id === playerId);
     const isAdmin = !!myPlayer?.isAdmin;
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink }}>
             {children}
         </GameContext.Provider>
     );
