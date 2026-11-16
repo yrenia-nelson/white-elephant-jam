@@ -1,0 +1,58 @@
+import { useEffect, useRef } from 'react';
+import type { GameState } from '../../shared/protocol';
+import type { GiftMoment } from '../components/useGiftMoments';
+import * as sfx from './sfx';
+
+/** Plays sound effects for what just happened on the game board. */
+export function useGameSounds(
+    gameState: GameState | null,
+    playerId: string | null,
+    moments: Map<string, { kind: GiftMoment; key: number }>,
+) {
+    // Unwrap / steal: each moment plays once, even though the map is re-created as it changes.
+    const played = useRef(new Set<number>());
+    useEffect(() => {
+        let stolen = false;
+        let unwrapped = false;
+        for (const m of moments.values()) {
+            if (played.current.has(m.key)) continue;
+            played.current.add(m.key);
+            if (m.kind === 'stolen') stolen = true;
+            else unwrapped = true;
+        }
+        if (stolen) sfx.steal();
+        else if (unwrapped) sfx.unwrap();
+    }, [moments]);
+
+    // Your turn starts.
+    const isMyTurn = !!gameState && !!playerId && gameState.activePlayerId === playerId && gameState.status !== 'ENDED';
+    const wasMyTurn = useRef(isMyTurn);
+    useEffect(() => {
+        // A short delay lets the unwrap/steal sound that caused the turn change land first.
+        let t: number | undefined;
+        if (isMyTurn && !wasMyTurn.current) t = window.setTimeout(sfx.yourTurn, 450);
+        wasMyTurn.current = isMyTurn;
+        return () => window.clearTimeout(t);
+    }, [isMyTurn]);
+
+    // Game over (only when it ends while we watch, not when reopening a finished game).
+    const status = gameState?.status ?? null;
+    const prevStatus = useRef(status);
+    useEffect(() => {
+        if (status === 'ENDED' && prevStatus.current && prevStatus.current !== 'ENDED') {
+            const lastSwap = gameState?.events.at(-1)?.type === 'SWAPPED';
+            if (lastSwap) sfx.swap();
+            window.setTimeout(sfx.fanfare, lastSwap ? 600 : 0);
+        }
+        prevStatus.current = status;
+    }, [status, gameState?.events]);
+}
+
+/** Lobby sounds: a pop when someone joins or adds a gift. */
+export function useLobbySounds(playerCount: number, giftCount: number) {
+    const prev = useRef({ playerCount, giftCount });
+    useEffect(() => {
+        if (playerCount > prev.current.playerCount || giftCount > prev.current.giftCount) sfx.pop();
+        prev.current = { playerCount, giftCount };
+    }, [playerCount, giftCount]);
+}

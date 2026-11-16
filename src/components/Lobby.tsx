@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 import { FloatingDecor } from './fx';
+import { SoundToggle } from '../audio/SoundToggle';
+import { useLobbySounds } from '../audio/useGameSounds';
 import { sanitizeGiftDescription } from '../../shared/text';
 
 export const Lobby = () => {
@@ -36,6 +38,8 @@ export const Lobby = () => {
             }
         };
     }, []);
+
+    useLobbySounds(gameState?.players.length ?? 0, gameState?.gifts.length ?? 0);
 
     if (!gameState) return <div>Loading...</div>;
     const gameIdRaw = new URLSearchParams(window.location.search).get("game") || "";
@@ -186,7 +190,8 @@ export const Lobby = () => {
                                 {gameState.players.length}
                             </div>
                         </div>
-                        <div className="flex items-center justify-end mb-4">
+                        <div className="flex items-center justify-end gap-2 mb-4">
+                            <SoundToggle />
                             <button
                                 type="button"
                                 onClick={handleLeaveLobby}

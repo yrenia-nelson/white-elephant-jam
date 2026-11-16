@@ -758,7 +758,8 @@ test.describe('White Elephant Game Flow', () => {
             }
 
             await expect(page1.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
-            expect(await countActiveTurnPages(pages)).toBeLessThanOrEqual(1);
+            // Updates reach each browser at slightly different moments; wait for them to settle.
+            await expect.poll(() => countActiveTurnPages(pages), { timeout: 5000 }).toBeLessThanOrEqual(1);
         } finally {
             await closeContexts(contexts);
         }

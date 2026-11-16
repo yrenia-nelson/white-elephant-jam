@@ -4,6 +4,8 @@ import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { useGiftMoments } from './useGiftMoments';
+import { useGameSounds } from '../audio/useGameSounds';
+import { SoundToggle } from '../audio/SoundToggle';
 import { motion } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
 
@@ -16,6 +18,7 @@ export const GameBoard = () => {
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
     const giftMoments = useGiftMoments(gameState?.gifts ?? NO_GIFTS);
+    useGameSounds(gameState, playerId, giftMoments);
 
     useEffect(() => {
         const el = wrappedRef.current;
@@ -138,6 +141,7 @@ export const GameBoard = () => {
                         })}
                     </div>
 
+                    <div className="absolute top-4 right-4"><SoundToggle /></div>
                     <button
                         onClick={() => window.location.href = '/'}
                         className="btn-primary mt-12 mx-auto"
@@ -222,6 +226,8 @@ export const GameBoard = () => {
                         <span className="font-bold">{gameState.players.length} Players Playing</span>
                     </div>
 
+                    <div className="flex items-center gap-2">
+                    <SoundToggle />
                     <button
                         type="button"
                         onClick={handleLeave}
@@ -233,6 +239,7 @@ export const GameBoard = () => {
                             <span>Leave</span>
                         </span>
                     </button>
+                    </div>
                 </div>
 
                 {canManage && (

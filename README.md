@@ -56,6 +56,13 @@ npm run deploy         # build, then deploy the Worker with the app as static as
 - After changing bindings in `wrangler.jsonc`, run `npm run cf-typegen` to refresh
   `worker-configuration.d.ts`.
 
+## Sound
+
+Game moments have sound effects (unwrap, steal, your turn, players joining, the final fanfare),
+synthesized with the Web Audio API in `src/audio/sfx.ts` — no audio files. The speaker button in
+the lobby and game header mutes them; the choice is remembered per browser. Browsers only play
+audio after the first click or key press on the page.
+
 ## Demo mode
 
 Start a one-player exhibition game from the landing page with **Start Demo Mode**. Bot players
