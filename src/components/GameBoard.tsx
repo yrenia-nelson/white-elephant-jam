@@ -112,8 +112,9 @@ export const GameBoard = () => {
                     initial={{ opacity: 0, scale: 0.85, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
-                    className="relative z-10 max-w-4xl w-full card-festive p-10 text-center"
+                    className="relative z-10 max-w-4xl w-full card-festive p-6 sm:p-10 text-center"
                 >
+                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} compact /><SoundToggle /></div>
                     <motion.div
                         className="inline-flex mb-6"
                         initial={{ scale: 0, rotate: -30 }}
@@ -126,7 +127,7 @@ export const GameBoard = () => {
                     >
                         <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
                     </motion.div>
-                    <h1 className="text-5xl font-black mb-4 text-shimmer">The Exchange is Complete!</h1>
+                    <h1 className="text-4xl sm:text-5xl font-black mb-4 text-shimmer">The Exchange is Complete!</h1>
                     <p className="text-xl text-festive-green font-medium mb-8">Look at these jolly new owners!</p>
 
                     {myEndGift && (
@@ -170,7 +171,6 @@ export const GameBoard = () => {
                         })}
                     </div>
 
-                    <div className="absolute top-4 right-4 flex items-center gap-2"><HowItWorksButton details={gameState.details} compact /><SoundToggle /></div>
                     {canManage && gameState.undoLabel && (
                         <p className="mt-10 text-sm text-gray-500">
                             Wrong click at the end?{" "}
@@ -199,7 +199,8 @@ export const GameBoard = () => {
         <div className="min-h-screen bg-festive-white pb-20">
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
-            <header className="sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
+            {/* Pinned on tablets and up; on phones the header plus its notices would cover most of the screen. */}
+            <header className="relative md:sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">

@@ -73,6 +73,7 @@ export const GiftDetailsCard = ({ details, canManage, disabled, sendAction }: {
 
 /** Hosts add people by name and get a personal link to send them (they never type a name). */
 export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendAction: (action: GameAction) => void }) => {
+    const [open, setOpen] = useState(false);
     const [name, setName] = useState("");
     const [gift, setGift] = useState("");
     const safe = sanitizePlayerName(name);
@@ -82,6 +83,19 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
         setName("");
         setGift("");
     };
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                data-testid="add-seat-open"
+                className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-1"
+            >
+                <UserPlus className="w-4 h-4" />
+                Add someone yourself
+            </button>
+        );
+    }
     return (
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat">
             <p className="text-xs text-gray-500">
@@ -97,6 +111,7 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
                     disabled={disabled}
                     onChange={e => setName(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
+                    autoFocus
                     data-testid="add-seat-name"
                 />
                 <button

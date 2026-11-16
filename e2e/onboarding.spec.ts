@@ -43,6 +43,7 @@ test('host adds someone by name and their link drops them straight into the lobb
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
 
+        await host.getByTestId('add-seat-open').click();
         await host.getByTestId('add-seat-name').fill('Nana');
         await host.getByTestId('add-seat-submit').click();
         await expect(host.getByTestId('seat-link-dialog')).toContainText("Nana's personal link");
