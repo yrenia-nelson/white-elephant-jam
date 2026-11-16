@@ -25,11 +25,17 @@
 - [x] Wrapped gift contents are only sent to the gift's giver until the gift is opened (or the game ends).
 - [x] No instant steal-backs: a victim can't immediately re-steal the gift just taken from them.
 - [x] Final turn is a swap (or keep) that ends the game; every player finishes with exactly one gift.
+- [x] Nobody is told who brought another player's gift; the pile is shuffled at start.
+- [x] A robbed player is never left without a legal move (steal-back block is waived, or the turn is skipped).
+- [x] Malformed or duplicate custom turn orders can't half-start a game.
 
 ## Network & Reliability
 - [x] Player/socket mapping survives Durable Object hibernation (socket attachments).
 - [x] Heartbeats are answered by the runtime (auto-response) without waking the Durable Object.
 - [x] Router only accepts 7-char game IDs and WebSocket upgrades.
+- [x] Expiry alarm can't reschedule itself in the past while a tab stays open.
+- [x] Client ignores late events from replaced sockets and reconnects when heartbeats go unanswered.
+- [x] Server completes the WebSocket close handshake.
 - [x] Backend handles duplicate join race with deterministic error.
 - [ ] Simulate packet delay/out-of-order client actions.
 - [ ] Simulate rapid reconnect loop from unstable mobile network.
@@ -40,7 +46,11 @@
 - [x] Empty join names are rejected server-side.
 - [x] Enforce max lengths for player names (24) and gift descriptions (120).
 - [x] Normalize whitespace and reject whitespace-only names.
+- [x] Strip invisible/bidi characters; reject non-text names and gift descriptions.
+- [x] Cap players per game (60).
+- [x] Security headers and a content security policy on the deployed site (`frontend/public/_headers`).
 - [ ] Add rate limits for high-frequency action spam.
+- [ ] Mid-game, a disconnected player's seat can be reclaimed by name alone (kept so people can switch devices; admins can release seats).
 
 ## Test Mapping
 - Frontend e2e: `frontend/e2e/game-flow.spec.ts`, `frontend/e2e/jank.spec.ts`
