@@ -1,4 +1,4 @@
-import { env, runInDurableObject, SELF } from 'cloudflare:test';
+import { env, evictDurableObject, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { GameState } from '../src/gameState';
 import { GameLogic } from '../src/gameLogic';
@@ -910,31 +910,37 @@ describe('GameState Integration', () => {
         expect(msgs).toContainEqual({ type: 'PONG' });
     });
 
-    it('rebuilds player sessions from socket attachments after hibernation', async () => {
+    it('keeps players connected and in their seats across real hibernation', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-hibernation'));
-        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
-        const ws = resp.webSocket!;
-        ws.accept();
-        const msgs: any[] = [];
-        ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Sleepy' }));
-        await wait(100);
-        const playerId = msgs.find(m => m.type === 'JOINED')?.playerId;
-        expect(playerId).toBeDefined();
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(100);
+            return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
+        };
+        const sleepy = await connect('Sleepy');
+        const dozy = await connect('Dozy');
+        expect(sleepy.id).toBeDefined();
+        expect(dozy.id).toBeDefined();
 
-        // Simulate the in-memory state being wiped by hibernation, then the wake-up path.
-        await runInDurableObject(stub, async (instance: GameState) => {
-            const anyInstance = instance as any;
-            anyInstance.sessions.clear();
-            anyInstance.restoreSessionsAfterWake();
-            expect(Array.from(anyInstance.sessions.keys())).toEqual([playerId]);
-        });
+        // Evict the object: in-memory state is wiped, the WebSockets stay open (hibernated).
+        await evictDurableObject(stub);
 
-        // The existing socket can still act as that player.
-        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Still here' }));
-        await wait(100);
-        const latest = latestState(msgs);
-        expect(latest.gifts.some((g: any) => g.description === 'Still here' && g.submittedById === playerId)).toBe(true);
+        // An existing socket can still act as its player...
+        sleepy.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Still here' }));
+        await wait(150);
+        const mine = latestState(sleepy.msgs);
+        expect(mine.gifts.some((g: any) => g.description === 'Still here' && g.submittedById === sleepy.id)).toBe(true);
+        expect([...mine.connectedPlayerIds].sort()).toEqual([sleepy.id, dozy.id].sort());
+
+        // ...and the other hibernated socket still receives the update (with the contents hidden).
+        const theirs = latestState(dozy.msgs);
+        expect(theirs.gifts).toHaveLength(1);
+        expect(theirs.gifts[0]).toMatchObject({ description: '', submittedById: null });
     });
 
     it('router rejects bad game IDs and non-WebSocket requests', async () => {
@@ -957,7 +963,7 @@ describe('GameState Integration', () => {
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Idler' }));
         await wait(100);
 
-        await runInDurableObject(stub, async (instance: GameState, state) => {
+        await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
             const anyInstance = instance as any;
             anyInstance.expiresAt = Date.now() - 60_000; // long idle, tab still open
             await instance.alarm();

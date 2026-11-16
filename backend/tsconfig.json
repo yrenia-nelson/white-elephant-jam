@@ -9,7 +9,7 @@
       "ESNext"
     ],
     "types": [
-      "@cloudflare/vitest-pool-workers",
+      "@cloudflare/vitest-pool-workers/types",
       "node"
     ],
     "jsx": "react-jsx",
