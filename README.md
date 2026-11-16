@@ -1,71 +1,63 @@
 # White Elephant Jam
 
-## Local e2e dev setup (frontend + backend)
+An online white elephant gift exchange: share a link, everyone adds a gift, then take turns
+unwrapping and stealing. Built as a single Cloudflare Worker.
 
-Run both apps together from the repo root and stop both with one `Ctrl+C`.
+## How it fits together
 
-### 1. Install dependencies
+```
+src/        React app (Vite + Tailwind + Framer Motion)       → served as static assets
+worker/     Worker entry (Hono router) + GameState Durable Object + game rules
+shared/     Wire-format types and text cleaning used by both sides
+test/       Worker tests (Vitest running inside workerd)
+e2e/        Browser tests (Playwright)
+```
+
+- `GET /ws/game/:id` upgrades to a WebSocket handled by one Durable Object per game
+  (`worker/gameState.ts`). Game IDs are 7 lowercase letters/digits.
+- The Durable Object uses the WebSocket Hibernation API, so idle games cost nothing; heartbeats
+  are answered by the runtime without waking it.
+- Game state is stored in the Durable Object's SQLite-backed storage and expires 24 hours after the
+  last activity (2 hours after a game ends).
+- Every other path is the React app (single-page-app fallback to `index.html`).
+
+## Develop
 
 ```bash
 npm install
-npm --prefix backend install
-npm --prefix frontend install
+npm run dev            # http://localhost:5173 — app and Worker together (Cloudflare Vite plugin)
 ```
 
-### 2. Start frontend + backend together
+The Cloudflare Vite plugin runs the Worker and Durable Object inside the real Workers runtime
+(workerd), so there is one dev server and no proxy. To open it from a remote preview or tunnel
+hostname, start it with `VITE_ALLOW_ALL_HOSTS=1`.
+
+## Test
 
 ```bash
-npm run dev:e2e
-```
-
-This starts:
-- Frontend at `http://localhost:5173`
-- Backend at `http://localhost:8787`
-
-Press `Ctrl+C` once to stop and tear down both processes.
-
-The frontend talks to the backend through Vite's dev proxy (`/ws` → `127.0.0.1:8787`), so the
-browser only ever uses one origin, just like production. To open the dev server from a remote
-preview or tunnel hostname, start it with `VITE_ALLOW_ALL_HOSTS=1`.
-
-## Tests
-
-```bash
-npm run test:backend   # Vitest in the Workers runtime (rules + Durable Object integration)
-npm run test:e2e       # Playwright (starts both dev servers if they aren't running)
-npm run lint           # ESLint for the frontend (TypeScript + React rules)
-npm run typecheck      # TypeScript for backend and frontend
+npm run lint
+npm run typecheck      # app, Worker, and tooling projects
+npm run test:worker    # game rules + Durable Object integration (Vitest in workerd)
+npm run test:e2e       # Playwright; starts the dev server if it isn't running
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these plus a deploy dry run on every PR.
 
-## Deploy (Cloudflare)
-
-One Worker serves both the built frontend (Workers static assets) and the game WebSockets
-(`/ws/game/:id` → one Durable Object per game). Static files are matched first; anything else
-(including `/ws/*` and `/health`) reaches the Worker.
+## Deploy
 
 ```bash
-npx --prefix backend wrangler login   # once
-npm run deploy:dry-run                # build + bundle check, no upload
-npm run deploy                        # build frontend, deploy Worker + assets
+npx wrangler login     # once
+npm run deploy:dry-run # build + bundle check, no upload
+npm run deploy         # build, then deploy the Worker with the app as static assets
 ```
 
-Notes:
-- Durable Objects use SQLite-backed storage (`new_sqlite_classes`). If a Worker named `backend`
-  was already deployed with the older key-value storage, Cloudflare keeps that backend because
-  migration `v1` is already applied.
-- Workers Logs are enabled (`observability` in `backend/wrangler.jsonc`).
+- The Worker is named `white-elephant-jam` (see `wrangler.jsonc`). Workers Logs are enabled.
+- Security headers for the app live in `public/_headers`.
+- After changing bindings in `wrangler.jsonc`, run `npm run cf-typegen` to refresh
+  `worker-configuration.d.ts`.
 
-## Demo mode (single player)
+## Demo mode
 
-You can now start a one-player exhibition game from the landing page with `Start Demo Mode`.
-
-- It creates bot players and starts immediately.
-- Bot turns are automated by the backend Durable Object (alarm-driven), not by the browser.
-- If all human players disconnect, demo autoplay stops automatically.
-
-## Notes
-
-- The orchestration script is at `scripts/dev-e2e.sh`.
-- If either frontend or backend exits, the script exits and cleans up the other process.
+Start a one-player exhibition game from the landing page with **Start Demo Mode**. Bot players
+join and their turns are driven by the Durable Object's alarm, not the browser. Demo autoplay stops
+when every human player disconnects.

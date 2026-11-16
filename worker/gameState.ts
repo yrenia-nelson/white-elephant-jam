@@ -1,0 +1,756 @@
+import { DurableObject } from "cloudflare:workers";
+import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
+import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
+
+// Durable Object storage is persistent and has no built-in TTL. We implement an
+// explicit expiry so completed/abandoned games don't accumulate forever.
+const ACTIVE_GAME_IDLE_TTL_MS = 24 * 60 * 60 * 1000;
+const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
+
+// Keep sessions recoverable through typical mobile/background timer throttling.
+// Short values cause false "already connected" conflicts during normal idle banter.
+const STALE_SESSION_MS = 7 * 60 * 1000;
+const DEMO_BOT_COUNT = 4;
+const DEMO_STEP_DELAY_MS = 2200;
+const DEMO_BOT_STEAL_CHANCE = 0.35;
+const MIN_ALARM_DELAY_MS = 1000;
+// Keeps the persisted game comfortably inside Durable Object storage limits.
+const MAX_PLAYERS = 60;
+const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
+    { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
+    { name: "Velvet Vixen", gift: "A faux-fur blanket with dramatic pom-poms" },
+    { name: "Neon Nutcracker", gift: "A tiny disco ball and a battery-powered fog machine" },
+    { name: "Professor Peppermint", gift: "A hot cocoa chemistry kit with edible glitter" },
+    { name: "Auntie Avalanche", gift: "A snow globe that plays thunderously loud jingle bells" },
+    { name: "Midnight Mistletoe", gift: "A mystery cocktail shaker with disco recipe cards" },
+    { name: "Sir Sparkle", gift: "A rhinestone-studded oven mitt set" },
+    { name: "Holiday Howler", gift: "A plush wolf that howls when you clap" },
+    { name: "Cocoa Comet", gift: "A deluxe marshmallow toasting wand" },
+    { name: "Glacier Glam", gift: "A wearable blanket shaped like a royal cape" },
+    { name: "Bells McGee", gift: "A doorbell that sings festive jingles" },
+    { name: "Jazzy Juniper", gift: "A retro vinyl of synthwave holiday covers" },
+];
+const DEMO_HUMAN_GIFT_TEMPLATES = [
+    "a velvet mystery box with questionable rattling sounds",
+    "a premium snack crate labeled \"For Champions Only\"",
+    "a glow-in-the-dark puzzle no one asked for but everyone wants",
+    "a dramatic mug that changes color when filled with cocoa",
+    "a fuzzy blanket burrito kit",
+    "a tiny trophy for surviving family game night",
+];
+
+// Heartbeats are answered by the runtime without waking the Durable Object, so idle games
+// can hibernate. The exact request string must match what the client sends.
+const HEARTBEAT_REQUEST = JSON.stringify({ type: "PING" });
+const HEARTBEAT_RESPONSE = JSON.stringify({ type: "PONG" });
+
+// Stored on each WebSocket so the player<->socket mapping survives hibernation.
+type SocketAttachment = {
+    playerId: string;
+    joinedAt: number;
+};
+
+type SessionInfo = {
+    ws: WebSocket;
+    lastSeen: number;
+};
+
+type PersistedMeta = {
+    lastActivityAt: number;
+    expiresAt: number;
+};
+
+export class GameState extends DurableObject<Env> {
+    game: GameLogic;
+    sessions: Map<string, SessionInfo> = new Map();
+    playerTokens: Map<string, string> = new Map();
+    lastStatus: GameStatus = "LOBBY";
+    lastActivePlayerId: string | null = null;
+    initialized: boolean = false;
+    demoMode: boolean = false;
+    demoStopReason: string | null = null;
+    lastActivityAt: number = 0;
+    expiresAt: number = 0;
+
+    constructor(ctx: DurableObjectState, env: Env) {
+        super(ctx, env);
+        this.game = new GameLogic();
+        this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_REQUEST, HEARTBEAT_RESPONSE));
+        this.restoreSessionsAfterWake();
+        this.ctx.blockConcurrencyWhile(async () => {
+            let stored = await this.ctx.storage.get<any>("game_state");
+            const storedExpiresAt = stored?.meta?.expiresAt;
+            if (typeof storedExpiresAt === "number" && Number.isFinite(storedExpiresAt) && storedExpiresAt <= Date.now()) {
+                // If this game is past its expiry, wipe persistent state so the ID can be reused.
+                await this.ctx.storage.deleteAll();
+                await this.ctx.storage.deleteAlarm();
+                stored = null;
+            }
+            if (stored) {
+                if (stored.game) {
+                    this.game.fromState(stored.game);
+                    this.playerTokens = new Map(stored.playerTokens ?? []);
+                    this.demoMode = !!stored.demoMode;
+                    this.demoStopReason = stored.demoStopReason ?? null;
+                    const meta = stored.meta as PersistedMeta | undefined;
+                    if (meta && typeof meta.lastActivityAt === "number" && typeof meta.expiresAt === "number") {
+                        this.lastActivityAt = meta.lastActivityAt;
+                        this.expiresAt = meta.expiresAt;
+                    }
+                } else {
+                    // Backward compatibility for old state shape
+                    this.game.fromState(stored);
+                }
+                this.lastStatus = this.game.status;
+                this.lastActivePlayerId = this.game.activePlayerId;
+            }
+
+            if (!this.lastActivityAt || !this.expiresAt) {
+                const now = Date.now();
+                this.lastActivityAt = now;
+                this.expiresAt = now + ACTIVE_GAME_IDLE_TTL_MS;
+            }
+            this.initialized = true;
+            console.log(`GameState instance loaded for ID: ${ctx.id.toString()}. Players: ${this.game.players.size}`);
+        });
+    }
+
+    /**
+     * After hibernation the object is rebuilt from scratch but its WebSockets stay open.
+     * Re-create the in-memory session map from the attachments stored on each socket.
+     */
+    private restoreSessionsAfterWake() {
+        for (const ws of this.ctx.getWebSockets()) {
+            let attachment: SocketAttachment | null = null;
+            try {
+                attachment = ws.deserializeAttachment() as SocketAttachment | null;
+            } catch {
+                attachment = null;
+            }
+            if (!attachment || typeof attachment.playerId !== "string") continue;
+            this.sessions.set(attachment.playerId, { ws, lastSeen: this.socketLastSeen(ws, attachment.joinedAt) });
+        }
+    }
+
+    /** Latest sign of life from a socket: the stored timestamp or the last auto-answered heartbeat. */
+    private socketLastSeen(ws: WebSocket, fallback: number): number {
+        let heartbeatAt = 0;
+        try {
+            heartbeatAt = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+        } catch {
+            heartbeatAt = 0;
+        }
+        return Math.max(fallback, heartbeatAt);
+    }
+
+    async fetch(): Promise<Response> {
+        const webSocketPair = new WebSocketPair();
+        const [client, server] = Object.values(webSocketPair);
+
+        this.ctx.acceptWebSocket(server);
+
+        return new Response(null, {
+            status: 101,
+            webSocket: client,
+        });
+    }
+
+    async webSocketMessage(ws: WebSocket, message: string) {
+        try {
+            const data = JSON.parse(message);
+            await this.handleAction(ws, data);
+        } catch (e) {
+            console.error("Failed to parse message", e);
+        }
+    }
+
+    async webSocketError(ws: WebSocket, error: unknown) {
+        console.warn("WebSocket error:", error);
+        await this.webSocketClose(ws, 1011, "WebSocket error");
+    }
+
+    async webSocketClose(ws: WebSocket, code: number, reason: string) {
+        console.log(`WebSocket closed: ${code} ${reason}`);
+        // Finish the close handshake so the browser's socket closes promptly instead of timing out.
+        try {
+            ws.close(code, reason);
+        } catch {
+            try {
+                ws.close();
+            } catch {
+                // Already closed.
+            }
+        }
+        // Remove from sessions Map
+        for (const [id, session] of this.sessions) {
+            if (session.ws === ws) {
+                this.sessions.delete(id);
+                break;
+            }
+        }
+
+        if (this.demoMode && !this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
+        this.broadcastState();
+    }
+
+    async alarm() {
+        const now = this.now();
+
+        if (this.expiresAt > 0 && now >= this.expiresAt) {
+            // Expire storage for idle games, but only once nobody is connected.
+            if (this.sessions.size === 0) {
+                await this.expireGame("Expired due to inactivity.");
+                return;
+            }
+            // Someone still has the game open (e.g. a tab left on the results screen). Push the
+            // expiry out; otherwise the alarm would be rescheduled in the past and fire in a loop.
+            this.expiresAt = now + this.currentTtlMs();
+            await this.persistMeta();
+        }
+
+        if (this.shouldDriveDemoBots()) {
+            await this.runDemoTurnFromAlarm();
+            return;
+        }
+
+        await this.scheduleAlarm();
+    }
+
+    private now(): number {
+        return Date.now();
+    }
+
+    private currentTtlMs(): number {
+        return this.game.status === "ENDED" ? ENDED_GAME_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
+    }
+
+    private shouldDriveDemoBots(): boolean {
+        if (!this.demoMode) return false;
+        if (!this.hasConnectedHumanSession()) return false;
+        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") return false;
+        return this.isBotPlayer(this.game.activePlayerId);
+    }
+
+    private async scheduleAlarm() {
+        // Single DO alarm drives BOTH demo autoplay and TTL expiry.
+        const now = this.now();
+        const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
+        const demoAt = this.shouldDriveDemoBots() ? now + DEMO_STEP_DELAY_MS : null;
+        const next = demoAt !== null ? Math.min(demoAt, expiryAt) : expiryAt;
+        // Never schedule in the past: a past alarm fires immediately and can spin.
+        await this.ctx.storage.setAlarm(Math.max(next, now + MIN_ALARM_DELAY_MS));
+    }
+
+    private async expireGame(reason: string) {
+        // Close any lingering sockets (normally there are none when we expire).
+        for (const session of this.sessions.values()) {
+            try {
+                session.ws.close(4000, reason);
+            } catch {
+                // Ignore close errors.
+            }
+        }
+        this.sessions.clear();
+
+        // Delete persistent state so storage cost doesn't accumulate forever.
+        await this.ctx.storage.deleteAll();
+        await this.ctx.storage.deleteAlarm();
+
+        // Reset in-memory state so subsequent messages don't interact with stale objects.
+        this.game = new GameLogic();
+        this.playerTokens.clear();
+        this.demoMode = false;
+        this.demoStopReason = null;
+        this.lastStatus = "LOBBY";
+        this.lastActivePlayerId = null;
+        this.lastActivityAt = 0;
+        this.expiresAt = 0;
+    }
+
+    private findPlayerIdBySocket(ws: WebSocket): string | undefined {
+        for (const [id, session] of this.sessions) {
+            if (session.ws === ws) {
+                return id;
+            }
+        }
+        return undefined;
+    }
+
+    private touchSession(playerId: string) {
+        const existing = this.sessions.get(playerId);
+        if (!existing) return;
+        existing.lastSeen = this.now();
+    }
+
+    private findPlayerIdByToken(token: string): string | undefined {
+        for (const [playerId, storedToken] of this.playerTokens.entries()) {
+            if (storedToken === token) return playerId;
+        }
+        return undefined;
+    }
+
+    private generatePlayerToken(): string {
+        return crypto.randomUUID();
+    }
+
+    private isBotPlayer(playerId: string | null | undefined): boolean {
+        if (!playerId) return false;
+        return !!this.game.players.get(playerId)?.isBot;
+    }
+
+    private hasConnectedHumanSession(): boolean {
+        for (const playerId of this.sessions.keys()) {
+            if (!this.isBotPlayer(playerId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private uniqueName(baseName: string): string {
+        let candidate = baseName;
+        let suffix = 2;
+        const existing = new Set(Array.from(this.game.players.values()).map((p) => p.name.toLowerCase()));
+        while (existing.has(candidate.toLowerCase())) {
+            candidate = `${baseName} ${suffix}`;
+            suffix += 1;
+        }
+        return candidate;
+    }
+
+    private randomItem<T>(items: T[]): T {
+        return items[Math.floor(Math.random() * items.length)];
+    }
+
+    private addDemoBotsAndGifts() {
+        const availableProfiles = [...DEMO_BOT_PROFILES];
+        for (let i = 1; i <= DEMO_BOT_COUNT; i++) {
+            const botId = crypto.randomUUID();
+            const selectedProfile = availableProfiles.length > 0
+                ? availableProfiles.splice(Math.floor(Math.random() * availableProfiles.length), 1)[0]
+                : { name: `Chaos Elf ${i}`, gift: "A suspiciously noisy mystery bundle" };
+            const botName = this.uniqueName(selectedProfile.name);
+            const normalizedGift = selectedProfile.gift.toLowerCase();
+            const giftAlreadyExists = this.game.gifts.some((gift) => gift.description.toLowerCase() === normalizedGift);
+            const giftDescription = giftAlreadyExists ? `${selectedProfile.gift} (${botName})` : selectedProfile.gift;
+            this.game.addPlayer(botId, botName, true);
+            this.game.addGift(giftDescription, botId);
+        }
+    }
+
+    private ensureHumanHasGift(humanPlayerId: string) {
+        const alreadySubmitted = this.game.gifts.some((gift) => gift.submittedById === humanPlayerId);
+        if (alreadySubmitted) return;
+
+        const giftTemplate = this.randomItem(DEMO_HUMAN_GIFT_TEMPLATES);
+        this.game.addGift(giftTemplate.charAt(0).toUpperCase() + giftTemplate.slice(1), humanPlayerId);
+    }
+
+    private startDemo(requesterId: string) {
+        if (this.game.status !== "LOBBY") {
+            throw new Error("Demo mode can only start from the lobby.");
+        }
+        if (!this.game.players.has(requesterId)) {
+            throw new Error("Player not found.");
+        }
+        if (!this.game.canManage(requesterId)) {
+            throw new Error("Only admin or co-admin can start demo mode.");
+        }
+
+        this.demoMode = true;
+        this.demoStopReason = null;
+
+        this.ensureHumanHasGift(requesterId);
+        this.addDemoBotsAndGifts();
+        const botIds = Array.from(this.game.players.values())
+            .filter((player) => player.isBot)
+            .map((player) => player.id);
+        const humanIds = Array.from(this.game.players.values())
+            .filter((player) => !player.isBot)
+            .map((player) => player.id);
+        this.game.startGame([...botIds, ...humanIds], requesterId, true);
+
+        const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
+        this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
+    }
+
+    private async stopDemoInternal(reason: string, actorId: string | null = null) {
+        if (!this.demoMode) return;
+
+        this.demoMode = false;
+        this.demoStopReason = reason;
+
+        const actorName = actorId ? (this.game.players.get(actorId)?.name ?? "A player") : null;
+        const message = actorName
+            ? `${actorName} stopped demo mode. ${reason}`
+            : `Demo mode stopped. ${reason}`;
+        this.game.recordEvent("DEMO_STOPPED", message, actorId);
+
+        await this.persistState();
+        this.broadcastState();
+    }
+
+    private async persistState() {
+        const now = this.now();
+        this.lastActivityAt = now;
+        this.expiresAt = now + this.currentTtlMs();
+        await this.persistMeta();
+        await this.scheduleAlarm();
+    }
+
+    /** Writes the game to storage without touching the activity clock or the alarm. */
+    private async persistMeta() {
+        await this.ctx.storage.put("game_state", {
+            game: this.game.toState(),
+            playerTokens: Array.from(this.playerTokens.entries()),
+            demoMode: this.demoMode,
+            demoStopReason: this.demoStopReason,
+            meta: {
+                lastActivityAt: this.lastActivityAt,
+                expiresAt: this.expiresAt,
+            } satisfies PersistedMeta,
+        });
+    }
+
+    private async syncDemoDriver() {
+        if (!this.demoMode) {
+            await this.scheduleAlarm();
+            return;
+        }
+
+        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") {
+            await this.stopDemoInternal("The game is no longer active.");
+            return;
+        }
+
+        if (!this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
+        if (!this.isBotPlayer(this.game.activePlayerId)) {
+            await this.scheduleAlarm();
+            return;
+        }
+        await this.scheduleAlarm();
+    }
+
+    private async runDemoTurnFromAlarm() {
+        if (!this.demoMode) return;
+        if (!this.hasConnectedHumanSession()) {
+            await this.stopDemoInternal("Demo stopped because all human players disconnected.");
+            return;
+        }
+
+        const activePlayerId = this.game.activePlayerId;
+        if (!this.isBotPlayer(activePlayerId) || !activePlayerId) {
+            await this.ctx.storage.deleteAlarm();
+            return;
+        }
+
+        if (this.game.status === "FINAL_STEAL") {
+            this.game.passFinalSteal(activePlayerId);
+        } else if (this.game.status === "PLAYING") {
+            // Bots mix it up: usually unwrap, sometimes steal a random eligible gift.
+            const stealable = this.game.gifts.filter((gift) => this.game.isStealable(activePlayerId, gift));
+            const wrapped = this.game.gifts.filter((gift) => !gift.isUnwrapped && !gift.ownerId);
+            const wantsToSteal = stealable.length > 0 && (wrapped.length === 0 || Math.random() < DEMO_BOT_STEAL_CHANCE);
+            if (wantsToSteal) {
+                this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
+            } else if (wrapped.length > 0) {
+                this.game.unwrapGift(activePlayerId, this.randomItem(wrapped).id);
+            }
+        }
+
+        await this.persistState();
+        this.broadcastState();
+        await this.syncDemoDriver();
+    }
+
+    async handleAction(ws: WebSocket, action: any) {
+        let playerId: string | undefined = this.findPlayerIdBySocket(ws);
+        if (playerId) {
+            this.touchSession(playerId);
+        }
+
+        try {
+            const requiresBoundSession = new Set([
+                "START_GAME",
+                "FORCE_START",
+                "START_DEMO",
+                "STOP_DEMO",
+                "SET_CO_ADMIN",
+                "RELEASE_SEAT",
+                "FORCE_NEXT_TURN",
+                "FORCE_END_GAME",
+                "ADD_GIFT",
+                "UPDATE_GIFT",
+                "REMOVE_GIFT",
+                "UNWRAP",
+                "STEAL",
+                "PASS"
+            ]);
+            if (requiresBoundSession.has(action?.type) && !playerId) {
+                throw new Error("Session is no longer active. Please rejoin the game.");
+            }
+
+            switch (action.type) {
+                case "JOIN": {
+                    const rawName = typeof action.name === "string" ? action.name : "";
+                    const requestedName = sanitizePlayerName(rawName);
+                    if (!requestedName) {
+                        throw new Error("Name is required to join");
+                    }
+
+                    const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
+                    const tokenPlayerId = requestedToken ? this.findPlayerIdByToken(requestedToken) : undefined;
+
+                    // Check if player name already exists to allow safe re-joining.
+                    // We reject joining as a currently connected player from another tab/device.
+                    let existingPlayerId: string | undefined;
+                    const normalizedName = requestedName.toLowerCase();
+                    for (const [id, p] of this.game.players) {
+                        const existing = sanitizePlayerName(p.name).toLowerCase();
+                        if (existing === normalizedName) {
+                            existingPlayerId = id;
+                            break;
+                        }
+                    }
+
+                    const tokenOwner = tokenPlayerId ? this.game.players.get(tokenPlayerId) : undefined;
+                    const tokenNameMatches = !!tokenOwner && sanitizePlayerName(tokenOwner.name).toLowerCase() === normalizedName;
+
+                    if (tokenPlayerId && tokenOwner && tokenNameMatches) {
+                        playerId = tokenPlayerId;
+                        const existingSession = this.sessions.get(playerId);
+                        if (existingSession && existingSession.ws !== ws) {
+                            try {
+                                existingSession.ws.close(4001, "Replaced by token-authenticated reconnect");
+                            } catch {
+                                // Ignore close errors.
+                            }
+                        }
+                        console.log(`Player token re-joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
+                    } else if (existingPlayerId) {
+                        const existingSession = this.sessions.get(existingPlayerId);
+                        if (existingSession && existingSession.ws !== ws) {
+                            if (this.game.status !== "LOBBY") {
+                                throw new Error("That name is currently connected. Rejoin from your original device or ask an admin to release your seat.");
+                            }
+                            const lastSeen = this.socketLastSeen(existingSession.ws, existingSession.lastSeen);
+                            const isStale = this.now() - lastSeen > STALE_SESSION_MS;
+                            if (!isStale) {
+                                throw new Error("That name is already connected in this game. Pick a different name.");
+                            }
+                            try {
+                                existingSession.ws.close(4001, "Replaced by a newer connection");
+                            } catch {
+                                // Ignore close errors on stale sockets.
+                            }
+                        }
+                        playerId = existingPlayerId;
+                        console.log(`Player re-joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
+                    } else {
+                        if (this.game.players.size >= MAX_PLAYERS) {
+                            throw new Error(`Cannot join: this game is full (${MAX_PLAYERS} players).`);
+                        }
+                        playerId = crypto.randomUUID();
+                        this.game.addPlayer(playerId, requestedName);
+                        console.log(`Player joined: ${requestedName} (${playerId})`);
+                        this.game.recordEvent("JOINED", `${requestedName} joined the game.`, playerId);
+                    }
+
+                    if (!this.playerTokens.has(playerId)) {
+                        this.playerTokens.set(playerId, this.generatePlayerToken());
+                    }
+                    const playerToken = this.playerTokens.get(playerId)!;
+
+                    // Update sessions Map
+                    for (const [id, socket] of this.sessions) {
+                        if (socket.ws === ws && id !== playerId) {
+                            this.sessions.delete(id);
+                        }
+                    }
+                    this.sessions.set(playerId, { ws, lastSeen: this.now() });
+                    ws.serializeAttachment({ playerId, joinedAt: this.now() } satisfies SocketAttachment);
+                    this.send(ws, { type: "JOINED", playerId, playerToken });
+                    break;
+                }
+                case "PING":
+                    if (playerId) {
+                        this.touchSession(playerId);
+                    }
+                    // No state changes to broadcast for heartbeat.
+                    return;
+                case "START_GAME":
+                    if (playerId) {
+                        this.game.startGame(action.turnOrder, playerId, false);
+                        console.log("Game started!");
+                    }
+                    break;
+                case "FORCE_START":
+                    if (playerId) {
+                        this.game.startGame(action.turnOrder, playerId, true);
+                        console.log("Game force-started!");
+                    }
+                    break;
+                case "START_DEMO":
+                    if (playerId) {
+                        this.startDemo(playerId);
+                        console.log("Demo mode started!");
+                    }
+                    break;
+                case "STOP_DEMO":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) {
+                            throw new Error("Only admin or co-admin can stop demo mode.");
+                        }
+                        await this.stopDemoInternal("Stopped by admin.", playerId);
+                        return;
+                    }
+                    break;
+                case "SET_CO_ADMIN":
+                    if (playerId) {
+                        this.game.setCoAdmin(playerId, action.targetPlayerId, !!action.enabled);
+                    }
+                    break;
+                case "RELEASE_SEAT":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) {
+                            throw new Error("Only admin or co-admin can release seats");
+                        }
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
+                        if (!targetPlayerId || !this.game.players.has(targetPlayerId)) {
+                            throw new Error("Player not found");
+                        }
+                        if (targetPlayerId === playerId) {
+                            throw new Error("You cannot release your own seat");
+                        }
+                        const targetSession = this.sessions.get(targetPlayerId);
+                        if (targetSession) {
+                            const actorName = this.game.players.get(playerId)?.name ?? "Admin";
+                            const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";
+                            this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
+                            try {
+                                targetSession.ws.close(4001, "Seat released by admin");
+                            } catch {
+                                // Ignore close errors.
+                            }
+                            this.sessions.delete(targetPlayerId);
+                        }
+                    }
+                    break;
+                case "FORCE_NEXT_TURN":
+                    if (playerId) {
+                        this.game.forceAdvanceTurn(playerId);
+                    }
+                    break;
+                case "FORCE_END_GAME":
+                    if (playerId) {
+                        this.game.forceEndGame(playerId);
+                    }
+                    break;
+                case "ADD_GIFT":
+                    if (playerId) {
+                        this.game.addGift(action.description, playerId);
+                    }
+                    break;
+                case "UPDATE_GIFT":
+                    if (playerId) {
+                        this.game.updateGift(action.giftId, action.description, playerId);
+                    }
+                    break;
+                case "REMOVE_GIFT":
+                    if (playerId) {
+                        this.game.removeGift(action.giftId, playerId);
+                    }
+                    break;
+                case "UNWRAP":
+                    if (playerId) {
+                        this.game.unwrapGift(playerId, action.giftId);
+                    }
+                    break;
+                case "STEAL":
+                    if (playerId) {
+                        this.game.stealGift(playerId, action.giftId);
+                    }
+                    break;
+                case "PASS":
+                    if (playerId) {
+                        this.game.passFinalSteal(playerId);
+                    }
+                    break;
+                default:
+                    throw new Error("Unsupported action type");
+            }
+
+            await this.persistState();
+            this.broadcastState();
+            await this.syncDemoDriver();
+        } catch (e) {
+            const message = (e as Error)?.message || "Unable to process action.";
+
+            // Treat common gameplay validation errors as expected rejections (warn-only, no stack).
+            // These are user-caused and shouldn't flood logs.
+            const rejectedPatterns: RegExp[] = [
+                /already connected/i,
+                /name is required/i,
+                /session is no longer active/i,
+                /^only /i,
+                /^need /i,
+                /^cannot /i,
+                /^you /i,
+                /^gift /i,
+                /^player /i,
+            ];
+            const isRejected = rejectedPatterns.some((re) => re.test(message));
+
+            if (isRejected) console.warn("Action rejected:", message);
+            else console.error("Error handling action:", e);
+            try {
+                this.send(ws, { type: "ERROR", message });
+            } catch {
+                // Socket may already be closed (e.g., replaced session); no-op.
+            }
+        }
+    }
+
+    private send(ws: WebSocket, message: ServerMessage) {
+        ws.send(JSON.stringify(message));
+    }
+
+    /** State as seen by one player (wrapped gift contents are hidden from everyone but their giver). */
+    stateFor(viewerId: string | null): PublicGameState {
+        return {
+            ...this.game.getState(viewerId),
+            connectedPlayerIds: Array.from(this.sessions.keys()),
+            demoMode: this.demoMode,
+            demoStopReason: this.demoStopReason,
+        };
+    }
+
+    broadcastState() {
+        console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${this.game.players.size}`);
+
+        for (const [viewerId, session] of this.sessions) {
+            try {
+                this.send(session.ws, { type: "STATE_UPDATE", state: this.stateFor(viewerId) });
+            } catch (e) {
+                console.error("Failed to send to a socket", e);
+            }
+        }
+
+        // Handle end transition log
+        const status = this.game.status;
+        if (this.lastStatus !== "ENDED" && status === "ENDED") {
+            console.log("Game Ended!");
+        }
+        this.lastStatus = status;
+    }
+}

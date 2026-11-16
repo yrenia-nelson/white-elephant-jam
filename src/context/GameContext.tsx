@@ -1,0 +1,496 @@
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { GameState } from '../../shared/protocol';
+import { sanitizePlayerName } from '../../shared/text';
+
+/** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
+export type GameAction = { type: string; [key: string]: unknown };
+
+interface GameContextType {
+    gameState: GameState | null;
+    playerId: string | null;
+    isAdmin: boolean;
+    isCoAdmin: boolean;
+    isConnecting: boolean;
+    // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
+    connect: (gameId: string, name: string) => boolean;
+    createGame: () => Promise<string>;
+    startDemoGame: (name: string) => Promise<void>;
+    stopDemoGame: () => void;
+    leaveGame: () => void;
+    sendAction: (action: GameAction) => void;
+    isConnected: boolean;
+    connectionError: string | null;
+    actionError: string | null;
+    clearConnectionError: () => void;
+    clearActionError: () => void;
+}
+
+const GameContext = createContext<GameContextType | undefined>(undefined);
+const HEARTBEAT_INTERVAL_MS = 10000;
+const HEARTBEAT_TIMEOUT_MS = 25000;
+const RESYNC_REPLAY_WINDOW_MS = 2500;
+const RECONNECT_MAX_ATTEMPTS = 6;
+const RECONNECT_MAX_DELAY_MS = 8000;
+const DEBUG_WS = import.meta.env.DEV;
+const GAME_ID_RE = /^[a-z0-9]{7}$/i;
+
+function normalizeGameId(raw: string): string {
+    return raw.trim().toLowerCase();
+}
+
+function ensureUrlHasGame(gameId: string) {
+    const normalized = normalizeGameId(gameId);
+    if (!normalized) return;
+    const current = normalizeGameId(new URLSearchParams(window.location.search).get("game")?.trim() || "");
+    if (current === normalized) return;
+
+    // If we're coming from the landing page, push so Back returns to "/".
+    if (!current) {
+        window.history.pushState({}, "", `?game=${encodeURIComponent(normalized)}`);
+        return;
+    }
+
+    // Otherwise, correct the URL without polluting history.
+    window.history.replaceState({}, "", `?game=${encodeURIComponent(normalized)}`);
+}
+
+function resolveWsUrl(rawGameId: string): string {
+    const gameId = encodeURIComponent(rawGameId.trim());
+    const configuredBase = (import.meta.env.VITE_WS_BASE_URL as string | undefined)?.trim();
+    if (configuredBase) {
+        return `${configuredBase.replace(/\/+$/, '')}/ws/game/${gameId}`;
+    }
+
+    // Same origin everywhere: in dev/preview Vite proxies /ws to wrangler (see vite.config.js),
+    // and in production the Worker serves both the frontend and /ws/*.
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}/ws/game/${gameId}`;
+}
+
+function generateGameId(): string {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const out: string[] = [];
+
+    // Prefer cryptographically-strong randomness so we always get a full 7 chars.
+    const cryptoObj = window.crypto;
+    if (cryptoObj?.getRandomValues) {
+        const bytes = new Uint8Array(7);
+        cryptoObj.getRandomValues(bytes);
+        for (const b of bytes) out.push(alphabet[b % alphabet.length]);
+        return out.join("");
+    }
+
+    // Fallback for unusual environments.
+    while (out.length < 7) {
+        const chunk = Math.random().toString(36).slice(2);
+        for (const ch of chunk) {
+            if (/[a-z0-9]/.test(ch)) out.push(ch);
+            if (out.length === 7) break;
+        }
+    }
+    return out.join("");
+}
+
+export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+    const [gameState, setGameState] = useState<GameState | null>(null);
+    const [isConnected, setIsConnected] = useState(false);
+    const [isConnecting, setIsConnecting] = useState(false);
+    const [connectionError, setConnectionError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
+    const wsRef = useRef<WebSocket | null>(null);
+    const heartbeatRef = useRef<number | null>(null);
+    const gameIdRef = useRef<string | null>(null);
+    const joinNameRef = useRef<string | null>(null);
+    const joinedRef = useRef(false);
+    const pendingStartDemoRef = useRef(false);
+    const reconnectTimerRef = useRef<number | null>(null);
+    const reconnectAttemptsRef = useRef(0);
+    const reconnectingRef = useRef(false);
+    const pendingActionRef = useRef<GameAction | null>(null);
+    const lastSentActionRef = useRef<GameAction | null>(null);
+    const lastSentAtRef = useRef<number>(0);
+
+    const clearHeartbeat = () => {
+        if (heartbeatRef.current !== null) {
+            window.clearInterval(heartbeatRef.current);
+            heartbeatRef.current = null;
+        }
+    };
+
+    const clearReconnectTimer = () => {
+        if (reconnectTimerRef.current !== null) {
+            window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+        }
+    };
+
+    const resetClientState = (connectionMessage?: string) => {
+        clearHeartbeat();
+        clearReconnectTimer();
+
+        const ws = wsRef.current;
+        wsRef.current = null;
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+            try {
+                ws.close(4000, "Client navigation");
+            } catch {
+                // ignore
+            }
+        }
+
+        joinedRef.current = false;
+        pendingStartDemoRef.current = false;
+        reconnectAttemptsRef.current = 0;
+        reconnectingRef.current = false;
+        pendingActionRef.current = null;
+        lastSentActionRef.current = null;
+        lastSentAtRef.current = 0;
+
+        setIsConnected(false);
+        setGameState(null);
+        setLocalPlayerId(null);
+        setActionError(null);
+        setConnectionError(connectionMessage ?? null);
+
+        try {
+            sessionStorage.removeItem("white_elephant_active_game");
+            sessionStorage.removeItem("white_elephant_active_name");
+        } catch {
+            // ignore
+        }
+    };
+
+    useEffect(() => {
+        const onPopState = () => {
+            const urlGameId = normalizeGameId(new URLSearchParams(window.location.search).get("game")?.trim() || "");
+            const currentGameId = normalizeGameId(gameIdRef.current?.trim() || "");
+            if (!currentGameId) return;
+
+            // If the URL no longer points at the game we're connected to, reset to landing.
+            if (!urlGameId || urlGameId !== currentGameId) {
+                resetClientState();
+            }
+        };
+
+        window.addEventListener("popstate", onPopState);
+        return () => window.removeEventListener("popstate", onPopState);
+        // resetClientState only touches refs and state setters, so the first render's copy stays valid.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const scheduleReconnect = (reason: string, immediate = false) => {
+        if (reconnectingRef.current) return;
+        if (!gameIdRef.current || !joinNameRef.current) return;
+        if (reconnectAttemptsRef.current >= RECONNECT_MAX_ATTEMPTS) {
+            setConnectionError("Connection lost. Rejoin this game from the link or refresh to reconnect.");
+            return;
+        }
+
+        reconnectingRef.current = true;
+        const attempt = reconnectAttemptsRef.current;
+        const delay = immediate ? 0 : Math.min(1000 * Math.pow(2, attempt), RECONNECT_MAX_DELAY_MS);
+        reconnectAttemptsRef.current += 1;
+        setConnectionError(reason === "session" ? "Resyncing session..." : "Connection lost. Reconnecting...");
+
+        clearReconnectTimer();
+        reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectingRef.current = false;
+            // Force reconnect, even if a socket is half-open.
+            connectInternal(gameIdRef.current!, joinNameRef.current!, { force: true });
+        }, delay);
+    };
+
+    const beginResync = (reason: "session" | "close", replayAction?: GameAction | null) => {
+        if (replayAction) {
+            pendingActionRef.current = replayAction;
+        }
+        scheduleReconnect(reason, true);
+        // Ensure the current socket is torn down so the reconnect path can proceed.
+        if (wsRef.current) {
+            try {
+                wsRef.current.close(4000, "Client resync");
+            } catch {
+                // ignore
+            }
+        }
+    };
+
+    const connectInternal = (gameId: string, name: string, opts?: { force?: boolean }): boolean => {
+        const force = !!opts?.force;
+        const existing = wsRef.current;
+        if (!force && existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
+            return false;
+        }
+
+        clearHeartbeat();
+        clearReconnectTimer();
+
+        const normalizedName = sanitizePlayerName(name);
+        const normalizedGameId = normalizeGameId(gameId);
+        if (!normalizedName) {
+            setConnectionError("Enter a name to join.");
+            return false;
+        }
+        if (!normalizedGameId) {
+            setConnectionError("Enter a game ID to join.");
+            return false;
+        }
+        if (!GAME_ID_RE.test(normalizedGameId)) {
+            setConnectionError("Invalid game ID. It should look like abc1234.");
+            return false;
+        }
+
+        // Ensure any existing socket is fully closed before starting a new one.
+        if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
+            try {
+                existing.close(4000, "Reconnecting");
+            } catch {
+                // ignore
+            }
+        }
+
+        setConnectionError(null);
+        setActionError(null);
+        joinedRef.current = false;
+        setIsConnecting(true);
+
+        gameIdRef.current = normalizedGameId;
+        joinNameRef.current = normalizedName;
+        const wsUrl = resolveWsUrl(normalizedGameId);
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(wsUrl);
+        } catch {
+            setIsConnecting(false);
+            setConnectionError("Could not start a connection. Try refreshing the page.");
+            return false;
+        }
+
+        // A replaced socket can still deliver late events. Ignore them so an old socket's close
+        // can't clobber the state of the connection that replaced it.
+        const isCurrent = () => wsRef.current === ws;
+        let lastHeardAt = 0;
+        let oldestUnansweredPingAt = 0;
+
+        ws.onopen = () => {
+            if (!isCurrent()) return;
+            if (DEBUG_WS) console.log('Connected');
+            setIsConnected(true);
+            setIsConnecting(false);
+            setConnectionError(null);
+            const storedToken = localStorage.getItem(`white_elephant_token_${normalizedGameId}`) || "";
+            // Construct JOIN message
+            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
+            localStorage.setItem('white_elephant_name', normalizedName);
+            lastHeardAt = Date.now();
+            heartbeatRef.current = window.setInterval(() => {
+                if (!isCurrent()) return;
+                // The server answers every PING with a PONG. A ping that stays unanswered means the
+                // connection is dead even though the browser hasn't noticed (sleeping phone, flaky
+                // Wi-Fi). Measured from the ping itself so throttled background tabs aren't penalised.
+                const now = Date.now();
+                const unanswered = oldestUnansweredPingAt > lastHeardAt;
+                if (unanswered && now - oldestUnansweredPingAt > HEARTBEAT_TIMEOUT_MS) {
+                    beginResync("close");
+                    return;
+                }
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: "PING" }));
+                    if (!unanswered) oldestUnansweredPingAt = now;
+                }
+            }, HEARTBEAT_INTERVAL_MS);
+        };
+
+        ws.onmessage = (event) => {
+            if (!isCurrent()) return;
+            lastHeardAt = Date.now();
+            if (DEBUG_WS) console.log("WS Message:", event.data);
+            try {
+                const data = JSON.parse(event.data);
+                if (data.type === "STATE_UPDATE") {
+                    setGameState(data.state);
+                    setActionError(null);
+                    if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "JOINED") {
+                    setLocalPlayerId(data.playerId || null);
+                    joinedRef.current = true;
+                    reconnectAttemptsRef.current = 0;
+                    if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                    if (data.playerToken && gameIdRef.current) {
+                        localStorage.setItem(`white_elephant_token_${gameIdRef.current}`, data.playerToken);
+                    }
+                    if (gameIdRef.current) {
+                        try {
+                            sessionStorage.setItem("white_elephant_active_game", gameIdRef.current);
+                            sessionStorage.setItem("white_elephant_active_name", normalizedName);
+                        } catch {
+                            // ignore
+                        }
+                    }
+                    if (pendingStartDemoRef.current) {
+                        pendingStartDemoRef.current = false;
+                        ws.send(JSON.stringify({ type: "START_DEMO" }));
+                    }
+                    if (pendingActionRef.current) {
+                        const action = pendingActionRef.current;
+                        pendingActionRef.current = null;
+                        ws.send(JSON.stringify(action));
+                        lastSentActionRef.current = action;
+                        lastSentAtRef.current = Date.now();
+                    }
+                } else if (data.type === "ERROR") {
+                    const message = data.message || "Unable to process action.";
+                    const isRecoverableSessionError = message.includes("Session is no longer active");
+                    const isFatalSessionError = message.includes("already connected") || message.includes("Name is required");
+
+                    if (isRecoverableSessionError) {
+                        const now = Date.now();
+                        const last = lastSentActionRef.current;
+                        const withinWindow = now - lastSentAtRef.current <= RESYNC_REPLAY_WINDOW_MS;
+                        const replay = withinWindow ? last : undefined;
+                        beginResync("session", replay);
+                        return;
+                    }
+
+                    if (isFatalSessionError) {
+                        resetClientState(message);
+                    } else {
+                        setActionError(message);
+                    }
+                }
+            } catch (e) {
+                console.error("Error parsing message", e);
+            }
+        };
+
+        ws.onerror = () => {
+            if (!isCurrent()) return;
+            setIsConnecting(false);
+            setConnectionError("Could not reach the server. Check your connection and try again.");
+        };
+
+        ws.onclose = (event) => {
+            if (!isCurrent()) return;
+            if (DEBUG_WS) console.log('Disconnected');
+            setIsConnected(false);
+            setIsConnecting(false);
+            wsRef.current = null;
+            joinedRef.current = false;
+            clearHeartbeat();
+
+            // Intentional client closes (resync/reconnect/fatal) should not trigger reconnect loops.
+            if (event?.code === 4000) {
+                return;
+            }
+            // If the server replaced our socket (token reclaim), don't auto-fight for the seat.
+            if (event?.code === 4001) {
+                const reason = (event as CloseEvent | undefined)?.reason || "";
+                const msg = reason.includes("Seat released")
+                    ? "Seat released by admin. Rejoin the game."
+                    : "This session was opened elsewhere. Rejoin to take it back.";
+                setConnectionError(msg);
+                setLocalPlayerId(null);
+                setGameState(null);
+                try {
+                    sessionStorage.removeItem("white_elephant_active_game");
+                    sessionStorage.removeItem("white_elephant_active_name");
+                } catch {
+                    // ignore
+                }
+                return;
+            }
+            if (gameIdRef.current && joinNameRef.current) {
+                scheduleReconnect("close", false);
+                return;
+            }
+        };
+
+        wsRef.current = ws;
+        return true;
+    };
+
+    const connect = (gameId: string, name: string) => {
+        return connectInternal(gameId, name);
+    };
+
+    const createGame = async () => {
+        // Keep invite links short/stable; must match GAME_ID_RE.
+        return generateGameId();
+    };
+
+    const startDemoGame = async (name: string) => {
+        const gameId = await createGame();
+        pendingStartDemoRef.current = true;
+        connect(gameId, name);
+    };
+
+    const stopDemoGame = () => {
+        sendAction({ type: "STOP_DEMO" });
+    };
+
+    const leaveGame = () => {
+        resetClientState();
+        window.history.pushState({}, "", "/");
+    };
+
+    const clearConnectionError = () => {
+        setConnectionError(null);
+    };
+    const clearActionError = () => {
+        setActionError(null);
+    };
+
+    const sendAction = (action: GameAction) => {
+        if (DEBUG_WS) console.log("Sending action:", action, "IsConnected:", isConnected);
+        setActionError(null);
+        if (!action || typeof action.type !== "string") {
+            setActionError("Invalid action.");
+            return;
+        }
+
+        // Never send gameplay actions until we've been JOINED (prevents "session not active" rejects).
+        if (action.type !== "JOIN" && action.type !== "PING" && !joinedRef.current) {
+            pendingActionRef.current = action;
+            beginResync("session");
+            return;
+        }
+
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(action));
+            if (action.type !== "PING" && action.type !== "JOIN") {
+                lastSentActionRef.current = action;
+                lastSentAtRef.current = Date.now();
+            }
+            return;
+        }
+
+        console.warn("WS not connected, queuing action");
+        pendingActionRef.current = action;
+        if (gameIdRef.current && joinNameRef.current) {
+            scheduleReconnect("close", true);
+            return;
+        }
+
+        setActionError("You are disconnected. Rejoin the game before sending actions.");
+    };
+
+    const playerId = localPlayerId;
+    const myPlayer = gameState?.players.find(p => p.id === playerId);
+    const isAdmin = !!myPlayer?.isAdmin;
+    const isCoAdmin = !!myPlayer?.isCoAdmin;
+
+    return (
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError }}>
+            {children}
+        </GameContext.Provider>
+    );
+};
+
+// eslint-disable-next-line react-refresh/only-export-components -- the hook lives next to its provider
+export const useGame = () => {
+    const context = useContext(GameContext);
+    if (!context) throw new Error("useGame must be used within a GameProvider");
+    return context;
+};

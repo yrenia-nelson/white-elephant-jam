@@ -48,11 +48,11 @@
 - [x] Normalize whitespace and reject whitespace-only names.
 - [x] Strip invisible/bidi characters; reject non-text names and gift descriptions.
 - [x] Cap players per game (60).
-- [x] Security headers and a content security policy on the deployed site (`frontend/public/_headers`).
+- [x] Security headers and a content security policy on the deployed site (`public/_headers`).
 - [ ] Add rate limits for high-frequency action spam.
 - [ ] Mid-game, a disconnected player's seat can be reclaimed by name alone (kept so people can switch devices; admins can release seats).
 
 ## Test Mapping
-- Frontend e2e: `frontend/e2e/game-flow.spec.ts`, `frontend/e2e/jank.spec.ts`
-- Backend integration: `backend/test/integration.test.ts`
-- Core game rules: `backend/test/gameLogic.test.ts`
+- Browser e2e: `e2e/game-flow.spec.ts`, `e2e/jank.spec.ts`
+- Durable Object integration: `test/integration.test.ts`
+- Core game rules: `test/gameLogic.test.ts`

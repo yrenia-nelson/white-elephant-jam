@@ -1,15 +1,48 @@
 {
   "name": "white-elephant-jam",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev:e2e": "./scripts/dev-e2e.sh",
-    "build": "npm --prefix frontend run build",
-    "deploy": "npm run build && npm --prefix backend run deploy",
-    "deploy:dry-run": "npm run build && npm --prefix backend run deploy -- --dry-run --outdir .wrangler/dry-run",
-    "lint": "npm --prefix frontend run lint",
-    "test": "npm run test:backend && npm run test:e2e",
-    "test:backend": "npm --prefix backend test",
-    "test:e2e": "npm --prefix frontend run test:e2e",
-    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "npm run build && vite preview",
+    "deploy": "npm run build && wrangler deploy",
+    "deploy:dry-run": "npm run build && wrangler deploy --dry-run",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "test": "npm run test:worker && npm run test:e2e",
+    "test:worker": "vitest run",
+    "test:e2e": "playwright test",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "framer-motion": "^12.24.7",
+    "hono": "^4.13.18",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.69.1",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.57.0",
+    "@tailwindcss/postcss": "^4.1.17",
+    "@types/node": "^25.0.3",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "autoprefixer": "^10.4.22",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.1.17",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.2",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.162.0"
   }
 }
