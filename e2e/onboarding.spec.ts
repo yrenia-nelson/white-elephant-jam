@@ -39,7 +39,7 @@ test('host adds someone by name and their link drops them straight into the lobb
     const contexts = [hostCtx];
     try {
         await host.goto('/');
-        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
 
@@ -79,7 +79,7 @@ test('gift details set by the host show up for guests, in the rules, and on the 
     const guest = await guestCtx.newPage();
     try {
         await host.goto('/');
-        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
         await guest.goto(host.url());
@@ -120,7 +120,7 @@ test('two hosts edit gift details live: no save button, and each sees who is typ
     const co = await coCtx.newPage();
     try {
         await host.goto('/');
-        await host.fill(PLAYER_NAME_INPUT, 'Hostess');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
         await co.goto(host.url());
@@ -133,7 +133,7 @@ test('two hosts edit gift details live: no save button, and each sees who is typ
         // The host types; the co-host watches it appear, with an indicator.
         await host.getByTestId('details-budget').pressSequentially('$30', { delay: 50 });
         await expect(co.getByTestId('details-budget')).toHaveValue('$30');
-        await expect(co.getByTestId('details-budget-editor')).toHaveText('Hostess is editing…');
+        await expect(co.getByTestId('details-budget-editor')).toHaveText('Robin is editing…');
 
         // Meanwhile the co-host writes the notes: neither wipes the other.
         await co.getByTestId('details-notes').pressSequentially('Ship it', { delay: 30 });

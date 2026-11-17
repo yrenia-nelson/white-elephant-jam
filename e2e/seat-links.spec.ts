@@ -33,7 +33,7 @@ async function readDialogLink(page: Page): Promise<string> {
 
 test.describe('Personal links', () => {
     test('a host-made link signs that player in on a new device, no name needed', async ({ browser }) => {
-        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
             await host.getByTestId('seat-link').first().click();
@@ -54,7 +54,7 @@ test.describe('Personal links', () => {
     });
 
     test('a new link replaces the old one mid-game', async ({ browser }) => {
-        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
             for (const [i, page] of pages.entries()) {
@@ -90,7 +90,7 @@ test.describe('Personal links', () => {
     });
 
     test('players can open their own link from the lobby', async ({ browser }) => {
-        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         try {
             await pages[1].getByTestId('my-seat-link').click();
             await expect(pages[1].getByTestId('seat-link-dialog')).toContainText('Your personal link');
@@ -102,7 +102,7 @@ test.describe('Personal links', () => {
     });
 
     test('opening someone else\'s link in your own browser doesn\'t take over your seat', async ({ browser }) => {
-        const { contexts, pages } = await lobbyWith(browser, ['Hostess', 'Guest']);
+        const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
             await host.getByTestId('seat-link').first().click();
@@ -114,7 +114,7 @@ test.describe('Personal links', () => {
             await expect(tab.getByText('Guest (You)')).toBeVisible();
             // The host's own tab is still the host, even after a reload.
             await host.reload();
-            await expect(host.getByText('Hostess (You)')).toBeVisible();
+            await expect(host.getByText('Robin (You)')).toBeVisible();
             await expect(guest.getByText(/opened elsewhere/)).toBeVisible();
         } finally {
             await Promise.all(contexts.map(c => c.close()));

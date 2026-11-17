@@ -65,7 +65,7 @@ const closeAll = (t: Table) => Promise.all(t.contexts.map(c => c.close()));
 
 test.describe('Drop-out recovery', () => {
     test('host marks a player away and the others vote on their move', async ({ browser }) => {
-        const t = await openLobby(browser, ['Hostess', 'Bob', 'Cat']);
+        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
         try {
             await startGame(t);
             const idx = await guestUp(t);
@@ -92,7 +92,7 @@ test.describe('Drop-out recovery', () => {
     });
 
     test('host can undo the last move', async ({ browser }) => {
-        const t = await openLobby(browser, ['Hostess', 'Bob']);
+        const t = await openLobby(browser, ['Robin', 'Bob']);
         try {
             await startGame(t);
             const idx = await activeIndex(t);
@@ -104,7 +104,7 @@ test.describe('Drop-out recovery', () => {
             host.once('dialog', d => d.accept());
             await host.getByTestId('undo-move').click();
             await expect.poll(() => activeIndex(t), { timeout: 5000 }).toBe(idx);
-            await expect(host.getByText(`Hostess undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
+            await expect(host.getByText(`Robin undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
             await expect(t.pages[1].getByRole('button', { name: 'Host tools' })).toHaveCount(0);
         } finally {
             await closeAll(t);
@@ -112,7 +112,7 @@ test.describe('Drop-out recovery', () => {
     });
 
     test('host gets a stuck-turn prompt after a minute and can let the player go last', async ({ browser }) => {
-        const t = await openLobby(browser, ['Hostess', 'Bob', 'Cat'], { fakeHostClock: true });
+        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat'], { fakeHostClock: true });
         try {
             await startGame(t);
             const idx = await guestUp(t);
@@ -131,13 +131,13 @@ test.describe('Drop-out recovery', () => {
     });
 
     test('host removes someone from the lobby; they land back on the start page', async ({ browser }) => {
-        const t = await openLobby(browser, ['Hostess', 'Ghost']);
+        const t = await openLobby(browser, ['Robin', 'Ghost']);
         try {
             const [host, ghost] = t.pages;
             host.once('dialog', d => d.accept());
             await host.getByTestId('remove-player').click();
             await expect(ghost.getByText('The host removed you from this game.')).toBeVisible();
-            await expect(host.getByText('Hostess removed Ghost.').first()).toBeVisible();
+            await expect(host.getByText('Robin removed Ghost.').first()).toBeVisible();
         } finally {
             await closeAll(t);
         }

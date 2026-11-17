@@ -376,8 +376,8 @@ describe('GameState Integration', () => {
             giftIds.set(g.desc, own.gifts.find((x: any) => x.submittedById === g.client.id).id);
         }
 
-        // Privacy in the lobby: Bob sees his own gift only. Others' gifts have no contents, no
-        // giver, and no real ID (so he can't match them up after the start).
+        // Privacy in the lobby: Bob sees only their own gift. Others' gifts have no contents, no
+        // giver, and no real ID (so they can't match them up after the start).
         const bobView = await waitForState(bob, (state) => state.gifts.length === 5);
         expect(bobView.gifts.filter((x: any) => x.submittedById !== null)).toHaveLength(1);
         expect(bobView.gifts.find((x: any) => x.submittedById === bob.id).description).toBe('Scented Candle');

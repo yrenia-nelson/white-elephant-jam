@@ -191,7 +191,7 @@ describe('drop-out recovery (server)', () => {
         expect(vote.canVote).toBe(true);
         expect(vote.voterCount).toBe(2);
         expect(vote.options.map((o: any) => o.id)).toEqual(['unwrap']);
-        // Bob (away) can't vote on his own move.
+        // Bob (away) can't vote on their own move.
         const voteId = vote.id;
         bob.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await wait(60);
@@ -209,7 +209,7 @@ describe('drop-out recovery (server)', () => {
         host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await wait(60);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already closed/);
-        expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for herself
+        expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for themselves
     });
 
     it('the group can vote to steal for an away player, and the most votes wins', async () => {
