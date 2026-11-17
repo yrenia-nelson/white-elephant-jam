@@ -24,19 +24,20 @@ const RATE_LIMIT_PER_SECOND = 5;
 const MAX_MESSAGE_BYTES = 4096;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
+// Ordinary, gender-neutral first names so a demo feels like a real group.
 const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
-    { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
-    { name: "Velvet Snowdrift", gift: "A faux-fur blanket with dramatic pom-poms" },
-    { name: "Neon Nutcracker", gift: "A tiny disco ball and a battery-powered fog machine" },
-    { name: "Professor Peppermint", gift: "A hot cocoa chemistry kit with edible glitter" },
-    { name: "Avalanche Ace", gift: "A snow globe that plays thunderously loud jingle bells" },
-    { name: "Midnight Mistletoe", gift: "A mystery cocktail shaker with disco recipe cards" },
-    { name: "Sparkle Sprout", gift: "A rhinestone-studded oven mitt set" },
-    { name: "Holiday Howler", gift: "A plush wolf that howls when you clap" },
-    { name: "Cocoa Comet", gift: "A deluxe marshmallow toasting wand" },
-    { name: "Glacier Glam", gift: "A wearable blanket shaped like a royal cape" },
-    { name: "Bells McGee", gift: "A doorbell that sings festive jingles" },
-    { name: "Jazzy Juniper", gift: "A retro vinyl of synthwave holiday covers" },
+    { name: "Jordan", gift: "A karaoke microphone that only plays 80s power ballads" },
+    { name: "Riley", gift: "A faux-fur blanket with dramatic pom-poms" },
+    { name: "Morgan", gift: "A tiny disco ball and a battery-powered fog machine" },
+    { name: "Avery", gift: "A hot cocoa chemistry kit with edible glitter" },
+    { name: "Quinn", gift: "A snow globe that plays thunderously loud jingle bells" },
+    { name: "Rowan", gift: "A mystery cocktail shaker with disco recipe cards" },
+    { name: "Kai", gift: "A rhinestone-studded oven mitt set" },
+    { name: "Sasha", gift: "A plush wolf that howls when you clap" },
+    { name: "Emerson", gift: "A deluxe marshmallow toasting wand" },
+    { name: "Noor", gift: "A wearable blanket shaped like a royal cape" },
+    { name: "Ari", gift: "A doorbell that sings festive jingles" },
+    { name: "Jamie", gift: "A retro vinyl of synthwave holiday covers" },
 ];
 const DEMO_HUMAN_GIFT_TEMPLATES = [
     "a velvet mystery box with questionable rattling sounds",
