@@ -688,7 +688,7 @@ test('Opened gifts empty state does not mislead non-active players', async ({ pa
     await expect(waiting.getByText(/^No gifts opened yet\. Waiting for /)).toBeVisible();
 });
 
-test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page }) => {
+test('Mobile drawer uses tabs (Players vs Log) to reduce chrome', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
@@ -696,6 +696,10 @@ test('Mobile sidebar uses tabs (Players vs Log) to reduce chrome', async ({ page
 
     await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
 
+    // Players and the log live in a drawer on phones.
+    await page.getByTestId('drawer-open').click();
+    await expect(page.getByTestId('activity-drawer')).toBeVisible();
+    await page.getByTestId('sidebar-tab-players').click();
     await expect(page.getByTestId('sidebar-tab-players')).toBeVisible();
     await expect(page.getByTestId('sidebar-tab-log')).toBeVisible();
 

@@ -10,8 +10,8 @@ type Props = {
     /** May get other players' personal links (the host, or a co-host the host picked). */
     canLink: boolean;
     actionsDisabled: boolean;
-    /** Desktop rows grow a little when it's their turn. */
-    growWhenActive?: boolean;
+    /** Tighter row with the buttons side by side (the desktop rail). */
+    dense?: boolean;
     /** Opens a player's personal link (their own, or anyone's for hosts). */
     onSeatLink: (playerId: string) => void;
     onSetAutoPlay: (playerId: string, enabled: boolean) => void;
@@ -26,19 +26,19 @@ const smallButton = (disabled: boolean, tone: "red" | "sky") =>
     }`;
 
 /** One row of the in-game "Player Rotation" list. */
-export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, canLink, actionsDisabled, growWhenActive, onSeatLink, onSetAutoPlay }: Props) => {
+export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, canLink, actionsDisabled, dense = false, onSeatLink, onSetAutoPlay }: Props) => {
     if (!player) return null;
     const isHuman = !player.isBot;
     return (
         <div
             data-testid="player-row"
             data-player-name={player.name}
-            className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive
-                ? `bg-festive-gold/5 border-festive-gold shadow-sm ${growWhenActive ? "scale-105" : ""}`
+            className={`flex items-center rounded-xl border transition-all ${dense ? "gap-2 px-2 py-1.5" : "gap-3 p-3"} ${isActive
+                ? "bg-festive-gold/5 border-festive-gold shadow-sm"
                 : "border-transparent text-gray-400"
                 }`}
         >
-            <div className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-offset-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
+            <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
                 }`}>
                 {position}
             </div>
@@ -59,7 +59,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                     )}
                 </div>
             </div>
-            <div className="flex flex-col items-end gap-1">
+            <div className={`flex items-end gap-1 ${dense ? "flex-row flex-wrap justify-end" : "flex-col"}`}>
                 {isHuman && isMe && (
                     <button
                         type="button"

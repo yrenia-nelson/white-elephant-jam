@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
+import { ActivityDrawer } from './ActivityDrawer';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
@@ -18,7 +19,9 @@ const NO_GIFTS: never[] = [];
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
-    const [sidebarTab, setSidebarTab] = useState<"players" | "log">("players");
+    const [showAllPlayers, setShowAllPlayers] = useState(false);
+    const headerRef = useRef<HTMLElement | null>(null);
+    const [headerHeight, setHeaderHeight] = useState(140);
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
     const giftMoments = useGiftMoments(gameState?.gifts ?? NO_GIFTS);
@@ -38,6 +41,16 @@ export const GameBoard = () => {
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
+
+    // The desktop rail sits just under the pinned header, whose height changes with its notices.
+    const gameOver = gameState?.status === "ENDED";
+    useEffect(() => {
+        const el = headerRef.current;
+        if (!el) return;
+        const obs = new ResizeObserver(() => setHeaderHeight(el.offsetHeight));
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, [gameOver]);
 
     if (!gameState) return null;
 
@@ -95,6 +108,28 @@ export const GameBoard = () => {
     const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
+    // Whose turn it is, then who's still waiting, in order (the desktop rail's short list).
+    const holdsGift = (id: string) => gameState.gifts.some(g => g.ownerId === id);
+    const upNext = [
+        ...(gameState.activePlayerId ? [gameState.activePlayerId] : []),
+        ...gameState.turnOrder.slice(gameState.currentPlayerIndex).filter(id => id !== gameState.activePlayerId && !holdsGift(id)),
+    ].slice(0, 4);
+    const renderPlayerRow = (pid: string, dense: boolean) => (
+        <PlayerRow
+            key={pid}
+            player={gameState.players.find(pl => pl.id === pid)}
+            position={gameState.turnOrder.indexOf(pid) + 1}
+            isActive={pid === gameState.activePlayerId}
+            isMe={pid === playerId}
+            isOnline={connectedPlayers.has(pid)}
+            canManage={canManage}
+            canLink={canLink}
+            actionsDisabled={actionsDisabled}
+            dense={dense}
+            onSeatLink={requestSeatLink}
+            onSetAutoPlay={handleSetAutoPlay}
+        />
+    );
     const isFinalTurn = gameState.status === "FINAL_STEAL";
     const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
@@ -198,11 +233,11 @@ export const GameBoard = () => {
     }
 
     return (
-        <div className="min-h-screen bg-festive-white pb-20">
+        <div className="min-h-screen bg-festive-white pb-20 lg:pb-0">
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
             {/* Pinned on tablets and up; on phones the header plus its notices would cover most of the screen. */}
-            <header className="relative md:sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
+            <header ref={headerRef} className="relative md:sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
@@ -414,7 +449,7 @@ export const GameBoard = () => {
                 )}
             </header>
 
-            <main className="max-w-7xl mx-auto px-4 md:px-6 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
+            <main className="max-w-7xl mx-auto px-4 md:px-6 pb-28 lg:pb-4 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
                 {/* Main Content Area */}
                 <div className="lg:col-span-3 space-y-8 md:space-y-12">
                     {/* Unwrapped Gifts Section */}
@@ -522,92 +557,40 @@ export const GameBoard = () => {
                     </section>
                 </div>
 
-                {/* Sidebar: Players & History */}
-                <div className="lg:col-span-1 space-y-6">
-                    <div className="card-festive lg:sticky lg:top-32">
-                        <div className="mb-6 border-b pb-4">
-                            <h4 className="hidden lg:block font-black text-lg text-festive-green mb-0">
-                                Player Rotation
-                            </h4>
-                            <div className="lg:hidden flex items-center gap-1 rounded-xl bg-gray-50 p-1 border border-gray-100">
+                {/* Desktop: a rail that stays in view, players on top and the running log filling the rest. */}
+                <aside
+                    data-testid="desktop-rail"
+                    className="hidden lg:flex lg:col-span-1 flex-col gap-4 sticky self-start"
+                    style={{ top: headerHeight + 16, height: `calc(100vh - ${headerHeight + 32}px)` }}
+                >
+                    <div className="card-festive !p-4 shrink-0 max-h-[50%] flex flex-col min-h-0" data-testid="rail-players">
+                        <div className="flex items-center justify-between gap-2 mb-3 border-b pb-3">
+                            <h4 className="font-black text-lg text-festive-green">Players</h4>
+                            {gameState.turnOrder.length > upNext.length && (
                                 <button
                                     type="button"
-                                    data-testid="sidebar-tab-players"
-                                    aria-pressed={sidebarTab === "players"}
-                                    onClick={() => setSidebarTab("players")}
-                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${sidebarTab === "players"
-                                        ? "bg-white text-gray-800 shadow-sm"
-                                        : "text-gray-500 hover:text-gray-700"
-                                        }`}
+                                    data-testid="rail-players-toggle"
+                                    onClick={() => setShowAllPlayers(v => !v)}
+                                    className="text-xs font-bold text-gray-500 hover:text-gray-800"
                                 >
-                                    Players
+                                    {showAllPlayers ? "Show fewer" : `Show all ${gameState.turnOrder.length}`}
                                 </button>
-                                <button
-                                    type="button"
-                                    data-testid="sidebar-tab-log"
-                                    aria-pressed={sidebarTab === "log"}
-                                    onClick={() => setSidebarTab("log")}
-                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${sidebarTab === "log"
-                                        ? "bg-white text-gray-800 shadow-sm"
-                                        : "text-gray-500 hover:text-gray-700"
-                                        }`}
-                                >
-                                    Activity
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="lg:hidden">
-                            {sidebarTab === "players" ? (
-                                <div data-testid="sidebar-panel-players" className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
-                                    {gameState.turnOrder.map((pid, idx) => (
-                                <PlayerRow
-                                    key={pid}
-                                    player={gameState.players.find(pl => pl.id === pid)}
-                                    position={idx + 1}
-                                    isActive={pid === gameState.activePlayerId}
-                                    isMe={pid === playerId}
-                                    isOnline={connectedPlayers.has(pid)}
-                                    canManage={canManage}
-                                    canLink={canLink}
-                                    actionsDisabled={actionsDisabled}
-                                    onSeatLink={requestSeatLink}
-                                    onSetAutoPlay={handleSetAutoPlay}
-                                />
-                            ))}
-                                </div>
-                            ) : (
-                                <div data-testid="sidebar-panel-log">
-                                    <ActivityLog events={gameState.events ?? []} variant="bare" hideTitle />
-                                </div>
                             )}
                         </div>
-
-                        <div className="hidden lg:block">
-                        <div className="space-y-3">
-                            {gameState.turnOrder.map((pid, idx) => (
-                                <PlayerRow
-                                    key={pid}
-                                    player={gameState.players.find(pl => pl.id === pid)}
-                                    position={idx + 1}
-                                    isActive={pid === gameState.activePlayerId}
-                                    isMe={pid === playerId}
-                                    isOnline={connectedPlayers.has(pid)}
-                                    canManage={canManage}
-                                    canLink={canLink}
-                                    actionsDisabled={actionsDisabled}
-                                    growWhenActive onSeatLink={requestSeatLink}
-                                    onSetAutoPlay={handleSetAutoPlay}
-                                />
-                            ))}
-                        </div>
+                        <div className="overflow-y-auto min-h-0 space-y-2 pr-1">
+                            {(showAllPlayers ? gameState.turnOrder : upNext).map(pid => renderPlayerRow(pid, true))}
                         </div>
                     </div>
-                    <div className="hidden lg:block">
-                        <ActivityLog events={gameState.events ?? []} />
+                    <div className="card-festive !p-4 flex-1 min-h-0 flex flex-col">
+                        <ActivityLog events={gameState.events ?? []} variant="bare" showFilter fill />
                     </div>
-                </div>
+                </aside>
             </main>
+            {/* Phones and tablets: players and the log live in a drawer. */}
+            <ActivityDrawer
+                events={gameState.events ?? []}
+                players={gameState.turnOrder.map(pid => renderPlayerRow(pid, false))}
+            />
         </div>
     );
 };

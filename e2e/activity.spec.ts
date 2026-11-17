@@ -1,0 +1,84 @@
+import { test, expect } from '@playwright/test';
+
+// The running activity log: a sticky rail on desktop, a drawer (with players) on phones and tablets.
+
+const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const BOARD_TITLE = 'h2:has-text("White Elephant")';
+
+async function startDemo(page: import('@playwright/test').Page) {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.click('button:has-text("Start Demo Mode")');
+    await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
+}
+
+test('desktop: the log stays in view while scrolling, and "Moves only" hides housekeeping', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await startDemo(page);
+    const rail = page.getByTestId('desktop-rail');
+    await expect(rail).toBeVisible();
+    await expect(page.getByTestId('drawer-open')).toBeHidden();
+    // Bots move every couple of seconds; wait for a move to show up.
+    await expect(rail.locator('[data-testid="log-entry"][data-event-type="UNWRAPPED"]').first()).toBeVisible({ timeout: 15000 });
+
+    // Once it locks under the header, scrolling the page doesn't move it.
+    const top = async () => (await rail.boundingBox())!.y;
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(300);
+    const pinned = await top();
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(400);
+    expect(Math.abs((await top()) - pinned)).toBeLessThan(4);
+    expect(pinned).toBeGreaterThan(0);
+
+    await expect(rail.locator('[data-event-type="DEMO_STARTED"]').or(rail.locator('[data-event-type="JOINED"]')).first()).toBeVisible();
+    await rail.getByTestId('log-moves-only').check();
+    await expect(rail.locator('[data-event-type="JOINED"]')).toHaveCount(0);
+    await expect(rail.locator('[data-event-type="UNWRAPPED"]').first()).toBeVisible();
+});
+
+test('phone: an Activity button counts new moves and opens a drawer with players and the log', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await startDemo(page);
+    await expect(page.getByTestId('desktop-rail')).toBeHidden();
+    const fab = page.getByTestId('drawer-open');
+    await expect(fab).toBeVisible();
+    // Unread count appears once the bots make moves.
+    await expect(page.getByTestId('drawer-unread')).toBeVisible({ timeout: 15000 });
+
+    await fab.click();
+    const drawer = page.getByTestId('activity-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('[data-testid="log-entry"]').first()).toBeVisible();
+    await drawer.getByTestId('sidebar-tab-players').click();
+    await expect(drawer.getByTestId('player-row').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    // Having looked, the count starts over.
+    await expect(page.getByTestId('drawer-unread')).toHaveCount(0);
+
+    // Swiping the sheet down closes it too.
+    await fab.click();
+    await expect(drawer).toBeVisible();
+    const handle = (await drawer.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 400, { steps: 8 });
+    await page.mouse.up();
+    await expect(drawer).toHaveCount(0);
+});
+
+test('reading older entries isn\'t interrupted: new ones show as a "N new" pill instead', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 560 });
+    await startDemo(page);
+    const rail = page.getByTestId('desktop-rail');
+    const list = rail.getByTestId('activity-log-list');
+    // Wait until there's enough history to scroll.
+    await expect.poll(async () => list.evaluate(el => el.scrollHeight - el.clientHeight), { timeout: 20000 }).toBeGreaterThan(60);
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll')); });
+    const pill = rail.getByTestId('log-new-pill');
+    await expect(pill).toBeVisible({ timeout: 15000 });
+    await pill.click();
+    await expect(pill).toHaveCount(0);
+    await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeLessThan(5);
+});
