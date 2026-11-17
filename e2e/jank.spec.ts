@@ -552,7 +552,7 @@ test('Save Changes stays disabled until gift text is actually edited', async ({ 
     await expect(saveBtn).toBeDisabled();
 });
 
-test('Lobby hides host tools if there are no host actions available', async ({ page }) => {
+test('Solo host: host tools hold the turn timer, but no Force Start or Stop Demo', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
     await page.click('button:has-text("Create New Game")');
@@ -560,8 +560,11 @@ test('Lobby hides host tools if there are no host actions available', async ({ p
 
     await expect(page.getByText('Waiting for more players. Share the invite link above.')).toBeVisible();
 
-    // With only 1 player and not in demo, there is no Force Start and no Stop Demo.
-    await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+    // With only 1 player and not in demo, there is no Force Start and no Stop Demo; the timer is always there.
+    await page.getByRole('button', { name: 'Host tools' }).click();
+    await expect(page.getByTestId('turn-timer-select')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Force Start/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Stop Demo/i })).toHaveCount(0);
 });
 
 test('Desktop lobby participants card stays compact for a solo host', async ({ page }) => {

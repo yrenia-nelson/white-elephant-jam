@@ -94,6 +94,11 @@ instead of a bot, and the game is never abandoned.)
 - **Away host**: once a turn has been stuck for 2 minutes, any player gets the same options.
   If no host or co-host is connected for 2 minutes, the earliest-joined connected player becomes
   a stand-in co-host.
+- **Turn timer** (optional, off by default): hosts pick 1, 2, 3 or 5 minutes per turn in Host
+  tools (lobby or mid-game). Everyone sees the countdown; when it runs out the game opens a random
+  gift for the player (on the final turn, they keep theirs). Hosts can add a minute, pause the
+  current turn, or pick for the player now. Away players aren't timed (the group vote paces them),
+  and the clock doesn't run out while nobody is connected.
 - **Undo**: hosts can undo the last move (one level), including the final swap that ends the game.
 - **Lobby**: hosts can remove a player (and their gift) before the game starts.
 

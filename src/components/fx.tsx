@@ -143,7 +143,8 @@ export const EventTicker = ({ events }: { events: GameEvent[] }) => {
     const visible = latest && shownId === latest.id && hiddenId !== latest.id ? latest : null;
 
     return (
-        <div aria-hidden className="pointer-events-none fixed inset-x-0 top-24 md:top-28 z-[60] flex justify-center px-4">
+        // Phones: at the bottom, so it never covers "Your Turn!" and the countdown at the top.
+        <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-6 md:bottom-auto md:top-28 z-[60] flex justify-center px-4">
             <AnimatePresence>
                 {visible && (
                     <motion.div

@@ -142,4 +142,33 @@ test.describe('Drop-out recovery', () => {
             await closeAll(t);
         }
     });
+
+    test('turn timer: everyone sees the countdown; hosts add time, pause, or pick for the player', async ({ browser }) => {
+        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
+        try {
+            const host = t.pages[0];
+            await host.getByRole('button', { name: 'Host tools' }).click();
+            await host.getByTestId('turn-timer-select').selectOption(String(60_000));
+            await startGame(t);
+            const idx = await guestUp(t);
+            const other = t.pages[3 - idx];
+            await expect(other.getByTestId('turn-countdown')).toHaveText(/0:5\d|1:00/);
+            await other.getByTestId('how-it-works').first().click();
+            await expect(other.getByTestId('rules-timer')).toContainText('1 minute per turn');
+            await other.keyboard.press('Escape');
+
+            await host.getByTestId('timer-add').click();
+            await expect(other.getByTestId('turn-countdown')).toHaveText(/1:5\d|2:00/);
+            await host.getByTestId('timer-pause').click();
+            await expect(other.getByTestId('turn-countdown')).toHaveAttribute('aria-label', 'Turn timer paused');
+            await expect(host.getByTestId('timer-pause')).toHaveText('Resume');
+
+            host.once('dialog', d => d.accept());
+            await host.getByTestId('pick-now').click();
+            await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
+            await expect(host.getByText(`Robin picked for ${t.names[idx]}.`).first()).toBeVisible();
+        } finally {
+            await closeAll(t);
+        }
+    });
 });

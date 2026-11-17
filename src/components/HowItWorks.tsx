@@ -14,7 +14,7 @@ const RULES: Array<[string, string]> = [
 ];
 
 /** The rules, in a dialog anyone can open from any screen. */
-export const HowItWorksButton = ({ details, compact = false }: { details?: GameDetails; compact?: boolean }) => {
+export const HowItWorksButton = ({ details, turnLimitMs, compact = false }: { details?: GameDetails; turnLimitMs?: number; compact?: boolean }) => {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -64,6 +64,12 @@ export const HowItWorksButton = ({ details, compact = false }: { details?: GameD
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
+                            {!!turnLimitMs && (
+                                <p data-testid="rules-timer" className="rounded-xl bg-gray-50 border border-gray-200 px-3 py-2 text-sm text-gray-800">
+                                    <span className="font-bold">Turn timer:</span> {minutes(turnLimitMs)} per turn. When time's up, the game opens a random gift for you
+                                    (on the final turn, you keep yours). Hosts can add time or pause it.
+                                </p>
+                            )}
                             {details && (details.budget || details.notes) && (
                                 <div className="rounded-xl bg-festive-gold/10 border border-festive-gold/30 px-3 py-2 text-sm text-gray-800 space-y-1">
                                     {details.budget && <p><span className="font-bold">Budget:</span> {details.budget}</p>}

@@ -515,4 +515,105 @@ describe('drop-out recovery (server)', () => {
         expect(latest(guest.msgs).detailsEditors.notes).toBeUndefined();
         expect(latest(guest.msgs).details.notes).toBe('Bring it');
     });
+
+    describe('turn timer', () => {
+        const timerOf = (m: any[]) => latest(m).turnTimer;
+        const errorOf = (m: any[]) => m.filter(x => x.type === 'ERROR').at(-1)?.message;
+
+        it('is off by default; hosts set it; when time runs out the game picks for the player', async () => {
+            const { stub, host, bob, cat } = await startThree('timer-basic');
+            expect(timerOf(host.msgs)).toEqual({ limitMs: 0, current: null });
+            cat.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
+            await wait(60);
+            expect(errorOf(cat.msgs)).toMatch(/Only admin/);
+            host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 7 }));
+            await wait(60);
+            expect(errorOf(host.msgs)).toMatch(/Cannot use that turn time/);
+            host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
+            await wait(60);
+            const t = timerOf(bob.msgs);
+            expect(t.limitMs).toBe(60_000);
+            expect(t.current.turnKey.startsWith(bob.id)).toBe(true);
+            expect(t.current.deadline - Date.now()).toBeGreaterThan(50_000);
+
+            await runInDurableObject(stub, async (instance: GameState) => {
+                (instance as any).timer.deadline = Date.now() - 1;
+            });
+            await runDurableObjectAlarm(stub);
+            await wait(60);
+            const s = latest(host.msgs);
+            expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
+            expect(s.events.some((e: any) => e.type === 'TIMED_OUT' && /Time's up for Bob/.test(e.message))).toBe(true);
+            expect(s.activePlayerId).toBe(cat.id);
+            expect(s.turnTimer.current.turnKey.startsWith(cat.id)).toBe(true); // a fresh clock for Cat
+        });
+
+        it('hosts can add a minute and pause, only for the turn they are looking at', async () => {
+            const { stub, host, bob } = await startThree('timer-controls');
+            host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
+            await wait(60);
+            const { turnKey, deadline } = timerOf(host.msgs).current;
+            bob.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey }));
+            await wait(60);
+            expect(errorOf(bob.msgs)).toMatch(/Only admin/);
+            host.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey: 'someone-else:1' }));
+            await wait(60);
+            expect(errorOf(host.msgs)).toMatch(/already moved on/);
+            host.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey }));
+            await wait(60);
+            expect(timerOf(host.msgs).current.deadline).toBe(deadline + 60_000);
+
+            host.ws.send(JSON.stringify({ type: 'TIMER_PAUSE', turnKey, paused: true }));
+            await wait(60);
+            const paused = timerOf(host.msgs).current.pausedRemaining;
+            expect(paused).toBeGreaterThan(100_000);
+            // A paused clock never runs out.
+            await runInDurableObject(stub, async (instance: GameState) => {
+                (instance as any).timer.deadline = Date.now() - 1;
+            });
+            await runDurableObjectAlarm(stub);
+            await wait(60);
+            expect(latest(host.msgs).activePlayerId).toBe(bob.id);
+            host.ws.send(JSON.stringify({ type: 'TIMER_PAUSE', turnKey, paused: false }));
+            await wait(60);
+            const resumed = timerOf(host.msgs).current;
+            expect(resumed.pausedRemaining).toBeNull();
+            expect(Math.abs(resumed.deadline - (Date.now() + paused))).toBeLessThan(2_000);
+        });
+
+        it('"pick for them now" moves the game on, and only for the current player', async () => {
+            const { host, bob, cat } = await startThree('timer-pick-now');
+            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: cat.id }));
+            await wait(60);
+            expect(errorOf(host.msgs)).toMatch(/already moved on/);
+            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: bob.id }));
+            await wait(60);
+            const s = latest(host.msgs);
+            expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
+            expect(s.events.at(-2).message).toBe('Host picked for Bob.');
+            expect(s.undoLabel).toBe('Bob unwrapped a gift.');
+        });
+
+        it('away players are not timed (the group vote paces them), and an empty game does not play itself', async () => {
+            const { stub, host, bob, cat } = await startThree('timer-away-empty');
+            host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
+            host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
+            await wait(80);
+            expect(timerOf(host.msgs).current).toBeNull();
+            host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
+            await wait(60);
+            expect(timerOf(host.msgs).current).not.toBeNull();
+
+            for (const p of [host, bob, cat]) p.ws.close();
+            await wait(80);
+            await runInDurableObject(stub, async (instance: GameState) => {
+                (instance as any).timer.deadline = Date.now() - 1;
+            });
+            await runDurableObjectAlarm(stub);
+            const back = await open(stub, '', bob.token);
+            const s = latest(back.msgs);
+            expect(s.activePlayerId).toBe(bob.id); // nobody was around: the turn waited
+            expect(s.turnTimer.current.deadline - Date.now()).toBeGreaterThan(50_000); // and gets a fresh clock
+        });
+    });
 });

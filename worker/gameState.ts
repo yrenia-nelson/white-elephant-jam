@@ -4,7 +4,7 @@ import type { GameState as PublicGameState, ServerMessage } from "../shared/prot
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
-import { DETAILS_EDITING_TTL_MS } from "../shared/protocol";
+import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -105,6 +105,9 @@ export class GameState extends DurableObject<Env> {
     /** Since when no host or co-host has been connected (null while one is). */
     hostsAwaySince: number | null = null;
     vote: VoteState | null = null;
+    /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
+    turnTimerMs = 0;
+    timer: NonNullable<TurnTimerState["current"]> | null = null;
     undo: UndoState | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
@@ -135,6 +138,8 @@ export class GameState extends DurableObject<Env> {
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
                     this.vote = stored.vote ?? null;
+                    this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
+                    this.timer = stored.timer ?? null;
                     this.undo = stored.undo ?? null;
                     const meta = stored.meta as PersistedMeta | undefined;
                     if (meta && typeof meta.lastActivityAt === "number" && typeof meta.expiresAt === "number") {
@@ -315,12 +320,55 @@ export class GameState extends DurableObject<Env> {
             this.broadcastState();
         }
 
+        if (this.timer && this.timer.pausedRemaining === null && now >= this.timer.deadline && this.hasConnectedHumanSession()) {
+            await this.expireTurn();
+            return;
+        }
+
         if (this.shouldDriveAutoTurn()) {
             await this.runAutoTurnFromAlarm();
             return;
         }
 
         await this.scheduleAlarm();
+    }
+
+    /** Time's up: the game picks for the player (opens a random gift, or keeps on the final turn). */
+    private async expireTurn() {
+        const activeId = this.game.activePlayerId;
+        this.timer = null;
+        if (activeId) {
+            const name = this.game.players.get(activeId)?.name ?? "the player";
+            this.withUndo(() => {
+                this.game.recordEvent("TIMED_OUT", `Time's up for ${name}, so the game picked for them.`, null);
+                this.game.playForActivePlayer();
+            });
+        }
+        this.syncVote();
+        this.syncTimer();
+        await this.persistState();
+        this.broadcastState();
+        await this.syncDemoDriver();
+    }
+
+    /** Starts the clock when a timed turn begins; drops it when there's nothing to time. */
+    private syncTimer() {
+        const active = this.game.activePlayerId ? this.game.players.get(this.game.activePlayerId) : undefined;
+        const inPlay = this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL";
+        // Bots and away players have their own pacing (demo autoplay, the group vote).
+        if (!this.turnTimerMs || !inPlay || !active || active.isBot || active.autoPlay) {
+            this.timer = null;
+            return;
+        }
+        const turnKey = `${active.id}:${this.game.turnStartedAt ?? 0}`;
+        if (this.timer?.turnKey === turnKey) return;
+        this.timer = { turnKey, deadline: this.now() + this.turnTimerMs, pausedRemaining: null };
+    }
+
+    /** Host actions that only make sense for the turn they were looking at. */
+    private requireCurrentTimer(turnKey: unknown) {
+        if (!this.timer || turnKey !== this.timer.turnKey) throw new Error("Cannot do that: the turn already moved on.");
+        return this.timer;
     }
 
     /**
@@ -380,6 +428,8 @@ export class GameState extends DurableObject<Env> {
             else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
         }
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
+        // The turn clock only runs out while someone is around (an empty game doesn't play itself).
+        if (this.timer && this.timer.pausedRemaining === null && this.hasConnectedHumanSession()) candidates.push(this.timer.deadline);
         const next = Math.min(...candidates);
         // Never schedule in the past: a past alarm fires immediately and can spin.
         await this.ctx.storage.setAlarm(Math.max(next, now + MIN_ALARM_DELAY_MS));
@@ -411,6 +461,8 @@ export class GameState extends DurableObject<Env> {
         this.hostsAwaySince = null;
         this.vote = null;
         this.undo = null;
+        this.turnTimerMs = 0;
+        this.timer = null;
         this.lastStatus = "LOBBY";
         this.lastActivePlayerId = null;
         this.lastActivityAt = 0;
@@ -575,6 +627,8 @@ export class GameState extends DurableObject<Env> {
             hostsAwaySince: this.hostsAwaySince,
             vote: this.vote,
             undo: this.undo,
+            turnTimerMs: this.turnTimerMs,
+            timer: this.timer,
             meta: {
                 lastActivityAt: this.lastActivityAt,
                 expiresAt: this.expiresAt,
@@ -636,6 +690,7 @@ export class GameState extends DurableObject<Env> {
         }
 
         this.syncVote();
+        this.syncTimer();
         await this.persistState();
         this.broadcastState();
         await this.syncDemoDriver();
@@ -665,6 +720,10 @@ export class GameState extends DurableObject<Env> {
                 "ADD_SEAT",
                 "SET_DETAILS",
                 "EDIT_DETAILS",
+                "SET_TURN_TIMER",
+                "TIMER_ADD",
+                "TIMER_PAUSE",
+                "PICK_NOW",
                 "FORCE_END_GAME",
                 "ADD_GIFT",
                 "UPDATE_GIFT",
@@ -775,6 +834,10 @@ export class GameState extends DurableObject<Env> {
                         this.game.setAutoPlay(playerId, playerId, false);
                     }
                     await this.checkHostPresence();
+                    if (this.timer && this.timer.pausedRemaining === null && this.timer.deadline <= this.now()) {
+                        // It ran out while nobody was here: give the turn a fresh clock instead of skipping it.
+                        this.timer.deadline = this.now() + this.turnTimerMs;
+                    }
                     break;
                 }
                 case "PING":
@@ -929,6 +992,61 @@ export class GameState extends DurableObject<Env> {
                         }
                     }
                     break;
+                case "SET_TURN_TIMER":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the turn timer");
+                        const limitMs = Number(action.limitMs);
+                        if (!(TURN_TIMER_OPTIONS_MS as readonly number[]).includes(limitMs)) throw new Error("Cannot use that turn time");
+                        if (limitMs === this.turnTimerMs) return;
+                        this.turnTimerMs = limitMs;
+                        this.timer = null; // the current turn starts over with the new limit
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("TIMER_CHANGED", limitMs
+                            ? `${actorName} set turns to ${limitMs / 60_000} minute${limitMs === 60_000 ? "" : "s"}.`
+                            : `${actorName} turned the turn timer off.`, playerId);
+                    }
+                    break;
+                case "TIMER_ADD":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can add time");
+                        const timer = this.requireCurrentTimer(action.turnKey);
+                        // Up to 30 minutes left, so a stuck button can't freeze the game for hours.
+                        const cap = 30 * 60_000;
+                        if (timer.pausedRemaining !== null) timer.pausedRemaining = Math.min(cap, timer.pausedRemaining + TURN_TIMER_EXTEND_MS);
+                        else timer.deadline = Math.min(this.now() + cap, timer.deadline + TURN_TIMER_EXTEND_MS);
+                    }
+                    break;
+                case "TIMER_PAUSE":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can pause the timer");
+                        const timer = this.requireCurrentTimer(action.turnKey);
+                        if (action.paused && timer.pausedRemaining === null) {
+                            timer.pausedRemaining = Math.max(0, timer.deadline - this.now());
+                        } else if (!action.paused && timer.pausedRemaining !== null) {
+                            timer.deadline = this.now() + timer.pausedRemaining;
+                            timer.pausedRemaining = null;
+                        }
+                    }
+                    break;
+                case "PICK_NOW":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can pick for someone");
+                        if (typeof action.targetPlayerId !== "string" || action.targetPlayerId !== this.game.activePlayerId) {
+                            throw new Error("Cannot do that: the turn already moved on.");
+                        }
+                        if (this.vote) {
+                            // An away player's turn: settle it with whatever votes are in.
+                            await this.resolveVote();
+                            return;
+                        }
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        const targetName = this.game.players.get(action.targetPlayerId)?.name ?? "the player";
+                        this.withUndo(() => {
+                            this.game.recordEvent("TIMED_OUT", `${actorName} picked for ${targetName}.`, playerId);
+                            this.game.playForActivePlayer();
+                        });
+                    }
+                    break;
                 case "SEAT_LINK":
                     if (playerId) {
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : playerId;
@@ -1064,6 +1182,7 @@ export class GameState extends DurableObject<Env> {
             }
 
             this.syncVote();
+            this.syncTimer();
             await this.persistState();
             this.broadcastState();
             await this.syncDemoDriver();
@@ -1160,6 +1279,7 @@ export class GameState extends DurableObject<Env> {
             });
         }
         this.syncVote(); // the next player may be away too
+        this.syncTimer();
         await this.persistState();
         this.broadcastState();
         await this.syncDemoDriver();
@@ -1187,6 +1307,7 @@ export class GameState extends DurableObject<Env> {
             serverNow: this.now(),
             details: this.details,
             detailsEditors: this.publicDetailsEditors(),
+            turnTimer: { limitMs: this.turnTimerMs, current: this.timer ? { ...this.timer } : null },
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,

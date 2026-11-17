@@ -6,6 +6,7 @@ import { ActivityLog } from './ActivityLog';
 import { FloatingDecor } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
+import { TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { sanitizeGiftDescription } from '../../shared/text';
@@ -134,7 +135,8 @@ export const Lobby = () => {
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     // Force start still needs at least one gift to play with.
     const canForceStart = canManage && gameState.players.length >= 2 && gameState.gifts.length >= 1 && !canStart;
-    const hasHostTools = canManage && (canForceStart || gameState.demoMode);
+    // Hosts always get the tools now: the turn timer setting lives there.
+    const hasHostTools = canManage;
     // The server doesn't say who brought which gift; it only flags who has one (`hasGift`).
     const missingGiftPlayers = (gameState.players ?? []).filter(p => !p.hasGift);
     const missingMe = !!playerId && missingGiftPlayers.some(p => p.id === playerId);
@@ -195,7 +197,7 @@ export const Lobby = () => {
                             </div>
                         </div>
                         <div className="flex items-center justify-end gap-2 mb-4">
-                            <HowItWorksButton details={gameState.details} />
+                            <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} />
                             <SoundToggle />
                             <button
                                 type="button"
@@ -310,6 +312,9 @@ export const Lobby = () => {
                                     </button>
                                     {hostToolsOpen && (
                                         <div className="mt-2 space-y-2">
+                                            <div className="flex justify-center py-1">
+                                                <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                            </div>
                                             {canForceStart && (
                                                 <button
                                                     onClick={handleForceStart}

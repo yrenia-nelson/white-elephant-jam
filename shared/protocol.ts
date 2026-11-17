@@ -59,7 +59,9 @@ export type GameEventType =
     | "VOTED_FOR"
     | "UNDONE"
     | "PLAYER_REMOVED"
-    | "STAND_IN_HOST";
+    | "STAND_IN_HOST"
+    | "TIMED_OUT"
+    | "TIMER_CHANGED";
 
 export type LastSteal = {
     giftId: string;
@@ -90,11 +92,32 @@ export type GameState = {
     vote?: MoveVote | null;
     /** The host's practical details for the real-world gifts. */
     details?: GameDetails;
+    /** The per-turn time limit, and the clock for the current turn. */
+    turnTimer?: TurnTimerState;
     /** Which host is typing in which gift-details field right now (shown as "Ann is editing…"). */
     detailsEditors?: Partial<Record<DetailsField, DetailsEditor>>;
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
 };
+
+export type TurnTimerState = {
+    /** 0 = no limit. */
+    limitMs: number;
+    /** The current turn's clock (null when there's no limit, or the turn isn't timed: bots, away players). */
+    current: {
+        /** Identifies the turn, so "+1 min" can't land on the next one. */
+        turnKey: string;
+        /** Server time when the turn runs out (ignore while paused). */
+        deadline: number;
+        /** Set while a host has paused this turn's clock: time left when paused. */
+        pausedRemaining: number | null;
+    } | null;
+};
+
+/** Turn time limits a host can pick (0 = off). */
+export const TURN_TIMER_OPTIONS_MS = [0, 60_000, 120_000, 180_000, 300_000] as const;
+/** What "+1 min" adds. */
+export const TURN_TIMER_EXTEND_MS = 60_000;
 
 export type DetailsField = "budget" | "notes";
 

@@ -167,6 +167,13 @@ export function pop() {
     tone(ac, { freq: 420, endFreq: 900, duration: 0.09, type: 'sine', volume: 0.3 });
 }
 
+/** A soft clock tick: the last few seconds of your turn. */
+export function tick() {
+    const ac = audio();
+    if (!ac) return;
+    tone(ac, { freq: 1800, duration: 0.05, type: 'square', volume: 0.06 });
+}
+
 /** Little confirmation chime. */
 export function chime() {
     const ac = audio();

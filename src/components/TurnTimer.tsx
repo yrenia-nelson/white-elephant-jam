@@ -1,0 +1,114 @@
+import { useEffect, useRef } from 'react';
+import { Pause, Play, Plus, SkipForward, Timer } from 'lucide-react';
+import { TURN_TIMER_OPTIONS_MS, type GameState } from '../../shared/protocol';
+import type { GameAction } from '../context/GameContext';
+import { useServerClock } from './useServerClock';
+import { tick } from '../audio/sfx';
+
+const WARN_MS = 15_000;
+const TICK_FROM_S = 5;
+
+function format(ms: number): string {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Time left on the current turn (null when the turn isn't timed). */
+function useTimeLeft(gameState: GameState): { ms: number; paused: boolean } | null {
+    const clock = useServerClock(gameState.serverNow);
+    const current = gameState.turnTimer?.current;
+    if (!current) return null;
+    if (current.pausedRemaining !== null) return { ms: current.pausedRemaining, paused: true };
+    if (clock === null) return null;
+    return { ms: current.deadline - clock, paused: false };
+}
+
+/** The countdown next to "Bob's Turn". On your own turn it ticks in the last few seconds. */
+export const TurnCountdown = ({ gameState, isMine }: { gameState: GameState; isMine: boolean }) => {
+    const left = useTimeLeft(gameState);
+    const seconds = left ? Math.ceil(left.ms / 1000) : null;
+    const lastTicked = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (!isMine || !left || left.paused || seconds === null || seconds > TICK_FROM_S || seconds <= 0) return;
+        if (lastTicked.current === seconds) return;
+        lastTicked.current = seconds;
+        tick();
+    }, [isMine, left, seconds]);
+
+    if (!left) return null;
+    const urgent = !left.paused && left.ms <= WARN_MS;
+    return (
+        <span
+            data-testid="turn-countdown"
+            aria-label={left.paused ? "Turn timer paused" : `${format(left.ms)} left this turn`}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm font-bold tabular-nums ${left.paused
+                ? "bg-gray-100 text-gray-500"
+                : urgent
+                    ? "bg-festive-red text-white animate-pulse"
+                    : "bg-gray-100 text-gray-700"
+                }`}
+        >
+            {left.paused ? <Pause className="w-3.5 h-3.5" /> : <Timer className="w-3.5 h-3.5" />}
+            {format(left.ms)}
+        </span>
+    );
+};
+
+/** Hosts pick the per-turn limit (lobby and game). */
+export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => (
+    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+        <Timer className="w-4 h-4" />
+        Turn timer
+        <select
+            data-testid="turn-timer-select"
+            className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-bold text-gray-700"
+            value={gameState.turnTimer?.limitMs ?? 0}
+            disabled={disabled}
+            onChange={e => sendAction({ type: "SET_TURN_TIMER", limitMs: Number(e.target.value) })}
+        >
+            {TURN_TIMER_OPTIONS_MS.map(ms => (
+                <option key={ms} value={ms}>{ms === 0 ? "Off" : `${ms / 60_000} min`}</option>
+            ))}
+        </select>
+    </label>
+);
+
+const hostButton = (disabled: boolean) =>
+    `inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border ${disabled
+        ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
+        : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
+    }`;
+
+/** Host controls for the current turn: more time, pause, or pick for them now. */
+export const HostTurnControls = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => {
+    const current = gameState.turnTimer?.current;
+    const active = gameState.players.find(p => p.id === gameState.activePlayerId);
+    const inPlay = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
+    if (!inPlay || !active) return null;
+    const pickNow = () => {
+        if (!window.confirm(`Pick for ${active.name} now? The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn: they keep theirs)" : ""}.`)) return;
+        sendAction({ type: "PICK_NOW", targetPlayerId: active.id });
+    };
+    return (
+        <>
+            {current && (
+                <>
+                    <button type="button" data-testid="timer-add" className={hostButton(disabled)} disabled={disabled}
+                        onClick={() => sendAction({ type: "TIMER_ADD", turnKey: current.turnKey })}>
+                        <Plus className="w-3.5 h-3.5" />1 min
+                    </button>
+                    <button type="button" data-testid="timer-pause" className={hostButton(disabled)} disabled={disabled}
+                        onClick={() => sendAction({ type: "TIMER_PAUSE", turnKey: current.turnKey, paused: current.pausedRemaining === null })}>
+                        {current.pausedRemaining === null ? <><Pause className="w-3.5 h-3.5" />Pause</> : <><Play className="w-3.5 h-3.5" />Resume</>}
+                    </button>
+                </>
+            )}
+            {!active.isBot && (
+                <button type="button" data-testid="pick-now" className={hostButton(disabled)} disabled={disabled} onClick={pickNow}>
+                    <SkipForward className="w-3.5 h-3.5" />Pick for {active.name} now
+                </button>
+            )}
+        </>
+    );
+};
