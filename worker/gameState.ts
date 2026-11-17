@@ -26,12 +26,12 @@ const MAX_MESSAGE_BYTES = 4096;
 const MAX_PLAYERS = 60;
 const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
     { name: "Captain Tinsel", gift: "A karaoke microphone that only plays 80s power ballads" },
-    { name: "Velvet Vixen", gift: "A faux-fur blanket with dramatic pom-poms" },
+    { name: "Velvet Comet", gift: "A faux-fur blanket with dramatic pom-poms" },
     { name: "Neon Nutcracker", gift: "A tiny disco ball and a battery-powered fog machine" },
     { name: "Professor Peppermint", gift: "A hot cocoa chemistry kit with edible glitter" },
-    { name: "Auntie Avalanche", gift: "A snow globe that plays thunderously loud jingle bells" },
+    { name: "Avalanche Ace", gift: "A snow globe that plays thunderously loud jingle bells" },
     { name: "Midnight Mistletoe", gift: "A mystery cocktail shaker with disco recipe cards" },
-    { name: "Sir Sparkle", gift: "A rhinestone-studded oven mitt set" },
+    { name: "Sparkle Sprout", gift: "A rhinestone-studded oven mitt set" },
     { name: "Holiday Howler", gift: "A plush wolf that howls when you clap" },
     { name: "Cocoa Comet", gift: "A deluxe marshmallow toasting wand" },
     { name: "Glacier Glam", gift: "A wearable blanket shaped like a royal cape" },
