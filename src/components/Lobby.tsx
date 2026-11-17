@@ -9,6 +9,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
+import { IconPicker } from './IconPicker';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { sanitizeGiftDescription } from '../../shared/text';
 
@@ -23,15 +24,18 @@ export const Lobby = () => {
     const mySubmittedGift = playerId ? gameState?.gifts.find(g => g.submittedById === playerId) : undefined;
     const myGiftId = mySubmittedGift?.id;
     const myGiftDescription = mySubmittedGift?.description;
+    const myGiftIcon = mySubmittedGift?.icon ?? "";
 
     // Keep the input in sync with the saved gift: start from it, and reset whenever the saved
     // gift changes (saved, retracted, or restored after a reconnect).
-    const savedGiftKey = myGiftId ? `${myGiftId}:${myGiftDescription ?? ""}` : "";
+    const savedGiftKey = myGiftId ? `${myGiftId}:${myGiftDescription ?? ""}:${myGiftIcon}` : "";
     const [giftDesc, setGiftDesc] = useState(myGiftDescription ?? "");
+    const [giftIcon, setGiftIcon] = useState(myGiftIcon);
     const [syncedGiftKey, setSyncedGiftKey] = useState(savedGiftKey);
     if (syncedGiftKey !== savedGiftKey) {
         setSyncedGiftKey(savedGiftKey);
         setGiftDesc(myGiftDescription ?? "");
+        setGiftIcon(myGiftIcon);
     }
 
     useEffect(() => {
@@ -52,16 +56,16 @@ export const Lobby = () => {
     const myHasSubmittedGift = !!mySubmittedGift;
     const safeGiftDesc = sanitizeGiftDescription(giftDesc);
     const savedGiftDesc = sanitizeGiftDescription(mySubmittedGift?.description || "");
-    const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc;
+    const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc || giftIcon !== (mySubmittedGift?.icon ?? "");
 
     const handleSaveGift = () => {
         if (!safeGiftDesc || !hasGiftChanges) return;
         clearActionError();
         if (!mySubmittedGift) {
-            sendAction({ type: "ADD_GIFT", description: safeGiftDesc });
+            sendAction({ type: "ADD_GIFT", description: safeGiftDesc, icon: giftIcon });
             return;
         }
-        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc });
+        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc, icon: giftIcon });
     };
 
     const handleRetractGift = () => {
@@ -386,6 +390,9 @@ export const Lobby = () => {
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting... actions are temporarily disabled.
                                 </p>
+                            )}
+                            {(safeGiftDesc || myHasSubmittedGift) && (
+                                <IconPicker description={giftDesc} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled} />
                             )}
                             <div className="grid grid-cols-2 gap-2">
                                 <button

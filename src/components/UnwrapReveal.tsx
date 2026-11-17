@@ -76,7 +76,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
                                 animate={{ scale: [0, 1.35, 1], rotate: [-40, 12, 0], y: 0 }}
                                 transition={{ duration: 0.6, ease: "easeOut" }}
                             >
-                                {giftEmoji(gift.description, gift.id)}
+                                {giftEmoji(gift)}
                             </motion.div>
                         )}
                     </AnimatePresence>

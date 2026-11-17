@@ -1,17 +1,9 @@
+import { guessGiftIcon } from '../../shared/giftIcons';
+
 /** When the lid pops in the unwrap reveal (the shake builds suspense before it). */
 export const REVEAL_POP_MS = 1000;
 /** How long the reveal stays up before getting out of the way. */
 export const REVEAL_TOTAL_MS = 3400;
-
-/** Small stable hash, so a gift always gets the same look (from its random ID: no hint who brought it). */
-function hash(seed: string): number {
-    let h = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-        h ^= seed.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-}
 
 /** Wrapping papers: background, pattern and ribbon colors. */
 const PAPERS = [
@@ -65,45 +57,7 @@ export function giftLookIndex(giftIds: string[]): Map<string, number> {
     return new Map([...giftIds].sort().map((id, i) => [id, i]));
 }
 
-/** Keyword → emoji for opened gifts. First match wins, so more specific words come first. */
-const EMOJI_RULES: Array<[RegExp, string]> = [
-    [/hot sauce|chili|pepper|salsa|spicy/i, '🌶️'],
-    [/candle/i, '🕯️'],
-    [/sock/i, '🧦'],
-    [/plant|succulent|cactus|seed|flower|garden/i, '🪴'],
-    [/mug|cup|coffee|espresso|tea\b|teapot/i, '☕'],
-    [/board game|card game|dice|game night/i, '🎲'],
-    [/puzzle|jigsaw/i, '🧩'],
-    [/video ?game|controller|console/i, '🎮'],
-    [/book|novel|journal|notebook/i, '📚'],
-    [/blanket|throw|cape|scarf|hoodie|sweater|beanie|hat|glove|mitten/i, '🧣'],
-    [/speaker|headphone|earbud|karaoke|microphone|vinyl|record|music/i, '🎧'],
-    [/disco|party|fog machine/i, '🪩'],
-    [/snow ?globe|snow/i, '❄️'],
-    [/wine|champagne|cocktail|shaker|beer|whisk(e)?y/i, '🍷'],
-    [/cocoa|chocolate|candy|marshmallow|cookie|snack|treat/i, '🍫'],
-    [/cheese/i, '🧀'],
-    [/oven|kitchen|cook|bake|spatula|pan\b|knife/i, '🍳'],
-    [/toaster|bread/i, '🍞'],
-    [/lamp|light|lantern/i, '💡'],
-    [/wolf|plush|teddy|stuffed|toy/i, '🧸'],
-    [/doorbell|bell/i, '🔔'],
-    [/trophy|award/i, '🏆'],
-    [/gift card|voucher|cash|money/i, '💳'],
-    [/soap|bath|lotion|spa|perfume|cologne/i, '🧴'],
-    [/phone|charger|cable|gadget|tech/i, '🔌'],
-    [/camera|photo/i, '📷'],
-    [/art|paint|sketch|craft/i, '🎨'],
-    [/sport|ball|yoga|fitness|gym/i, '🏀'],
-    [/pet|dog|cat\b/i, '🐾'],
-    [/jar|homemade|jam|honey|pickle/i, '🫙'],
-    [/rhinestone|sparkle|glitter|jewel|necklace|ring|bracelet/i, '💎'],
-    [/mystery|box|surprise/i, '📦'],
-];
-const FALLBACK_EMOJI = ['🎁', '✨', '🎉', '🎀', '🌟', '🎊'];
-
-/** A guess at what's inside from the description, or a fun stand-in. */
-export function giftEmoji(description: string, seed: string): string {
-    for (const [re, emoji] of EMOJI_RULES) if (re.test(description)) return emoji;
-    return FALLBACK_EMOJI[hash(seed) % FALLBACK_EMOJI.length];
+/** The icon to show for an opened gift: the giver's pick, or our guess from the description. */
+export function giftEmoji(gift: { description: string; icon?: string }): string {
+    return gift.icon || guessGiftIcon(gift.description);
 }

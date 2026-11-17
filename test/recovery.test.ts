@@ -664,4 +664,28 @@ describe('drop-out recovery (server)', () => {
         await wait(80);
         expect(latest(host.msgs).connectedPlayerIds).toContain(bob.id);
     });
+
+    it('the giver picks their gift\'s icon; it stays hidden until opened, and junk values are ignored', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('gift-icons'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Stanley cup', icon: '🥤' }));
+        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A thing', icon: '<script>' }));
+        await wait(80);
+        expect(latest(host.msgs).gifts.find((g: any) => g.description === 'Stanley cup').icon).toBe('🥤'); // the giver sees it
+        expect(latest(bob.msgs).gifts.every((g: any) => g.icon === undefined || g.description === 'A thing')).toBe(true); // others don't
+        const bobGift = latest(bob.msgs).gifts.find((g: any) => g.description === 'A thing');
+        expect(bobGift.icon).toBeUndefined();
+        bob.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId: bobGift.id, description: 'A thing', icon: '😂' }));
+        await wait(60);
+        expect(latest(bob.msgs).gifts.find((g: any) => g.id === bobGift.id).icon).toBe('😂');
+        host.ws.send(JSON.stringify({ type: 'START_GAME' }));
+        await wait(80);
+        const first = latest(host.msgs).activePlayerId === host.id ? host : bob;
+        const target = latest(first.msgs).gifts.find((g: any) => !g.isUnwrapped && g.submittedById === null);
+        first.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: target.id }));
+        await wait(80);
+        const opened = latest((first === host ? bob : host).msgs).gifts.find((g: any) => g.isUnwrapped);
+        expect(opened.icon).toBe(first === host ? '😂' : '🥤'); // now everyone sees it
+    });
 });

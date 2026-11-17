@@ -205,7 +205,7 @@ export const GameBoard = () => {
                         >
                             <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
                             <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words">
-                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift.description, myEndGift.id)}</span>{myEndGift.description}
+                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift)}</span>{myEndGift.description}
                             </p>
                         </motion.div>
                     )}
@@ -227,7 +227,7 @@ export const GameBoard = () => {
                                     className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4 text-left"
                                 >
                                     <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-2xl shrink-0" aria-hidden>
-                                        {giftEmoji(g.description, g.id)}
+                                        {giftEmoji(g)}
                                     </div>
                                     <div>
                                         <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "Not taken"}</p>

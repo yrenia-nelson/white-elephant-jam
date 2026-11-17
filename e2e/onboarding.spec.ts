@@ -148,3 +148,43 @@ test('two hosts edit gift details live: no save button, and each sees who is typ
         await coCtx.close();
     }
 });
+
+test('the giver picks their gift\'s icon (our guess is pre-selected), and the reveal shows it', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const guestCtx = await browser.newContext();
+    const host = await hostCtx.newPage();
+    const guest = await guestCtx.newPage();
+    try {
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        await guest.goto(host.url());
+        await guest.fill(PLAYER_NAME_INPUT, 'Sam');
+        await guest.click('button:has-text("Join")');
+        await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
+
+        // Our guess shows up as you type...
+        await guest.fill(GIFT_INPUT, 'Fuzzy socks');
+        await expect(guest.getByRole('radio', { name: 'Socks' })).toHaveAttribute('aria-checked', 'true');
+        await guest.click('button:has-text("Add to Pile")');
+        // ...and a vague description can get the right icon from the giver.
+        await host.fill(GIFT_INPUT, 'a thing');
+        await expect(host.getByRole('radio', { name: 'Keep it a mystery' })).toHaveAttribute('aria-checked', 'true');
+        await host.getByRole('radio', { name: 'Video game' }).click();
+        await host.click('button:has-text("Add to Pile")');
+
+        await host.getByTestId('start-game').click();
+        await expect(guest.locator(BOARD_TITLE)).toBeVisible();
+        const first = (await host.getByText('Your Turn!').isVisible()) ? host : guest;
+        const other = first === host ? guest : host;
+        await first.getByRole('button', { name: 'Unwrap', exact: true }).first().click();
+        const desc = await other.getByTestId('unwrap-reveal-description').last();
+        await expect(desc).not.toHaveText(/^\s*$/);
+        const expected = (await desc.textContent())?.includes('a thing') ? '🎮' : '🧦';
+        await expect(other.getByTestId('unwrap-reveal-emoji').last()).toHaveText(expected);
+    } finally {
+        await hostCtx.close();
+        await guestCtx.close();
+    }
+});

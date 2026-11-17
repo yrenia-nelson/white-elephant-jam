@@ -24,6 +24,8 @@ export type Gift = {
     ownerId: string | null;
     isUnwrapped: boolean;
     stealsLeft: number;
+    /** Icon the giver picked (see shared/giftIcons.ts). Hidden until opened, like the description. */
+    icon?: string;
 };
 
 export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";

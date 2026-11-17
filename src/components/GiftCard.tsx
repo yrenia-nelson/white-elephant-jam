@@ -62,7 +62,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                         transition={{ duration: 0.8, delay: 0.2 }}
                         aria-hidden
                     >
-                        {giftEmoji(gift.description, gift.id)}
+                        {giftEmoji(gift)}
                     </motion.div>
                     <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>

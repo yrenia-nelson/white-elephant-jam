@@ -3,6 +3,7 @@ import { UserPlus, Wallet } from 'lucide-react';
 import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeGiftDescription, sanitizePlayerName } from '../../shared/text';
 import type { DetailsField, GameState } from '../../shared/protocol';
 import { useServerClock } from './useServerClock';
+import { IconPicker } from './IconPicker';
 import type { GameAction } from '../context/GameContext';
 
 const SYNC_DELAY_MS = 300;
@@ -129,14 +130,16 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
     const [open, setOpen] = useState(false);
     const [name, setName] = useState("");
     const [gift, setGift] = useState("");
+    const [icon, setIcon] = useState("");
     const safe = sanitizePlayerName(name);
     // A late arrival has to bring a gift (there's one per player in the pile).
     const ready = !!safe && (!late || !!sanitizeGiftDescription(gift));
     const submit = () => {
         if (!ready || disabled) return;
-        sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift) });
+        sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift), icon });
         setName("");
         setGift("");
+        setIcon("");
     };
     if (!open) {
         return (
@@ -193,6 +196,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                 data-testid="add-seat-gift"
             />
+            {sanitizeGiftDescription(gift) && <IconPicker description={gift} value={icon} onChange={setIcon} disabled={disabled} />}
         </div>
     );
 };

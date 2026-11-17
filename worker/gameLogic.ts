@@ -1,5 +1,6 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
 import { STEALS_PER_GIFT } from "../shared/protocol";
+import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
@@ -58,7 +59,7 @@ export class GameLogic {
         }
     }
 
-    addGift(description: string, submittedById?: string): Gift {
+    addGift(description: string, submittedById?: string, icon?: unknown): Gift {
         if (this.status !== "LOBBY") throw new Error("Cannot add gift after game started");
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
@@ -76,6 +77,8 @@ export class GameLogic {
             isUnwrapped: false,
             stealsLeft: STEALS_PER_GIFT
         };
+        const safeIcon = sanitizeGiftIcon(icon);
+        if (safeIcon) gift.icon = safeIcon;
         this.gifts.push(gift);
         if (submittedById) {
             const playerName = this.players.get(submittedById)?.name ?? "A player";
@@ -84,7 +87,7 @@ export class GameLogic {
         return gift;
     }
 
-    updateGift(giftId: string, description: string, submittedById: string) {
+    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown) {
         if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
         const safeDescription = sanitizeGiftDescription(description);
         if (!safeDescription) {
@@ -96,11 +99,14 @@ export class GameLogic {
         if (gift.submittedById !== submittedById) {
             throw new Error("You can only edit your own gift.");
         }
-        if (gift.description === safeDescription) {
+        const safeIcon = sanitizeGiftIcon(icon);
+        if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon) {
             return;
         }
 
         gift.description = safeDescription;
+        if (safeIcon) gift.icon = safeIcon;
+        else delete gift.icon;
         const playerName = this.players.get(submittedById)?.name ?? "A player";
         this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
     }
@@ -369,12 +375,13 @@ export class GameLogic {
      * A late arrival mid-game: they bring a gift (into the wrapped pile) and take a turn after
      * everyone already in line. Not on the final turn, when everyone has already played.
      */
-    addLatePlayer(id: string, name: string, giftDescription: string) {
+    addLatePlayer(id: string, name: string, giftDescription: string, icon?: unknown) {
         if (this.status !== "PLAYING") throw new Error("Cannot add players now: the game is on its final turn or over");
         const safeGift = sanitizeGiftDescription(giftDescription);
         if (!safeGift) throw new Error("Gift description is required for a late arrival (they need to bring one)");
         this.addPlayer(id, name);
-        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT });
+        const safeIcon = sanitizeGiftIcon(icon);
+        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, ...(safeIcon ? { icon: safeIcon } : {}) });
         this.turnOrder.push(id);
     }
 
@@ -534,6 +541,8 @@ export class GameLogic {
                 // would let players track whose gift is whose after the start. Others get a placeholder.
                 id: inLobby && !isMine ? `pending-${index}` : g.id,
                 description: revealAll || g.isUnwrapped || isMine ? g.description : "",
+                // The icon gives the gift away too, so it's hidden the same way.
+                icon: revealAll || g.isUnwrapped || isMine ? g.icon : undefined,
                 // Who brought which gift stays private; players only see their own.
                 submittedById: isMine ? g.submittedById : null,
             };

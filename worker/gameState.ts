@@ -960,7 +960,7 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.players.size >= MAX_PLAYERS) throw new Error(`Cannot add: this game is full (${MAX_PLAYERS} players).`);
                         const seatId = crypto.randomUUID();
                         const late = this.game.status !== "LOBBY";
-                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "");
+                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon);
                         else this.game.addPlayer(seatId, seatName);
                         const token = this.generatePlayerToken();
                         this.playerTokens.set(seatId, token);
@@ -970,7 +970,7 @@ export class GameState extends DurableObject<Env> {
                             ? `${actorName} added ${seatName}, who arrived late (they go after everyone else, with the gift they brought).`
                             : `${actorName} saved a seat for ${seatName}.`, playerId);
                         // Optional in the lobby: the host enters their gift too (e.g. for someone who won't use the app until game time).
-                        if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId);
+                        if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId, action.icon);
                         // Hand the host the new seat's link straight away so they can send it.
                         this.send(ws, { type: "SEAT_LINK", playerId: seatId, token });
                     }
@@ -1167,12 +1167,12 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "ADD_GIFT":
                     if (playerId) {
-                        this.game.addGift(action.description, playerId);
+                        this.game.addGift(action.description, playerId, action.icon);
                     }
                     break;
                 case "UPDATE_GIFT":
                     if (playerId) {
-                        this.game.updateGift(action.giftId, action.description, playerId);
+                        this.game.updateGift(action.giftId, action.description, playerId, action.icon);
                     }
                     break;
                 case "REMOVE_GIFT":
