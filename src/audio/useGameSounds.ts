@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { GameState } from '../../shared/protocol';
 import type { GiftMoment } from '../components/useGiftMoments';
 import * as sfx from './sfx';
+import { REVEAL_POP_MS } from '../components/giftLook';
 
 /** Plays sound effects for what just happened on the game board. */
 export function useGameSounds(
@@ -11,6 +12,7 @@ export function useGameSounds(
 ) {
     // Unwrap / steal: each moment plays once, even though the map is re-created as it changes.
     const played = useRef(new Set<number>());
+    const lastUnwrapAt = useRef(0);
     useEffect(() => {
         let stolen = false;
         let unwrapped = false;
@@ -21,7 +23,12 @@ export function useGameSounds(
             else unwrapped = true;
         }
         if (stolen) sfx.steal();
-        else if (unwrapped) sfx.unwrap();
+        else if (unwrapped) {
+            // Matches the reveal: the box rattles, then the paper rips as the lid pops.
+            sfx.rattle();
+            lastUnwrapAt.current = Date.now();
+            window.setTimeout(sfx.unwrap, REVEAL_POP_MS);
+        }
     }, [moments]);
 
     // Your turn starts.
@@ -30,7 +37,9 @@ export function useGameSounds(
     useEffect(() => {
         // A short delay lets the unwrap/steal sound that caused the turn change land first.
         let t: number | undefined;
-        if (isMyTurn && !wasMyTurn.current) t = window.setTimeout(sfx.yourTurn, 450);
+        // After an unwrap, wait for its reveal to finish.
+        const afterReveal = Date.now() - lastUnwrapAt.current < 1000 ? REVEAL_POP_MS + 700 : 450;
+        if (isMyTurn && !wasMyTurn.current) t = window.setTimeout(sfx.yourTurn, afterReveal);
         wasMyTurn.current = isMyTurn;
         return () => window.clearTimeout(t);
     }, [isMyTurn]);

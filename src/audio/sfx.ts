@@ -167,6 +167,14 @@ export function pop() {
     tone(ac, { freq: 420, endFreq: 900, duration: 0.09, type: 'sine', volume: 0.3 });
 }
 
+/** A box being shaken: little rattles while the suspense builds before an unwrap. */
+export function rattle() {
+    const ac = audio();
+    if (!ac) return;
+    [0, 0.14, 0.26, 0.42, 0.52, 0.68].forEach((start, i) =>
+        noise(ac, { start, duration: 0.07, from: 900 + i * 120, to: 600, volume: 0.22, q: 3 }));
+}
+
 /** A soft clock tick: the last few seconds of your turn. */
 export function tick() {
     const ac = audio();

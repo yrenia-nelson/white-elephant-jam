@@ -114,7 +114,8 @@ export const FloatingDecor = ({ count = 14 }: { count?: number }) => (
     </div>
 );
 
-const TICKER_TYPES = new Set<GameEvent['type']>(['STARTED', 'FORCE_STARTED', 'UNWRAPPED', 'STOLEN', 'SWAPPED', 'PASSED_FINAL', 'DEMO_STARTED']);
+// Unwraps get their own big reveal, so they're not announced here too.
+const TICKER_TYPES = new Set<GameEvent['type']>(['STARTED', 'FORCE_STARTED', 'STOLEN', 'SWAPPED', 'PASSED_FINAL', 'DEMO_STARTED']);
 
 const tickerStyle = (type: GameEvent['type']) =>
     type === 'STOLEN' || type === 'SWAPPED'

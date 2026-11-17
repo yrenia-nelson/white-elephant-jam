@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { nameInitial } from '../../shared/text';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
+import { UnwrapReveal } from './UnwrapReveal';
+import { giftEmoji, giftLookAt, giftLookIndex } from './giftLook';
 import { AddSeatForm } from './LobbyExtras';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
@@ -13,7 +15,7 @@ import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
 
 const NO_GIFTS: never[] = [];
@@ -27,6 +29,18 @@ export const GameBoard = () => {
     const wrappedRef = useRef<HTMLElement | null>(null);
     const [wrappedInView, setWrappedInView] = useState(false);
     const giftMoments = useGiftMoments(gameState?.gifts ?? NO_GIFTS);
+    // The newest unwrap gets the big reveal (a newer one replaces it).
+    let newestUnwrap: { giftId: string; key: number } | null = null;
+    for (const [giftId, m] of giftMoments) {
+        if (m.kind === 'unwrapped' && (!newestUnwrap || m.key > newestUnwrap.key)) newestUnwrap = { giftId, key: m.key };
+    }
+    const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
+    const [revealedKey, setRevealedKey] = useState(0);
+    if (newestUnwrap && newestUnwrap.key > revealedKey) {
+        setRevealedKey(newestUnwrap.key);
+        setReveal(newestUnwrap);
+    }
+    const closeReveal = useCallback(() => setReveal(null), []);
     useGameSounds(gameState, playerId, giftMoments);
 
     useEffect(() => {
@@ -152,6 +166,9 @@ export const GameBoard = () => {
     const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
 
     const myEndGift = gameState.gifts.find(g => g.ownerId === playerId);
+    const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
+    const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
+    const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
     if (gameState.status === "ENDED") {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
@@ -187,7 +204,9 @@ export const GameBoard = () => {
                             className="mb-6 mx-auto max-w-xl rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-5 py-4"
                         >
                             <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
-                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words">{myEndGift.description}</p>
+                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words">
+                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift.description, myEndGift.id)}</span>{myEndGift.description}
+                            </p>
                         </motion.div>
                     )}
                     {gameState.details?.notes && (
@@ -207,8 +226,8 @@ export const GameBoard = () => {
                                     transition={{ delay: 0.5 + idx * 0.12, type: "spring", stiffness: 260, damping: 20 }}
                                     className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4 text-left"
                                 >
-                                    <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-festive-green shrink-0">
-                                        <Zap className="w-6 h-6" />
+                                    <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-2xl shrink-0" aria-hidden>
+                                        {giftEmoji(g.description, g.id)}
                                     </div>
                                     <div>
                                         <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "Not taken"}</p>
@@ -520,6 +539,7 @@ export const GameBoard = () => {
                                     return (
                                         <div key={gift.id} className="relative group">
                                             <GiftCard
+                                                look={lookOf(gift.id)}
                                                 gift={gift}
                                                 onClick={() => handleSteal(gift.id)}
                                                 canInteract={canSteal}
@@ -570,6 +590,7 @@ export const GameBoard = () => {
                         <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
                             {wrappedGifts.map((gift, idx) => (
                                 <GiftCard
+                                                look={lookOf(gift.id)}
                                     key={gift.id}
                                     index={idx}
                                     gift={gift}
@@ -612,6 +633,18 @@ export const GameBoard = () => {
                     </div>
                 </aside>
             </main>
+            <AnimatePresence>
+                {revealGift && (
+                    <UnwrapReveal
+                        key={reveal!.key}
+                        gift={revealGift}
+                        look={lookOf(revealGift.id)}
+                        ownerName={gameState.players.find(p => p.id === revealGift.ownerId)?.name ?? "Someone"}
+                        isMine={revealGift.ownerId === playerId}
+                        onDone={closeReveal}
+                    />
+                )}
+            </AnimatePresence>
             {/* Phones and tablets: players and the log live in a drawer. */}
             <ActivityDrawer
                 events={gameState.events ?? []}

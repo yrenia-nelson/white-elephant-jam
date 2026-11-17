@@ -82,3 +82,22 @@ test('reading older entries isn\'t interrupted: new ones show as a "N new" pill 
     await expect(pill).toHaveCount(0);
     await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeLessThan(5);
 });
+
+test('unwrapping is a moment: everyone sees the gift pop open, then it gets out of the way', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await startDemo(page);
+    // Every wrapped gift has its own paper (no two the same in a small game).
+    const papers = await page.locator('[data-testid="gift-art"]').evaluateAll(svgs =>
+        svgs.map(svg => svg.querySelector('rect')?.getAttribute('fill') + '|' + svg.querySelector('pattern')?.firstElementChild?.tagName));
+    expect(new Set(papers).size).toBe(papers.length);
+
+    const reveal = page.getByTestId('unwrap-reveal');
+    await expect(reveal).toBeVisible({ timeout: 15000 }); // a bot unwraps
+    await expect(page.getByTestId('unwrap-reveal-emoji')).toBeVisible({ timeout: 3000 });
+    await expect(page.getByTestId('unwrap-reveal-description')).not.toHaveText(/^\s*$/);
+    const shown = await page.getByTestId('unwrap-reveal-description').textContent();
+    await page.getByTestId('unwrap-reveal-skip').click();
+    // That reveal is gone (the demo bots move fast, so a newer one may already be up).
+    await expect.poll(async () => (await reveal.count()) === 0
+        || (await page.getByTestId('unwrap-reveal-description').textContent()) !== shown, { timeout: 1000 }).toBe(true);
+});

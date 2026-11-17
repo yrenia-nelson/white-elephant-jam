@@ -1,4 +1,5 @@
-import { Gift as GiftIcon, Sparkles } from 'lucide-react';
+import { PaperStrip, WrappedGiftArt } from './GiftArt';
+import { giftEmoji, type GiftLook } from './giftLook';
 import { Gift } from '../../shared/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { GiftMoment } from './useGiftMoments';
@@ -14,14 +15,17 @@ interface GiftCardProps {
     moment?: { kind: GiftMoment; key: number };
     /** Staggers idle animations so a grid of cards doesn't move in lockstep. */
     index?: number;
+    /** This gift's wrapping paper, ribbon and box shape. */
+    look: GiftLook;
 }
 
-export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel, moment, index = 0 }) => {
+export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel, moment, index = 0, look }) => {
     const isUnwrapped = gift.isUnwrapped;
     const inactiveLabel = (disabledLabel || "").trim() || "Not available";
     const aria = canInteract ? actionLabel : ((disabledAriaLabel || "").trim() || inactiveLabel);
     const justUnwrapped = moment?.kind === "unwrapped";
     const justStolen = moment?.kind === "stolen";
+
 
     return (
         <motion.button
@@ -41,6 +45,8 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 }`}
             onClick={onClick}
         >
+            {/* Its wrapping paper stays visible as a strip once opened, so it's still recognizable. */}
+            {isUnwrapped && <PaperStrip look={look} className="absolute inset-x-0 top-0 h-3 w-full" />}
             {isUnwrapped ? (
                 <motion.div
                     key={justUnwrapped ? `reveal-${moment!.key}` : "opened"}
@@ -50,11 +56,13 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                     className="flex flex-col items-center gap-3"
                 >
                     <motion.div
-                        className="w-16 h-16 bg-festive-red/10 rounded-full flex items-center justify-center text-festive-red"
+                        className="w-16 h-16 rounded-full flex items-center justify-center text-4xl ring-4"
+                        style={{ background: `${look.paper.bg}1f`, ['--tw-ring-color' as string]: `${look.paper.bg}33` }}
                         animate={justUnwrapped ? { rotate: [0, -20, 20, -10, 0], scale: [1, 1.3, 1] } : {}}
                         transition={{ duration: 0.8, delay: 0.2 }}
+                        aria-hidden
                     >
-                        <Sparkles className="w-8 h-8" />
+                        {giftEmoji(gift.description, gift.id)}
                     </motion.div>
                     <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>
@@ -74,8 +82,8 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
             ) : (
                 <div className="flex flex-col items-center gap-4">
                     {/* Only the icon bobs: the button itself stays still so it's easy (and stable) to click. */}
-                    <div className="text-festive-red animate-bob" style={{ animationDelay: `${-(index % 5) * 0.45}s` }}>
-                        <GiftIcon className="w-20 h-20 drop-shadow-md" />
+                    <div className="animate-bob" style={{ animationDelay: `${-(index % 5) * 0.45}s` }}>
+                        <WrappedGiftArt look={look} className="w-28 h-28" />
                     </div>
                     <div className="space-y-1">
                         <p className="font-display font-black text-2xl text-festive-red/50 tracking-taller">? ? ?</p>
