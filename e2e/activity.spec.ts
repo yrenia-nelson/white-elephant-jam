@@ -91,13 +91,14 @@ test('unwrapping is a moment: everyone sees the gift pop open, then it gets out 
         svgs.map(svg => svg.querySelector('rect')?.getAttribute('fill') + '|' + svg.querySelector('pattern')?.firstElementChild?.tagName));
     expect(new Set(papers).size).toBe(papers.length);
 
+    // The newest reveal (an older one can still be fading out for a moment when bots move fast).
     const reveal = page.getByTestId('unwrap-reveal');
-    await expect(reveal).toBeVisible({ timeout: 15000 }); // a bot unwraps
-    await expect(page.getByTestId('unwrap-reveal-emoji')).toBeVisible({ timeout: 3000 });
-    await expect(page.getByTestId('unwrap-reveal-description')).not.toHaveText(/^\s*$/);
-    const shown = await page.getByTestId('unwrap-reveal-description').textContent();
-    await page.getByTestId('unwrap-reveal-skip').click();
+    await expect(reveal.last()).toBeVisible({ timeout: 15000 }); // a bot unwraps
+    await expect(page.getByTestId('unwrap-reveal-emoji').last()).toBeVisible({ timeout: 3000 });
+    await expect(page.getByTestId('unwrap-reveal-description').last()).not.toHaveText(/^\s*$/);
+    const shown = await page.getByTestId('unwrap-reveal-description').last().textContent();
+    await page.getByTestId('unwrap-reveal-skip').last().click();
     // That reveal is gone (the demo bots move fast, so a newer one may already be up).
     await expect.poll(async () => (await reveal.count()) === 0
-        || (await page.getByTestId('unwrap-reveal-description').textContent()) !== shown, { timeout: 1000 }).toBe(true);
+        || (await page.getByTestId('unwrap-reveal-description').last().textContent()) !== shown, { timeout: 1000 }).toBe(true);
 });
