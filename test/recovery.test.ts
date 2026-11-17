@@ -616,4 +616,52 @@ describe('drop-out recovery (server)', () => {
             expect(s.turnTimer.current.deadline - Date.now()).toBeGreaterThan(50_000); // and gets a fresh clock
         });
     });
+
+    it('a host can add a late arrival mid-game: they bring a gift and go after everyone already in line', async () => {
+        const { stub, host, bob, cat } = await startThree('late-arrival');
+        const stranger = await open(stub, 'Lee');
+        expect(stranger.msgs.find(m => m.type === 'ERROR').message).toMatch(/Ask the host to add you/);
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Gift description is required/);
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee', gift: 'Late-night snacks' }));
+        await wait(80);
+        const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
+        let s = latest(host.msgs);
+        expect(s.turnOrder.at(-1)).toBe(link.playerId);
+        expect(s.gifts).toHaveLength(4);
+        const lee = await open(stub, '', link.token);
+        expect(lee.id).toBe(link.playerId);
+        // Bob, Cat and Host play; then it's Lee's turn, with a gift left for them.
+        for (const p of [bob, cat, host]) {
+            p.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(p.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
+            await wait(80);
+        }
+        s = latest(lee.msgs);
+        expect(s.activePlayerId).toBe(lee.id);
+        expect(s.gifts.filter((g: any) => !g.isUnwrapped)).toHaveLength(1);
+        lee.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: s.gifts.find((g: any) => !g.isUnwrapped).id }));
+        await wait(80);
+        expect(latest(host.msgs).status).toBe('FINAL_STEAL');
+        // Not on the final turn.
+        host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Too Late', gift: 'x' }));
+        await wait(60);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/final turn or over/);
+    });
+
+    it('a player whose phone goes quiet shows as offline within about half a minute', async () => {
+        const { stub, host, bob } = await startThree('quiet-phone');
+        expect(latest(host.msgs).connectedPlayerIds).toContain(bob.id);
+        // Bob's phone stops answering heartbeats (the connection itself never closes).
+        await runInDurableObject(stub, async (instance: GameState) => {
+            (instance as any).sessions.get(bob.id).lastSeen = Date.now() - 60_000;
+        });
+        await runDurableObjectAlarm(stub);
+        await wait(60);
+        expect(latest(host.msgs).connectedPlayerIds).not.toContain(bob.id);
+        // Any sign of life brings them back.
+        bob.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
+        await wait(80);
+        expect(latest(host.msgs).connectedPlayerIds).toContain(bob.id);
+    });
 });

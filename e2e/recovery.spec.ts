@@ -171,4 +171,55 @@ test.describe('Drop-out recovery', () => {
             await closeAll(t);
         }
     });
+
+    test('leaving mid-game steps you away; coming back with the invite link ends it', async ({ browser }) => {
+        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
+        try {
+            await startGame(t);
+            const bob = t.pages[1];
+            bob.once('dialog', d => d.accept());
+            await bob.getByRole('button', { name: 'Leave game' }).click();
+            await expect(bob.locator('input[placeholder="e.g. Jolly Nick"]')).toBeVisible();
+            await expect(t.pages[0].getByText('Bob stepped away.').first()).toBeVisible();
+            await bob.goto(t.pages[0].url());
+            await bob.fill('input[placeholder="e.g. Jolly Nick"]', 'Bob');
+            await bob.click('button:has-text("Join")');
+            await expect(bob.locator(BOARD_TITLE)).toBeVisible();
+            await expect(t.pages[0].getByText('Bob is back and playing again.').first()).toBeVisible();
+        } finally {
+            await closeAll(t);
+        }
+    });
+
+    test('host adds a late arrival mid-game, who joins with their personal link', async ({ browser }) => {
+        const t = await openLobby(browser, ['Robin', 'Bob']);
+        try {
+            await startGame(t);
+            const host = t.pages[0];
+            await host.getByRole('button', { name: 'Host tools' }).click();
+            await host.getByTestId('add-seat-open').click();
+            await expect(host.getByTestId('add-seat-submit')).toBeDisabled(); // they have to bring a gift
+            await host.getByTestId('add-seat-name').fill('Lee');
+            await host.getByTestId('add-seat-gift').fill('Late-night snacks');
+            await host.getByTestId('add-seat-submit').click();
+            const link = await host.getByTestId('seat-link-value').inputValue();
+            const ctx = await browser.newContext();
+            t.contexts.push(ctx);
+            const lee = await ctx.newPage();
+            await lee.goto(link);
+            await expect(lee.locator(BOARD_TITLE)).toBeVisible();
+            await expect(host.getByText(/added Lee, who arrived late/).first()).toBeVisible();
+        } finally {
+            await closeAll(t);
+        }
+    });
+
+    test('a typo in the game code says so instead of starting an empty game', async ({ page }) => {
+        await page.goto('/');
+        await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Tim');
+        await page.fill('input[placeholder="Game ID or invite link"]', 'nope' + Math.floor(Math.random() * 900 + 100));
+        await page.click('button:has-text("Join")');
+        await expect(page.getByText(/no game with that code/)).toBeVisible();
+        await expect(page.locator('h2:has-text("Game Lobby")')).toHaveCount(0);
+    });
 });

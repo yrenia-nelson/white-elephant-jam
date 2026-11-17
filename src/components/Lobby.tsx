@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { nameInitial } from '../../shared/text';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut, KeyRound } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
@@ -460,7 +461,7 @@ export const Lobby = () => {
                                     <div className="flex items-center gap-4">
                                         <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white shadow-md ${idx % 3 === 0 ? "bg-festive-red" : idx % 3 === 1 ? "bg-festive-green" : "bg-festive-gold"
                                             }`}>
-                                            {(p.name.trim()[0] || "?").toUpperCase()}
+                                            {nameInitial(p.name)}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                                             <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>

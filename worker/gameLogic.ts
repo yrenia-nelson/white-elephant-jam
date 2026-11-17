@@ -365,6 +365,19 @@ export class GameLogic {
             : `${target.name} is back and playing again.`, requesterId);
     }
 
+    /**
+     * A late arrival mid-game: they bring a gift (into the wrapped pile) and take a turn after
+     * everyone already in line. Not on the final turn, when everyone has already played.
+     */
+    addLatePlayer(id: string, name: string, giftDescription: string) {
+        if (this.status !== "PLAYING") throw new Error("Cannot add players now: the game is on its final turn or over");
+        const safeGift = sanitizeGiftDescription(giftDescription);
+        if (!safeGift) throw new Error("Gift description is required for a late arrival (they need to bring one)");
+        this.addPlayer(id, name);
+        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT });
+        this.turnOrder.push(id);
+    }
+
     /** Lobby only (like kicking someone from a table before it starts): the player and their gift are removed. */
     removePlayer(requesterId: string, targetId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can remove players");

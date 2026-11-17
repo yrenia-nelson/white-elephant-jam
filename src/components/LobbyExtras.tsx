@@ -125,13 +125,15 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
 };
 
 /** Hosts add people by name and get a personal link to send them (they never type a name). */
-export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendAction: (action: GameAction) => void }) => {
+export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: boolean; sendAction: (action: GameAction) => void; late?: boolean }) => {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState("");
     const [gift, setGift] = useState("");
     const safe = sanitizePlayerName(name);
+    // A late arrival has to bring a gift (there's one per player in the pile).
+    const ready = !!safe && (!late || !!sanitizeGiftDescription(gift));
     const submit = () => {
-        if (!safe || disabled) return;
+        if (!ready || disabled) return;
         sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift) });
         setName("");
         setGift("");
@@ -145,14 +147,16 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
                 className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-1"
             >
                 <UserPlus className="w-4 h-4" />
-                Add someone yourself
+                {late ? "Add a late arrival" : "Add someone yourself"}
             </button>
         );
     }
     return (
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat">
             <p className="text-xs text-gray-500">
-                Add someone yourself and send them their personal link: they open it and they're in, no name to type.
+                {late
+                    ? "Someone arrived late? Add them with the gift they brought: they go after everyone already in line. Then send them their personal link."
+                    : "Add someone yourself and send them their personal link: they open it and they're in, no name to type."}
             </p>
             <div className="flex gap-2">
                 <input
@@ -170,7 +174,7 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
                 <button
                     type="button"
                     className="btn-secondary shrink-0"
-                    disabled={disabled || !safe}
+                    disabled={disabled || !ready}
                     onClick={submit}
                     data-testid="add-seat-submit"
                 >
@@ -182,8 +186,8 @@ export const AddSeatForm = ({ disabled, sendAction }: { disabled: boolean; sendA
                 className="input-field w-full"
                 value={gift}
                 maxLength={MAX_GIFT_DESC_LEN}
-                placeholder="Their gift (optional, they can change it)"
-                aria-label="Their gift (optional)"
+                placeholder={late ? "The gift they brought" : "Their gift (optional, they can change it)"}
+                aria-label={late ? "The gift they brought" : "Their gift (optional)"}
                 disabled={disabled}
                 onChange={e => setGift(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}

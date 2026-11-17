@@ -14,6 +14,11 @@ const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
 // Keep sessions recoverable through typical mobile/background timer throttling.
 // Short values cause false "already connected" conflicts during normal idle banter.
 const STALE_SESSION_MS = 7 * 60 * 1000;
+// Clients ping every 10s (answered by the runtime). No sign of life for this long and a player shows
+// as offline, well before the network gives up on the connection (which can take minutes on phones).
+const QUIET_SESSION_MS = 30_000;
+// While a game is being played, how often the alarm checks for players who've gone quiet.
+const PRESENCE_CHECK_MS = 20_000;
 const DEMO_BOT_COUNT = 4;
 const DEMO_STEP_DELAY_MS = 2200;
 const DEMO_BOT_STEAL_CHANCE = 0.35;
@@ -104,6 +109,8 @@ export class GameState extends DurableObject<Env> {
     expiresAt: number = 0;
     /** Since when no host or co-host has been connected (null while one is). */
     hostsAwaySince: number | null = null;
+    /** Who looked present at the last broadcast, so the alarm only re-broadcasts when it changes. */
+    lastPresenceKey = "";
     vote: VoteState | null = null;
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
@@ -320,6 +327,11 @@ export class GameState extends DurableObject<Env> {
             this.broadcastState();
         }
 
+        if (this.presentPlayerIds().join(",") !== this.lastPresenceKey) {
+            // Someone's phone went quiet (or came back): everyone sees it, and the stuck-turn prompt can kick in.
+            this.broadcastState();
+        }
+
         if (this.timer && this.timer.pausedRemaining === null && now >= this.timer.deadline && this.hasConnectedHumanSession()) {
             await this.expireTurn();
             return;
@@ -430,6 +442,8 @@ export class GameState extends DurableObject<Env> {
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
         // The turn clock only runs out while someone is around (an empty game doesn't play itself).
         if (this.timer && this.timer.pausedRemaining === null && this.hasConnectedHumanSession()) candidates.push(this.timer.deadline);
+        const inPlay = this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL";
+        if (inPlay && this.hasConnectedHumanSession()) candidates.push(now + PRESENCE_CHECK_MS);
         const next = Math.min(...candidates);
         // Never schedule in the past: a past alarm fires immediately and can spin.
         await this.ctx.storage.setAlarm(Math.max(next, now + MIN_ALARM_DELAY_MS));
@@ -738,6 +752,10 @@ export class GameState extends DurableObject<Env> {
 
             switch (action.type) {
                 case "JOIN": {
+                    if (action.intent === "join" && this.game.players.size === 0) {
+                        // A typo'd code would otherwise quietly create an empty game with you as its host.
+                        throw new Error("There's no game with that code. Check it with the host, or ask them for the invite link.");
+                    }
                     const rawName = typeof action.name === "string" ? action.name : "";
                     const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
                     const tokenPlayerId = requestedToken ? this.findPlayerIdByToken(requestedToken) : undefined;
@@ -804,7 +822,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
                         if (this.game.status !== "LOBBY") {
-                            throw new Error("Cannot join: this game has already started. Ask the host to start a new one.");
+                            throw new Error("Cannot join: this game has already started. Late? Ask the host to add you (Host tools) and send you your personal link.");
                         }
                         if (this.game.players.size >= MAX_PLAYERS) {
                             throw new Error(`Cannot join: this game is full (${MAX_PLAYERS} players).`);
@@ -934,7 +952,6 @@ export class GameState extends DurableObject<Env> {
                 case "ADD_SEAT":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can add players");
-                        if (this.game.status !== "LOBBY") throw new Error("Cannot add players once the game has started");
                         const seatName = sanitizePlayerName(action.name);
                         if (!seatName) throw new Error("Name is required");
                         const taken = Array.from(this.game.players.values())
@@ -942,14 +959,18 @@ export class GameState extends DurableObject<Env> {
                         if (taken) throw new Error("Someone in this game already has that name");
                         if (this.game.players.size >= MAX_PLAYERS) throw new Error(`Cannot add: this game is full (${MAX_PLAYERS} players).`);
                         const seatId = crypto.randomUUID();
-                        this.game.addPlayer(seatId, seatName);
+                        const late = this.game.status !== "LOBBY";
+                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "");
+                        else this.game.addPlayer(seatId, seatName);
                         const token = this.generatePlayerToken();
                         this.playerTokens.set(seatId, token);
                         this.reservedSeatIds.add(seatId);
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
-                        this.game.recordEvent("JOINED", `${actorName} saved a seat for ${seatName}.`, playerId);
-                        // Optional: the host enters their gift too (e.g. for someone who won't use the app until game time).
-                        if (sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId);
+                        this.game.recordEvent("JOINED", late
+                            ? `${actorName} added ${seatName}, who arrived late (they go after everyone else, with the gift they brought).`
+                            : `${actorName} saved a seat for ${seatName}.`, playerId);
+                        // Optional in the lobby: the host enters their gift too (e.g. for someone who won't use the app until game time).
+                        if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId);
                         // Hand the host the new seat's link straight away so they can send it.
                         this.send(ws, { type: "SEAT_LINK", playerId: seatId, token });
                     }
@@ -1160,21 +1181,29 @@ export class GameState extends DurableObject<Env> {
                     }
                     break;
                 case "UNWRAP":
+                case "STEAL":
+                case "PASS":
+                    // An away player who makes their own move is back.
+                    if (playerId && this.game.players.get(playerId)?.autoPlay && this.game.activePlayerId === playerId) {
+                        this.game.setAutoPlay(playerId, playerId, false);
+                    }
+                    if (action.type === "STEAL") {
+                        if (playerId) {
+                            const id = playerId;
+                            this.withUndo(() => this.game.stealGift(id, action.giftId));
+                        }
+                        break;
+                    }
+                    if (action.type === "PASS") {
+                        if (playerId) {
+                            const id = playerId;
+                            this.withUndo(() => this.game.passFinalSteal(id));
+                        }
+                        break;
+                    }
                     if (playerId) {
                         const id = playerId;
                         this.withUndo(() => this.game.unwrapGift(id, action.giftId));
-                    }
-                    break;
-                case "STEAL":
-                    if (playerId) {
-                        const id = playerId;
-                        this.withUndo(() => this.game.stealGift(id, action.giftId));
-                    }
-                    break;
-                case "PASS":
-                    if (playerId) {
-                        const id = playerId;
-                        this.withUndo(() => this.game.passFinalSteal(id));
                     }
                     break;
                 default:
@@ -1203,6 +1232,8 @@ export class GameState extends DurableObject<Env> {
                 /^player /i,
                 /^that personal link/i,
                 /^that name/i,
+                /^there's no game/i,
+                /^gift description/i,
                 /^someone /i,
             ];
             const isRejected = rejectedPatterns.some((re) => re.test(message));
@@ -1303,7 +1334,7 @@ export class GameState extends DurableObject<Env> {
             players: this.reservedSeatIds.size === 0
                 ? base.players
                 : base.players.map(p => this.reservedSeatIds.has(p.id) ? { ...p, invited: true } : p),
-            connectedPlayerIds: Array.from(this.sessions.keys()),
+            connectedPlayerIds: this.presentPlayerIds(),
             serverNow: this.now(),
             details: this.details,
             detailsEditors: this.publicDetailsEditors(),
@@ -1342,8 +1373,17 @@ export class GameState extends DurableObject<Env> {
         };
     }
 
+    /** Connected players who've shown a sign of life recently (an action or an answered heartbeat). */
+    private presentPlayerIds(): string[] {
+        const now = this.now();
+        return Array.from(this.sessions.entries())
+            .filter(([, session]) => now - this.socketLastSeen(session.ws, session.lastSeen) < QUIET_SESSION_MS)
+            .map(([id]) => id);
+    }
+
     broadcastState() {
         console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${this.game.players.size}`);
+        this.lastPresenceKey = this.presentPlayerIds().join(",");
 
         for (const [viewerId, session] of this.sessions) {
             try {

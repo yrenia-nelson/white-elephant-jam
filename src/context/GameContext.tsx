@@ -13,7 +13,8 @@ interface GameContextType {
     isCoAdmin: boolean;
     isConnecting: boolean;
     // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
-    connect: (gameId: string, name: string) => boolean;
+    /** "create" for a brand-new game; "join" (default) refuses game IDs that don't exist. */
+    connect: (gameId: string, name: string, intent?: "create" | "join") => boolean;
     createGame: () => Promise<string>;
     startDemoGame: (name: string) => Promise<void>;
     stopDemoGame: () => void;
@@ -113,6 +114,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const gameIdRef = useRef<string | null>(null);
     const joinNameRef = useRef<string | null>(null);
     const joinedRef = useRef(false);
+    const joinIntentRef = useRef<"create" | "join">("join");
     const localPlayerIdRef = useRef<string | null>(null);
     const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
     const pendingStartDemoRef = useRef(false);
@@ -292,12 +294,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ws.onopen = () => {
             if (!isCurrent()) return;
             if (DEBUG_WS) console.log('Connected');
-            setIsConnected(true);
+            // "Connected" only once the server has seated us (JOINED), not when the socket merely opens.
             setIsConnecting(false);
             setConnectionError(null);
             const storedToken = getSeatToken(normalizedGameId);
             // Construct JOIN message
-            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken }));
+            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current }));
             localStorage.setItem('white_elephant_name', normalizedName);
             lastHeardAt = Date.now();
             heartbeatRef.current = window.setInterval(() => {
@@ -344,6 +346,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     // Remember the name for next time, unless this tab is playing someone else's seat.
                     if (gameIdRef.current && !usingTabToken(gameIdRef.current)) localStorage.setItem('white_elephant_name', joinedName);
                     joinedRef.current = true;
+                    setIsConnected(true);
+                    joinIntentRef.current = "join"; // it exists now: reconnects are plain joins
                     reconnectAttemptsRef.current = 0;
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                     if (data.playerToken && gameIdRef.current) {
@@ -381,6 +385,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         || message.includes("personal link")
                         || message.includes("saved for someone")
                         || message.includes("already taken")
+                        || message.includes("no game with that code")
                     );
 
                     if (isRecoverableSessionError) {
@@ -468,7 +473,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return true;
     };
 
-    const connect = (gameId: string, name: string) => {
+    const connect = (gameId: string, name: string, intent: "create" | "join" = "join") => {
+        joinIntentRef.current = intent;
         return connectInternal(gameId, name);
     };
 
@@ -480,7 +486,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const startDemoGame = async (name: string) => {
         const gameId = await createGame();
         pendingStartDemoRef.current = true;
-        connect(gameId, name);
+        connect(gameId, name, "create");
     };
 
     const stopDemoGame = () => {

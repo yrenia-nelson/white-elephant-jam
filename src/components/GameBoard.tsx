@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { nameInitial } from '../../shared/text';
 import { GiftCard } from './GiftCard';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
+import { AddSeatForm } from './LobbyExtras';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
@@ -98,7 +100,16 @@ export const GameBoard = () => {
         sendAction({ type: "FORCE_END_GAME" });
     };
     const handleLeave = () => {
-        // Lobby leave is cheap, but mid-game leave is an easy fat-finger on mobile.
+        const me = gameState.players.find(p => p.id === playerId);
+        const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
+        if (midGame && me && !me.isBot) {
+            // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
+            const ok = window.confirm("Leave the game? While you're gone, the other players vote on your moves, so nobody waits on you. To come back, open the invite link on this device (or your personal link on any device).");
+            if (!ok) return;
+            if (!me.autoPlay) sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: true });
+            leaveGame();
+            return;
+        }
         const ok = window.confirm("Leave this game? You can rejoin using the invite link.");
         if (!ok) return;
         leaveGame();
@@ -342,6 +353,9 @@ export const GameBoard = () => {
                         {hostToolsOpen && (
                             <>
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                {gameState.status === "PLAYING" && !gameState.demoMode && (
+                                    <div className="w-full sm:w-80"><AddSeatForm late disabled={actionsDisabled} sendAction={sendAction} /></div>
+                                )}
                                 <button
                                     onClick={handleDeferTurn}
                                     disabled={actionsDisabled || isFinalTurn}
@@ -433,6 +447,17 @@ export const GameBoard = () => {
                                     ? "Your gift was stolen! Unwrap a new one or steal a different opened gift (no instant steal-backs)."
                                     : "Your turn. Unwrap a gift or steal an opened one."}
                             </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                            {!gameState.players.find(p => p.id === playerId)?.autoPlay && <button
+                                type="button"
+                                data-testid="turn-step-away"
+                                onClick={() => playerId && handleSetAutoPlay(playerId, true)}
+                                disabled={actionsDisabled}
+                                title="The other players will vote on your moves until you're back."
+                                className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-red-dark bg-white hover:bg-festive-gold/10"
+                            >
+                                Can't play now? Step away
+                            </button>}
                             {!wrappedInView && (
                                 <button
                                     type="button"
@@ -444,6 +469,7 @@ export const GameBoard = () => {
                                     Jump to wrapped gifts
                                 </button>
                             )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -512,7 +538,7 @@ export const GameBoard = () => {
                                                     transition={{ type: "spring", stiffness: 400, damping: 15 }}
                                                     className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center"
                                                 >
-                                                    {(owner?.name?.trim()?.[0] || "?").toUpperCase()}
+                                                    {nameInitial(owner?.name)}
                                                 </motion.div>
                                                 <span
                                                     data-testid="opened-owner-name"

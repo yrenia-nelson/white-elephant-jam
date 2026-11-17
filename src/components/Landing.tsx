@@ -11,6 +11,10 @@ function parseGameId(raw: string): string {
     const v = raw.trim();
     if (!v) return "";
 
+    // A pasted message ("Hey, join here: https://…/?game=abc1234"): find the link's game code anywhere.
+    const inText = v.match(/[?&]game=([a-z0-9]{7})(?![a-z0-9])/i);
+    if (inText) return inText[1];
+
     // Accept pasting the full invite link as well as the raw game id.
     try {
         const url = new URL(v);
@@ -94,7 +98,7 @@ export const Landing = () => {
         }
         setName(normalizedName);
         const gameId = await createGame();
-        connect(gameId, normalizedName);
+        connect(gameId, normalizedName, "create");
     };
 
     const handleJoin = () => {

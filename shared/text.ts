@@ -35,3 +35,8 @@ export function sanitizeBudget(raw: unknown): string {
 export function sanitizeNotes(raw: unknown): string {
     return cleanText(raw, MAX_NOTES_LEN);
 }
+
+/** The first letter of a name for an avatar circle (whole characters, so an emoji isn't split in half). */
+export function nameInitial(name: string | null | undefined): string {
+    return (Array.from((name ?? "").trim())[0] ?? "?").toUpperCase();
+}
