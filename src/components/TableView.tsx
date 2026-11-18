@@ -26,7 +26,6 @@ type Props = {
 /** The table, in % of the scene: an octagon seen at an angle. */
 const TABLE = { cx: 50, cy: 50, rx: 36, ry: 32 };
 const GOLDEN_ANGLE = 2.39996;
-const LIGHT_COLORS = ["#ff5a5f", "#f8b229", "#4ade80", "#60a5fa", "#f472b6"];
 /** Each player's color around the table. */
 const SEAT_COLORS = ["#d42426", "#1d4e89", "#165b33", "#6b2d8f", "#c25e1c", "#0f7c80", "#b8336a", "#4b5563"];
 
@@ -73,7 +72,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
     const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
 
-    // The octagonal tabletop, its tablecloth drape (hanging in scallops at the front) and the rug beneath.
+    // The octagonal tabletop and its tablecloth's front edge. Kept plain: the gifts are the colour.
     const oct = Array.from({ length: 8 }, (_, k) => {
         const a = Math.PI / 8 + (k / 8) * Math.PI * 2;
         return [TABLE.cx + Math.cos(a) * TABLE.rx, TABLE.cy + Math.sin(a) * TABLE.ry] as const;
@@ -82,64 +81,26 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const front = oct.filter(([, y]) => y >= TABLE.cy - 0.01).sort((a, b) => a[0] - b[0]);
     const DRAPE = 5;
     const drape = [...front.map(([x, y]) => `${x},${y}`), ...[...front].reverse().map(([x, y]) => `${x},${y + DRAPE}`)].join(" ");
-    const hemLine = front.map(([x, y]) => `${x},${y + DRAPE - 0.5}`).join(" ");
-    // String lights: two swags across the top of the room.
-    const BULBS = 15;
-    const bulbs = Array.from({ length: BULBS }, (_, k) => {
-        const x = 3 + (k / (BULBS - 1)) * 94;
-        return { x, y: 2.5 + 7 * Math.sin(Math.PI * ((x / 50) % 1)), color: LIGHT_COLORS[k % LIGHT_COLORS.length], delay: (k * 0.37) % 2 };
-    });
-    const wire = Array.from({ length: 41 }, (_, k) => {
-        const x = 3 + (k / 40) * 94;
-        return `${x},${2.5 + 7 * Math.sin(Math.PI * ((x / 50) % 1)) - 1.2}`;
-    }).join(" ");
 
     return (
         <div data-testid="table-view" className="space-y-3">
             <LayoutGroup id="table">
                 <div
-                    className="relative w-full aspect-square sm:aspect-[16/10] select-none rounded-3xl overflow-hidden shadow-inner [--pile:6rem] sm:[--pile:10rem]"
-                    style={{ background: "radial-gradient(ellipse at 50% 55%, #6b3a2a 0%, #3a1d2b 55%, #1f1020 100%)" }}
+                    className="relative w-full aspect-square sm:aspect-[16/10] select-none rounded-3xl overflow-hidden [--pile:6rem] sm:[--pile:10rem]"
+                    style={{ background: "radial-gradient(ellipse at 50% 50%, #4a3328 0%, #2a1d1a 60%, #1c1412 100%)" }}
                     onClick={() => setSelectedId(null)}
                 >
                     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden>
                         <defs>
-                            <pattern id="cloth" width="8" height="8" patternUnits="userSpaceOnUse">
-                                <rect width="8" height="8" fill="#b3141b" />
-                                <rect y="3" width="8" height="2" fill="#ffffff" opacity="0.12" />
-                                <rect x="3" width="2" height="8" fill="#ffffff" opacity="0.12" />
-                                <rect y="3.7" width="8" height="0.5" fill="#165b33" opacity="0.5" />
-                                <rect x="3.7" width="0.5" height="8" fill="#165b33" opacity="0.5" />
-                            </pattern>
-                            <radialGradient id="lamp" cx="50%" cy="45%" r="55%">
-                                <stop offset="0%" stopColor="#ffe3a3" stopOpacity="0.55" />
-                                <stop offset="100%" stopColor="#ffe3a3" stopOpacity="0" />
+                            <radialGradient id="lamp" cx="50%" cy="45%" r="60%">
+                                <stop offset="0%" stopColor="#fffaf0" />
+                                <stop offset="100%" stopColor="#e9dcc6" />
                             </radialGradient>
                         </defs>
-                        {/* rug */}
-                        <ellipse cx={TABLE.cx} cy={TABLE.cy + 5} rx={TABLE.rx * 1.3} ry={TABLE.ry * 1.42} fill="#165b33" />
-                        <ellipse cx={TABLE.cx} cy={TABLE.cy + 5} rx={TABLE.rx * 1.3 - 2} ry={TABLE.ry * 1.42 - 2} fill="none" stroke="#f8b229" strokeWidth="0.7" strokeDasharray="2 1.4" />
-                        {/* table shadow, tablecloth drape and top */}
-                        <ellipse cx={TABLE.cx} cy={TABLE.cy + DRAPE + 4} rx={TABLE.rx * 0.98} ry={TABLE.ry * 0.7} fill="black" opacity="0.35" />
-                        <polygon points={drape} fill="url(#cloth)" />
-                        <polygon points={drape} fill="black" opacity="0.3" />
-                        <polyline points={hemLine} fill="none" stroke="#f8b229" strokeWidth="0.8" />
-                        <polygon points={top} fill="url(#cloth)" />
+                        <ellipse cx={TABLE.cx} cy={TABLE.cy + DRAPE + 3} rx={TABLE.rx * 1.02} ry={TABLE.ry * 0.75} fill="black" opacity="0.3" />
+                        <polygon points={drape} fill="#cdbb9f" />
                         <polygon points={top} fill="url(#lamp)" />
-                        <polygon points={top} fill="none" stroke="#f8b229" strokeWidth="0.8" />
-                        {/* string light wire */}
-                        <polyline points={wire} fill="none" stroke="#1a0f0a" strokeWidth="0.35" />
                     </svg>
-
-                    {/* the bulbs (HTML so they stay round at any aspect ratio) */}
-                    {bulbs.map((b, k) => (
-                        <span
-                            key={k}
-                            aria-hidden
-                            className="absolute w-2 h-3 sm:w-2.5 sm:h-3.5 -translate-x-1/2 rounded-full animate-twinkle"
-                            style={{ left: `${b.x}%`, top: `${b.y}%`, background: b.color, boxShadow: `0 0 10px 3px ${b.color}99`, animationDelay: `${b.delay}s` }}
-                        />
-                    ))}
 
                     {/* Seats around the table */}
                     {seats.map(({ player, chip }, k) => {
@@ -189,7 +150,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 onClick={e => { e.stopPropagation(); select(gift.id); }}
                                 transition={{ type: "spring", stiffness: 160, damping: 20 }}
                                 className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 rounded-xl shadow-lg border-2 flex flex-col items-center justify-center ${dense ? "w-9 h-9" : "w-11 h-11 sm:w-14 sm:h-14"} ${selectedId === gift.id ? "border-festive-gold ring-4 ring-festive-gold/40" : "border-white"}`}
-                                style={{ left: `${spot.x}%`, top: `${spot.y}%`, background: `linear-gradient(160deg, #ffffff 0%, #ffffff 55%, ${look.paper.bg} 56%)` }}
+                                style={{ left: `${spot.x}%`, top: `${spot.y}%`, background: "#ffffff", boxShadow: `inset 0 -3px 0 ${look.paper.bg}, 0 6px 14px rgba(0,0,0,0.25)` }}
                             >
                                 <span className={dense ? "text-lg" : "text-2xl sm:text-3xl"} aria-hidden>{giftEmoji(gift)}</span>
                                 {locked && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
@@ -228,7 +189,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     ))}
 
                     {pile.length === 0 && (
-                        <p className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs font-bold text-white/90 bg-black/30 rounded-full px-3 py-1">The pile is empty.</p>
+                        <p className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">The pile is empty.</p>
                     )}
                 </div>
             </LayoutGroup>

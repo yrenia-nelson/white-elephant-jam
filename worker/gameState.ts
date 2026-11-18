@@ -34,27 +34,30 @@ const MAX_MESSAGE_BYTES = 4096;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
-const DEMO_BOT_PROFILES: Array<{ name: string; gift: string }> = [
-    { name: "Jordan", gift: "A karaoke microphone that only plays 80s power ballads" },
-    { name: "Riley", gift: "A faux-fur blanket with dramatic pom-poms" },
-    { name: "Morgan", gift: "A tiny disco ball and a battery-powered fog machine" },
-    { name: "Avery", gift: "A hot cocoa chemistry kit with edible glitter" },
-    { name: "Quinn", gift: "A snow globe that plays thunderously loud jingle bells" },
-    { name: "Rowan", gift: "A mystery cocktail shaker with disco recipe cards" },
-    { name: "Kai", gift: "A rhinestone-studded oven mitt set" },
-    { name: "Sasha", gift: "A plush wolf that howls when you clap" },
-    { name: "Emerson", gift: "A deluxe marshmallow toasting wand" },
-    { name: "Noor", gift: "A wearable blanket shaped like a royal cape" },
-    { name: "Ari", gift: "A doorbell that sings festive jingles" },
-    { name: "Jamie", gift: "A retro vinyl of synthwave holiday covers" },
+// Each brings a gift with the icon and wrapping a real giver would pick, so the demo looks like a real pile.
+type DemoGift = { gift: string; icon: string; wrap: Wrap };
+const w = (size: Wrap["size"], shape: Wrap["shape"], weight: Wrap["weight"]): Wrap => ({ size, shape, weight });
+const DEMO_BOT_PROFILES: Array<{ name: string } & DemoGift> = [
+    { name: "Jordan", gift: "A karaoke microphone that only plays 80s power ballads", icon: "🎤", wrap: w("shoebox", "tube", "medium") },
+    { name: "Riley", gift: "A faux-fur blanket with dramatic pom-poms", icon: "🧶", wrap: w("big", "lumpy", "light") },
+    { name: "Morgan", gift: "A tiny disco ball and a battery-powered fog machine", icon: "🪩", wrap: w("big", "box", "heavy") },
+    { name: "Avery", gift: "A hot cocoa chemistry kit with edible glitter", icon: "🧪", wrap: w("shoebox", "box", "medium") },
+    { name: "Quinn", gift: "A snow globe that plays thunderously loud jingle bells", icon: "🔮", wrap: w("pocket", "box", "heavy") },
+    { name: "Rowan", gift: "A mystery cocktail shaker with disco recipe cards", icon: "🍸", wrap: w("shoebox", "tube", "heavy") },
+    { name: "Kai", gift: "A rhinestone-studded oven mitt set", icon: "🧤", wrap: w("shoebox", "flat", "light") },
+    { name: "Sasha", gift: "A plush wolf that howls when you clap", icon: "🐺", wrap: w("shoebox", "bag", "light") },
+    { name: "Emerson", gift: "A deluxe marshmallow toasting wand", icon: "🍡", wrap: w("big", "tube", "light") },
+    { name: "Noor", gift: "A wearable blanket shaped like a royal cape", icon: "👑", wrap: w("huge", "bag", "light") },
+    { name: "Ari", gift: "A doorbell that sings festive jingles", icon: "🔔", wrap: w("pocket", "box", "medium") },
+    { name: "Jamie", gift: "A retro vinyl of synthwave holiday covers", icon: "💿", wrap: w("big", "flat", "medium") },
 ];
-const DEMO_HUMAN_GIFT_TEMPLATES = [
-    "a velvet mystery box with questionable rattling sounds",
-    "a premium snack crate labeled \"For Champions Only\"",
-    "a glow-in-the-dark puzzle no one asked for but everyone wants",
-    "a dramatic mug that changes color when filled with cocoa",
-    "a fuzzy blanket burrito kit",
-    "a tiny trophy for surviving family game night",
+const DEMO_HUMAN_GIFTS: DemoGift[] = [
+    { gift: "a velvet mystery box with questionable rattling sounds", icon: "📦", wrap: w("shoebox", "box", "medium") },
+    { gift: "a premium snack crate labeled \"For Champions Only\"", icon: "🍿", wrap: w("big", "box", "medium") },
+    { gift: "a glow-in-the-dark puzzle no one asked for but everyone wants", icon: "🧩", wrap: w("shoebox", "flat", "medium") },
+    { gift: "a dramatic mug that changes color when filled with cocoa", icon: "☕", wrap: w("pocket", "box", "medium") },
+    { gift: "a fuzzy blanket burrito kit", icon: "🌯", wrap: w("huge", "lumpy", "light") },
+    { gift: "a tiny trophy for surviving family game night", icon: "🏆", wrap: w("pocket", "box", "heavy") },
 ];
 
 // Heartbeats are answered by the runtime without waking the Durable Object, so idle games
@@ -567,13 +570,13 @@ export class GameState extends DurableObject<Env> {
             const botId = crypto.randomUUID();
             const selectedProfile = availableProfiles.length > 0
                 ? availableProfiles.splice(Math.floor(Math.random() * availableProfiles.length), 1)[0]
-                : { name: `Chaos Elf ${i}`, gift: "A suspiciously noisy mystery bundle" };
+                : { name: `Chaos Elf ${i}`, gift: "A suspiciously noisy mystery bundle", icon: "🎁", wrap: w("shoebox", "lumpy", "medium") };
             const botName = this.uniqueName(selectedProfile.name);
             const normalizedGift = selectedProfile.gift.toLowerCase();
             const giftAlreadyExists = this.game.gifts.some((gift) => gift.description.toLowerCase() === normalizedGift);
             const giftDescription = giftAlreadyExists ? `${selectedProfile.gift} (${botName})` : selectedProfile.gift;
             this.game.addPlayer(botId, botName, true);
-            this.game.addGift(giftDescription, botId);
+            this.game.addGift(giftDescription, botId, selectedProfile.icon, selectedProfile.wrap);
         }
     }
 
@@ -581,8 +584,8 @@ export class GameState extends DurableObject<Env> {
         const alreadySubmitted = this.game.gifts.some((gift) => gift.submittedById === humanPlayerId);
         if (alreadySubmitted) return;
 
-        const giftTemplate = this.randomItem(DEMO_HUMAN_GIFT_TEMPLATES);
-        this.game.addGift(giftTemplate.charAt(0).toUpperCase() + giftTemplate.slice(1), humanPlayerId);
+        const pick = this.randomItem(DEMO_HUMAN_GIFTS);
+        this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap);
     }
 
     private startDemo(requesterId: string) {
