@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { nameInitial } from '../../shared/text';
 import { GiftCard } from './GiftCard';
+import { TableView, type StealCheck } from './TableView';
+import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { UnwrapReveal } from './UnwrapReveal';
@@ -24,6 +26,22 @@ const NO_GIFTS: never[] = [];
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
+    // Table (the room, prototype) or List (the grid). Remembered on this device.
+    const [view, setView] = useState<"table" | "list">(() => {
+        try {
+            return localStorage.getItem("board-view") === "table" ? "table" : "list";
+        } catch {
+            return "list";
+        }
+    });
+    const chooseView = (v: "table" | "list") => {
+        setView(v);
+        try {
+            localStorage.setItem("board-view", v);
+        } catch {
+            // Private mode: it just isn't remembered.
+        }
+    };
     const [showAllPlayers, setShowAllPlayers] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
     const [headerHeight, setHeaderHeight] = useState(140);
@@ -165,6 +183,20 @@ export const GameBoard = () => {
     const wrappedGridCols = wrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
     const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
     const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
+
+    /** Whether you can steal (or, on the final turn, swap for) this opened gift, and if not, why. */
+    const stealCheck = (gift: Gift): StealCheck => {
+        const justTakenFromMe = gameState.lastSteal?.giftId === gift.id && gameState.lastSteal?.victimId === playerId;
+        const can = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
+            && !justTakenFromMe && (!isFinalTurn || iHoldAGift);
+        const why = !isMyTurn ? "Not your turn"
+            : actionsDisabled ? "Reconnecting..."
+            : gift.ownerId === playerId ? "Yours"
+            : gift.stealsLeft <= 0 ? "Locked"
+            : justTakenFromMe ? "Just taken from you"
+            : "Not available";
+        return { can, why };
+    };
 
     const myEndGift = gameState.gifts.find(g => g.ownerId === playerId);
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
@@ -498,6 +530,35 @@ export const GameBoard = () => {
             <main className="max-w-7xl mx-auto px-4 md:px-6 pb-28 lg:pb-4 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
                 {/* Main Content Area */}
                 <div className="lg:col-span-3 space-y-8 md:space-y-12">
+                    <div className="flex items-center justify-end gap-1" role="group" aria-label="Board view">
+                        {(["table", "list"] as const).map(v => (
+                            <button
+                                key={v}
+                                type="button"
+                                data-testid={`view-${v}`}
+                                aria-pressed={view === v}
+                                onClick={() => chooseView(v)}
+                                className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${view === v ? "bg-gray-800 text-white border-gray-800" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`}
+                            >
+                                {v === "table" ? "Table" : "List"}
+                            </button>
+                        ))}
+                    </div>
+                    {view === "table" ? (
+                        <TableView
+                            gameState={gameState}
+                            playerId={playerId}
+                            lookOf={lookOf}
+                            isMyTurn={isMyTurn}
+                            actionsDisabled={actionsDisabled}
+                            stealCheck={stealCheck}
+                            onUnwrap={handleUnwrap}
+                            onSteal={handleSteal}
+                            onShake={shakeGift}
+                            shakes={shakes}
+                            shakeFeel={shakeFeel}
+                        />
+                    ) : (<>
                     {/* Unwrapped Gifts Section */}
                     <section>
                         <div className="flex items-center justify-between mb-6 md:mb-8">
@@ -523,20 +584,7 @@ export const GameBoard = () => {
                             ) : (
                                 unwrappedGifts.map(gift => {
                                     const owner = gameState.players.find(p => p.id === gift.ownerId);
-                                    const justTakenFromMe = gameState.lastSteal?.giftId === gift.id && gameState.lastSteal?.victimId === playerId;
-                                    const canSteal = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
-                                        && !justTakenFromMe && (!isFinalTurn || iHoldAGift);
-                                    const stealDisabledLabel = !isMyTurn
-                                        ? "Not your turn"
-                                        : actionsDisabled
-                                            ? "Reconnecting..."
-                                        : gift.ownerId === playerId
-                                            ? "Yours"
-                                            : gift.stealsLeft <= 0
-                                                ? "Locked"
-                                                : justTakenFromMe
-                                                    ? "Just taken from you"
-                                                    : "Not available";
+                                    const { can: canSteal, why: stealDisabledLabel } = stealCheck(gift);
                                     return (
                                         <div key={gift.id} className="relative group">
                                             <GiftCard
@@ -606,6 +654,7 @@ export const GameBoard = () => {
                             ))}
                         </div>
                     </section>
+                    </>)}
                 </div>
 
                 {/* Desktop: a rail that stays in view, players on top and the running log filling the rest. */}

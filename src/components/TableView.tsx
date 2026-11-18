@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { Lock, Vibrate } from 'lucide-react';
+import type { GameState, Gift } from '../../shared/protocol';
+import { SHAPE_LABELS, SIZE_LABELS, WRAP_SIZES } from '../../shared/wrap';
+import { displayGiftText } from '../../shared/text';
+import { WrappedGiftArt } from './GiftArt';
+import { giftEmoji, type GiftLook } from './giftLook';
+
+export type StealCheck = { can: boolean; why: string };
+
+type Props = {
+    gameState: GameState;
+    playerId: string | null;
+    lookOf: (giftId: string) => GiftLook;
+    isMyTurn: boolean;
+    actionsDisabled: boolean;
+    stealCheck: (gift: Gift) => StealCheck;
+    onUnwrap: (giftId: string) => void;
+    onSteal: (giftId: string) => void;
+    onShake: (giftId: string) => void;
+    shakes: Record<string, number>;
+    shakeFeel: { giftId: string; line: string; key: number } | null;
+};
+
+/** The table, in % of the scene: an octagon seen at an angle. */
+const TABLE = { cx: 50, cy: 50, rx: 36, ry: 32 };
+const GOLDEN_ANGLE = 2.39996;
+
+/** Wrapped gifts heaped in the middle of the table: small ones on top, so the heap reads as a mound. */
+function pileLayout(gifts: Gift[]) {
+    const sizeRank = (g: Gift) => WRAP_SIZES.indexOf(g.wrap?.size ?? "shoebox");
+    // Smallest first: they go in the middle and highest; big ones spread around the base.
+    const order = [...gifts].sort((a, b) => sizeRank(a) - sizeRank(b) || a.id.localeCompare(b.id));
+    const n = order.length;
+    const maxR = n <= 1 ? 0 : Math.min(1, 0.35 + n * 0.03);
+    const mound = Math.min(12, 2 + n * 0.6);
+    return order.map((gift, i) => {
+        const r = n <= 1 ? 0 : Math.sqrt((i + 0.5) / n) * maxR;
+        const a = i * GOLDEN_ANGLE;
+        const x = TABLE.cx + Math.cos(a) * r * TABLE.rx * 0.5;
+        const y = TABLE.cy + Math.sin(a) * r * TABLE.ry * 0.45 - (1 - r / (maxR || 1)) * mound;
+        return { gift, x, y };
+    }).sort((p, q) => p.y - q.y); // back to front
+}
+
+/**
+ * Like the room at a real party: the wrapped pile in the middle of the table, everyone around it in
+ * turn order (you at the front), and each opened gift on the table in front of whoever holds it.
+ * Tap a gift to see what you can do with it.
+ */
+export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel }: Props) => {
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const isFinal = gameState.status === "FINAL_STEAL";
+    const order = gameState.turnOrder.length ? gameState.turnOrder : gameState.players.map(p => p.id);
+    const me = Math.max(0, order.indexOf(playerId ?? ""));
+    const n = order.length;
+    const dense = n > 12;
+    const seats = order.map((id, i) => {
+        // You sit at the front (bottom), everyone else around the table in turn order.
+        const angle = Math.PI / 2 + ((i - me) / n) * Math.PI * 2;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        return {
+            player: gameState.players.find(p => p.id === id),
+            chip: { x: TABLE.cx + cos * TABLE.rx * 1.1, y: TABLE.cy + sin * TABLE.ry * 1.36 },
+            spot: { x: TABLE.cx + cos * TABLE.rx * 0.8, y: TABLE.cy + sin * TABLE.ry * 0.74 },
+        };
+    });
+    const pile = pileLayout(gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId));
+    const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
+    const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
+
+    // The octagonal tabletop and its front edge (the edge gives it some thickness).
+    const oct = Array.from({ length: 8 }, (_, i) => {
+        const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
+        return [TABLE.cx + Math.cos(a) * TABLE.rx, TABLE.cy + Math.sin(a) * TABLE.ry] as const;
+    });
+    const top = oct.map(([x, y]) => `${x},${y}`).join(" ");
+    const front = oct.filter(([, y]) => y >= TABLE.cy - 0.01).sort((a, b) => a[0] - b[0]);
+    const edge = [...front.map(([x, y]) => `${x},${y}`), ...[...front].reverse().map(([x, y]) => `${x},${y + 3.5}`)].join(" ");
+
+    return (
+        <div data-testid="table-view" className="space-y-3">
+            <LayoutGroup id="table">
+                <div
+                    className="relative w-full aspect-square sm:aspect-[16/10] select-none"
+                    onClick={() => setSelectedId(null)}
+                >
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden>
+                        <polygon points={edge} fill="#7a4a24" />
+                        <polygon points={top} fill="#b9773e" />
+                        <polygon points={top} fill="url(#grain)" opacity="0.35" />
+                        <defs>
+                            <pattern id="grain" width="14" height="3" patternUnits="userSpaceOnUse">
+                                <rect width="14" height="1" fill="#8d5428" />
+                            </pattern>
+                        </defs>
+                        <polygon points={top} fill="none" stroke="#6b3f1d" strokeWidth="0.6" />
+                    </svg>
+
+                    {/* Seats around the table */}
+                    {seats.map(({ player, chip }) => player && (
+                        <div
+                            key={player.id}
+                            data-testid="table-seat"
+                            data-player-name={player.name}
+                            className="absolute -translate-x-1/2 -translate-y-1/2 z-30"
+                            style={{ left: `${chip.x}%`, top: `${chip.y}%` }}
+                        >
+                            <div className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 shadow-sm whitespace-nowrap ${player.id === gameState.activePlayerId
+                                ? "bg-festive-gold text-white border-festive-gold ring-4 ring-festive-gold/30"
+                                : "bg-white text-gray-700 border-gray-200"}`}
+                            >
+                                <span className={`${dense ? "w-4 h-4 text-[9px]" : "w-5 h-5 text-[10px]"} rounded-full flex items-center justify-center font-black ${player.id === gameState.activePlayerId ? "bg-white/30" : "bg-gray-100"}`}>
+                                    {player.name.slice(0, 1).toUpperCase()}
+                                </span>
+                                {!dense && (
+                                    <span className="text-[11px] font-bold max-w-[5.5rem] truncate">
+                                        {player.id === playerId ? "You" : player.name}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+
+                    {/* Opened gifts, in front of whoever holds them */}
+                    {seats.map(({ player, spot }) => {
+                        const gift = player && gameState.gifts.find(g => g.ownerId === player.id && g.isUnwrapped);
+                        if (!gift || !player) return null;
+                        const look = lookOf(gift.id);
+                        const locked = gift.stealsLeft <= 0;
+                        return (
+                            <motion.button
+                                key={gift.id}
+                                layoutId={`table-${gift.id}`}
+                                type="button"
+                                data-testid="table-opened-gift"
+                                data-gift-id={gift.id}
+                                aria-label={`${player.id === playerId ? "Your" : `${player.name}'s`} gift: ${displayGiftText(gift.description)}${locked ? " (locked)" : ""}`}
+                                aria-pressed={selectedId === gift.id}
+                                onClick={e => { e.stopPropagation(); select(gift.id); }}
+                                transition={{ type: "spring", stiffness: 160, damping: 20 }}
+                                className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 rounded-xl bg-white shadow-md border-2 flex flex-col items-center justify-center ${dense ? "w-9 h-9" : "w-11 h-11 sm:w-14 sm:h-14"} ${selectedId === gift.id ? "border-festive-gold ring-4 ring-festive-gold/30" : "border-white"}`}
+                                style={{ left: `${spot.x}%`, top: `${spot.y}%`, boxShadow: `inset 0 -4px 0 ${look.paper.bg}` }}
+                            >
+                                <span className={dense ? "text-lg" : "text-2xl sm:text-3xl"} aria-hidden>{giftEmoji(gift)}</span>
+                                {locked && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
+                            </motion.button>
+                        );
+                    })}
+
+                    {/* The wrapped pile */}
+                    {pile.map(({ gift, x, y }, i) => (
+                        <motion.button
+                            key={gift.id}
+                            layoutId={`table-${gift.id}`}
+                            type="button"
+                            data-testid="table-wrapped-gift"
+                            data-gift-id={gift.id}
+                            aria-label={`Wrapped gift${gift.wrap ? `: ${SIZE_LABELS[gift.wrap.size].toLowerCase()}, ${SHAPE_LABELS[gift.wrap.shape].toLowerCase()}` : ""}`}
+                            aria-pressed={selectedId === gift.id}
+                            onClick={e => { e.stopPropagation(); select(gift.id); }}
+                            transition={{ type: "spring", stiffness: 160, damping: 20 }}
+                            className="absolute -translate-x-1/2 -translate-y-[85%] w-16 h-16 sm:w-28 sm:h-28"
+                            style={{ left: `${x}%`, top: `${y}%`, zIndex: 10 + i }}
+                        >
+                            <motion.div
+                                key={shakes[gift.id] ?? 0}
+                                initial={false}
+                                animate={shakes[gift.id] ? { rotate: [0, -12, 11, -9, 7, -4, 0], x: [0, -3, 3, -2, 2, 0, 0] } : { rotate: 0 }}
+                                transition={{ duration: 0.6 }}
+                                className={`w-full h-full rounded-xl ${selectedId === gift.id ? "bg-festive-gold/25 ring-2 ring-festive-gold" : ""}`}
+                            >
+                                <WrappedGiftArt look={lookOf(gift.id)} wrap={gift.wrap} className="w-full h-full" />
+                            </motion.div>
+                        </motion.button>
+                    ))}
+
+                    {pile.length === 0 && (
+                        <p className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs font-bold text-white/80">The pile is empty.</p>
+                    )}
+                </div>
+            </LayoutGroup>
+
+            {/* What you can do with the gift you tapped */}
+            <div className="min-h-[3.25rem]" aria-live="polite">
+                <AnimatePresence mode="wait">
+                    {selected ? (
+                        <motion.div
+                            key={selected.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            data-testid="table-actions"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-sm"
+                        >
+                            {selected.isUnwrapped ? (
+                                <OpenedActions gift={selected} gameState={gameState} playerId={playerId} check={stealCheck(selected)} isFinal={isFinal} onSteal={() => { onSteal(selected.id); setSelectedId(null); }} />
+                            ) : (
+                                <>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-bold text-gray-800">
+                                            {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
+                                        </p>
+                                        <p className="text-xs text-gray-500" data-testid="table-feel">
+                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : "Shake it to feel how heavy it is."}
+                                        </p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button type="button" data-testid="table-shake" disabled={actionsDisabled} onClick={() => onShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
+                                            <Vibrate className="w-4 h-4" /> Shake
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-testid="table-unwrap"
+                                            disabled={!isMyTurn || isFinal || actionsDisabled}
+                                            onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
+                                            className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50"
+                                        >
+                                            {isMyTurn && !isFinal ? "Unwrap" : isFinal ? "Final turn" : "Not your turn"}
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </motion.div>
+                    ) : (
+                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
+                            {isMyTurn
+                                ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
+                                : "Tap any gift for a closer look. Shake the wrapped ones."}
+                        </motion.p>
+                    )}
+                </AnimatePresence>
+            </div>
+        </div>
+    );
+};
+
+function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
+    gift: Gift; gameState: GameState; playerId: string | null; check: StealCheck; isFinal: boolean; onSteal: () => void;
+}) {
+    const owner = gameState.players.find(p => p.id === gift.ownerId);
+    return (
+        <>
+            <div className="min-w-0 flex items-center gap-2">
+                <span className="text-2xl" aria-hidden>{giftEmoji(gift)}</span>
+                <div className="min-w-0">
+                    <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">{displayGiftText(gift.description)}</p>
+                    <p className="text-xs text-gray-500">
+                        {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}
+                    </p>
+                </div>
+            </div>
+            <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50">
+                {check.can ? (isFinal ? "Swap" : "Steal") : check.why}
+            </button>
+        </>
+    );
+}
