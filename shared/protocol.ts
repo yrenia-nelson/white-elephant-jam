@@ -1,3 +1,4 @@
+import type { VisibleWrap, Wrap, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
  * (worker/gameLogic.ts, worker/gameState.ts) and the React app consumes them.
@@ -26,6 +27,11 @@ export type Gift = {
     stealsLeft: number;
     /** Icon the giver picked (see shared/giftIcons.ts). Hidden until opened, like the description. */
     icon?: string;
+    /**
+     * How it's wrapped (see shared/wrap.ts). Size and shape are on view once the game starts; the
+     * weight only for its giver (everyone else feels it by shaking the gift).
+     */
+    wrap?: VisibleWrap;
 };
 
 export type GameStatus = "LOBBY" | "PLAYING" | "FINAL_STEAL" | "ENDED";
@@ -180,6 +186,12 @@ export type ServerMessage =
     | { type: "SEAT_LINK"; playerId: string; token: string }
     /** A model's icon suggestion for a gift description (null: no idea). Sent only to whoever asked. */
     | { type: "ICON_SUGGESTION"; description: string; /** Best first; empty when there's nothing to suggest. */ icons: string[] }
+    /** Someone shook a wrapped gift: everyone sees it wobble. */
+    | { type: "GIFT_SHAKEN"; giftId: string; playerId: string }
+    /** What the shaker felt. Sent only to them. */
+    | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; line: string }
+    /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
+    | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     | { type: "ERROR"; message: string }
     | { type: "PONG" };
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */

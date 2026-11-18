@@ -23,18 +23,13 @@ const PAPERS = [
 export type PatternKind = 'stripes' | 'dots' | 'stars' | 'zigzag' | 'plaid' | 'confetti';
 const PATTERNS: PatternKind[] = ['stripes', 'dots', 'stars', 'zigzag', 'plaid', 'confetti'];
 
-/** Box proportions: [x, y, width, height] inside a 100x100 view (lid drawn above). */
-const SHAPES = [
-    [18, 40, 64, 50],
-    [26, 30, 48, 60],
-    [10, 50, 80, 40],
-    [22, 36, 56, 54],
-] as const;
+/** Small per-gift variations (box proportions, how lumpy a lumpy one is), so two "shoebox" gifts differ. */
+const VARIANTS = 4;
 
 export type GiftLook = {
     paper: (typeof PAPERS)[number];
     pattern: PatternKind;
-    shape: (typeof SHAPES)[number];
+    variant: number;
 };
 
 /**
@@ -46,7 +41,7 @@ export function giftLookAt(index: number): GiftLook {
     return {
         paper: PAPERS[i % PAPERS.length],
         pattern: PATTERNS[(i + Math.floor(i / PAPERS.length)) % PATTERNS.length],
-        shape: SHAPES[(i * 3 + Math.floor(i / PAPERS.length)) % SHAPES.length],
+        variant: (i * 3 + Math.floor(i / PAPERS.length)) % VARIANTS,
     };
 }
 

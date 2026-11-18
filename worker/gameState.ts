@@ -2,7 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
-import { suggestIconsWithAi } from "./iconSuggest";
+import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
+import { takeAiBudget } from "./aiBudget";
+import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
@@ -117,6 +119,8 @@ export class GameState extends DurableObject<Env> {
     /** AI icon suggestions: answers so far (by description), and how many each player has asked for. */
     aiIconCache = new Map<string, string[]>();
     aiIconAsks = new Map<string, number>();
+    aiWrapCache = new Map<string, Wrap | null>();
+    lastShakeAt = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
@@ -739,6 +743,8 @@ export class GameState extends DurableObject<Env> {
                 "ADD_SEAT",
                 "LEAVE_LOBBY",
                 "SUGGEST_ICON",
+                "SUGGEST_WRAP",
+                "SHAKE",
                 "SET_DETAILS",
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
@@ -968,10 +974,48 @@ export class GameState extends DurableObject<Env> {
                             const asks = this.aiIconAsks.get(playerId) ?? 0;
                             if (asks >= 25) return;
                             this.aiIconAsks.set(playerId, asks + 1);
-                            icons = await suggestIconsWithAi(this.env, description);
+                            icons = await suggestIconsWithAi(this.env, description, () => takeAiBudget(this.env));
                             this.aiIconCache.set(key, icons);
                         }
                         this.send(ws, { type: "ICON_SUGGESTION", description, icons });
+                    }
+                    return;
+                case "SUGGEST_WRAP":
+                    if (playerId) {
+                        // Same rules as the icon: while gifts are being added, and counted against the same cap.
+                        if (this.game.status !== "LOBBY" && this.game.status !== "PLAYING") return;
+                        const description = typeof action.description === "string" ? action.description.slice(0, 200) : "";
+                        const key = aiIconKey(description);
+                        if (!key) return;
+                        let wrap = this.aiWrapCache.get(key);
+                        if (wrap === undefined) {
+                            const asks = this.aiIconAsks.get(playerId) ?? 0;
+                            if (asks >= 25) return;
+                            this.aiIconAsks.set(playerId, asks + 1);
+                            wrap = await suggestWrapWithAi(this.env, description, () => takeAiBudget(this.env));
+                            this.aiWrapCache.set(key, wrap);
+                        }
+                        this.send(ws, { type: "WRAP_SUGGESTION", description, wrap });
+                    }
+                    return;
+                case "SHAKE":
+                    if (playerId) {
+                        const giftId = typeof action.giftId === "string" ? action.giftId : "";
+                        // A shake a second is plenty (and keeps a held-down button from flooding everyone).
+                        const now = this.now();
+                        if (now - (this.lastShakeAt.get(playerId) ?? 0) < 900) return;
+                        this.lastShakeAt.set(playerId, now);
+                        const weight = this.game.shakeGift(giftId);
+                        this.send(ws, { type: "SHAKE_RESULT", giftId, weight, line: shakeLine(weight, giftId) });
+                        // Everyone sees it wobble (like across the room), but only the shaker feels it.
+                        for (const session of this.sessions.values()) {
+                            if (session.ws === ws) continue;
+                            try {
+                                this.send(session.ws, { type: "GIFT_SHAKEN", giftId, playerId });
+                            } catch {
+                                // A socket that's closing: it'll get the next state when it's back.
+                            }
+                        }
                     }
                     return;
                 case "LEAVE_LOBBY":
@@ -994,7 +1038,7 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.players.size >= MAX_PLAYERS) throw new Error(`Cannot add: this game is full (${MAX_PLAYERS} players).`);
                         const seatId = crypto.randomUUID();
                         const late = this.game.status !== "LOBBY";
-                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon);
+                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
                         else this.game.addPlayer(seatId, seatName);
                         const token = this.generatePlayerToken();
                         this.playerTokens.set(seatId, token);
@@ -1004,7 +1048,7 @@ export class GameState extends DurableObject<Env> {
                             ? `${actorName} added ${seatName}, who arrived late (they go after everyone else, with the gift they brought).`
                             : `${actorName} saved a seat for ${seatName}.`, playerId);
                         // Optional in the lobby: the host enters their gift too (e.g. for someone who won't use the app until game time).
-                        if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId, action.icon);
+                        if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId, action.icon, action.wrap);
                         // Hand the host the new seat's link straight away so they can send it.
                         this.send(ws, { type: "SEAT_LINK", playerId: seatId, token });
                     }
@@ -1201,12 +1245,12 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "ADD_GIFT":
                     if (playerId) {
-                        this.game.addGift(action.description, playerId, action.icon);
+                        this.game.addGift(action.description, playerId, action.icon, action.wrap);
                     }
                     break;
                 case "UPDATE_GIFT":
                     if (playerId) {
-                        this.game.updateGift(action.giftId, action.description, playerId, action.icon);
+                        this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap);
                     }
                     break;
                 case "REMOVE_GIFT":

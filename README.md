@@ -78,14 +78,36 @@ audio after the first click or key press on the page.
 The giver picks the icon everyone sees once their gift is opened (any emoji, searchable). It's
 pre-filled from the description by hand-written rules (`shared/giftIcons.ts`), then from emoji named
 after a word in it. Only when both come up empty does the Worker ask **Workers AI**
-(`@cf/meta/llama-3.3-70b-instruct-fp8-fast`, the `AI` binding) for one emoji, offered as "✨ Use 🎸?" and never
-picked automatically. Answers are cached per game and capped at 25 asks per player.
+(`@cf/meta/llama-3.3-70b-instruct-fp8-fast`, the `AI` binding) for up to four emoji, best first: the first
+becomes the default (marked "✨ AI guess") and the rest are offered next to it. The giver's own pick always
+wins. Answers are cached per game and capped at 25 asks per player.
 
 - `worker/aiIconRecorded.json` holds answers recorded from Claude for the same prompt; they're checked
   first and are what local dev and the tests use, since Workers AI needs a Cloudflare login to run
   off Cloudflare.
 - To use the real model locally: `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN`), then
   `CLOUDFLARE_REMOTE_BINDINGS=1 npm run dev` (this can incur Workers AI usage).
+
+## Gift wrapping and shaking
+
+Like at a real party, you can size up the pile before anything is opened. The giver chooses how their
+gift is wrapped: **size** (pocket, shoebox, big, huge), **shape** (box, flat, tube or bottle, gift bag, lumpy)
+and **weight** (`shared/wrap.ts`). A tiny gift in a huge box is allowed. Our guess is pre-filled from the
+description (rules first, then Workers AI), and changes with it until the giver changes something.
+
+- Once the game starts, everyone sees each wrapped gift's size and shape, drawn as a chunky, flat-shaded
+  block on a shared floor line (`src/components/GiftArt.tsx`), so a pocket-sized gift really looks small.
+  In the lobby the wrapping stays hidden, since it would tie each gift to its "<name> added a gift" event.
+- The weight is never in anyone's state but the giver's. **Shake** a wrapped gift to feel it: the server
+  tells only you ("Whoa, that's heavy."), and everyone else sees it wobble.
+
+### AI budget
+
+Every Workers AI call, from every game (icons and wrapping), takes one from a single daily budget kept
+by the `AiBudget` Durable Object (`worker/aiBudget.ts`, `AI_DAILY_LIMIT` in `wrangler.jsonc`, default
+2000 a day, reset at midnight UTC). Games and players are free to create, so per-player caps alone
+can't bound the bill; this does. Once it's spent, suggestions stop for the day and everything falls
+back to the rules. Spending it logs a warning in Workers Logs.
 
 ## When people drop out
 

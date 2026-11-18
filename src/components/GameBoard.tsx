@@ -22,7 +22,7 @@ import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-reac
 const NO_GIFTS: never[] = [];
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
+    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const [showAllPlayers, setShowAllPlayers] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
@@ -591,10 +591,13 @@ export const GameBoard = () => {
                         <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
                             {wrappedGifts.map((gift, idx) => (
                                 <GiftCard
-                                                look={lookOf(gift.id)}
+                                    look={lookOf(gift.id)}
                                     key={gift.id}
                                     index={idx}
                                     gift={gift}
+                                    onShake={gameState.status === "ENDED" || actionsDisabled ? undefined : () => shakeGift(gift.id)}
+                                    shakenAt={shakes[gift.id]}
+                                    feel={shakeFeel?.giftId === gift.id ? shakeFeel : null}
                                     onClick={() => handleUnwrap(gift.id)}
                                     canInteract={isMyTurn && !actionsDisabled && !isFinalTurn}
                                     actionLabel="Unwrap"

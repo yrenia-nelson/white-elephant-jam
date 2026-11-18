@@ -13,6 +13,9 @@
   // Workers Logs: console output from the Worker and Durable Objects, searchable in the dashboard.
   // Workers AI: suggests a gift icon when our own rules can't (see worker/iconSuggest.ts).
   "ai": { "binding": "AI" },
+  // Every AI call, from every game, counts against one daily cap (worker/aiBudget.ts), so the
+  // worst-case bill is bounded however the site is (ab)used. Past it, suggestions just stop.
+  "vars": { "AI_DAILY_LIMIT": "2000" },
   "observability": {
     "enabled": true
   },
@@ -21,6 +24,10 @@
       {
         "name": "GAME_STATE",
         "class_name": "GameState"
+      },
+      {
+        "name": "AI_BUDGET",
+        "class_name": "AiBudget"
       }
     ]
   },
@@ -29,6 +36,10 @@
       "tag": "v1",
       // SQLite-backed storage is Cloudflare's recommended backend for Durable Objects.
       "new_sqlite_classes": ["GameState"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["AiBudget"]
     }
   ]
 }

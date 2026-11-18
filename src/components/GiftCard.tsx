@@ -3,7 +3,9 @@ import { giftEmoji, type GiftLook } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { Gift } from '../../shared/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Vibrate } from 'lucide-react';
 import type { GiftMoment } from './useGiftMoments';
+import { SHAPE_LABELS, SIZE_LABELS } from '../../shared/wrap';
 
 interface GiftCardProps {
     gift: Gift;
@@ -18,9 +20,15 @@ interface GiftCardProps {
     index?: number;
     /** This gift's wrapping paper, ribbon and box shape. */
     look: GiftLook;
+    /** Shake it (wrapped gifts on the pile, during play). */
+    onShake?: () => void;
+    /** When it was last shaken, by anyone: it wobbles. */
+    shakenAt?: number;
+    /** What you felt when you shook it. */
+    feel?: { line: string; key: number } | null;
 }
 
-export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel, moment, index = 0, look }) => {
+export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, actionLabel, disabledLabel, disabledAriaLabel, moment, index = 0, look, onShake, shakenAt, feel }) => {
     const isUnwrapped = gift.isUnwrapped;
     const inactiveLabel = (disabledLabel || "").trim() || "Not available";
     const aria = canInteract ? actionLabel : ((disabledAriaLabel || "").trim() || inactiveLabel);
@@ -28,7 +36,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
     const justStolen = moment?.kind === "stolen";
 
 
-    return (
+    const card = (
         <motion.button
             type="button"
             layout
@@ -84,11 +92,21 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 <div className="flex flex-col items-center gap-4">
                     {/* Only the icon bobs: the button itself stays still so it's easy (and stable) to click. */}
                     <div className="animate-bob" style={{ animationDelay: `${-(index % 5) * 0.45}s` }}>
-                        <WrappedGiftArt look={look} className="w-28 h-28" />
+                        <motion.div
+                            key={shakenAt ?? 0}
+                            data-testid="gift-wobble"
+                            initial={false}
+                            animate={shakenAt ? { rotate: [0, -12, 11, -9, 7, -4, 0], x: [0, -3, 3, -2, 2, 0, 0] } : { rotate: 0 }}
+                            transition={{ duration: 0.6 }}
+                        >
+                            <WrappedGiftArt look={look} wrap={gift.wrap} className="w-28 h-28" />
+                        </motion.div>
                     </div>
                     <div className="space-y-1">
                         <p className="font-display font-black text-2xl text-festive-red/50 tracking-taller">? ? ?</p>
-                        <p className="text-[10px] uppercase font-bold text-gray-500 tracking-widest">Wrapped</p>
+                        <p className="text-[10px] uppercase font-bold text-gray-500 tracking-widest" data-testid="wrap-label">
+                            {gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped"}
+                        </p>
                     </div>
                 </div>
             )}
@@ -122,5 +140,38 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 </motion.div>
             )}
         </motion.button>
+    );
+    if (isUnwrapped || !onShake) return card;
+    const size = gift.wrap ? SIZE_LABELS[gift.wrap.size] : null;
+    return (
+        <div className="relative w-full max-w-[11rem] sm:max-w-none sm:w-48 mx-auto">
+            {card}
+            {/* A sibling of the card (a button can't hold another button). */}
+            <button
+                type="button"
+                data-testid="shake-gift"
+                onClick={onShake}
+                aria-label={`Shake this gift${size ? ` (${size.toLowerCase()}, ${SHAPE_LABELS[gift.wrap!.shape].toLowerCase()})` : ""}`}
+                title="Shake it to feel how heavy it is"
+                className="absolute top-2 right-2 z-10 rounded-full bg-white/90 border border-gray-200 shadow-sm px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-festive-gold/10 hover:border-festive-gold/60 active:scale-95"
+            >
+                <Vibrate className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden /> Shake
+            </button>
+            <AnimatePresence>
+                {feel && (
+                    <motion.p
+                        key={feel.key}
+                        role="status"
+                        data-testid="shake-feel"
+                        initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        className="pointer-events-none absolute left-2 right-2 top-10 z-10 rounded-xl bg-gray-900/85 text-white text-xs font-bold px-2 py-1.5 text-center shadow-lg"
+                    >
+                        {feel.line}
+                    </motion.p>
+                )}
+            </AnimatePresence>
+        </div>
     );
 };

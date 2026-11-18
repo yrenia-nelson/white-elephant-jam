@@ -66,7 +66,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
                                 exit={{ scale: 1.5, y: -30, opacity: 0, rotate: 12, transition: { duration: 0.22 } }}
                                 transition={{ duration: REVEAL_POP_MS / 1000, times: [0, 0.3, 0.45, 0.6, 0.72, 0.86, 1] }}
                             >
-                                <WrappedGiftArt look={look} className="w-48 h-48" />
+                                <WrappedGiftArt look={look} wrap={gift.wrap} className="w-48 h-48" />
                             </motion.div>
                         ) : (
                             <motion.div

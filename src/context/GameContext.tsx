@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
+import type { Wrap } from '../../shared/wrap';
 import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
@@ -30,10 +31,18 @@ interface GameContextType {
     seatLink: { playerId: string; url: string } | null;
     requestSeatLink: (targetPlayerId: string, regenerate?: boolean) => void;
     clearSeatLink: () => void;
-    /** AI icon suggestions received so far, by normalized description (null: the model had no idea). */
     /** AI icon suggestions by description key, best first. */
     aiIcons: Record<string, string[]>;
     requestAiIcon: (description: string) => void;
+    /** AI wrapping guesses by description key (null: no answer). */
+    aiWraps: Record<string, Wrap | null>;
+    requestAiWrap: (description: string) => void;
+    /** Shake a wrapped gift on the pile. */
+    shakeGift: (giftId: string) => void;
+    /** The latest shake of each gift, by anyone (for the wobble). */
+    shakes: Record<string, number>;
+    /** What I felt when I last shook a gift. */
+    shakeFeel: { giftId: string; line: string; key: number } | null;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -124,6 +133,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
     const [aiIcons, setAiIcons] = useState<Record<string, string[]>>({});
     const aiIconAskedRef = useRef(new Set<string>());
+    const [aiWraps, setAiWraps] = useState<Record<string, Wrap | null>>({});
+    const aiWrapAskedRef = useRef(new Set<string>());
+    const [shakes, setShakes] = useState<Record<string, number>>({});
+    const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
     const pendingStartDemoRef = useRef(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
@@ -337,6 +350,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "WRAP_SUGGESTION") {
+                    setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
+                } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
+                    setShakes(prev => ({ ...prev, [data.giftId]: Date.now() }));
+                } else if (data.type === "SHAKE_RESULT" && typeof data.giftId === "string") {
+                    const key = Date.now();
+                    setShakes(prev => ({ ...prev, [data.giftId]: key }));
+                    setShakeFeel({ giftId: data.giftId, line: String(data.line ?? ""), key });
+                    window.setTimeout(() => setShakeFeel(f => f?.key === key ? null : f), 2600);
                 } else if (data.type === "ICON_SUGGESTION") {
                     setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: Array.isArray(data.icons) ? data.icons : [] }));
                 } else if (data.type === "SEAT_LINK") {
@@ -560,13 +582,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "SUGGEST_ICON", description });
     };
 
+    const requestAiWrap = (description: string) => {
+        const key = aiIconKey(description);
+        if (!key || aiWrapAskedRef.current.has(key)) return;
+        aiWrapAskedRef.current.add(key);
+        sendAction({ type: "SUGGEST_WRAP", description });
+    };
+    const shakeGift = (giftId: string) => sendAction({ type: "SHAKE", giftId });
+
     const playerId = localPlayerId;
     const myPlayer = gameState?.players.find(p => p.id === playerId);
     const isAdmin = !!myPlayer?.isAdmin;
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel }}>
             {children}
         </GameContext.Provider>
     );

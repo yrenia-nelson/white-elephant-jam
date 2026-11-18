@@ -156,6 +156,10 @@ describe('drop-out recovery (game rules)', () => {
 describe('drop-out recovery (server)', () => {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
     const latest = (m: any[]) => [...m].reverse().find(x => x.type === 'STATE_UPDATE')?.state;
+    /** Waits for a condition instead of a fixed time (fixed waits are flaky when the whole suite runs at once). */
+    const until = async (check: () => unknown, timeoutMs = 3000) => {
+        for (const start = Date.now(); !check() && Date.now() - start < timeoutMs;) await wait(20);
+    };
     const open = async (stub: DurableObjectStub, name: string, playerToken?: string) => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
         const ws = resp.webSocket!;
@@ -165,7 +169,8 @@ describe('drop-out recovery (server)', () => {
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.addEventListener('close', (e: any) => { closes.push(e.code); });
         ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-        await wait(80);
+        await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'), 1500);
+        await wait(20);
         const joined = msgs.find(m => m.type === 'JOINED');
         return { ws, msgs, closes, id: joined?.playerId as string, token: joined?.playerToken as string };
     };
@@ -175,9 +180,9 @@ describe('drop-out recovery (server)', () => {
         const bob = await open(stub, 'Bob');
         const cat = await open(stub, 'Cat');
         for (const p of [host, bob, cat]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.gifts.length === 3);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, cat.id, host.id] }));
-        await wait(80);
+        await until(() => [host, bob, cat].every(p => latest(p.msgs)?.status === 'PLAYING'));
         return { stub, host, bob, cat };
     };
 
@@ -185,7 +190,7 @@ describe('drop-out recovery (server)', () => {
         const { host, bob, cat } = await startThree('recovery-vote');
         expect(latest(host.msgs).activePlayerId).toBe(bob.id);
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
-        await wait(80);
+        await until(() => latest(cat.msgs)?.vote && latest(bob.msgs)?.vote);
         const vote = latest(cat.msgs).vote;
         expect(vote.forPlayerId).toBe(bob.id);
         expect(vote.canVote).toBe(true);
@@ -194,20 +199,20 @@ describe('drop-out recovery (server)', () => {
         // Bob (away) can't vote on their own move.
         const voteId = vote.id;
         bob.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
-        await wait(60);
+        await until(() => bob.msgs.some(m => m.type === 'ERROR'));
         expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/can't vote/);
         host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
-        await wait(60);
+        await until(() => latest(cat.msgs)?.vote?.tally?.unwrap === 1 && latest(host.msgs)?.vote?.myBallot);
         expect(latest(cat.msgs).vote.tally).toEqual({ unwrap: 1 });
         expect(latest(host.msgs).vote.myBallot).toBe('unwrap');
         cat.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.gifts.some((g: any) => g.ownerId === bob.id));
         const s = latest(host.msgs);
         expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);
         expect(s.events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
         // A late (double-clicked) ballot for that vote doesn't count toward any later one.
         host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
-        await wait(60);
+        await until(() => host.msgs.some(m => m.type === 'ERROR'));
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already closed/);
         expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for themselves
     });
@@ -215,20 +220,20 @@ describe('drop-out recovery (server)', () => {
     it('the group can vote to steal for an away player, and the most votes wins', async () => {
         const { stub, host, bob, cat } = await startThree('recovery-vote-steal');
         bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
-        await wait(80);
+        await until(() => latest(cat.msgs)?.gifts.some((g: any) => g.ownerId === bob.id));
         const bobGift = latest(cat.msgs).gifts.find((g: any) => g.ownerId === bob.id);
         cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true })); // "Step away"
-        await wait(80);
+        await until(() => latest(host.msgs)?.vote && latest(bob.msgs)?.vote);
         const steal = `steal:${bobGift.id}`;
         expect(latest(host.msgs).vote.options.map((o: any) => o.id)).toEqual(['unwrap', steal]);
         bob.ws.send(JSON.stringify({ type: 'VOTE', voteId: latest(bob.msgs).vote.id, optionId: steal }));
-        await wait(60);
+        await until(() => latest(host.msgs)?.vote?.tally?.[steal] === 1);
         // Only one of two voters voted: the clock decides.
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).vote.endsAt = Date.now() - 1;
         });
         await runDurableObjectAlarm(stub);
-        await wait(60);
+        await until(() => latest(host.msgs)?.gifts.find((g: any) => g.id === bobGift.id)?.ownerId === cat.id);
         const s = latest(host.msgs);
         expect(s.gifts.find((g: any) => g.id === bobGift.id).ownerId).toBe(cat.id);
         expect(s.activePlayerId).toBe(bob.id); // robbed, so Bob goes next

@@ -4,6 +4,8 @@ import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, 
 import type { DetailsField, GameState } from '../../shared/protocol';
 import { useServerClock } from './useServerClock';
 import { IconPicker } from './IconPicker';
+import { WrapPicker } from './WrapPicker';
+import type { Wrap } from '../../shared/wrap';
 import type { GameAction } from '../context/GameContext';
 
 const SYNC_DELAY_MS = 300;
@@ -131,15 +133,17 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
     const [name, setName] = useState("");
     const [gift, setGift] = useState("");
     const [icon, setIcon] = useState("");
+    const [wrap, setWrap] = useState<Wrap | null>(null);
     const safe = sanitizePlayerName(name);
     // A late arrival has to bring a gift (there's one per player in the pile).
     const ready = !!safe && (!late || !!sanitizeGiftDescription(gift));
     const submit = () => {
         if (!ready || disabled) return;
-        sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift), icon });
+        sendAction({ type: "ADD_SEAT", name: safe, gift: sanitizeGiftDescription(gift), icon, wrap });
         setName("");
         setGift("");
         setIcon("");
+        setWrap(null);
     };
     if (!open) {
         return (
@@ -198,6 +202,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                     data-testid="add-seat-gift"
                 />
             </IconPicker>
+            {gift.trim() && <WrapPicker description={gift} value={wrap} onChange={setWrap} disabled={disabled} />}
         </div>
     );
 };

@@ -1,6 +1,7 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
 import { STEALS_PER_GIFT } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
+import { guessWrap, sameWrap, sanitizeWrap, type Wrap, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
@@ -59,7 +60,7 @@ export class GameLogic {
         }
     }
 
-    addGift(description: string, submittedById?: string, icon?: unknown): Gift {
+    addGift(description: string, submittedById?: string, icon?: unknown, wrap?: unknown): Gift {
         if (this.status !== "LOBBY") throw new Error("Cannot add gift after game started");
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
@@ -79,6 +80,7 @@ export class GameLogic {
         };
         const safeIcon = sanitizeGiftIcon(icon);
         if (safeIcon) gift.icon = safeIcon;
+        gift.wrap = sanitizeWrap(wrap) ?? guessWrap(safeDescription).wrap;
         this.gifts.push(gift);
         if (submittedById) {
             const playerName = this.players.get(submittedById)?.name ?? "A player";
@@ -87,7 +89,7 @@ export class GameLogic {
         return gift;
     }
 
-    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown) {
+    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown, wrap?: unknown) {
         if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
         const safeDescription = sanitizeGiftDescription(description);
         if (!safeDescription) {
@@ -100,13 +102,17 @@ export class GameLogic {
             throw new Error("You can only edit your own gift.");
         }
         const safeIcon = sanitizeGiftIcon(icon);
-        if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon) {
+        // No wrap sent (an older client): keep the current one unless the gift itself changed.
+        const safeWrap = sanitizeWrap(wrap)
+            ?? (gift.description === safeDescription && gift.wrap ? gift.wrap as Wrap : guessWrap(safeDescription).wrap);
+        if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon && sameWrap(gift.wrap as Wrap | undefined, safeWrap)) {
             return;
         }
 
         gift.description = safeDescription;
         if (safeIcon) gift.icon = safeIcon;
         else delete gift.icon;
+        gift.wrap = safeWrap;
         const playerName = this.players.get(submittedById)?.name ?? "A player";
         this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
     }
@@ -375,13 +381,13 @@ export class GameLogic {
      * A late arrival mid-game: they bring a gift (into the wrapped pile) and take a turn after
      * everyone already in line. Not on the final turn, when everyone has already played.
      */
-    addLatePlayer(id: string, name: string, giftDescription: string, icon?: unknown) {
+    addLatePlayer(id: string, name: string, giftDescription: string, icon?: unknown, wrap?: unknown) {
         if (this.status !== "PLAYING") throw new Error("Cannot add players now: the game is on its final turn or over");
         const safeGift = sanitizeGiftDescription(giftDescription);
         if (!safeGift) throw new Error("Gift description is required for a late arrival (they need to bring one)");
         this.addPlayer(id, name);
         const safeIcon = sanitizeGiftIcon(icon);
-        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, ...(safeIcon ? { icon: safeIcon } : {}) });
+        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, ...(safeIcon ? { icon: safeIcon } : {}), wrap: sanitizeWrap(wrap) ?? guessWrap(safeGift).wrap });
         this.turnOrder.push(id);
     }
 
@@ -537,6 +543,14 @@ export class GameLogic {
         this.recordEvent("PASSED_FINAL", `${playerName} kept their gift and ended the game.`, playerId);
     }
 
+    /** Shaking a wrapped gift on the pile: anyone can, any time during play. Returns what it weighs. */
+    shakeGift(giftId: string): WrapWeight {
+        if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") throw new Error("Gifts can be shaken once the game starts.");
+        const gift = this.gifts.find(g => g.id === giftId);
+        if (!gift || gift.isUnwrapped || gift.ownerId) throw new Error("Only wrapped gifts on the pile can be shaken.");
+        return (gift.wrap as Wrap | undefined)?.weight ?? guessWrap(gift.description).wrap.weight;
+    }
+
     /**
      * Public state for one viewer. While the game is in progress, the contents of wrapped
      * gifts are hidden from everyone except the person who brought that gift, and nobody
@@ -555,6 +569,12 @@ export class GameLogic {
                 description: revealAll || g.isUnwrapped || isMine ? g.description : "",
                 // The icon gives the gift away too, so it's hidden the same way.
                 icon: revealAll || g.isUnwrapped || isMine ? g.icon : undefined,
+                // The wrapping is on view once the game starts (in the lobby it would tie each gift to the
+                // "<name> added a gift" event). Its weight is felt by shaking it, so only the giver has it.
+                wrap: !g.wrap ? undefined
+                    : isMine || revealAll || g.isUnwrapped ? g.wrap
+                    : inLobby ? undefined
+                    : { size: g.wrap.size, shape: g.wrap.shape },
                 // Who brought which gift stays private; players only see their own.
                 submittedById: isMine ? g.submittedById : null,
             };

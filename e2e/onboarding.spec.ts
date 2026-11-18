@@ -208,3 +208,43 @@ test('when nothing else matches, the AI\'s best guess becomes the default icon, 
     await expect(page.getByTestId('icon-current')).toHaveText('🎁');
 });
 
+
+test('the giver wraps their gift; others see its size and shape on the pile and shake it to feel the weight', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const guestCtx = await browser.newContext();
+    try {
+        const host = await hostCtx.newPage();
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        const guest = await guestCtx.newPage();
+        await guest.goto(host.url());
+        await guest.fill(PLAYER_NAME_INPUT, 'Sam');
+        await guest.click('button:has-text("Join")');
+        await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
+
+        // Our guess follows the description: socks come in a small, soft lump.
+        await host.fill(GIFT_INPUT, 'fuzzy socks');
+        await expect(host.getByTestId('wrap-size')).toHaveValue('pocket');
+        await expect(host.getByTestId('wrap-shape')).toHaveValue('lumpy');
+        // ...but it's the giver's call: a tiny gift in a huge flat box.
+        await host.getByTestId('wrap-size').selectOption('huge');
+        await host.getByTestId('wrap-shape').selectOption('flat');
+        await host.click('button:has-text("Add to Pile")');
+        await guest.fill(GIFT_INPUT, 'a candle');
+        await guest.click('button:has-text("Add to Pile")');
+        await host.getByTestId('start-game').click();
+        await expect(guest.locator('h2:has-text("White Elephant")')).toBeVisible();
+
+        const card = guest.locator('[data-gift-id]').filter({ has: guest.getByTestId('wrap-label').getByText('Huge · Flat') });
+        await expect(card).toHaveCount(1);
+        await expect(card.getByTestId('gift-art')).toHaveAttribute('data-shape', 'flat');
+        await guest.locator('div', { has: card }).last().getByTestId('shake-gift').click();
+        await expect(guest.getByTestId('shake-feel')).toHaveText(/feather|Barely|Hardly/);
+        await expect(host.getByTestId('shake-feel')).toHaveCount(0); // only the shaker feels it
+    } finally {
+        await hostCtx.close();
+        await guestCtx.close();
+    }
+});

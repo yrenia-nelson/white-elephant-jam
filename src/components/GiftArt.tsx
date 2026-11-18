@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { GiftLook, PatternKind } from './giftLook';
+import type { VisibleWrap, WrapShape, WrapSize } from '../../shared/wrap';
 
 function PatternDef({ id, kind, fg }: { id: string; kind: PatternKind; fg: string }) {
     switch (kind) {
@@ -46,32 +47,169 @@ function PatternDef({ id, kind, fg }: { id: string; kind: PatternKind; fg: strin
     }
 }
 
-/** A wrapped present drawn with this gift's own paper, ribbon and box shape. */
-export const WrappedGiftArt = ({ look, className = "w-24 h-24" }: { look: GiftLook; className?: string }) => {
+type Pt = [number, number];
+type Ring = { z: number; s: number };
+
+const SIZE_SCALE: Record<WrapSize, number> = { pocket: 0.55, shoebox: 0.78, big: 1, huge: 1.18 };
+/** The floor every gift stands on (in the 100x100 view), so a pocket gift looks small next to a huge one. */
+const FLOOR_Y = 95;
+const COS30 = 0.866;
+
+/** A seeded number in [0, 1) (same gift, same lumps). */
+const seeded = (seed: number, i: number) => {
+    const x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+};
+
+/** Footprint (a polygon around 0,0), how it rises (rings), and an optional neck, for each shape. */
+function geometry(shape: WrapShape, variant: number): { base: Pt[]; rings: Ring[]; neck?: { base: Pt[]; z0: number; z1: number } } {
+    const rect = (w: number, d: number): Pt[] => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+    const ngon = (n: number, r: number, wobble = 0, seed = 0): Pt[] => Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2 + Math.PI / 12;
+        const rr = r * (1 - wobble / 2 + wobble * seeded(seed + 1, i));
+        return [Math.cos(a) * rr, Math.sin(a) * rr];
+    });
+    switch (shape) {
+        case "flat": {
+            const [w, d] = [[46, 34], [40, 40], [50, 30], [42, 32]][variant % 4];
+            return { base: rect(w, d), rings: [{ z: 0, s: 1 }, { z: 9, s: 1 }] };
+        }
+        case "tube":
+            return {
+                base: ngon(6, 14),
+                rings: [{ z: 0, s: 1 }, { z: [40, 34, 44, 38][variant % 4], s: 1 }],
+                neck: { base: ngon(6, 6), z0: 0, z1: 11 },
+            };
+        case "bag":
+            return { base: rect(32, 18), rings: [{ z: 0, s: 1 }, { z: 36, s: 1.06 }] };
+        case "lumpy": {
+            const base = ngon(7, 22, 0.35, variant);
+            return { base, rings: [{ z: 0, s: 0.78 }, { z: 9, s: 1 }, { z: 21, s: 0.9 }, { z: 30, s: 0.5 }] };
+        }
+        default: {
+            const [w, d, h] = [[38, 30, 30], [30, 30, 40], [46, 32, 22], [34, 34, 34]][variant % 4];
+            return { base: rect(w, d), rings: [{ z: 0, s: 1 }, { z: h, s: 1 }] };
+        }
+    }
+}
+
+/**
+ * A wrapped present, drawn chunky and flat-shaded at an angle: its own paper and ribbon, in the shape
+ * and size the giver wrapped it in. Without a wrap (nobody's said), a shoebox.
+ */
+export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24" }: { look: GiftLook; wrap?: VisibleWrap; className?: string }) => {
     const uid = useId().replace(/:/g, '');
-    const { paper, pattern, shape } = look;
-    const [x, y, w, hgt] = shape;
-    const cx = x + w / 2;
-    const lidH = 10;
+    const { paper, pattern, variant } = look;
+    const shape = wrap?.shape ?? "box";
+    const k = SIZE_SCALE[wrap?.size ?? "shoebox"];
+    const geo = geometry(shape, variant);
+    const base = geo.base.map(([x, y]): Pt => [x * k, y * k]);
+    // Lowest point of the footprint sits on the floor.
+    const cy = FLOOR_Y - Math.max(...base.map(([x, y]) => (x + y) / 2)) * Math.max(...geo.rings.map(r => r.s));
+    const P = (x: number, y: number, z: number) => `${(50 + (x - y) * COS30).toFixed(1)},${(cy + (x + y) / 2 - z).toFixed(1)}`;
+    const ring = (pts: Pt[], s: number, z: number) => pts.map(([x, y]) => P(x * s, y * s, z * k)).join(" ");
+    const fills = (key: string, points: string, shade: number) => (
+        <g key={key}>
+            <polygon points={points} fill={paper.bg} />
+            <polygon points={points} fill={`url(#p${uid})`} />
+            <polygon points={points} fill={shade < 0 ? "white" : "black"} opacity={Math.abs(shade)} />
+            <polygon points={points} fill="none" stroke="black" strokeOpacity="0.12" strokeWidth="0.6" strokeLinejoin="round" />
+        </g>
+    );
+    /** Side faces between two rings that face us, back to front, then the top. */
+    const stack = (pts: Pt[], rings: Ring[], keyPrefix: string, zOffset = 0) => {
+        const out: React.ReactNode[] = [];
+        for (let r = 0; r + 1 < rings.length; r++) {
+            const lo = rings[r], hi = rings[r + 1];
+            const faces = pts.map((a, i) => {
+                const b = pts[(i + 1) % pts.length];
+                const m = Math.atan2(a[1] + b[1], a[0] + b[0]); // outward, roughly
+                return { a, b, m, depth: a[0] + a[1] + b[0] + b[1] };
+            }).filter(f => Math.cos(f.m) + Math.sin(f.m) > 0.02).sort((p, q) => p.depth - q.depth);
+            for (const [n, f] of faces.entries()) {
+                const pointsStr = [
+                    P(f.a[0] * lo.s, f.a[1] * lo.s, zOffset + lo.z * k), P(f.b[0] * lo.s, f.b[1] * lo.s, zOffset + lo.z * k),
+                    P(f.b[0] * hi.s, f.b[1] * hi.s, zOffset + hi.z * k), P(f.a[0] * hi.s, f.a[1] * hi.s, zOffset + hi.z * k),
+                ].join(" ");
+                // Faces turned to the right are in shade; the slope of a lump catches a little light.
+                const slope = hi.s < lo.s ? -0.06 : 0;
+                out.push(fills(`${keyPrefix}${r}-${n}`, pointsStr, Math.max(0, 0.3 * Math.cos(f.m)) + slope));
+            }
+        }
+        const top = rings[rings.length - 1];
+        out.push(fills(`${keyPrefix}top`, pts.map(([x, y]) => P(x * top.s, y * top.s, zOffset + top.z * k)).join(" "), -0.16));
+        return out;
+    };
+
+    const topZ = geo.rings[geo.rings.length - 1].z * k;
+    const topS = geo.rings[geo.rings.length - 1].s;
+    const xs = base.map(([x]) => x), ys = base.map(([, y]) => y);
+    const [w2, d2] = [Math.max(...xs) * topS, Math.max(...ys) * topS];
+    const r = 3.2 * k;
+    const ribbon = paper.ribbon;
+    const band = (points: string, key: string, shade = 0) => (
+        <g key={key}>
+            <polygon points={points} fill={ribbon} />
+            {shade > 0 && <polygon points={points} fill="black" opacity={shade} />}
+        </g>
+    );
+
+    let decorations: React.ReactNode = null;
+    let bowAt: [number, number, number] = [0, 0, topZ];
+    if (shape === "box" || shape === "flat") {
+        decorations = [
+            band(`${P(w2, -r, 0)} ${P(w2, r, 0)} ${P(w2, r, topZ)} ${P(w2, -r, topZ)}`, "rb1", 0.3),
+            band(`${P(-r, d2, 0)} ${P(r, d2, 0)} ${P(r, d2, topZ)} ${P(-r, d2, topZ)}`, "rb2"),
+            band(`${P(-w2, -r, topZ)} ${P(w2, -r, topZ)} ${P(w2, r, topZ)} ${P(-w2, r, topZ)}`, "rb3"),
+            band(`${P(-r, -d2, topZ)} ${P(r, -d2, topZ)} ${P(r, d2, topZ)} ${P(-r, d2, topZ)}`, "rb4"),
+        ];
+    } else if (shape === "tube" && geo.neck) {
+        const bandLo = topZ * 0.55, bandHi = topZ * 0.66;
+        decorations = (
+            <>
+                {base.map((a, i) => {
+                    const b = base[(i + 1) % base.length];
+                    const m = Math.atan2(a[1] + b[1], a[0] + b[0]);
+                    if (Math.cos(m) + Math.sin(m) <= 0.02) return null;
+                    return band(`${P(a[0], a[1], bandLo)} ${P(b[0], b[1], bandLo)} ${P(b[0], b[1], bandHi)} ${P(a[0], a[1], bandHi)}`, `tb${i}`, Math.max(0, 0.3 * Math.cos(m)));
+                })}
+                {stack(geo.neck.base.map(([x, y]): Pt => [x * k, y * k]), [{ z: 0, s: 1 }, { z: geo.neck.z1, s: 1 }], "neck", topZ)}
+            </>
+        );
+        bowAt = [0, 0, topZ + 2 * k];
+    } else if (shape === "bag") {
+        // Handles and tissue paper poking out of the top.
+        const hz = topZ + 14 * k;
+        decorations = (
+            <>
+                <polyline points={`${P(-w2 * 0.45, 0, topZ)} ${P(-w2 * 0.3, 0, hz)} ${P(w2 * 0.3, 0, hz)} ${P(w2 * 0.45, 0, topZ)}`} fill="none" stroke={ribbon} strokeWidth={2.2 * k} strokeLinejoin="round" />
+                <polygon points={`${P(-w2 * 0.6, 0, topZ)} ${P(-w2 * 0.15, 0, topZ + 12 * k)} ${P(w2 * 0.1, 0, topZ)}`} fill="white" opacity="0.95" />
+                <polygon points={`${P(-w2 * 0.05, 0, topZ)} ${P(w2 * 0.35, 0, topZ + 10 * k)} ${P(w2 * 0.65, 0, topZ)}`} fill={paper.fg} />
+            </>
+        );
+        bowAt = [w2 * 0.55, d2, topZ * 0.75];
+    } else if (shape === "lumpy") {
+        // Tied at the top, the way you'd wrap something with no box.
+        bowAt = [0, 0, topZ];
+    }
+
+    const [bx, by] = P(...bowAt).split(",").map(Number);
+    const b = 9 * Math.max(0.7, k);
     return (
-        <svg viewBox="0 0 100 100" className={`${className} drop-shadow-md`} aria-hidden data-testid="gift-art">
+        <svg viewBox="0 0 100 100" className={`${className} drop-shadow-md`} aria-hidden data-testid="gift-art" data-shape={shape} data-size={wrap?.size ?? "shoebox"}>
             <defs>
                 <PatternDef id={`p${uid}`} kind={pattern} fg={paper.fg} />
             </defs>
-            {/* box */}
-            <rect x={x} y={y} width={w} height={hgt} rx="3" fill={paper.bg} />
-            <rect x={x} y={y} width={w} height={hgt} rx="3" fill={`url(#p${uid})`} />
-            {/* lid */}
-            <rect x={x - 4} y={y - lidH} width={w + 8} height={lidH + 2} rx="3" fill={paper.bg} />
-            <rect x={x - 4} y={y - lidH} width={w + 8} height={lidH + 2} rx="3" fill={`url(#p${uid})`} />
-            <rect x={x - 4} y={y - lidH} width={w + 8} height={lidH + 2} rx="3" fill="black" opacity="0.08" />
-            {/* ribbon */}
-            <rect x={cx - 4} y={y - lidH} width="8" height={hgt + lidH} fill={paper.ribbon} />
-            <rect x={x} y={y + hgt / 2 - 3} width={w} height="6" fill={paper.ribbon} opacity="0.9" />
-            {/* bow */}
-            <path d={`M${cx} ${y - lidH} C ${cx - 18} ${y - lidH - 18}, ${cx - 22} ${y - lidH + 2}, ${cx} ${y - lidH}`} fill={paper.ribbon} />
-            <path d={`M${cx} ${y - lidH} C ${cx + 18} ${y - lidH - 18}, ${cx + 22} ${y - lidH + 2}, ${cx} ${y - lidH}`} fill={paper.ribbon} />
-            <circle cx={cx} cy={y - lidH} r="3.2" fill={paper.ribbon} stroke="black" strokeOpacity="0.15" />
+            {/* shadow on the floor */}
+            <polygon points={ring(base.map(([x, y]): Pt => [x / k, y / k]), k * 1.12 * Math.max(...geo.rings.map(r => r.s)), 0)} fill="black" opacity="0.12" />
+            {stack(base, geo.rings, "body")}
+            {decorations}
+            {/* a chunky bow */}
+            <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 1.1},${by + b * 0.15}`} fill={ribbon} />
+            <polygon points={`${bx},${by} ${bx + b},${by - b * 0.85} ${bx + b * 1.1},${by + b * 0.15}`} fill={ribbon} />
+            <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 0.55},${by - b * 0.3}`} fill="black" opacity="0.15" />
+            <polygon points={`${bx},${by} ${bx + b * 1.1},${by + b * 0.15} ${bx + b * 0.5},${by + b * 0.05}`} fill="black" opacity="0.2" />
+            <rect x={bx - 2.6} y={by - 2.6} width="5.2" height="5.2" fill={ribbon} stroke="black" strokeOpacity="0.2" strokeWidth="0.6" />
         </svg>
     );
 };
