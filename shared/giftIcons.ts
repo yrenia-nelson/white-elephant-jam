@@ -4,46 +4,52 @@
  */
 export const MYSTERY_ICON = "🎁";
 
-export const GIFT_ICONS: ReadonlyArray<readonly [emoji: string, label: string]> = [
-    [MYSTERY_ICON, "Keep it a mystery"],
-    ["💳", "Gift card or cash"],
-    ["🎟️", "Tickets or scratch-offs"],
-    ["🎲", "Board or card game"],
-    ["🧩", "Puzzle"],
-    ["🎮", "Video game"],
-    ["🧱", "Building set"],
-    ["🧸", "Toy or plush"],
-    ["📚", "Book"],
-    ["🎧", "Headphones or speaker"],
-    ["🔌", "Gadget"],
-    ["📷", "Camera or photo"],
-    ["🕯️", "Candle"],
-    ["🧴", "Bath and self-care"],
-    ["💅", "Beauty"],
-    ["💎", "Jewelry"],
-    ["🧦", "Socks"],
-    ["🧣", "Cozy wear"],
-    ["🏠", "Home"],
-    ["💡", "Lights"],
-    ["🪴", "Plant"],
-    ["☕", "Coffee or tea"],
-    ["🥤", "Tumbler or bottle"],
-    ["🍷", "Drinks"],
-    ["🍫", "Sweets and snacks"],
-    ["🌶️", "Spicy"],
-    ["🍳", "Kitchen"],
-    ["🏀", "Sports and outdoors"],
-    ["🐾", "Pets"],
-    ["🎨", "Arts and crafts"],
-    ["🎄", "Holiday decor"],
-    ["😂", "Gag gift"],
+/** [icon, label, extra words people might search for]. */
+export const GIFT_ICONS: ReadonlyArray<readonly [emoji: string, label: string, keywords: string]> = [
+    [MYSTERY_ICON, "Keep it a mystery", "mystery surprise secret unknown"],
+    ["💳", "Gift card or cash", "gift card cash money voucher amazon target starbucks visa"],
+    ["🎟️", "Tickets or scratch-offs", "tickets lottery scratch off concert movie event"],
+    ["🎲", "Board or card game", "board game card game dice catan uno jenga cards"],
+    ["🧩", "Puzzle", "puzzle jigsaw brain teaser"],
+    ["🎮", "Video game", "video game nintendo switch xbox playstation gaming controller"],
+    ["🧱", "Building set", "lego building blocks set model kit"],
+    ["🧸", "Toy or plush", "toy plush stuffed squishmallow funko nerf kids"],
+    ["📚", "Book", "book novel kindle reading journal notebook comic"],
+    ["🎧", "Headphones or speaker", "headphones airpods earbuds speaker music audio karaoke vinyl"],
+    ["🔌", "Gadget", "gadget tech charger phone cable smart device electronics"],
+    ["📷", "Camera or photo", "camera photo instax polaroid frame picture"],
+    ["🕯️", "Candle", "candle scent wax diffuser"],
+    ["🧴", "Bath and self-care", "bath body lotion soap spa self care skincare perfume cologne"],
+    ["💅", "Beauty", "beauty makeup nail polish hair cosmetics"],
+    ["💎", "Jewelry", "jewelry necklace earrings ring bracelet watch"],
+    ["🧦", "Socks", "socks"],
+    ["🧣", "Cozy wear", "cozy clothes blanket scarf hat hoodie sweater slippers pajamas wear"],
+    ["🏠", "Home", "home decor pillow rug house"],
+    ["💡", "Lights", "lights lamp string lights led"],
+    ["🪴", "Plant", "plant succulent garden flowers seeds"],
+    ["☕", "Coffee or tea", "coffee tea mug cup espresso"],
+    ["🥤", "Tumbler or bottle", "tumbler bottle stanley yeti drinkware cup"],
+    ["🍷", "Drinks", "drinks wine beer alcohol liquor cocktail spirits"],
+    ["🍫", "Sweets and snacks", "sweets snacks candy chocolate treats cookies food"],
+    ["🌶️", "Spicy", "spicy hot sauce chili pepper"],
+    ["🍳", "Kitchen", "kitchen cooking baking gadget utensil"],
+    ["🏀", "Sports and outdoors", "sports outdoors fitness golf ball gym hiking"],
+    ["🐾", "Pets", "pets dog cat"],
+    ["🎨", "Arts and crafts", "arts crafts painting drawing knitting"],
+    ["🎄", "Holiday decor", "holiday decor christmas ornament festive"],
+    ["😂", "Gag gift", "gag gift joke funny prank silly"],
 ];
 
-const ICON_SET = new Set(GIFT_ICONS.map(([emoji]) => emoji));
-
-/** A valid icon, or "" (meaning: show our guess). */
+/**
+ * A valid icon, or "" (meaning: show our guess). Any single emoji is allowed (the picker searches
+ * every emoji), but nothing else: no text, no several emoji, nothing long.
+ */
 export function sanitizeGiftIcon(raw: unknown): string {
-    return typeof raw === "string" && ICON_SET.has(raw) ? raw : "";
+    if (typeof raw !== "string") return "";
+    const t = raw.trim();
+    if (!t || t.length > 16) return "";
+    if (!/^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\p{Emoji_Modifier}\u{FE0F}\u{20E3}]*(?:\u{200D}\p{Extended_Pictographic}[\p{Emoji_Modifier}\u{FE0F}]*)*)$/u.test(t)) return "";
+    return t;
 }
 
 /**
@@ -87,4 +93,23 @@ const RULES: Array<[RegExp, string]> = [
 export function guessGiftIcon(description: string): string {
     for (const [re, emoji] of RULES) if (re.test(description)) return emoji;
     return MYSTERY_ICON;
+}
+
+/** Every icon the description matches, best first (for the picker's suggestions). */
+export function suggestGiftIcons(description: string, max = 4): string[] {
+    const out: string[] = [];
+    for (const [re, emoji] of RULES) if (re.test(description) && !out.includes(emoji)) out.push(emoji);
+    return out.slice(0, max);
+}
+
+/** Icons whose label or keywords match what someone typed into the picker's search box. */
+export function searchGiftIcons(query: string): string[] {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return GIFT_ICONS.map(([emoji]) => emoji);
+    return GIFT_ICONS
+        .filter(([, label, keywords]) => {
+            const hay = `${label} ${keywords}`.toLowerCase();
+            return words.every(w => hay.includes(w));
+        })
+        .map(([emoji]) => emoji);
 }

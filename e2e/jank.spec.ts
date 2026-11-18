@@ -807,3 +807,40 @@ test('Confetti bursts never make the phone page scroll sideways', async ({ page 
     }
     expect(widest).toBeLessThanOrEqual(390);
 });
+
+// The page clips sideways overflow (confetti), which also hides layout bugs from scrollWidth checks,
+// so this looks for any element that actually sticks out past the screen edge.
+async function elementsPastEdge(page: import('@playwright/test').Page): Promise<string[]> {
+    return page.evaluate(() => {
+        const out: string[] = [];
+        for (const el of Array.from(document.querySelectorAll('body *'))) {
+            if (el.closest('[aria-hidden="true"], [aria-hidden=""]')) continue; // decorations (confetti, drifting icons)
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.right > window.innerWidth + 1) out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} (+${Math.round(r.right - window.innerWidth)}px)`);
+        }
+        return out.slice(0, 5);
+    });
+}
+
+test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, game', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/');
+    expect(await elementsPastEdge(page)).toEqual([]);
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
+    await page.fill('input[placeholder="e.g. A mystery cactus"]', 'electric guitar strings');
+    expect(await elementsPastEdge(page)).toEqual([]);
+    await page.getByTestId('icon-change').click();
+    await page.getByTestId('icon-search').fill('waffle');
+    expect(await elementsPastEdge(page)).toEqual([]);
+
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.click('button:has-text("Start Demo Mode")');
+    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(3000); // a few bot moves
+    expect(await elementsPastEdge(page)).toEqual([]);
+    await page.getByTestId('drawer-open').click();
+    expect(await elementsPastEdge(page)).toEqual([]);
+});

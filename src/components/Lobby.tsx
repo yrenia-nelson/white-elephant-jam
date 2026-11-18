@@ -198,7 +198,7 @@ export const Lobby = () => {
                 className="relative z-10 w-full max-w-5xl grid md:grid-cols-5 gap-6 items-start"
             >
                 {/* Left Column: Info & Start */}
-                <div className="md:col-span-2 space-y-6 order-1">
+                <div className="md:col-span-2 space-y-6 order-1 min-w-0">
                     {!isConnected && (
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
@@ -212,7 +212,7 @@ export const Lobby = () => {
                                 {gameState.players.length}
                             </div>
                         </div>
-                        <div className="flex items-center justify-end gap-2 mb-4">
+                        <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
                             <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} />
                             <SoundToggle />
                             <button
@@ -382,21 +382,23 @@ export const Lobby = () => {
                         )}
                         <div className="space-y-3">
                             <label htmlFor="gift-description" className="sr-only">Gift description</label>
+                            <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled}>
                             <input
-                                id="gift-description"
-                                className="input-field disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
-                                value={giftDesc}
-                                onChange={e => setGiftDesc(e.target.value)}
-                                maxLength={120}
-                                disabled={actionsDisabled}
-                                placeholder="e.g. A mystery cactus"
-                                onKeyDown={(e) => {
-                                    if (e.key !== 'Enter') return;
-                                    e.preventDefault();
-                                    if (actionsDisabled) return;
-                                    handleSaveGift();
-                                }}
-                            />
+                                    id="gift-description"
+                                    className="input-field h-full disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
+                                    value={giftDesc}
+                                    onChange={e => setGiftDesc(e.target.value)}
+                                    maxLength={120}
+                                    disabled={actionsDisabled}
+                                    placeholder="e.g. A mystery cactus"
+                                    onKeyDown={(e) => {
+                                        if (e.key !== 'Enter') return;
+                                        e.preventDefault();
+                                        if (actionsDisabled) return;
+                                        handleSaveGift();
+                                    }}
+                                />
+                            </IconPicker>
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting... actions are temporarily disabled.
@@ -414,9 +416,6 @@ export const Lobby = () => {
                                         Use “{giftNameFromLink(giftDesc)}”
                                     </button>
                                 </div>
-                            )}
-                            {(safeGiftDesc || myHasSubmittedGift) && (
-                                <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled} />
                             )}
                             <div className="grid grid-cols-2 gap-2">
                                 <button
@@ -466,7 +465,7 @@ export const Lobby = () => {
                 </div>
 
                 {/* Right Column: Player List */}
-                <div className="md:col-span-3 self-start card-festive overflow-hidden order-2">
+                <div className="md:col-span-3 self-start card-festive overflow-hidden order-2 min-w-0">
                     <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
                         <Users className="w-6 h-6 text-festive-green" />
                         Players
@@ -580,7 +579,7 @@ export const Lobby = () => {
                     {canManage && !gameState.demoMode && <AddSeatForm disabled={actionsDisabled} sendAction={sendAction} />}
                 </div>
 
-                <div className="md:col-span-2 order-3 space-y-6">
+                <div className="md:col-span-2 order-3 space-y-6 min-w-0">
                     <GiftDetailsCard
                         gameState={gameState}
                         playerId={playerId}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { displayGiftText, giftNameFromLink, nameInitial } from '../shared/text';
-import { guessGiftIcon } from '../shared/giftIcons';
+import { guessGiftIcon, sanitizeGiftIcon } from '../shared/giftIcons';
 
 describe('gift text people actually type', () => {
     it('turns pasted product links into readable names', () => {
@@ -30,5 +30,10 @@ describe('gift text people actually type', () => {
         expect(nameInitial('🎄 Kai')).toBe('🎄');
         expect(nameInitial('  sam')).toBe('S');
         expect(nameInitial('')).toBe('?');
+    });
+
+    it('accepts any single emoji as a gift icon, and nothing else', () => {
+        for (const ok of ['🦥', '🎸', '🧇', '☕', '🕯️', '👩🏽‍🍳', '🇯🇵', '❤️']) expect(sanitizeGiftIcon(ok)).toBe(ok);
+        for (const bad of ['<script>', 'abc', '🦥🦥', '1', '', '🦥 sloth', 42, null]) expect(sanitizeGiftIcon(bad)).toBe('');
     });
 });

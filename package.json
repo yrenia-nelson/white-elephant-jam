@@ -16,6 +16,7 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
+    "emojibase-data": "^18.0.0",
     "framer-motion": "^12.24.7",
     "hono": "^4.13.18",
     "lucide-react": "^0.562.0",

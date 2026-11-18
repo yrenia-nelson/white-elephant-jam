@@ -185,18 +185,19 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                     Add
                 </button>
             </div>
+            <IconPicker description={gift} value={icon} onChange={setIcon} disabled={disabled}>
             <input
-                className="input-field w-full"
-                value={gift}
-                maxLength={MAX_GIFT_DESC_LEN}
-                placeholder={late ? "The gift they brought" : "Their gift (optional, they can change it)"}
-                aria-label={late ? "The gift they brought" : "Their gift (optional)"}
-                disabled={disabled}
-                onChange={e => setGift(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                data-testid="add-seat-gift"
-            />
-            {sanitizeGiftDescription(gift) && <IconPicker description={gift} value={icon} onChange={setIcon} disabled={disabled} />}
+                    className="input-field w-full"
+                    value={gift}
+                    maxLength={MAX_GIFT_DESC_LEN}
+                    placeholder={late ? "The gift they brought" : "Their gift (optional, they can change it)"}
+                    aria-label={late ? "The gift they brought" : "Their gift (optional)"}
+                    disabled={disabled}
+                    onChange={e => setGift(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
+                    data-testid="add-seat-gift"
+                />
+            </IconPicker>
         </div>
     );
 };

@@ -166,12 +166,15 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
 
         // Our guess shows up as you type...
         await guest.fill(GIFT_INPUT, 'Fuzzy socks');
-        await expect(guest.getByRole('radio', { name: 'Socks' })).toHaveAttribute('aria-checked', 'true');
+        await expect(guest.getByTestId('icon-current')).toHaveText('🧦');
         await guest.click('button:has-text("Add to Pile")');
-        // ...and a vague description can get the right icon from the giver.
+        // ...and a vague description can get the right icon from the giver, from any emoji there is.
         await host.fill(GIFT_INPUT, 'a thing');
-        await expect(host.getByRole('radio', { name: 'Keep it a mystery' })).toHaveAttribute('aria-checked', 'true');
-        await host.getByRole('radio', { name: 'Video game' }).click();
+        await expect(host.getByTestId('icon-current')).toHaveText('🎁');
+        await host.getByTestId('icon-change').click();
+        await host.getByTestId('icon-search').fill('sloth');
+        await host.getByRole('radio', { name: /sloth/i }).click();
+        await expect(host.getByTestId('icon-current')).toHaveText('🦥');
         await host.click('button:has-text("Add to Pile")');
 
         await host.getByTestId('start-game').click();
@@ -181,7 +184,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await first.getByRole('button', { name: 'Unwrap', exact: true }).first().click();
         const desc = await other.getByTestId('unwrap-reveal-description').last();
         await expect(desc).not.toHaveText(/^\s*$/);
-        const expected = (await desc.textContent())?.includes('a thing') ? '🎮' : '🧦';
+        const expected = (await desc.textContent())?.includes('a thing') ? '🦥' : '🧦';
         await expect(other.getByTestId('unwrap-reveal-emoji').last()).toHaveText(expected);
     } finally {
         await hostCtx.close();
