@@ -717,11 +717,11 @@ describe('drop-out recovery (server)', () => {
         const bob = await open(stub, 'Bob');
         host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: '  Ukulele ' }));
         await wait(80);
-        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1)).toEqual({ type: 'ICON_SUGGESTION', description: '  Ukulele ', icon: '🎸' });
+        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1)).toEqual({ type: 'ICON_SUGGESTION', description: '  Ukulele ', icons: ['🎸'] });
         expect(bob.msgs.some(m => m.type === 'ICON_SUGGESTION')).toBe(false);
         host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: 'qwzx flarb' }));
         await wait(80);
-        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1).icon).toBeNull(); // no Workers AI in tests
+        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1).icons).toEqual([]); // no Workers AI in tests
         // Paced like a person typing (a burst would hit the general flood limit first).
         for (let i = 0; i < 30; i++) {
             bob.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: `nonsense ${i}` }));

@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
-import { suggestIconWithAi } from "./iconSuggest";
+import { suggestIconsWithAi } from "./iconSuggest";
 import { aiIconKey } from "../shared/aiIcon";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
@@ -115,7 +115,7 @@ export class GameState extends DurableObject<Env> {
     lastPresenceKey = "";
     vote: VoteState | null = null;
     /** AI icon suggestions: answers so far (by description), and how many each player has asked for. */
-    aiIconCache = new Map<string, string | null>();
+    aiIconCache = new Map<string, string[]>();
     aiIconAsks = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
@@ -963,15 +963,15 @@ export class GameState extends DurableObject<Env> {
                         const description = typeof action.description === "string" ? action.description.slice(0, 200) : "";
                         const key = aiIconKey(description);
                         if (!key) return;
-                        let icon = this.aiIconCache.get(key);
-                        if (icon === undefined) {
+                        let icons = this.aiIconCache.get(key);
+                        if (icons === undefined) {
                             const asks = this.aiIconAsks.get(playerId) ?? 0;
                             if (asks >= 25) return;
                             this.aiIconAsks.set(playerId, asks + 1);
-                            icon = await suggestIconWithAi(this.env, description);
-                            this.aiIconCache.set(key, icon);
+                            icons = await suggestIconsWithAi(this.env, description);
+                            this.aiIconCache.set(key, icons);
                         }
-                        this.send(ws, { type: "ICON_SUGGESTION", description, icon });
+                        this.send(ws, { type: "ICON_SUGGESTION", description, icons });
                     }
                     return;
                 case "LEAVE_LOBBY":

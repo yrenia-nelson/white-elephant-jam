@@ -1,6 +1,6 @@
 /**
  * Asking a model for a gift icon when our rules and the emoji-name search found nothing. The answer is
- * only a suggestion the giver can take or leave, and it must pass `sanitizeGiftIcon` (one emoji).
+ * a best-effort default the giver can change, and every emoji must pass `sanitizeGiftIcon`.
  */
 import { sanitizeGiftIcon } from "./giftIcons";
 
@@ -16,29 +16,28 @@ export function aiIconUserMessage(description: string): string {
     return `Gift description: ${description.trim().slice(0, 200)}`;
 }
 
-/** v2: tighter rules plus worked examples (none of them reused in the scored test set). Unsure means 🎁. */
+/** v2: tighter rules plus worked examples. Best first, then a few alternatives for the giver. */
 export const AI_ICON_SYSTEM_PROMPT_V2 = [
-    "You choose the single emoji that will represent a gift in a white elephant gift exchange.",
+    "You choose emoji to represent a gift in a white elephant gift exchange.",
     "Rules:",
     "1. Show the gift itself: the main object named in the description (usually the last noun: a \"dog bed\" is a bed for a dog).",
-    "2. If no emoji exists for that exact object, you may use one people would instantly connect to it, such as what it makes or holds.",
+    "2. If no emoji exists for that exact object, use the ones people would most readily connect to it, such as what it makes, holds or is used for.",
     "3. Never use an emoji of a different object that merely looks similar.",
-    "4. If you aren't confident, or the description doesn't name an actual thing (a teaser, a joke, \"it's a surprise\"), answer 🎁. A plain gift box is always better than a wrong picture.",
-    "Reply with exactly one emoji and nothing else.",
+    "4. If the description doesn't name an actual thing (a teaser, a joke, \"it's a surprise\"), answer only 🎁.",
+    "Reply with up to 4 emoji, best first, separated by spaces, and nothing else.",
 ].join("\n");
 
 /** Worked examples, as earlier turns of the conversation. */
-export const AI_ICON_EXAMPLES: Array<[description: string, icon: string]> = [
-    ["ukulele", "🎸"],
-    ["electric toothbrush", "🪥"],
-    ["sourdough starter kit", "🍞"],
-    ["hot air balloon ride voucher", "🎈"],
-    ["tarot card deck", "🃏"],
+export const AI_ICON_EXAMPLES: Array<[description: string, icons: string]> = [
+    ["ukulele", "🎸 🎶 🌺"],
+    ["electric toothbrush", "🪥 🦷"],
+    ["sourdough starter kit", "🍞 🥖 🫙"],
+    ["hot air balloon ride voucher", "🎈 🎟️ ☁️"],
+    ["tarot card deck", "🃏 🔮 ✨"],
     ["you'll love it trust me", "🎁"],
-    ["fancy dog bed", "🐕"],
-    ["pasta machine", "🍝"],
-    ["walkie talkies", "📻"],
-    ["dehumidifier", "🎁"],
+    ["fancy dog bed", "🐕 🛏️ 🐾"],
+    ["pasta machine", "🍝 🍜"],
+    ["walkie talkies", "📻 📡"],
 ];
 
 export type AiIconMessage = { role: "system" | "user" | "assistant"; content: string };
@@ -61,46 +60,17 @@ export function aiIconMessages(description: string, version: 1 | 2 = 2): AiIconM
     ];
 }
 
-/**
- * Second opinion: models rarely admit they're unsure when picking, but are decent at judging a pick.
- * A "no" turns the suggestion into 🎁 (no suggestion), since a gift box beats a wrong picture.
- */
-export const AI_ICON_CHECK_PROMPT = [
-    "You check emoji chosen to represent gifts.",
-    "Answer yes if someone seeing the emoji would connect it to the gift: the object itself, a close relative, or what it makes, holds or is for.",
-    "Answer no if the emoji is a different object that only looks or sounds similar, or has nothing to do with the gift.",
-    "Reply with only yes or no.",
-].join(" ");
-
-/** Worked checks (none of them in the scored test set). */
-const CHECK_EXAMPLES: Array<[description: string, icon: string, verdict: "yes" | "no"]> = [
-    ["waffle iron", "🧇", "yes"],
-    ["ukulele", "🎸", "yes"],
-    ["fancy dog bed", "🐕", "yes"],
-    ["car vacuum", "🚗", "no"],
-    ["hammock", "🌴", "no"],
-    ["space heater", "🧯", "no"],
-    ["pasta machine", "🍝", "yes"],
-];
-
-const checkMessage = (description: string, icon: string) => `Gift: ${description.trim().slice(0, 200)}\nEmoji: ${icon}`;
-
-export function aiIconCheckMessages(description: string, icon: string): AiIconMessage[] {
-    return [
-        { role: "system", content: AI_ICON_CHECK_PROMPT },
-        ...CHECK_EXAMPLES.flatMap(([d, e, v]): AiIconMessage[] => [
-            { role: "user", content: checkMessage(d, e) },
-            { role: "assistant", content: v },
-        ]),
-        { role: "user", content: checkMessage(description, icon) },
-    ];
-}
-
-/** The first emoji in a model's reply, if it's a valid single emoji (models sometimes add words). */
-export function parseAiIcon(reply: string): string | null {
-    const first = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(reply.trim())][0]?.segment ?? "";
-    const icon = sanitizeGiftIcon(first);
-    return icon || null;
+/** The emoji in a model's reply, best first: valid single emoji only, no repeats (models sometimes add words). */
+export function parseAiIcons(reply: string, max = 4): string[] {
+    const out: string[] = [];
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(reply.trim())) {
+        const icon = sanitizeGiftIcon(segment);
+        // "🍞" and "🍞️" (with the emoji-style marker) are the same picture.
+        const bare = (e: string) => e.replace(/\uFE0F/g, "");
+        if (icon && !out.some(o => bare(o) === bare(icon))) out.push(icon);
+        if (out.length >= max) break;
+    }
+    return out;
 }
 
 /** Normalized key for caching and the recorded answers. */

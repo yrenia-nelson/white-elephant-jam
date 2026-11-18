@@ -39,22 +39,22 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         if (open) searchRef.current?.focus({ preventScroll: true });
     }, [open]);
 
-    const aiSuggestionFor = (d: string) => {
-        const icon = aiIcons[aiIconKey(d)];
-        return icon && icon !== MYSTERY_ICON ? icon : undefined;
-    };
     const labelOf = (emoji: string) => curatedLabel(emoji) ?? index?.find(e => e.emoji === emoji)?.label ?? "";
-    const guess = guessGiftIcon(description);
+    const ruleGuess = guessGiftIcon(description);
+    const nameMatches = index ? emojiForDescription(index, description) : [];
+    // Nothing from our rules or the emoji names: ask the model (once the giver stops typing).
+    const needsAi = ruleGuess === MYSTERY_ICON && !!index && nameMatches.length === 0 && description.trim().length >= 4;
+    const aiChoices = needsAi ? (aiIcons[aiIconKey(description)] ?? []).filter(e => e !== MYSTERY_ICON) : [];
+    // Best effort: our rule, else the emoji names, else the model's first pick, else the plain gift box.
+    const guess = ruleGuess !== MYSTERY_ICON ? ruleGuess : nameMatches[0] ?? aiChoices[0] ?? MYSTERY_ICON;
+    const guessByAi = guess !== MYSTERY_ICON && guess === aiChoices[0];
     const selected = value || guess;
     const suggestions = [...new Set([
+        ...aiChoices,
         ...suggestGiftIcons(description),
-        ...(index ? emojiForDescription(index, description) : []),
-        ...(aiSuggestionFor(description) ? [aiSuggestionFor(description)!] : []),
+        ...nameMatches,
     ])].filter(e => e !== selected).slice(0, 5);
     const typedEmoji = isSingleEmoji(query) ? query.trim() : null;
-    // Nothing from our rules or the emoji names: ask the model (once the giver stops typing).
-    const nameMatch = index ? emojiForDescription(index, description, 1)[0] : undefined;
-    const needsAi = !value && guess === MYSTERY_ICON && !!index && !nameMatch && description.trim().length >= 4;
     const requestRef = useRef(requestAiIcon);
     useEffect(() => {
         requestRef.current = requestAiIcon;
@@ -64,13 +64,22 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         const t = window.setTimeout(() => requestRef.current(description), 900);
         return () => window.clearTimeout(t);
     }, [needsAi, description]);
-    const aiIcon = aiIcons[aiIconKey(description)];
-    const aiSuggestion = needsAi && aiIcon && aiIcon !== MYSTERY_ICON ? aiIcon : undefined;
+    // The guess is worked out here, so hand it to the form: the gift is saved with what the giver saw.
+    // Once the giver picks one themselves, it stays (until the form is cleared for the next gift).
+    const [ownPick, setOwnPick] = useState(false);
+    const cleared = !description.trim() && !value;
+    if (ownPick && cleared) setOwnPick(false);
+    useEffect(() => {
+        if (ownPick) return;
+        const next = guess === ruleGuess ? "" : guess; // "" already means the rule's guess
+        if (next !== value) onChange(next);
+    }, [ownPick, guess, ruleGuess, value, onChange]);
     const results = query.trim() && index ? searchEmoji(index, query).map(e => e.emoji) : null;
     const hasText = description.trim().length > 0;
 
     const pick = (emoji: string) => {
-        onChange(emoji === guess && !value ? "" : emoji);
+        setOwnPick(true);
+        onChange(emoji === ruleGuess && guess === ruleGuess ? "" : emoji);
         setOpen(false);
         setQuery("");
     };
@@ -115,21 +124,9 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-1 text-xs text-gray-500">
                     <span>
                         <span className="font-semibold text-gray-700">{labelOf(selected) || "Your icon"}</span>
-                        {!value ? " · our guess" : ""} · shown when it's opened
+                        {ownPick ? "" : guessByAi ? " · ✨ AI guess" : " · our guess"} · shown when it's opened
                     </span>
-                    {aiSuggestion && (
-                        <button
-                            type="button"
-                            data-testid="icon-ai-suggestion"
-                            disabled={disabled}
-                            onClick={() => pick(aiSuggestion)}
-                            title="Suggested by AI from your description"
-                            className="inline-flex items-center gap-1 rounded-lg border border-festive-gold/50 bg-white px-2 py-0.5 font-bold text-gray-700 hover:bg-festive-gold/10"
-                        >
-                            ✨ Use {aiSuggestion}?
-                        </button>
-                    )}
-                    {!aiSuggestion && suggestions.length > 0 && (
+                    {suggestions.length > 0 && (
                         <span className="flex items-center gap-0.5" data-testid="icon-suggestions">
                             <span className="text-gray-400">or</span>
                             {suggestions.slice(0, 3).map(e => iconButton(e, "sm"))}

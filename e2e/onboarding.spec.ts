@@ -192,16 +192,19 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
     }
 });
 
-test('when nothing else matches, an AI suggestion is offered for the gift icon (giver decides)', async ({ page }) => {
+test('when nothing else matches, the AI\'s best guess becomes the default icon, and the giver can change it', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
     await page.click('button:has-text("Create New Game")');
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
     await page.fill(GIFT_INPUT, 'ukulele'); // no rule and no emoji named for it
-    const ai = page.getByTestId('icon-ai-suggestion');
-    await expect(ai).toHaveText(/Use 🎸\?/, { timeout: 8000 });
-    await expect(page.getByTestId('icon-current')).toHaveText('🎁'); // only a suggestion
-    await ai.click();
-    await expect(page.getByTestId('icon-current')).toHaveText('🎸');
+    await expect(page.getByTestId('icon-current')).toHaveText('🎸', { timeout: 8000 });
+    await expect(page.getByText('AI guess')).toBeVisible();
+    // The giver's own pick sticks, even the plain gift box.
+    await page.getByTestId('icon-change').click();
+    await page.getByTestId('icon-panel').getByRole('radio', { name: /mystery/i }).first().click();
+    await expect(page.getByTestId('icon-current')).toHaveText('🎁');
+    await page.click('button:has-text("Add to Pile")');
+    await expect(page.getByTestId('icon-current')).toHaveText('🎁');
 });
 

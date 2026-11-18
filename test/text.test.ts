@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { displayGiftText, giftNameFromLink, nameInitial } from '../shared/text';
 import { guessGiftIcon, sanitizeGiftIcon } from '../shared/giftIcons';
-import { parseAiIcon } from '../shared/aiIcon';
+import { parseAiIcons } from '../shared/aiIcon';
 import recorded from '../worker/aiIconRecorded.json';
 
 describe('gift text people actually type', () => {
@@ -39,11 +39,13 @@ describe('gift text people actually type', () => {
         for (const bad of ['<script>', 'abc', '🦥🦥', '1', '', '🦥 sloth', 42, null]) expect(sanitizeGiftIcon(bad)).toBe('');
     });
 
-    it('takes one emoji from a model reply, and every recorded answer is a valid icon', () => {
-        expect(parseAiIcon('🎸')).toBe('🎸');
-        expect(parseAiIcon(' 🎸 guitar')).toBe('🎸');
-        expect(parseAiIcon('Guitar')).toBeNull();
-        expect(parseAiIcon('')).toBeNull();
+    it('takes the emoji from a model reply, best first, and every recorded answer is a valid icon', () => {
+        expect(parseAiIcons('🎸')).toEqual(['🎸']);
+        expect(parseAiIcons(' 🎸 🎶 guitar 🎸')).toEqual(['🎸', '🎶']);
+        expect(parseAiIcons('🎸 🎶 🌺 🪕 🎵', 4)).toHaveLength(4);
+        expect(parseAiIcons('🍞 🍞\uFE0F 🍴')).toEqual(['🍞', '🍴']);
+        expect(parseAiIcons('Guitar')).toEqual([]);
+        expect(parseAiIcons('')).toEqual([]);
         for (const [description, icon] of Object.entries(recorded as Record<string, string>)) {
             expect(sanitizeGiftIcon(icon), description).toBe(icon);
         }

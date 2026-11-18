@@ -31,7 +31,8 @@ interface GameContextType {
     requestSeatLink: (targetPlayerId: string, regenerate?: boolean) => void;
     clearSeatLink: () => void;
     /** AI icon suggestions received so far, by normalized description (null: the model had no idea). */
-    aiIcons: Record<string, string | null>;
+    /** AI icon suggestions by description key, best first. */
+    aiIcons: Record<string, string[]>;
     requestAiIcon: (description: string) => void;
 }
 
@@ -121,7 +122,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const joinIntentRef = useRef<"create" | "join">("join");
     const localPlayerIdRef = useRef<string | null>(null);
     const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
-    const [aiIcons, setAiIcons] = useState<Record<string, string | null>>({});
+    const [aiIcons, setAiIcons] = useState<Record<string, string[]>>({});
     const aiIconAskedRef = useRef(new Set<string>());
     const pendingStartDemoRef = useRef(false);
     const reconnectTimerRef = useRef<number | null>(null);
@@ -337,7 +338,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                 } else if (data.type === "ICON_SUGGESTION") {
-                    setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.icon ?? null }));
+                    setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: Array.isArray(data.icons) ? data.icons : [] }));
                 } else if (data.type === "SEAT_LINK") {
                     if (data.playerId === localPlayerIdRef.current && gameIdRef.current) {
                         // We made ourselves a new link: this device keeps working with the new secret.
