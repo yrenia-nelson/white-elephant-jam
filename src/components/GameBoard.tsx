@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
-import { nameInitial } from '../../shared/text';
 import { GiftCard } from './GiftCard';
 import { TableView, type StealCheck } from './TableView';
+import { PersonAvatar } from './PersonAvatar';
+import { playerColor } from './playerColor';
 import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
@@ -605,9 +606,9 @@ export const GameBoard = () => {
                                                     initial={{ scale: 0, rotate: -90 }}
                                                     animate={{ scale: 1, rotate: 0 }}
                                                     transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                                                    className="w-6 h-6 rounded-full bg-festive-green text-[10px] font-bold text-white flex items-center justify-center"
+                                                    className="w-6 h-6"
                                                 >
-                                                    {nameInitial(owner?.name)}
+                                                    <PersonAvatar color={playerColor(gameState.players.findIndex(p => p.id === owner?.id))} className="w-6 h-6 rounded-full" />
                                                 </motion.div>
                                                 <span
                                                     data-testid="opened-owner-name"

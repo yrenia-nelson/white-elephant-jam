@@ -5,6 +5,8 @@ import type { GameState, Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, WRAP_SIZES } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { WrappedGiftArt } from './GiftArt';
+import { PersonAvatar } from './PersonAvatar';
+import { playerColor } from './playerColor';
 import { SIZE_SCALE, giftEmoji, type GiftLook } from './giftLook';
 
 export type StealCheck = { can: boolean; why: string };
@@ -26,8 +28,6 @@ type Props = {
 /** The table, in % of the scene: an octagon seen at an angle. */
 const TABLE = { cx: 50, cy: 50, rx: 36, ry: 32 };
 const GOLDEN_ANGLE = 2.39996;
-/** Each player's color around the table. */
-const SEAT_COLORS = ["#d42426", "#1d4e89", "#165b33", "#6b2d8f", "#c25e1c", "#0f7c80", "#b8336a", "#4b5563"];
 
 /** Wrapped gifts heaped in the middle of the table: small ones on top, so the heap reads as a mound. */
 function pileLayout(gifts: Gift[]) {
@@ -64,8 +64,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const cos = Math.cos(angle), sin = Math.sin(angle);
         return {
             player: gameState.players.find(p => p.id === id),
-            chip: { x: TABLE.cx + cos * TABLE.rx * 1.1, y: TABLE.cy + sin * TABLE.ry * 1.36 },
-            spot: { x: TABLE.cx + cos * TABLE.rx * 0.8, y: TABLE.cy + sin * TABLE.ry * 0.74 },
+            chip: { x: TABLE.cx + cos * TABLE.rx * 1.1, y: TABLE.cy + sin * TABLE.ry * 1.24 },
+            spot: { x: TABLE.cx + cos * TABLE.rx * 0.74, y: TABLE.cy + sin * TABLE.ry * 0.64 },
         };
     });
     const pile = pileLayout(gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId));
@@ -103,10 +103,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </svg>
 
                     {/* Seats around the table */}
-                    {seats.map(({ player, chip }, k) => {
+                    {seats.map(({ player, chip }) => {
                         if (!player) return null;
                         const active = player.id === gameState.activePlayerId;
-                        const color = SEAT_COLORS[(order.indexOf(player.id) + SEAT_COLORS.length) % SEAT_COLORS.length] ?? SEAT_COLORS[k % SEAT_COLORS.length];
+                        const color = playerColor(gameState.players.findIndex(p => p.id === player.id));
                         return (
                             <div
                                 key={player.id}
@@ -118,10 +118,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 <motion.span
                                     animate={active ? { y: [0, -4, 0] } : { y: 0 }}
                                     transition={active ? { duration: 1.1, repeat: Infinity, ease: "easeInOut" } : {}}
-                                    className={`${dense ? "w-6 h-6 text-[10px]" : "w-8 h-8 sm:w-10 sm:h-10 text-sm"} rounded-xl flex items-center justify-center font-black text-white border-2 shadow-lg ${active ? "border-festive-gold ring-4 ring-festive-gold/50" : "border-white/80"}`}
-                                    style={{ background: color, boxShadow: active ? "0 0 18px 4px rgba(248,178,41,0.6)" : undefined }}
+                                    className={`block leading-none rounded-xl border-2 shadow-lg overflow-hidden ${active ? "border-festive-gold ring-4 ring-festive-gold/50" : "border-white/80"}`}
+                                    style={{ boxShadow: active ? "0 0 18px 4px rgba(248,178,41,0.6)" : undefined }}
+                                    title={player.name}
                                 >
-                                    {player.name.slice(0, 1).toUpperCase()}
+                                    <PersonAvatar color={color} className={`${dense ? "w-6 h-6" : "w-8 h-8 sm:w-10 sm:h-10"} rounded-[10px] block`} />
                                 </motion.span>
                                 {!dense && (
                                     <span className={`mt-1 rounded-full px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold max-w-[5.5rem] truncate ${active ? "bg-festive-gold text-gray-900" : "bg-black/45 text-white"}`}>
