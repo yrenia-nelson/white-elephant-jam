@@ -11,6 +11,8 @@
     "run_worker_first": ["/ws/*", "/health"]
   },
   // Workers Logs: console output from the Worker and Durable Objects, searchable in the dashboard.
+  // Workers AI: suggests a gift icon when our own rules can't (see worker/iconSuggest.ts).
+  "ai": { "binding": "AI" },
   "observability": {
     "enabled": true
   },

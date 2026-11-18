@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
+import { suggestIconWithAi } from "./iconSuggest";
+import { aiIconKey } from "../shared/aiIcon";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
@@ -112,6 +114,9 @@ export class GameState extends DurableObject<Env> {
     /** Who looked present at the last broadcast, so the alarm only re-broadcasts when it changes. */
     lastPresenceKey = "";
     vote: VoteState | null = null;
+    /** AI icon suggestions: answers so far (by description), and how many each player has asked for. */
+    aiIconCache = new Map<string, string | null>();
+    aiIconAsks = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
@@ -733,6 +738,7 @@ export class GameState extends DurableObject<Env> {
                 "SEAT_LINK",
                 "ADD_SEAT",
                 "LEAVE_LOBBY",
+                "SUGGEST_ICON",
                 "SET_DETAILS",
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
@@ -950,6 +956,24 @@ export class GameState extends DurableObject<Env> {
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
                     }
                     break;
+                case "SUGGEST_ICON":
+                    if (playerId) {
+                        // Only while gifts are being added; capped per player so it can't run up a bill.
+                        if (this.game.status !== "LOBBY" && this.game.status !== "PLAYING") return;
+                        const description = typeof action.description === "string" ? action.description.slice(0, 200) : "";
+                        const key = aiIconKey(description);
+                        if (!key) return;
+                        let icon = this.aiIconCache.get(key);
+                        if (icon === undefined) {
+                            const asks = this.aiIconAsks.get(playerId) ?? 0;
+                            if (asks >= 25) return;
+                            this.aiIconAsks.set(playerId, asks + 1);
+                            icon = await suggestIconWithAi(this.env, description);
+                            this.aiIconCache.set(key, icon);
+                        }
+                        this.send(ws, { type: "ICON_SUGGESTION", description, icon });
+                    }
+                    return;
                 case "LEAVE_LOBBY":
                     if (playerId && this.game.status === "LOBBY" && playerId !== this.game.adminId) {
                         this.game.leaveLobby(playerId);

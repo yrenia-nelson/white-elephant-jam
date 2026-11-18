@@ -710,4 +710,24 @@ describe('drop-out recovery (server)', () => {
         s = latest(host.msgs);
         expect(s.players.some((p: any) => p.id === host.id)).toBe(true);
     });
+
+    it('AI icon suggestions: recorded answers come back to the asker only, unknown ones are null, and asks are capped', { timeout: 20000 }, async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('ai-icons'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: '  Ukulele ' }));
+        await wait(80);
+        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1)).toEqual({ type: 'ICON_SUGGESTION', description: '  Ukulele ', icon: '🎸' });
+        expect(bob.msgs.some(m => m.type === 'ICON_SUGGESTION')).toBe(false);
+        host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: 'qwzx flarb' }));
+        await wait(80);
+        expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1).icon).toBeNull(); // no Workers AI in tests
+        // Paced like a person typing (a burst would hit the general flood limit first).
+        for (let i = 0; i < 30; i++) {
+            bob.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: `nonsense ${i}` }));
+            await wait(220);
+        }
+        await wait(200);
+        expect(bob.msgs.filter(m => m.type === 'ICON_SUGGESTION')).toHaveLength(25);
+    });
 });

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
+import { aiIconKey } from '../../shared/aiIcon';
 import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
@@ -29,6 +30,9 @@ interface GameContextType {
     seatLink: { playerId: string; url: string } | null;
     requestSeatLink: (targetPlayerId: string, regenerate?: boolean) => void;
     clearSeatLink: () => void;
+    /** AI icon suggestions received so far, by normalized description (null: the model had no idea). */
+    aiIcons: Record<string, string | null>;
+    requestAiIcon: (description: string) => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -117,6 +121,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const joinIntentRef = useRef<"create" | "join">("join");
     const localPlayerIdRef = useRef<string | null>(null);
     const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
+    const [aiIcons, setAiIcons] = useState<Record<string, string | null>>({});
+    const aiIconAskedRef = useRef(new Set<string>());
     const pendingStartDemoRef = useRef(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
@@ -330,6 +336,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "ICON_SUGGESTION") {
+                    setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.icon ?? null }));
                 } else if (data.type === "SEAT_LINK") {
                     if (data.playerId === localPlayerIdRef.current && gameIdRef.current) {
                         // We made ourselves a new link: this device keeps working with the new secret.
@@ -544,6 +552,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "SEAT_LINK", targetPlayerId, regenerate });
     };
     const clearSeatLink = () => setSeatLink(null);
+    const requestAiIcon = (description: string) => {
+        const key = aiIconKey(description);
+        if (!key || aiIconAskedRef.current.has(key)) return;
+        aiIconAskedRef.current.add(key);
+        sendAction({ type: "SUGGEST_ICON", description });
+    };
 
     const playerId = localPlayerId;
     const myPlayer = gameState?.players.find(p => p.id === playerId);
@@ -551,7 +565,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon }}>
             {children}
         </GameContext.Provider>
     );

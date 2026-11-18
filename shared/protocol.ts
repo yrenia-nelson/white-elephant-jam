@@ -178,6 +178,8 @@ export type ServerMessage =
     | { type: "JOINED"; playerId: string; playerToken: string; name: string }
     /** A player's personal link token (the secret that is their identity in this game). */
     | { type: "SEAT_LINK"; playerId: string; token: string }
+    /** A model's icon suggestion for a gift description (null: no idea). Sent only to whoever asked. */
+    | { type: "ICON_SUGGESTION"; description: string; icon: string | null }
     | { type: "ERROR"; message: string }
     | { type: "PONG" };
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */

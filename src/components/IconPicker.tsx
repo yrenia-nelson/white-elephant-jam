@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Search, X } from 'lucide-react';
 import { GIFT_ICONS, MYSTERY_ICON, guessGiftIcon, suggestGiftIcons } from '../../shared/giftIcons';
 import { emojiForDescription, isSingleEmoji, loadEmojiIndex, searchEmoji, type EmojiEntry } from './emojiIndex';
+import { useGame } from '../context/GameContext';
+import { aiIconKey } from '../../shared/aiIcon';
 
 const curatedLabel = (emoji: string) => GIFT_ICONS.find(([e]) => e === emoji)?.[1];
 
@@ -20,6 +22,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     /** The description input, laid out next to the icon button. */
     children: ReactNode;
 }) => {
+    const { aiIcons, requestAiIcon } = useGame();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const searchRef = useRef<HTMLInputElement>(null);
@@ -36,14 +39,33 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         if (open) searchRef.current?.focus({ preventScroll: true });
     }, [open]);
 
+    const aiSuggestionFor = (d: string) => {
+        const icon = aiIcons[aiIconKey(d)];
+        return icon && icon !== MYSTERY_ICON ? icon : undefined;
+    };
     const labelOf = (emoji: string) => curatedLabel(emoji) ?? index?.find(e => e.emoji === emoji)?.label ?? "";
     const guess = guessGiftIcon(description);
     const selected = value || guess;
     const suggestions = [...new Set([
         ...suggestGiftIcons(description),
         ...(index ? emojiForDescription(index, description) : []),
+        ...(aiSuggestionFor(description) ? [aiSuggestionFor(description)!] : []),
     ])].filter(e => e !== selected).slice(0, 5);
     const typedEmoji = isSingleEmoji(query) ? query.trim() : null;
+    // Nothing from our rules or the emoji names: ask the model (once the giver stops typing).
+    const nameMatch = index ? emojiForDescription(index, description, 1)[0] : undefined;
+    const needsAi = !value && guess === MYSTERY_ICON && !!index && !nameMatch && description.trim().length >= 4;
+    const requestRef = useRef(requestAiIcon);
+    useEffect(() => {
+        requestRef.current = requestAiIcon;
+    });
+    useEffect(() => {
+        if (!needsAi) return;
+        const t = window.setTimeout(() => requestRef.current(description), 900);
+        return () => window.clearTimeout(t);
+    }, [needsAi, description]);
+    const aiIcon = aiIcons[aiIconKey(description)];
+    const aiSuggestion = needsAi && aiIcon && aiIcon !== MYSTERY_ICON ? aiIcon : undefined;
     const results = query.trim() && index ? searchEmoji(index, query).map(e => e.emoji) : null;
     const hasText = description.trim().length > 0;
 
@@ -95,7 +117,19 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                         <span className="font-semibold text-gray-700">{labelOf(selected) || "Your icon"}</span>
                         {!value ? " · our guess" : ""} · shown when it's opened
                     </span>
-                    {suggestions.length > 0 && (
+                    {aiSuggestion && (
+                        <button
+                            type="button"
+                            data-testid="icon-ai-suggestion"
+                            disabled={disabled}
+                            onClick={() => pick(aiSuggestion)}
+                            title="Suggested by AI from your description"
+                            className="inline-flex items-center gap-1 rounded-lg border border-festive-gold/50 bg-white px-2 py-0.5 font-bold text-gray-700 hover:bg-festive-gold/10"
+                        >
+                            ✨ Use {aiSuggestion}?
+                        </button>
+                    )}
+                    {!aiSuggestion && suggestions.length > 0 && (
                         <span className="flex items-center gap-0.5" data-testid="icon-suggestions">
                             <span className="text-gray-400">or</span>
                             {suggestions.slice(0, 3).map(e => iconButton(e, "sm"))}

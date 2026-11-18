@@ -191,3 +191,17 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await guestCtx.close();
     }
 });
+
+test('when nothing else matches, an AI suggestion is offered for the gift icon (giver decides)', async ({ page }) => {
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    await page.fill(GIFT_INPUT, 'ukulele'); // no rule and no emoji named for it
+    const ai = page.getByTestId('icon-ai-suggestion');
+    await expect(ai).toHaveText(/Use 🎸\?/, { timeout: 8000 });
+    await expect(page.getByTestId('icon-current')).toHaveText('🎁'); // only a suggestion
+    await ai.click();
+    await expect(page.getByTestId('icon-current')).toHaveText('🎸');
+});
+
