@@ -16,6 +16,49 @@ export function aiIconUserMessage(description: string): string {
     return `Gift description: ${description.trim().slice(0, 200)}`;
 }
 
+/** v2: tighter rules plus worked examples (none of them reused in the scored test set). */
+export const AI_ICON_SYSTEM_PROMPT_V2 = [
+    "You choose the single emoji that will represent a gift in a white elephant gift exchange.",
+    "Rules:",
+    "1. Show the gift itself: the main object named in the description (usually the last noun: a \"dog bed\" is a bed for a dog).",
+    "2. If no emoji exists for that exact object, use the emoji people would most readily connect to it, such as what it makes, holds or is used for.",
+    "3. Never use an emoji of a different object that merely looks similar.",
+    "4. If the description doesn't name any actual thing (it's a teaser, a joke, or just says it's a surprise), answer 🎁.",
+    "Reply with exactly one emoji and nothing else.",
+].join("\n");
+
+/** Worked examples, as earlier turns of the conversation. */
+export const AI_ICON_EXAMPLES: Array<[description: string, icon: string]> = [
+    ["ukulele", "🎸"],
+    ["electric toothbrush", "🪥"],
+    ["sourdough starter kit", "🍞"],
+    ["hot air balloon ride voucher", "🎈"],
+    ["you'll love it trust me", "🎁"],
+    ["tarot card deck", "🃏"],
+    ["fancy dog bed", "🐕"],
+    ["something useful for winter", "🎁"],
+];
+
+export type AiIconMessage = { role: "system" | "user" | "assistant"; content: string };
+
+/** The full conversation sent to the model for one description. */
+export function aiIconMessages(description: string, version: 1 | 2 = 2): AiIconMessage[] {
+    if (version === 1) {
+        return [
+            { role: "system", content: AI_ICON_SYSTEM_PROMPT },
+            { role: "user", content: aiIconUserMessage(description) },
+        ];
+    }
+    return [
+        { role: "system", content: AI_ICON_SYSTEM_PROMPT_V2 },
+        ...AI_ICON_EXAMPLES.flatMap(([d, icon]): AiIconMessage[] => [
+            { role: "user", content: aiIconUserMessage(d) },
+            { role: "assistant", content: icon },
+        ]),
+        { role: "user", content: aiIconUserMessage(description) },
+    ];
+}
+
 /** The first emoji in a model's reply, if it's a valid single emoji (models sometimes add words). */
 export function parseAiIcon(reply: string): string | null {
     const first = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(reply.trim())][0]?.segment ?? "";
