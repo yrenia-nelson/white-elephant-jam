@@ -1,5 +1,6 @@
 import { PaperStrip, WrappedGiftArt } from './GiftArt';
 import { giftEmoji, type GiftLook } from './giftLook';
+import { displayGiftText } from '../../shared/text';
 import { Gift } from '../../shared/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { GiftMoment } from './useGiftMoments';
@@ -66,8 +67,8 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                     </motion.div>
                     <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Opened Gift</p>
-                        <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2 break-words overflow-hidden [display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical]">
-                            {gift.description}
+                        <h4 className="font-display font-bold text-base text-gray-800 leading-tight px-2 break-words [overflow-wrap:anywhere] overflow-hidden [display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical]">
+                            {displayGiftText(gift.description)}
                         </h4>
                     </div>
                     <motion.div

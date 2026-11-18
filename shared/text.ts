@@ -40,3 +40,39 @@ export function sanitizeNotes(raw: unknown): string {
 export function nameInitial(name: string | null | undefined): string {
     return (Array.from((name ?? "").trim())[0] ?? "?").toUpperCase();
 }
+
+/**
+ * People paste product links as their gift ("https://www.amazon.com/Stanley-Quencher-.../dp/B0..").
+ * This turns a link into something readable ("Stanley Quencher FlowState Stainless Insulated"), or
+ * returns null when the text isn't a link.
+ */
+export function giftNameFromLink(raw: string): string | null {
+    const text = raw.trim();
+    // A link anywhere in the text: with a scheme, starting www., or a bare shop domain with a path.
+    const match = text.match(/(https?:\/\/\S+|www\.\S+|\b[a-z0-9-]+\.(?:com|co|net|org|shop|store|ca|co\.uk|io)\/\S*)/i);
+    if (!match) return null;
+    let url: URL;
+    try {
+        url = new URL(/^https?:/i.test(match[1]) ? match[1] : `https://${match[1]}`);
+    } catch {
+        return null;
+    }
+    const host = url.hostname.replace(/^www\./, "");
+    const SHORT_HOSTS: Record<string, string> = { "a.co": "amazon", "amzn.to": "amazon", "amzn.com": "amazon", "tgt.biz": "target", "etsy.me": "etsy" };
+    const site = SHORT_HOSTS[host] ?? host.split(".")[0];
+    const segments = url.pathname.split("/").filter(Boolean).map(seg => decodeURIComponent(seg));
+    // The most word-like part of the path: Amazon puts the product name right before /dp/.
+    const slug = segments
+        .filter(seg => /[a-z].*-.*[a-z]/i.test(seg) && !/^(dp|gp|product|ref=|item|p)$/i.test(seg))
+        .sort((a, b) => b.split("-").length - a.split("-").length)[0];
+    if (slug) {
+        const words = slug.replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 7).join(" ");
+        if (words.length >= 3) return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+    return site ? `Something from ${site.charAt(0).toUpperCase()}${site.slice(1)}` : "A mystery link";
+}
+
+/** How a gift's description is shown: a pasted link becomes a readable name. */
+export function displayGiftText(description: string): string {
+    return giftNameFromLink(description) ?? description;
+}

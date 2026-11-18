@@ -1,4 +1,5 @@
 import { guessGiftIcon } from '../../shared/giftIcons';
+import { displayGiftText } from '../../shared/text';
 
 /** When the lid pops in the unwrap reveal (the shake builds suspense before it). */
 export const REVEAL_POP_MS = 1000;
@@ -59,5 +60,5 @@ export function giftLookIndex(giftIds: string[]): Map<string, number> {
 
 /** The icon to show for an opened gift: the giver's pick, or our guess from the description. */
 export function giftEmoji(gift: { description: string; icon?: string }): string {
-    return gift.icon || guessGiftIcon(gift.description);
+    return gift.icon || guessGiftIcon(displayGiftText(gift.description));
 }

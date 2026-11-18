@@ -4,6 +4,7 @@ import type { Gift } from '../../shared/protocol';
 import { WrappedGiftArt } from './GiftArt';
 import { REVEAL_POP_MS, REVEAL_TOTAL_MS, giftEmoji, type GiftLook } from './giftLook';
 import { ConfettiBurst } from './fx';
+import { displayGiftText } from '../../shared/text';
 
 /**
  * The unwrapping moment everyone watches: the gift (in its own paper) pops up, shakes, the lid
@@ -92,12 +93,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
                 </motion.p>
                 <motion.p
                     data-testid="unwrap-reveal-description"
-                    className="mt-1 max-w-md font-display font-black text-3xl sm:text-4xl text-white drop-shadow-lg break-words"
+                    className="mt-1 max-w-md font-display font-black text-3xl sm:text-4xl text-white drop-shadow-lg break-words [overflow-wrap:anywhere]"
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={opened ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
                     transition={{ type: "spring", stiffness: 300, damping: 18, delay: opened ? 0.15 : 0 }}
                 >
-                    {opened ? gift.description : " "}
+                    {opened ? displayGiftText(gift.description) : " "}
                 </motion.p>
                 <button
                     type="button"

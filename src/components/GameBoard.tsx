@@ -6,6 +6,7 @@ import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { UnwrapReveal } from './UnwrapReveal';
 import { giftEmoji, giftLookAt, giftLookIndex } from './giftLook';
+import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
 import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
@@ -204,8 +205,8 @@ export const GameBoard = () => {
                             className="mb-6 mx-auto max-w-xl rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-5 py-4"
                         >
                             <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
-                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words">
-                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift)}</span>{myEndGift.description}
+                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words [overflow-wrap:anywhere]">
+                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift)}</span>{displayGiftText(myEndGift.description)}
                             </p>
                         </motion.div>
                     )}
@@ -229,9 +230,9 @@ export const GameBoard = () => {
                                     <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-2xl shrink-0" aria-hidden>
                                         {giftEmoji(g)}
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "Not taken"}</p>
-                                        <p className="font-bold text-gray-800">{g.description}</p>
+                                        <p className="font-bold text-gray-800 [overflow-wrap:anywhere]">{displayGiftText(g.description)}</p>
                                     </div>
                                 </motion.div>
                             );

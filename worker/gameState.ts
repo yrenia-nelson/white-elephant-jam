@@ -732,6 +732,7 @@ export class GameState extends DurableObject<Env> {
                 "UNDO",
                 "SEAT_LINK",
                 "ADD_SEAT",
+                "LEAVE_LOBBY",
                 "SET_DETAILS",
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
@@ -947,6 +948,15 @@ export class GameState extends DurableObject<Env> {
                         }
                         const id = playerId;
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
+                    }
+                    break;
+                case "LEAVE_LOBBY":
+                    if (playerId && this.game.status === "LOBBY" && playerId !== this.game.adminId) {
+                        this.game.leaveLobby(playerId);
+                        this.playerTokens.delete(playerId);
+                        this.reservedSeatIds.delete(playerId);
+                        // Their socket closes right after; nothing more to send it.
+                        this.sessions.delete(playerId);
                     }
                     break;
                 case "ADD_SEAT":

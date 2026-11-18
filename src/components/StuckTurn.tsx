@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useServerClock } from './useServerClock';
+import { displayGiftText } from '../../shared/text';
 import { Hourglass, Vote } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, STALL_PROMPT_MS, type GameState, type MoveOption } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
@@ -122,7 +123,7 @@ function optionLabel(option: MoveOption, gameState: GameState, isFinal: boolean)
     if (option.kind === "keep") return "Keep their gift";
     const gift = gameState.gifts.find(g => g.id === option.giftId);
     const owner = gameState.players.find(p => p.id === gift?.ownerId)?.name ?? "someone";
-    const what = gift?.description ? `"${gift.description}"` : "a gift";
+    const what = gift?.description ? `"${displayGiftText(gift.description)}"` : "a gift";
     return isFinal ? `Swap for ${what} (${owner})` : `Steal ${what} from ${owner}`;
 }
 

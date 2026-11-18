@@ -688,4 +688,26 @@ describe('drop-out recovery (server)', () => {
         const opened = latest((first === host ? bob : host).msgs).gifts.find((g: any) => g.isUnwrapped);
         expect(opened.icon).toBe(first === host ? '😂' : '🥤'); // now everyone sees it
     });
+
+    it('leaving the lobby frees your seat and takes your gift (so a wrong name leaves no ghost); the host keeps theirs', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('leave-lobby'));
+        const host = await open(stub, 'Host');
+        const oops = await open(stub, 'Sam');
+        oops.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'socks' }));
+        await wait(60);
+        oops.ws.send(JSON.stringify({ type: 'LEAVE_LOBBY' }));
+        oops.ws.close();
+        await wait(80);
+        let s = latest(host.msgs);
+        expect(s.players.map((p: any) => p.name)).toEqual(['Host']);
+        expect(s.gifts).toHaveLength(0);
+        expect(s.events.at(-1).message).toBe('Sam left the lobby.');
+        // The name is free again.
+        const kai = await open(stub, 'Sam');
+        expect(kai.id).toBeDefined();
+        host.ws.send(JSON.stringify({ type: 'LEAVE_LOBBY' }));
+        await wait(60);
+        s = latest(host.msgs);
+        expect(s.players.some((p: any) => p.id === host.id)).toBe(true);
+    });
 });

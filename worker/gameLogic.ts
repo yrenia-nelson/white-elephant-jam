@@ -385,6 +385,18 @@ export class GameLogic {
         this.turnOrder.push(id);
     }
 
+    /** A player leaving the lobby takes their seat and gift with them (the host keeps theirs). */
+    leaveLobby(playerId: string) {
+        if (this.status !== "LOBBY" || playerId === this.adminId) return;
+        const player = this.players.get(playerId);
+        if (!player) return;
+        this.coAdminIds.delete(playerId);
+        this.standInIds.delete(playerId);
+        this.players.delete(playerId);
+        this.gifts = this.gifts.filter(g => g.submittedById !== playerId);
+        this.recordEvent("PLAYER_REMOVED", `${player.name} left the lobby.`, playerId);
+    }
+
     /** Lobby only (like kicking someone from a table before it starts): the player and their gift are removed. */
     removePlayer(requesterId: string, targetId: string) {
         if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can remove players");

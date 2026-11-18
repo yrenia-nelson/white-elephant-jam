@@ -11,7 +11,7 @@ import { TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { IconPicker } from './IconPicker';
 import { useLobbySounds } from '../audio/useGameSounds';
-import { sanitizeGiftDescription } from '../../shared/text';
+import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
 
 export const Lobby = () => {
     const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
@@ -99,7 +99,13 @@ export const Lobby = () => {
         if (hasUnsavedGiftText) {
             const ok = window.confirm("Leave this game? Your gift text isn't saved yet.");
             if (!ok) return;
+        } else if (mySubmittedGift && !isAdmin) {
+            const ok = window.confirm("Leave this game? Your gift comes out of the pile too (you can rejoin with the invite link).");
+            if (!ok) return;
         }
+        // Leaving the lobby frees your seat, so a wrong name or a change of plans doesn't leave a
+        // ghost player holding up the start. (The host keeps theirs: it's their game.)
+        if (!isAdmin) sendAction({ type: "LEAVE_LOBBY" });
         leaveGame();
     };
 
@@ -160,6 +166,11 @@ export const Lobby = () => {
             lobbyStatus = "Add your gift to start.";
         } else {
             lobbyStatus = `Waiting on gifts from: ${missingOtherLabel}.`;
+        }
+        // Someone who's offline may never come back: tell the host how to move on.
+        const offlineMissing = missingGiftPlayers.filter(p => p.id !== playerId && !connectedPlayers.has(p.id) && !p.invited);
+        if (canManage && offlineMissing.length > 0) {
+            lobbyStatus += ` ${offlineMissing.length === 1 ? `${offlineMissing[0].name} is offline` : "Some of them are offline"}: not coming? Remove them from the player list, or use Force Start in Host tools.`;
         }
     } else if (!canManage) {
         lobbyStatus = "Ready. Waiting for the host to start...";
@@ -391,8 +402,21 @@ export const Lobby = () => {
                                     Reconnecting... actions are temporarily disabled.
                                 </p>
                             )}
+                            {giftNameFromLink(giftDesc) && (
+                                <div data-testid="link-hint" className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900 space-y-1.5">
+                                    <p>That's a link. Everyone will see it as <span className="font-bold">“{giftNameFromLink(giftDesc)}”</span>. Want to describe it yourself instead?</p>
+                                    <button
+                                        type="button"
+                                        data-testid="link-hint-use"
+                                        className="font-bold underline underline-offset-2"
+                                        onClick={() => setGiftDesc(giftNameFromLink(giftDesc) ?? giftDesc)}
+                                    >
+                                        Use “{giftNameFromLink(giftDesc)}”
+                                    </button>
+                                </div>
+                            )}
                             {(safeGiftDesc || myHasSubmittedGift) && (
-                                <IconPicker description={giftDesc} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled} />
+                                <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled} />
                             )}
                             <div className="grid grid-cols-2 gap-2">
                                 <button
