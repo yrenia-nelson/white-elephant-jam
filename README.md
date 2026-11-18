@@ -78,14 +78,14 @@ audio after the first click or key press on the page.
 The giver picks the icon everyone sees once their gift is opened (any emoji, searchable). It's
 pre-filled from the description by hand-written rules (`shared/giftIcons.ts`), then from emoji named
 after a word in it. Only when both come up empty does the Worker ask **Workers AI**
-(`@cf/meta/llama-3.2-3b-instruct`, the `AI` binding) for one emoji, offered as "✨ Use 🎸?" and never
+(`@cf/meta/llama-3.3-70b-instruct-fp8-fast`, the `AI` binding) for one emoji, offered as "✨ Use 🎸?" and never
 picked automatically. Answers are cached per game and capped at 25 asks per player.
 
 - `worker/aiIconRecorded.json` holds answers recorded from Claude for the same prompt; they're checked
   first and are what local dev and the tests use, since Workers AI needs a Cloudflare login to run
   off Cloudflare.
-- To use the real model locally: `npx wrangler login`, then `CLOUDFLARE_REMOTE_BINDINGS=1 npm run dev`
-  (this can incur Workers AI usage).
+- To use the real model locally: `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN`), then
+  `CLOUDFLARE_REMOTE_BINDINGS=1 npm run dev` (this can incur Workers AI usage).
 
 ## When people drop out
 

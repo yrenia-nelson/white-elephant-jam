@@ -7,8 +7,12 @@
 import { AI_ICON_SYSTEM_PROMPT, aiIconKey, aiIconUserMessage, parseAiIcon } from "../shared/aiIcon";
 import recorded from "./aiIconRecorded.json";
 
-/** Small, fast and cheap: picking one emoji doesn't need more. */
-export const ICON_MODEL = "@cf/meta/llama-3.2-3b-instruct";
+/**
+ * Compared on 12 tricky descriptions through the real binding: Llama 3.2 3B got ~5 right and 3.1 8B
+ * ~8, both ignoring "nothing named -> 🎁"; 3.3 70B got ~10 and follows it (~0.8 s per answer, which is
+ * fine for a suggestion asked after typing stops). Still a fraction of a cent per lookup.
+ */
+export const ICON_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 const RECORDED = recorded as Record<string, string>;
 
