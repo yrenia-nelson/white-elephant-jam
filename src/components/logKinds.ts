@@ -1,15 +1,18 @@
+import type { ComponentType, CSSProperties } from "react";
 import {
-    ArrowLeftRight, Check, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPlus, Vote,
+    Check, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPlus, Vote,
 } from "lucide-react";
 import type { GameEvent, GameEventType } from "../../shared/protocol";
+import { BanditMask } from "./BanditMask";
 
-export type Kind = { icon: typeof Gift; tone: string; move: boolean };
+export type Kind = { icon: ComponentType<{ className?: string; style?: CSSProperties }>; tone: string; move: boolean };
 
 /** Icon, color and whether it's a game move (vs. housekeeping) for each kind of event. */
 export const KINDS: Record<GameEventType, Kind> = {
     UNWRAPPED: { icon: Gift, tone: "text-amber-500 bg-amber-50", move: true },
-    STOLEN: { icon: ArrowLeftRight, tone: "text-festive-red bg-red-50", move: true },
-    SWAPPED: { icon: ArrowLeftRight, tone: "text-festive-red bg-red-50", move: true },
+    // Steals (and the final-turn swap) get a bandit mask: naughtier than arrows.
+    STOLEN: { icon: BanditMask, tone: "text-festive-red bg-red-50", move: true },
+    SWAPPED: { icon: BanditMask, tone: "text-festive-red bg-red-50", move: true },
     PASSED_FINAL: { icon: Check, tone: "text-festive-green bg-green-50", move: true },
     STARTED: { icon: Play, tone: "text-festive-green bg-green-50", move: true },
     FORCE_STARTED: { icon: Play, tone: "text-festive-green bg-green-50", move: true },

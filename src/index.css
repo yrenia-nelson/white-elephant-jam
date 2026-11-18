@@ -20,6 +20,7 @@
     --animate-glow: glow 1.8s ease-in-out infinite;
     --animate-bob: bob 2.6s ease-in-out infinite;
     --animate-shimmer: shimmer 3.5s linear infinite;
+    --animate-twinkle: twinkle 2.2s ease-in-out infinite;
 
     @keyframes bounce-x {
         0%, 100% { transform: translateX(0); }
@@ -39,6 +40,11 @@
     @keyframes bob {
         0%, 100% { transform: translateY(0) rotate(0deg); }
         50% { transform: translateY(-6px) rotate(-3deg); }
+    }
+    /* Opacity and brightness only: the bulbs are positioned with a transform. */
+    @keyframes twinkle {
+        0%, 100% { opacity: 1; filter: brightness(1.1); }
+        50% { opacity: 0.55; filter: brightness(0.8); }
     }
     @keyframes shimmer {
         from { background-position: 0% 50%; }
