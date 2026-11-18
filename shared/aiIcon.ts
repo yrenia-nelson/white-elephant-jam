@@ -33,10 +33,11 @@ export const AI_ICON_EXAMPLES: Array<[description: string, icon: string]> = [
     ["electric toothbrush", "🪥"],
     ["sourdough starter kit", "🍞"],
     ["hot air balloon ride voucher", "🎈"],
-    ["you'll love it trust me", "🎁"],
     ["tarot card deck", "🃏"],
+    ["you'll love it trust me", "🎁"],
     ["fancy dog bed", "🐕"],
-    ["something useful for winter", "🎁"],
+    ["pasta machine", "🍝"],
+    ["walkie talkies", "📻"],
 ];
 
 export type AiIconMessage = { role: "system" | "user" | "assistant"; content: string };

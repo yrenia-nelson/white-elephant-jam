@@ -4,7 +4,7 @@
  * same prompt are checked first: they cost nothing, and they're what local dev and the tests use,
  * since Workers AI needs a Cloudflare login to run off Cloudflare.
  */
-import { AI_ICON_SYSTEM_PROMPT, aiIconKey, aiIconUserMessage, parseAiIcon } from "../shared/aiIcon";
+import { aiIconKey, aiIconMessages, parseAiIcon } from "../shared/aiIcon";
 import recorded from "./aiIconRecorded.json";
 
 /**
@@ -23,11 +23,10 @@ export async function suggestIconWithAi(env: { AI?: Ai }, description: string): 
     if (!env.AI) return null;
     try {
         const result = await env.AI.run(ICON_MODEL, {
-            messages: [
-                { role: "system", content: AI_ICON_SYSTEM_PROMPT },
-                { role: "user", content: aiIconUserMessage(description) },
-            ],
+            messages: aiIconMessages(description),
             max_tokens: 8,
+            // The same description should always get the same suggestion.
+            temperature: 0,
         }) as { response?: string };
         return typeof result?.response === "string" ? parseAiIcon(result.response) : null;
     } catch (e) {
