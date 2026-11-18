@@ -5,7 +5,7 @@ import type { GameState, Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, WRAP_SIZES } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { WrappedGiftArt } from './GiftArt';
-import { giftEmoji, type GiftLook } from './giftLook';
+import { SIZE_SCALE, giftEmoji, type GiftLook } from './giftLook';
 
 export type StealCheck = { can: boolean; why: string };
 
@@ -98,7 +98,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         <div data-testid="table-view" className="space-y-3">
             <LayoutGroup id="table">
                 <div
-                    className="relative w-full aspect-square sm:aspect-[16/10] select-none rounded-3xl overflow-hidden shadow-inner"
+                    className="relative w-full aspect-square sm:aspect-[16/10] select-none rounded-3xl overflow-hidden shadow-inner [--pile:6rem] sm:[--pile:10rem]"
                     style={{ background: "radial-gradient(ellipse at 50% 55%, #6b3a2a 0%, #3a1d2b 55%, #1f1020 100%)" }}
                     onClick={() => setSelectedId(null)}
                 >
@@ -209,8 +209,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             aria-pressed={selectedId === gift.id}
                             onClick={e => { e.stopPropagation(); select(gift.id); }}
                             transition={{ type: "spring", stiffness: 160, damping: 20 }}
-                            className="absolute -translate-x-1/2 -translate-y-[85%] w-24 h-24 sm:w-40 sm:h-40"
-                            style={{ left: `${x}%`, top: `${y}%`, zIndex: 10 + i }}
+                            // Sized to the gift (a pocket gift is a small target), and only its drawn shape takes taps,
+                            // so one gift's see-through corners never cover the gift behind it.
+                            className="absolute -translate-x-1/2 -translate-y-[85%] pointer-events-none [&_svg_*]:[pointer-events:visiblePainted]"
+                            style={{ left: `${x}%`, top: `${y}%`, zIndex: 10 + i, width: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"]})`, height: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"]})` }}
                         >
                             <motion.div
                                 key={shakes[gift.id] ?? 0}
@@ -220,7 +222,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 className="w-full h-full"
                                 style={selectedId === gift.id ? { filter: "drop-shadow(0 0 6px #f8b229) drop-shadow(0 0 14px rgba(248,178,41,0.8))" } : undefined}
                             >
-                                <WrappedGiftArt look={lookOf(gift.id)} wrap={gift.wrap} className="w-full h-full" />
+                                <WrappedGiftArt look={lookOf(gift.id)} wrap={gift.wrap} className="w-full h-full" fit />
                             </motion.div>
                         </motion.button>
                     ))}

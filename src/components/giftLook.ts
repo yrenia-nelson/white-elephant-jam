@@ -1,4 +1,8 @@
 import { guessGiftIcon } from '../../shared/giftIcons';
+import type { WrapSize } from '../../shared/wrap';
+
+/** How big each wrapping size is drawn, relative to a big box. */
+export const SIZE_SCALE: Record<WrapSize, number> = { pocket: 0.55, shoebox: 0.78, big: 1, huge: 1.18 };
 import { displayGiftText } from '../../shared/text';
 
 /** When the lid pops in the unwrap reveal (the shake builds suspense before it). */

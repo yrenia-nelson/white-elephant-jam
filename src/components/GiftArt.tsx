@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import type { GiftLook, PatternKind } from './giftLook';
-import type { VisibleWrap, WrapShape, WrapSize } from '../../shared/wrap';
+import { SIZE_SCALE, type GiftLook, type PatternKind } from './giftLook';
+import type { VisibleWrap, WrapShape } from '../../shared/wrap';
 
 function PatternDef({ id, kind, fg }: { id: string; kind: PatternKind; fg: string }) {
     switch (kind) {
@@ -50,7 +50,6 @@ function PatternDef({ id, kind, fg }: { id: string; kind: PatternKind; fg: strin
 type Pt = [number, number];
 type Ring = { z: number; s: number };
 
-const SIZE_SCALE: Record<WrapSize, number> = { pocket: 0.55, shoebox: 0.78, big: 1, huge: 1.18 };
 /** The floor every gift stands on (in the 100x100 view), so a pocket gift looks small next to a huge one. */
 const FLOOR_Y = 95;
 const COS30 = 0.866;
@@ -97,11 +96,17 @@ function geometry(shape: WrapShape, variant: number): { base: Pt[]; rings: Ring[
  * A wrapped present, drawn chunky and flat-shaded at an angle: its own paper and ribbon, in the shape
  * and size the giver wrapped it in. Without a wrap (nobody's said), a shoebox.
  */
-export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24" }: { look: GiftLook; wrap?: VisibleWrap; className?: string }) => {
+export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = false }: {
+    look: GiftLook;
+    wrap?: VisibleWrap;
+    className?: string;
+    /** Fill the box whatever the size (the caller sizes the box instead, e.g. on the table). */
+    fit?: boolean;
+}) => {
     const uid = useId().replace(/:/g, '');
     const { paper, pattern, variant } = look;
     const shape = wrap?.shape ?? "box";
-    const k = SIZE_SCALE[wrap?.size ?? "shoebox"];
+    const k = fit ? 1 : SIZE_SCALE[wrap?.size ?? "shoebox"];
     const geo = geometry(shape, variant);
     const base = geo.base.map(([x, y]): Pt => [x * k, y * k]);
     // Lowest point of the footprint sits on the floor.

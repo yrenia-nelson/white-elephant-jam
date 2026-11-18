@@ -636,7 +636,9 @@ test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
         const el = document.getElementById('wrapped-gifts');
         if (!el) return false;
         const r = el.getBoundingClientRect();
-        return r.top < window.innerHeight && r.bottom > 0;
+        // Same rule as the board: "in view" means at least 15% of the section is on screen.
+        const visible = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+        return r.height > 0 && visible / r.height >= 0.15;
     });
 
     // If the wrapped section is already visible, we should not show a "jump" CTA.
