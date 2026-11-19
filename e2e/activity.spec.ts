@@ -52,10 +52,15 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     await expect(drawer.locator('[data-testid="log-entry"]').first()).toBeVisible();
     await drawer.getByTestId('sidebar-tab-players').click();
     await expect(drawer.getByTestId('player-row').first()).toBeVisible();
-    await page.keyboard.press('Escape');
+    // Having looked, the count starts over. Checked in the same frame the drawer closes: the demo's
+    // bots keep moving, so a moment later there can rightly be a new unread move.
+    const badgeAtClose = await page.evaluate(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await new Promise(r => requestAnimationFrame(() => r(null)));
+        return document.querySelector('[data-testid="drawer-unread"]')?.textContent ?? '';
+    });
+    expect(badgeAtClose).toBe('');
     await expect(drawer).toHaveCount(0);
-    // Having looked, the count starts over.
-    await expect(page.getByTestId('drawer-unread')).toHaveCount(0);
 
     // Swiping the sheet down closes it too.
     await fab.click();

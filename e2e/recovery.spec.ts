@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { unwrapFromTable } from './tableActions';
 
 // Drop-out recovery: hosts can keep a game moving when someone is away, nobody gets kicked mid-game.
 
@@ -54,7 +55,7 @@ async function activeIndex(t: Table): Promise<number> {
 async function guestUp(t: Table): Promise<number> {
     let idx = await activeIndex(t);
     if (idx === 0) {
-        await t.pages[0].getByRole('button', { name: 'Unwrap', exact: true }).first().click();
+        await unwrapFromTable(t.pages[0]);
         await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(0);
         idx = await activeIndex(t);
     }
@@ -98,7 +99,7 @@ test.describe('Drop-out recovery', () => {
             await startGame(t);
             const idx = await activeIndex(t);
             const mover = t.pages[idx];
-            await mover.getByRole('button', { name: 'Unwrap', exact: true }).first().click();
+            await unwrapFromTable(mover);
             await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
             const host = t.pages[0];
             await host.getByRole('button', { name: 'Host tools' }).click();

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// The table view (prototype): the pile in the middle, everyone around it, opened gifts in front of their holders.
+// The table: the pile in the middle, everyone around it, opened gifts in front of their holders.
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -28,7 +28,6 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await a.getByTestId('start-game').click();
         for (const p of [a, b]) {
             await expect(p.locator(BOARD_TITLE)).toBeVisible();
-            await p.getByTestId('view-table').click();
             await expect(p.getByTestId('table-view')).toBeVisible();
             await expect(p.getByTestId('table-seat')).toHaveCount(2);
             await expect(p.getByTestId('table-wrapped-gift')).toHaveCount(2);

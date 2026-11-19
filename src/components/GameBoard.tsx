@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
-import { GiftCard } from './GiftCard';
 import { TableView, type StealCheck } from './TableView';
-import { PersonAvatar } from './PersonAvatar';
-import { playerColor } from './playerColor';
 import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
@@ -11,7 +8,7 @@ import { UnwrapReveal } from './UnwrapReveal';
 import { giftEmoji, giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
-import { ConfettiBurst, ConfettiRain, EventTicker } from './fx';
+import { ConfettiRain, EventTicker } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
@@ -27,27 +24,9 @@ const NO_GIFTS: never[] = [];
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
-    // Table (the room, prototype) or List (the grid). Remembered on this device.
-    const [view, setView] = useState<"table" | "list">(() => {
-        try {
-            return localStorage.getItem("board-view") === "table" ? "table" : "list";
-        } catch {
-            return "list";
-        }
-    });
-    const chooseView = (v: "table" | "list") => {
-        setView(v);
-        try {
-            localStorage.setItem("board-view", v);
-        } catch {
-            // Private mode: it just isn't remembered.
-        }
-    };
     const [showAllPlayers, setShowAllPlayers] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
     const [headerHeight, setHeaderHeight] = useState(140);
-    const wrappedRef = useRef<HTMLElement | null>(null);
-    const [wrappedInView, setWrappedInView] = useState(false);
     const giftMoments = useGiftMoments(gameState?.gifts ?? NO_GIFTS);
     // The newest unwrap gets the big reveal (a newer one replaces it).
     let newestUnwrap: { giftId: string; key: number } | null = null;
@@ -62,21 +41,6 @@ export const GameBoard = () => {
     }
     const closeReveal = useCallback(() => setReveal(null), []);
     useGameSounds(gameState, playerId, giftMoments);
-
-    useEffect(() => {
-        const el = wrappedRef.current;
-        if (!el) return;
-
-        const obs = new IntersectionObserver(
-            ([entry]) => {
-                setWrappedInView(entry.isIntersecting);
-            },
-            { threshold: 0.15 }
-        );
-
-        obs.observe(el);
-        return () => obs.disconnect();
-    }, []);
 
     // The desktop rail sits just under the pinned header, whose height changes with its notices.
     const gameOver = gameState?.status === "ENDED";
@@ -149,8 +113,6 @@ export const GameBoard = () => {
         leaveGame();
     };
 
-    const unwrappedGifts = gameState.gifts.filter(g => g.isUnwrapped);
-    const wrappedGifts = gameState.gifts.filter(g => !g.isUnwrapped);
     const canManage = isAdmin || isCoAdmin;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     // Whose turn it is, then who's still waiting, in order (the desktop rail's short list).
@@ -178,12 +140,6 @@ export const GameBoard = () => {
     const isFinalTurn = gameState.status === "FINAL_STEAL";
     const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
-    const unwrappedIsSingle = unwrappedGifts.length === 1;
-    const wrappedIsSingle = wrappedGifts.length === 1;
-    const unwrappedGridCols = unwrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
-    const wrappedGridCols = wrappedGifts.length <= 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
-    const unwrappedGridAlign = unwrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
-    const wrappedGridAlign = wrappedIsSingle ? "justify-items-center justify-center" : "justify-items-center lg:justify-items-start";
 
     /** Whether you can steal (or, on the final turn, swap for) this opened gift, and if not, why. */
     const stealCheck = (gift: Gift): StealCheck => {
@@ -505,17 +461,6 @@ export const GameBoard = () => {
                             >
                                 Can't play now? Step away
                             </button>}
-                            {!wrappedInView && (
-                                <button
-                                    type="button"
-                                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-festive-green text-white hover:bg-festive-green/90"
-                                    onClick={() => {
-                                        wrappedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                    }}
-                                >
-                                    Jump to wrapped gifts
-                                </button>
-                            )}
                             </div>
                         </div>
                     </div>
@@ -525,22 +470,7 @@ export const GameBoard = () => {
             <main className="max-w-7xl mx-auto px-4 md:px-6 pb-28 lg:pb-4 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
                 {/* Main Content Area */}
                 <div className="lg:col-span-3 space-y-8 md:space-y-12">
-                    <div className="flex items-center justify-end gap-1" role="group" aria-label="Board view">
-                        {(["table", "list"] as const).map(v => (
-                            <button
-                                key={v}
-                                type="button"
-                                data-testid={`view-${v}`}
-                                aria-pressed={view === v}
-                                onClick={() => chooseView(v)}
-                                className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${view === v ? "bg-gray-800 text-white border-gray-800" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`}
-                            >
-                                {v === "table" ? "Table" : "List"}
-                            </button>
-                        ))}
-                    </div>
-                    {view === "table" ? (
-                        <TableView
+                    <TableView
                             gameState={gameState}
                             playerId={playerId}
                             lookOf={lookOf}
@@ -553,100 +483,6 @@ export const GameBoard = () => {
                             shakes={shakes}
                             shakeFeel={shakeFeel}
                         />
-                    ) : (<>
-                    {/* Unwrapped Gifts Section */}
-                    <section>
-                        <div className="flex items-center justify-between mb-6 md:mb-8">
-                            <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
-                                Opened Gifts
-                            </h3>
-                            <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
-                                {unwrappedGifts.length} {unwrappedGifts.length === 1 ? "gift" : "gifts"} opened
-                            </div>
-                        </div>
-
-                        <div className={`grid ${unwrappedGridCols} ${unwrappedGridAlign} gap-4 md:gap-6`}>
-                            {unwrappedGifts.length === 0 ? (
-                                <div className="col-span-full w-full py-12 md:py-16 text-center border-4 border-dashed border-gray-100 rounded-3xl">
-                                    <p className="text-gray-600 font-bold text-lg">
-                                        {isMyTurn
-                                            ? "No gifts opened yet. Pick a wrapped gift to unwrap."
-                                            : `No gifts opened yet. Waiting for ${activePlayer?.name || "the current player"}...`}
-                                    </p>
-                                </div>
-                            ) : (
-                                unwrappedGifts.map(gift => {
-                                    const owner = gameState.players.find(p => p.id === gift.ownerId);
-                                    const { can: canSteal, why: stealDisabledLabel } = stealCheck(gift);
-                                    return (
-                                        <div key={gift.id} className="relative group">
-                                            <GiftCard
-                                                look={lookOf(gift.id)}
-                                                gift={gift}
-                                                onClick={() => handleSteal(gift.id)}
-                                                canInteract={canSteal}
-                                                actionLabel={isFinalTurn ? "Swap" : "Steal"}
-                                                disabledLabel={stealDisabledLabel}
-                                                moment={giftMoments.get(gift.id)}
-                                            />
-                                            {giftMoments.get(gift.id)?.kind === "unwrapped" && (
-                                                <ConfettiBurst burstKey={giftMoments.get(gift.id)!.key} />
-                                            )}
-                                            <div className="mt-3 flex items-center justify-center gap-2">
-                                                <motion.div
-                                                    key={owner?.id ?? "none"}
-                                                    initial={{ scale: 0, rotate: -90 }}
-                                                    animate={{ scale: 1, rotate: 0 }}
-                                                    transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                                                    className="w-6 h-6"
-                                                >
-                                                    <PersonAvatar color={playerColor(gameState.players.findIndex(p => p.id === owner?.id))} className="w-6 h-6 rounded-full" />
-                                                </motion.div>
-                                                <span
-                                                    data-testid="opened-owner-name"
-                                                    title={owner?.name || ""}
-                                                    className="text-xs font-bold text-gray-500 max-w-[9rem] truncate"
-                                                >
-                                                    {owner?.name}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    </section>
-
-                    {/* Wrapped Gifts Section */}
-                    <section
-                        id="wrapped-gifts"
-                        ref={(node) => {
-                            wrappedRef.current = node;
-                        }}
-                        className="pt-6 md:pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24"
-                    >
-                        <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
-                            Wrapped Gifts
-                        </h3>
-                        <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>
-                            {wrappedGifts.map((gift, idx) => (
-                                <GiftCard
-                                    look={lookOf(gift.id)}
-                                    key={gift.id}
-                                    index={idx}
-                                    gift={gift}
-                                    onShake={gameState.status === "ENDED" || actionsDisabled ? undefined : () => shakeGift(gift.id)}
-                                    shakenAt={shakes[gift.id]}
-                                    feel={shakeFeel?.giftId === gift.id ? shakeFeel : null}
-                                    onClick={() => handleUnwrap(gift.id)}
-                                    canInteract={isMyTurn && !actionsDisabled && !isFinalTurn}
-                                    actionLabel="Unwrap"
-                                    disabledLabel={actionsDisabled ? "Reconnecting..." : isFinalTurn ? "Final turn" : (isMyTurn ? undefined : "Not your turn")}
-                                />
-                            ))}
-                        </div>
-                    </section>
-                    </>)}
                 </div>
 
                 {/* Desktop: a rail that stays in view, players on top and the running log filling the rest. */}

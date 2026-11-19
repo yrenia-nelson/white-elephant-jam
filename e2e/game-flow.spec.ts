@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -102,8 +103,8 @@ async function getActionableTurnPage(pages: Page[], timeoutMs = 5000): Promise<P
             if (!isTurn) continue;
 
             const hasKeep = await page.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false);
-            const canUnwrap = await page.getByRole('button', { name: 'Unwrap', exact: true }).first().isVisible().catch(() => false);
-            const canSteal = await page.getByRole('button', { name: 'Steal', exact: true }).first().isVisible().catch(() => false);
+            const canUnwrap = (await page.getByTestId('table-wrapped-gift').count()) > 0;
+            const canSteal = (await page.getByTestId('table-opened-gift').count()) > 0;
             if (hasKeep || canUnwrap || canSteal) {
                 return page;
             }
@@ -148,7 +149,7 @@ async function takeTurn(
         if (await tryClick('Keep My Gift')) return 'keep';
         const order: Array<'steal' | 'unwrap'> = preferSteal ? ['steal', 'unwrap'] : ['unwrap', 'steal'];
         for (const kind of order) {
-            if (await tryClick(kind === 'steal' ? 'Steal' : 'Unwrap')) return kind;
+            if (kind === 'steal' ? await tryStealFromTable(page) : await tryUnwrapFromTable(page)) return kind;
         }
         await page.waitForTimeout(100);
     }
@@ -699,8 +700,8 @@ test.describe('White Elephant Game Flow', () => {
             const action = await takeTurn(activePage, false);
             expect(action).not.toBe('none');
 
-            await expect(page1.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
-            await expect(page2.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
+            await expect(page1.getByTestId('table-view')).toBeVisible();
+            await expect(page2.getByTestId('table-view')).toBeVisible();
         } finally {
             await closeContexts(contexts);
         }
@@ -725,7 +726,7 @@ test.describe('White Elephant Game Flow', () => {
             expect(firstAction).not.toBe('none');
 
             for (const page of pages) {
-                await expect(page.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
+                await expect(page.getByTestId('table-view')).toBeVisible();
             }
 
             const secondActivePage = await getActionableTurnPage(pages, 8000);
@@ -734,7 +735,7 @@ test.describe('White Elephant Game Flow', () => {
                 await resolveFinalStealIfPresent(pages);
             }
 
-            await expect(page1.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
+            await expect(page1.getByTestId('table-view')).toBeVisible();
             // Updates reach each browser at slightly different moments; wait for them to settle.
             await expect.poll(() => countActiveTurnPages(pages), { timeout: 5000 }).toBeLessThanOrEqual(1);
         } finally {
@@ -757,7 +758,7 @@ test.describe('White Elephant Game Flow', () => {
             expect(action).not.toBe('none');
 
             for (const page of pages) {
-                await expect(page.getByRole('heading', { name: 'Opened Gifts' })).toBeVisible();
+                await expect(page.getByTestId('table-view')).toBeVisible();
             }
         } finally {
             await closeContexts(contexts);

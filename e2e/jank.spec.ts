@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = '#player-name';
 
@@ -601,63 +602,7 @@ test('Desktop lobby activity stays in the left column (not full-width)', async (
     expect(box!.width).toBeLessThan(700);
 });
 
-test('Your-turn CTA scrolls to wrapped gifts section', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 700 });
-    await page.goto('/');
-    await page.fill(PLAYER_NAME_INPUT, 'Host');
-    await page.click('button:has-text("Create New Game")');
-    await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
-
-    const gameId = new URL(page.url()).searchParams.get('game');
-    expect(gameId).toBeTruthy();
-
-    const guest = await page.context().newPage();
-    await guest.setViewportSize({ width: 390, height: 700 });
-    await guest.goto(`/?game=${gameId}`);
-    await guest.fill(PLAYER_NAME_INPUT, 'Guest');
-    await guest.click('button:has-text("Join")');
-    await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
-
-    await page.fill('#gift-description', 'Host gift');
-    await page.getByRole('button', { name: 'Add to Pile' }).click();
-    await guest.fill('#gift-description', 'Guest gift');
-    await guest.getByRole('button', { name: 'Add to Pile' }).click();
-
-    await expect(page.getByTestId('start-game')).toBeEnabled();
-    await page.getByTestId('start-game').click();
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
-
-    const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
-    const actor = hostIsTurn ? page : guest;
-
-    await actor.evaluate(() => window.scrollTo(0, 0));
-
-    const wrappedIsIntersecting = await actor.evaluate(() => {
-        const el = document.getElementById('wrapped-gifts');
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        // Same rule as the board: "in view" means at least 15% of the section is on screen.
-        const visible = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
-        return r.height > 0 && visible / r.height >= 0.15;
-    });
-
-    // If the wrapped section is already visible, we should not show a "jump" CTA.
-    if (wrappedIsIntersecting) {
-        await expect(actor.getByRole('button', { name: 'Jump to wrapped gifts' })).toHaveCount(0);
-        return;
-    }
-
-    await expect(actor.getByRole('button', { name: 'Jump to wrapped gifts' })).toBeVisible();
-    await actor.getByRole('button', { name: 'Jump to wrapped gifts' }).click();
-    await actor.waitForFunction(() => {
-        const el = document.getElementById('wrapped-gifts');
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        return r.top < window.innerHeight && r.bottom > 0;
-    });
-});
-
-test('Opened gifts empty state does not mislead non-active players', async ({ page }) => {
+test('The table hint does not mislead non-active players', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Host');
     await page.click('button:has-text("Create New Game")');
@@ -679,15 +624,17 @@ test('Opened gifts empty state does not mislead non-active players', async ({ pa
 
     await expect(page.getByTestId('start-game')).toBeEnabled();
     await page.getByTestId('start-game').click();
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
-    await expect(guest.getByText('Opened Gifts', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('table-view')).toBeVisible();
+    await expect(guest.getByTestId('table-view')).toBeVisible();
 
     const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
     const active = hostIsTurn ? page : guest;
     const waiting = hostIsTurn ? guest : page;
 
-    await expect(active.getByText('No gifts opened yet. Pick a wrapped gift to unwrap.')).toBeVisible();
-    await expect(waiting.getByText(/^No gifts opened yet\. Waiting for /)).toBeVisible();
+    // Only the player who's up is told to pick a gift; everyone else is told what they can do meanwhile.
+    await expect(active.getByText(/^Your turn: tap a gift in the pile/)).toBeVisible();
+    await expect(waiting.getByText(/^Your turn/)).toHaveCount(0);
+    await expect(waiting.getByText('Tap any gift for a closer look. Shake the wrapped ones.')).toBeVisible();
 });
 
 test('Mobile drawer uses tabs (Players vs Log) to reduce chrome', async ({ page }) => {
@@ -696,7 +643,7 @@ test('Mobile drawer uses tabs (Players vs Log) to reduce chrome', async ({ page 
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
     await page.click('button:has-text("Start Demo Mode")');
 
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
     // Players and the log live in a drawer on phones.
     await page.getByTestId('drawer-open').click();
@@ -719,7 +666,7 @@ test('No horizontal scroll on 320px wide screens (gift grid fits)', async ({ pag
     await page.fill(PLAYER_NAME_INPUT, 'Tiny');
     await page.click('button:has-text("Start Demo Mode")');
 
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
     const overflowPx = await page.evaluate(() => {
         const root = document.documentElement;
@@ -755,16 +702,15 @@ test('Opened gift owner label truncates long names on mobile', async ({ page }) 
 
     await expect(page.getByTestId('start-game')).toBeEnabled();
     await page.getByTestId('start-game').click();
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
-    await expect(guest.getByText('Opened Gifts', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('table-view')).toBeVisible();
+    await expect(guest.getByTestId('table-view')).toBeVisible();
 
     const hostIsTurn = await page.getByText('Your Turn!', { exact: true }).isVisible().catch(() => false);
     const actor = hostIsTurn ? page : guest;
 
-    await actor.getByRole('button', { name: 'Unwrap' }).first().click();
-    const ownerLabel = actor.getByTestId('opened-owner-name').first();
-    await expect(ownerLabel).toBeVisible();
-    await expect(ownerLabel).toHaveClass(/truncate/);
+    await unwrapFromTable(actor);
+    // It lands in front of the player who opened it.
+    await expect(actor.getByTestId('table-opened-gift').first()).toHaveAttribute('aria-label', /^Your gift/);
 });
 
 test('Leave from game board confirms (cancel stays, accept leaves)', async ({ page }) => {
@@ -773,11 +719,11 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
     await page.click('button:has-text("Start Demo Mode")');
 
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
     page.once('dialog', d => d.dismiss());
     await page.getByRole('button', { name: 'Leave game' }).click();
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('table-view')).toBeVisible();
 
     page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'Leave game' }).click();
@@ -790,7 +736,7 @@ test('Mobile game header leave button keeps visible text label', async ({ page }
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
     await page.click('button:has-text("Start Demo Mode")');
 
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Leave game' })).toContainText('Leave');
 });
 
@@ -799,7 +745,7 @@ test('Confetti bursts never make the phone page scroll sideways', async ({ page 
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
     await page.click('button:has-text("Start Demo Mode")');
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
     // Demo bots unwrap every couple of seconds, each firing a confetti burst. Sample while they play.
     let widest = 0;
@@ -840,7 +786,7 @@ test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, gam
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
     await page.click('button:has-text("Start Demo Mode")');
-    await expect(page.getByText('Opened Gifts', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(3000); // a few bot moves
     expect(await elementsPastEdge(page)).toEqual([]);
     await page.getByTestId('drawer-open').click();

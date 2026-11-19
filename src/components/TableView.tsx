@@ -58,16 +58,23 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const me = Math.max(0, order.indexOf(playerId ?? ""));
     const n = order.length;
     const dense = n > 12;
+    // Big parties: past 20 people, every other seat sits a little further back (two rings), so
+    // neighbours don't overlap; opened gifts sit just inside their seat.
+    const twoRings = n > 20;
     const seats = order.map((id, i) => {
         // You sit at the front (bottom), everyone else around the table in turn order.
         const angle = Math.PI / 2 + ((i - me) / n) * Math.PI * 2;
         const cos = Math.cos(angle), sin = Math.sin(angle);
+        const back = twoRings && (i - me + n) % 2 === 1 ? 0.14 : 0;
         return {
             player: gameState.players.find(p => p.id === id),
-            chip: { x: TABLE.cx + cos * TABLE.rx * 1.1, y: TABLE.cy + sin * TABLE.ry * 1.24 },
-            spot: { x: TABLE.cx + cos * TABLE.rx * 0.74, y: TABLE.cy + sin * TABLE.ry * 0.64 },
+            chip: { x: TABLE.cx + cos * TABLE.rx * (1.08 + back), y: TABLE.cy + sin * TABLE.ry * (1.2 + back * 1.4) },
+            // In a crowd, an opened gift is a badge on its holder's seat (tiles in front would overlap).
+            spot: dense ? null : { x: TABLE.cx + cos * TABLE.rx * 0.74, y: TABLE.cy + sin * TABLE.ry * 0.64 },
         };
     });
+    // The pile's gifts shrink as the pile grows, so 40 gifts still read as one heap.
+    const pileScale = Math.max(0.4, Math.min(1, Math.sqrt(8 / Math.max(1, gameState.gifts.length))));
     const pile = pileLayout(gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId));
     const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
     const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
@@ -86,7 +93,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         <div data-testid="table-view" className="space-y-3">
             <LayoutGroup id="table">
                 <div
-                    className="relative w-full aspect-square sm:aspect-[16/10] select-none rounded-3xl overflow-hidden [--pile:6rem] sm:[--pile:10rem]"
+                    className={`relative w-full ${dense ? "aspect-[3/4] sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} select-none rounded-3xl overflow-hidden [--pile:6rem] sm:[--pile:10rem]`}
                     style={{ background: "radial-gradient(ellipse at 50% 50%, #4a3328 0%, #2a1d1a 60%, #1c1412 100%)" }}
                     onClick={() => setSelectedId(null)}
                 >
@@ -122,7 +129,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     style={{ boxShadow: active ? "0 0 18px 4px rgba(248,178,41,0.6)" : undefined }}
                                     title={player.name}
                                 >
-                                    <PersonAvatar color={color} className={`${dense ? "w-6 h-6" : "w-8 h-8 sm:w-10 sm:h-10"} rounded-[10px] block`} />
+                                    <PersonAvatar color={color} className={`${dense ? "w-5 h-5 sm:w-7 sm:h-7 rounded-md" : "w-8 h-8 sm:w-10 sm:h-10 rounded-[10px]"} block`} />
                                 </motion.span>
                                 {!dense && (
                                     <span className={`mt-1 rounded-full px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold max-w-[5.5rem] truncate ${active ? "bg-festive-gold text-gray-900" : "bg-black/45 text-white"}`}>
@@ -134,9 +141,28 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     })}
 
                     {/* Opened gifts, in front of whoever holds them */}
-                    {seats.map(({ player, spot }) => {
+                    {seats.map(({ player, spot, chip }) => {
                         const gift = player && gameState.gifts.find(g => g.ownerId === player.id && g.isUnwrapped);
                         if (!gift || !player) return null;
+                        if (!spot) {
+                            return (
+                                <motion.button
+                                    key={gift.id}
+                                    layoutId={`table-${gift.id}`}
+                                    type="button"
+                                    data-testid="table-opened-gift"
+                                    data-gift-id={gift.id}
+                                    aria-label={`${player.id === playerId ? "Your" : `${player.name}'s`} gift: ${displayGiftText(gift.description)}${gift.stealsLeft <= 0 ? " (locked)" : ""}`}
+                                    aria-pressed={selectedId === gift.id}
+                                    onClick={e => { e.stopPropagation(); select(gift.id); }}
+                                    transition={{ type: "spring", stiffness: 160, damping: 20 }}
+                                    className={`absolute z-40 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white shadow-md flex items-center justify-center text-[11px] sm:text-sm ${selectedId === gift.id ? "ring-2 ring-festive-gold" : gift.stealsLeft <= 0 ? "ring-2 ring-red-500" : ""}`}
+                                    style={{ left: `calc(${chip.x}% + 4px)`, top: `calc(${chip.y}% + 2px)` }}
+                                >
+                                    <span aria-hidden>{giftEmoji(gift)}</span>
+                                </motion.button>
+                            );
+                        }
                         const look = lookOf(gift.id);
                         const locked = gift.stealsLeft <= 0;
                         return (
@@ -150,10 +176,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 aria-pressed={selectedId === gift.id}
                                 onClick={e => { e.stopPropagation(); select(gift.id); }}
                                 transition={{ type: "spring", stiffness: 160, damping: 20 }}
-                                className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 rounded-xl shadow-lg border-2 flex flex-col items-center justify-center ${dense ? "w-9 h-9" : "w-11 h-11 sm:w-14 sm:h-14"} ${selectedId === gift.id ? "border-festive-gold ring-4 ring-festive-gold/40" : "border-white"}`}
+                                className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 rounded-xl shadow-lg border-2 flex flex-col items-center justify-center ${dense ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-11 h-11 sm:w-14 sm:h-14"} ${selectedId === gift.id ? "border-festive-gold ring-4 ring-festive-gold/40" : "border-white"}`}
                                 style={{ left: `${spot.x}%`, top: `${spot.y}%`, background: "#ffffff", boxShadow: `inset 0 -3px 0 ${look.paper.bg}, 0 6px 14px rgba(0,0,0,0.25)` }}
                             >
-                                <span className={dense ? "text-lg" : "text-2xl sm:text-3xl"} aria-hidden>{giftEmoji(gift)}</span>
+                                <span className={dense ? "text-sm sm:text-lg" : "text-2xl sm:text-3xl"} aria-hidden>{giftEmoji(gift)}</span>
                                 {locked && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
                             </motion.button>
                         );
@@ -174,7 +200,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             // Sized to the gift (a pocket gift is a small target), and only its drawn shape takes taps,
                             // so one gift's see-through corners never cover the gift behind it.
                             className="absolute -translate-x-1/2 -translate-y-[85%] pointer-events-none [&_svg_*]:[pointer-events:visiblePainted]"
-                            style={{ left: `${x}%`, top: `${y}%`, zIndex: 10 + i, width: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"]})`, height: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"]})` }}
+                            style={{ left: `${x}%`, top: `${y}%`, zIndex: 10 + i, width: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"] * pileScale})`, height: `calc(var(--pile) * ${SIZE_SCALE[gift.wrap?.size ?? "shoebox"] * pileScale})` }}
                         >
                             <motion.div
                                 key={shakes[gift.id] ?? 0}

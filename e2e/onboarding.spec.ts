@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { unwrapFromTable } from './tableActions';
 
 // Onboarding: rules are reachable from every screen; hosts can pre-add people and set gift details.
 
@@ -182,7 +183,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
         const first = (await host.getByText('Your Turn!').isVisible()) ? host : guest;
         const other = first === host ? guest : host;
-        await first.getByRole('button', { name: 'Unwrap', exact: true }).first().click();
+        await unwrapFromTable(first);
         const desc = await other.getByTestId('unwrap-reveal-description').last();
         await expect(desc).not.toHaveText(/^\s*$/);
         const expected = (await desc.textContent())?.includes('a thing') ? '🦥' : '🧦';
@@ -240,12 +241,14 @@ test('the giver wraps their gift; others see its size and shape on the pile and 
         await host.getByTestId('start-game').click();
         await expect(guest.locator('h2:has-text("White Elephant")')).toBeVisible();
 
-        const card = guest.locator('[data-gift-id]').filter({ has: guest.getByTestId('wrap-label').getByText('Huge · Flat') });
-        await expect(card).toHaveCount(1);
-        await expect(card.getByTestId('gift-art')).toHaveAttribute('data-shape', 'flat');
-        await guest.locator('div', { has: card }).last().getByTestId('shake-gift').click();
-        await expect(guest.getByTestId('shake-feel')).toHaveText(/feather|Barely|Hardly/);
-        await expect(host.getByTestId('shake-feel')).toHaveCount(0); // only the shaker feels it
+        // The huge flat box is on the pile for everyone to see; shake it to feel how heavy it is.
+        const box = guest.getByRole('button', { name: 'Wrapped gift: huge, flat' });
+        await expect(box).toHaveCount(1);
+        await expect(box.getByTestId('gift-art')).toHaveAttribute('data-shape', 'flat');
+        await box.dispatchEvent('click'); // a flat gift is drawn low in its box
+        await guest.getByTestId('table-shake').click();
+        await expect(guest.getByTestId('table-feel')).toHaveText(/feather|Barely|Hardly/);
+        await expect(host.getByTestId('table-feel')).toHaveCount(0); // only the shaker feels it
     } finally {
         await hostCtx.close();
         await guestCtx.close();
