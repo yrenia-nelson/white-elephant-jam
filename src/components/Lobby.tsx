@@ -401,7 +401,7 @@ export const Lobby = () => {
                                     }}
                                 />
                             </IconPicker>
-                            <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={actionsDisabled} />
+                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={actionsDisabled} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting... actions are temporarily disabled.
@@ -420,28 +420,25 @@ export const Lobby = () => {
                                     </button>
                                 </div>
                             )}
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    onClick={handleSaveGift}
-                                    disabled={actionsDisabled || !safeGiftDesc || !hasGiftChanges}
-                                    className="btn-secondary w-full col-span-2 md:col-span-1"
-                                >
-                                    {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
-                                </button>
-                                <button
-                                    onClick={handleRetractGift}
-                                    disabled={actionsDisabled || !myHasSubmittedGift}
-                                    className={`w-full rounded-xl px-4 py-3 font-semibold transition-colors col-span-2 md:col-span-1 ${myHasSubmittedGift
-                                        ? "bg-festive-red/10 text-festive-red border border-festive-red/30 hover:bg-festive-red/20"
-                                        : "bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-200"
-                                        }`}
-                                >
-                                    Retract Gift
-                                </button>
-                            </div>
+                            <button
+                                onClick={handleSaveGift}
+                                disabled={actionsDisabled || !safeGiftDesc || !hasGiftChanges}
+                                className="btn-secondary w-full"
+                            >
+                                {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
+                            </button>
                             {myHasSubmittedGift && (
-                                <p className="text-xs text-center text-festive-green font-semibold">
-                                    Gift submitted. You can edit or retract it until the game starts.
+                                <p className="text-xs text-center">
+                                    <span className="text-festive-green font-semibold">Gift submitted. You can edit or retract it until the game starts.</span>{" "}
+                                    <button
+                                        type="button"
+                                        data-testid="retract-gift"
+                                        onClick={handleRetractGift}
+                                        disabled={actionsDisabled}
+                                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                                    >
+                                        Retract
+                                    </button>
                                 </p>
                             )}
                             <div className="space-y-1.5">

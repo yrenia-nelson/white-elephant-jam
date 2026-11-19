@@ -52,7 +52,9 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     const suggestions = [...new Set([
         ...aiChoices,
         ...suggestGiftIcons(description),
-        ...nameMatches,
+        // Emoji whose names share a word are only worth offering when our rules didn't know the gift
+        // ("bottle of wine" shouldn't suggest a baby bottle).
+        ...(ruleGuess === MYSTERY_ICON ? nameMatches : []),
     ])].filter(e => e !== selected).slice(0, 5);
     const typedEmoji = isSingleEmoji(query) ? query.trim() : null;
     const requestRef = useRef(requestAiIcon);
@@ -75,7 +77,6 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         if (next !== value) onChange(next);
     }, [ownPick, guess, ruleGuess, value, onChange]);
     const results = query.trim() && index ? searchEmoji(index, query).map(e => e.emoji) : null;
-    const hasText = description.trim().length > 0;
 
     const pick = (emoji: string) => {
         setOwnPick(true);
@@ -109,7 +110,8 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                 <button
                     type="button"
                     data-testid="icon-change"
-                    aria-label={`Gift icon: ${labelOf(selected) || selected}. Change it`}
+                    aria-label={`Gift icon: ${labelOf(selected) || selected}${ownPick ? "" : guessByAi ? " (AI guess)" : " (our guess)"}. Shown when it's opened. Change it`}
+                    title="The icon everyone sees once your gift is opened. Tap for other ideas."
                     aria-expanded={open}
                     disabled={disabled}
                     onClick={() => setOpen(v => !v)}
@@ -119,21 +121,6 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                 </button>
                 <div className="flex-1 min-w-0">{children}</div>
             </div>
-
-            {hasText && !open && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-1 text-xs text-gray-500">
-                    <span>
-                        <span className="font-semibold text-gray-700">{labelOf(selected) || "Your icon"}</span>
-                        {ownPick ? "" : guessByAi ? " · ✨ AI guess" : " · our guess"} · shown when it's opened
-                    </span>
-                    {suggestions.length > 0 && (
-                        <span className="flex items-center gap-0.5" data-testid="icon-suggestions">
-                            <span className="text-gray-400">or</span>
-                            {suggestions.slice(0, 3).map(e => iconButton(e, "sm"))}
-                        </span>
-                    )}
-                </div>
-            )}
 
             <AnimatePresence initial={false}>
                 {open && (

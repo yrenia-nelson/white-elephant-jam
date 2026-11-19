@@ -200,7 +200,7 @@ test('when nothing else matches, the AI\'s best guess becomes the default icon, 
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
     await page.fill(GIFT_INPUT, 'ukulele'); // no rule and no emoji named for it
     await expect(page.getByTestId('icon-current')).toHaveText('🎸', { timeout: 8000 });
-    await expect(page.getByText('AI guess')).toBeVisible();
+    await expect(page.getByTestId('icon-change')).toHaveAttribute('aria-label', /AI guess/);
     // The giver's own pick sticks, even the plain gift box.
     await page.getByTestId('icon-change').click();
     await page.getByTestId('icon-panel').getByRole('radio', { name: /mystery/i }).first().click();
@@ -227,6 +227,8 @@ test('the giver wraps their gift; others see its size and shape on the pile and 
 
         // Our guess follows the description: socks come in a small, soft lump.
         await host.fill(GIFT_INPUT, 'fuzzy socks');
+        await expect(host.getByTestId('wrap-summary')).toHaveText('light pocket-sized · lumpy');
+        await host.getByTestId('wrap-change').click();
         await expect(host.getByTestId('wrap-size')).toHaveValue('pocket');
         await expect(host.getByTestId('wrap-shape')).toHaveValue('lumpy');
         // ...but it's the giver's call: a tiny gift in a huge flat box.

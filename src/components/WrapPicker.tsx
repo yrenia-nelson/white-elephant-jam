@@ -5,14 +5,14 @@ import {
     DEFAULT_WRAP, SHAPE_LABELS, SIZE_LABELS, WEIGHT_LABELS, WRAP_SHAPES, WRAP_SIZES, WRAP_WEIGHTS,
     guessWrap, sameWrap, type Wrap,
 } from '../../shared/wrap';
-import { WrappedGiftArt } from './GiftArt';
-import { giftLookAt } from './giftLook';
 
 /**
  * How the giver wraps their gift: size and shape (everyone sees them on the pile) and weight (felt by
  * shaking it). Our guess is filled in and follows the description until the giver changes something;
  * a tiny gift in a huge box is fair game.
  */
+const WEIGHT_WORDS = { light: "light", medium: "medium-weight", heavy: "heavy" } as const;
+
 export const WrapPicker = ({ description, value, onChange, disabled = false }: {
     description: string;
     value: Wrap | null;
@@ -47,32 +47,50 @@ export const WrapPicker = ({ description, value, onChange, disabled = false }: {
     }, [ownPick, description, guess, value, onChange]);
 
     const current = value ?? guess;
+    const [editing, setEditing] = useState(false);
     const set = (patch: Partial<Wrap>) => {
         setOwnPick(true);
         onChange({ ...current, ...patch });
     };
-    const select = "rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-xs font-semibold text-gray-700 disabled:opacity-50 min-w-0";
+    const select = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm font-semibold text-gray-700 disabled:opacity-50 min-w-0 w-full";
+    // Read as a phrase: "a heavy shoebox · tube or bottle".
+    const summary = `${WEIGHT_WORDS[current.weight]} ${SIZE_LABELS[current.size].toLowerCase()} · ${SHAPE_LABELS[current.shape].toLowerCase()}`;
 
     return (
-        <div data-testid="wrap-picker" className="flex items-center gap-2 rounded-xl bg-gray-50 px-2 py-1.5">
-            <WrappedGiftArt look={giftLookAt(3)} wrap={current} className="w-11 h-11 shrink-0" />
-            <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 mr-0.5">Wrapped as</span>
-                    <select aria-label="Wrapping size" data-testid="wrap-size" className={select} disabled={disabled} value={current.size} onChange={e => set({ size: e.target.value as Wrap["size"] })}>
-                        {WRAP_SIZES.map(s => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
-                    </select>
-                    <select aria-label="Wrapping shape" data-testid="wrap-shape" className={select} disabled={disabled} value={current.shape} onChange={e => set({ shape: e.target.value as Wrap["shape"] })}>
-                        {WRAP_SHAPES.map(s => <option key={s} value={s}>{SHAPE_LABELS[s]}</option>)}
-                    </select>
-                    <select aria-label="How heavy it feels" data-testid="wrap-weight" className={select} disabled={disabled} value={current.weight} onChange={e => set({ weight: e.target.value as Wrap["weight"] })}>
-                        {WRAP_WEIGHTS.map(w => <option key={w} value={w}>{WEIGHT_LABELS[w]}</option>)}
-                    </select>
-                </div>
-                <p className="text-[10px] text-gray-500 leading-snug">
-                    {!ownPick && description.trim() ? "Our guess. " : ""}Everyone sees the size and shape; they shake it to feel the weight.
+        <div data-testid="wrap-picker" className="text-xs text-gray-500 pl-1">
+            {!editing ? (
+                <p className="flex flex-wrap items-baseline gap-x-1.5">
+                    <span>Wrapped as <span className="font-semibold text-gray-700" data-testid="wrap-summary">{summary}</span></span>
+                    <button
+                        type="button"
+                        data-testid="wrap-change"
+                        disabled={disabled}
+                        onClick={() => setEditing(true)}
+                        title="Everyone sees the size and shape on the pile; they shake it to feel the weight."
+                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                    >
+                        Change
+                    </button>
                 </p>
-            </div>
+            ) : (
+                <div className="space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
+                        <select aria-label="Wrapping size" data-testid="wrap-size" className={select} disabled={disabled} value={current.size} onChange={e => set({ size: e.target.value as Wrap["size"] })}>
+                            {WRAP_SIZES.map(s => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
+                        </select>
+                        <select aria-label="Wrapping shape" data-testid="wrap-shape" className={select} disabled={disabled} value={current.shape} onChange={e => set({ shape: e.target.value as Wrap["shape"] })}>
+                            {WRAP_SHAPES.map(s => <option key={s} value={s}>{SHAPE_LABELS[s]}</option>)}
+                        </select>
+                        <select aria-label="How heavy it feels" data-testid="wrap-weight" className={select} disabled={disabled} value={current.weight} onChange={e => set({ weight: e.target.value as Wrap["weight"] })}>
+                            {WRAP_WEIGHTS.map(w => <option key={w} value={w}>{WEIGHT_LABELS[w]}</option>)}
+                        </select>
+                    </div>
+                    <p className="flex flex-wrap items-baseline gap-x-1.5">
+                        <span>Everyone sees the size and shape; they shake it to feel the weight.</span>
+                        <button type="button" onClick={() => setEditing(false)} className="font-bold text-gray-700 underline underline-offset-2">Done</button>
+                    </p>
+                </div>
+            )}
         </div>
     );
 };
