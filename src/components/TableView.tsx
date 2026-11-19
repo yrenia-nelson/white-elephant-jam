@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Lock } from 'lucide-react';
 import type { GameState, Gift } from '../../shared/protocol';
@@ -28,8 +28,8 @@ type Props = {
 
 const FLOOR = -0.9;
 type Overlay = {
-    seats: Array<{ playerId: string; x: number; y: number }>;
-    bubbles: Array<{ giftId: string; x: number; y: number }>;
+    seats: Array<{ playerId: string; x: number; y: number; behind: boolean }>;
+    bubbles: Array<{ giftId: string; x: number; y: number; behind: boolean }>;
     /** Where each wrapped gift (and its bow) is on screen: exposed on its button, so tests can tap the 3D gift. */
     piles: Array<{ giftId: string; x: number; y: number; bowX: number; bowY: number }>;
 };
@@ -99,8 +99,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return { R: layout.R, extent: layout.extent, gifts, seats, selectedId };
     }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId]);
 
-    // Where the HTML bits go: projected from the scene after it updates (and when the box resizes).
+    // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });
+    const [viewMoved, setViewMoved] = useState(false);
     useEffect(() => {
         const el = boxRef.current;
         if (!el) return;
@@ -108,33 +109,102 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
+    const latest = useRef({ layout, opened });
+    useEffect(() => {
+        latest.current = { layout, opened };
+    });
+    const reproject = useCallback(() => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        const { layout: l, opened: o } = latest.current;
+        setOverlay({
+            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 1.9 * s.scale, s.z) })),
+            bubbles: o.map(g => {
+                const spot = l.spots.get(g.ownerId!)!;
+                const seat = l.seats.find(s => s.playerId === g.ownerId);
+                const at = l.dense && seat
+                    ? scene.project(seat.x, FLOOR + 1.05 * seat.scale, seat.z)
+                    : scene.project(spot.x, 1.35, spot.z);
+                return { giftId: g.id, ...at };
+            }),
+            piles: l.pile.map(p => {
+                const h = SHAPE_DIMS[p.shape].h * p.k;
+                const mid = scene.project(p.x, p.y + h / 2, p.z);
+                const bow = scene.project(p.x, p.y + h + 0.12 * p.k, p.z);
+                return { giftId: p.giftId, x: mid.x, y: mid.y, bowX: bow.x, bowY: bow.y };
+            }),
+        });
+    }, []);
     useEffect(() => {
         const scene = sceneRef.current;
         if (!ready || !scene || !size.w) return;
         scene.resize(size.w, size.h);
         scene.update(model);
-        const raf = requestAnimationFrame(() => {
-            setOverlay({
-                seats: layout.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 1.9 * s.scale, s.z) })),
-                bubbles: opened.map(g => {
-                    const spot = layout.spots.get(g.ownerId!)!;
-                    const seat = layout.seats.find(s => s.playerId === g.ownerId);
-                    const at = layout.dense && seat
-                        ? scene.project(seat.x, FLOOR + 1.05 * seat.scale, seat.z)
-                        : scene.project(spot.x, 1.35, spot.z);
-                    return { giftId: g.id, ...at };
-                }),
-                piles: layout.pile.map(p => {
-                    const h = SHAPE_DIMS[p.shape].h * p.k;
-                    const mid = scene.project(p.x, p.y + h / 2, p.z);
-                    const bow = scene.project(p.x, p.y + h + 0.12 * p.k, p.z);
-                    return { giftId: p.giftId, x: mid.x, y: mid.y, bowX: bow.x, bowY: bow.y };
-                }),
-            });
-        });
+        const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `opened` follows `model`
-    }, [ready, model, size, layout]);
+    }, [ready, model, size, reproject]);
+
+    // Taps pick gifts (or a seat's gift); grabbing a wrapped gift and wiggling it shakes it.
+    useEffect(() => {
+        sceneRef.current?.setHandlers({
+            onTap: hit => {
+                if (hit?.giftId) select(hit.giftId);
+                else if (hit?.playerId) {
+                    const theirs = opened.find(g => g.ownerId === hit.playerId);
+                    if (theirs) select(theirs.id);
+                } else setSelectedId(null);
+            },
+            onWiggle: giftId => {
+                setSelectedId(giftId);
+                if (!actionsDisabled) onShake(giftId);
+            },
+            onView: moved => {
+                setViewMoved(moved);
+                reproject();
+            },
+        });
+    });
+
+    // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
+    const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
+        && typeof (DeviceMotionEvent as unknown as { requestPermission?: unknown }).requestPermission !== 'function');
+    const shakeTarget = selected && !selected.isUnwrapped && !actionsDisabled ? selected.id : null;
+    const onShakeRef = useRef(onShake);
+    useEffect(() => {
+        onShakeRef.current = onShake;
+    });
+    useEffect(() => {
+        if (!motionOn || !shakeTarget) return;
+        let prev: { x: number; y: number; z: number } | null = null;
+        let spikes: number[] = [];
+        let lastShake = 0;
+        const onMotion = (e: DeviceMotionEvent) => {
+            const a = e.accelerationIncludingGravity;
+            if (!a || a.x === null || a.y === null || a.z === null) return;
+            const cur = { x: a.x, y: a.y, z: a.z };
+            if (prev) {
+                const jolt = Math.hypot(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
+                const now = performance.now();
+                if (jolt > 14) spikes = [...spikes.filter(t => now - t < 700), now];
+                if (spikes.length >= 3 && now - lastShake > 1200) {
+                    lastShake = now;
+                    spikes = [];
+                    onShakeRef.current(shakeTarget);
+                }
+            }
+            prev = cur;
+        };
+        window.addEventListener('devicemotion', onMotion);
+        return () => window.removeEventListener('devicemotion', onMotion);
+    }, [motionOn, shakeTarget]);
+    const pressShake = (giftId: string) => {
+        onShake(giftId);
+        const DM = (typeof window !== 'undefined' ? (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent : undefined);
+        if (!motionOn && DM?.requestPermission) {
+            DM.requestPermission().then(r => setMotionOn(r === 'granted')).catch(() => undefined);
+        }
+    };
+    const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
     // Shakes (anyone's) wobble the gift; a bag's tissue paper rustles.
     const seenShakes = useRef<Record<string, number>>({});
@@ -165,24 +235,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when gifts change hands
     }, [gameState.gifts]);
 
-    const onCanvasTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        const scene = sceneRef.current;
-        if (!scene) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const hit = scene.pick(e.clientX - r.left, e.clientY - r.top);
-        if (hit?.giftId) select(hit.giftId);
-        else if (hit?.playerId) {
-            const theirs = opened.find(g => g.ownerId === hit.playerId);
-            if (theirs) select(theirs.id);
-        } else setSelectedId(null);
-    };
-    const onCanvasHover = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        const scene = sceneRef.current;
-        if (!scene || e.pointerType !== 'mouse') return;
-        const r = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.cursor = scene.pick(e.clientX - r.left, e.clientY - r.top) ? 'pointer' : 'default';
-    };
-
+    // Pinned inside the frame when just off it (you still see the name); hidden when well out of view.
+    const inView = (at: { x: number; y: number; behind: boolean } | undefined, margin: number) =>
+        !!at && !at.behind && at.x > -margin && at.x < size.w + margin && at.y > -margin && at.y < size.h + margin;
+    const clampX = (x: number) => Math.max(44, Math.min(size.w - 44, x));
     const seatPos = new Map(overlay.seats.map(s => [s.playerId, s]));
     const bubblePos = new Map(overlay.bubbles.map(b => [b.giftId, b]));
     const pilePos = new Map(overlay.piles.map(p => [p.giftId, p]));
@@ -198,11 +254,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 <canvas
                     ref={canvasRef}
                     data-testid="table-canvas"
-                    className="absolute inset-0 w-full h-full touch-manipulation"
-                    onPointerUp={onCanvasTap}
-                    onPointerMove={onCanvasHover}
+                    className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
                     aria-hidden
                 />
+                {viewMoved && (
+                    <button
+                        type="button"
+                        data-testid="reset-view"
+                        onClick={() => sceneRef.current?.resetView()}
+                        className="absolute top-3 right-3 z-50 rounded-full bg-white/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-white"
+                    >
+                        Reset view
+                    </button>
+                )}
 
                 {/* Name tags */}
                 {layout.seats.map(s => {
@@ -215,8 +279,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             key={player.id}
                             data-testid="table-seat"
                             data-player-name={player.name}
-                            className={`absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-opacity ${at ? "opacity-100" : "opacity-0"}`}
-                            style={at ? { left: at.x, top: at.y } : undefined}
+                            className={`absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-opacity ${inView(at, 60) ? "opacity-100" : "hidden"}`}
+                            style={at ? { left: clampX(at.x), top: Math.max(26, at.y) } : undefined}
                         >
                             {showName(player.id) ? (
                                 <span className={`block rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-bold whitespace-nowrap max-w-[7rem] truncate shadow-sm ${active ? "bg-festive-gold text-gray-900" : "bg-[#2b2118]/85 text-white"}`}>
@@ -241,10 +305,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             aria-pressed={selectedId === g.id}
                             onClick={() => select(g.id)}
                             initial={{ scale: 0, opacity: 0 }}
-                            animate={{ scale: 1, opacity: at ? 1 : 0 }}
+                            animate={{ scale: 1, opacity: inView(at, 0) ? 1 : 0 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
                             className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl"} ${selectedId === g.id ? "border-festive-gold ring-4 ring-festive-gold/40" : locked ? "border-red-500" : "border-[#2b2118]"}`}
-                            style={at ? { left: at.x, top: at.y } : { left: -999, top: -999 }}
+                            style={at && inView(at, 0) ? { left: at.x, top: at.y } : { left: 0, top: 0, visibility: "hidden" }}
                         >
                             <span aria-hidden>{giftEmoji(g)}</span>
                             {locked && !layout.dense && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
@@ -319,11 +383,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : "Shake it to feel how heavy it is."}
+                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : touch ? "Shake your phone, wiggle it with a finger, or tap Shake." : "Grab it and wiggle, or press Shake, to feel how heavy it is."}
                                         </p>
                                     </div>
                                     <div className="flex gap-2">
-                                        <button type="button" data-testid="table-shake" disabled={actionsDisabled} onClick={() => onShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
+                                        <button type="button" data-testid="table-shake" disabled={actionsDisabled} onClick={() => pressShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
                                             Shake
                                         </button>
                                         <button

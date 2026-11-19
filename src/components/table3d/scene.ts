@@ -4,6 +4,7 @@
  * three.js behind a tiny API; TableView owns the React side (name tags, buttons, the action bar).
  */
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { WrapShape } from '../../../shared/wrap';
 
 export type SceneGift = {
@@ -21,15 +22,26 @@ export type SceneGift = {
 export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean };
 export type SceneModel = { R: number; extent: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null };
 export type Pick = { giftId?: string; playerId?: string };
+export type Handlers = {
+    /** A tap (not a drag): what's under it, or null for empty table. */
+    onTap?: (hit: Pick | null) => void;
+    /** Someone grabbed a wrapped gift and wiggled it back and forth. */
+    onWiggle?: (giftId: string) => void;
+    /** The camera moved (redraw anything pinned to the scene). `moved`: the player has moved it. */
+    onView?: (moved: boolean) => void;
+};
 
 export interface TableScene {
     update(model: SceneModel): void;
     resize(width: number, height: number): void;
     /** What's under a point on the canvas (CSS pixels from its top-left). Bows count as part of their gift. */
     pick(x: number, y: number): Pick | null;
-    /** A world point on the canvas, in CSS pixels. */
-    project(x: number, y: number, z: number): { x: number; y: number };
+    /** A world point on the canvas, in CSS pixels (`behind`: it's behind the camera). */
+    project(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
     shake(giftId: string): void;
+    /** Back to the starting view. */
+    resetView(): void;
+    setHandlers(handlers: Handlers): void;
     dispose(): void;
 }
 
@@ -331,37 +343,123 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const o = gifts.get(selectedId);
             if (o) setOutline(o, true);
         }
-        if (first) {
-            fitCamera(model.extent);
+        if (first || Math.abs(lastExtent - model.extent) > 0.01 || lastR !== model.R) {
+            lastR = model.R;
+            frame(model.extent, first || !userMoved);
             first = false;
-        } else if (Math.abs(lastExtent - model.extent) > 0.01) {
-            fitCamera(model.extent);
         }
         dirty = true;
     };
 
-    // The camera looks down at the table from the front, framed to fit everyone at any aspect ratio.
-    let width = 1, height = 1, lastExtent = 6;
+    // The camera starts close on the table top (the pile and opened gifts are what you read); you can
+    // orbit, zoom (wheel or pinch) and pan (right-drag or two fingers) to look around, within limits:
+    // never under the table, never far off it.
+    let width = 1, height = 1, lastExtent = 6, lastR = 4.2;
+    let userMoved = false;
     const ELEVATION = (55 * Math.PI) / 180;
-    const fitCamera = (extent: number) => {
-        lastExtent = extent;
-        camera.aspect = width / height;
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.14;
+    controls.minPolarAngle = 0.12;
+    controls.maxPolarAngle = 1.2;
+    controls.screenSpacePanning = false;
+    controls.rotateSpeed = 0.7;
+    controls.zoomSpeed = 0.9;
+    controls.addEventListener('start', () => { userMoved = true; });
+    controls.addEventListener('change', () => {
+        // Keep the view on the table: the point we orbit around stays over it.
+        const t = controls.target;
+        const r = Math.hypot(t.x, t.z), max = lastR * 0.9;
+        if (r > max) { t.x *= max / r; t.z *= max / r; }
+        t.y = 0;
+        dirty = true;
+        viewChanged = true;
+    });
+    /** Distance that fits a circle of this radius on screen, looking down at ELEVATION. */
+    const fitDistance = (radius: number) => {
         const v = (camera.fov * Math.PI) / 180;
         const h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
-        const dh = (extent + 0.3) / Math.tan(h / 2);
-        const dv = (extent * Math.sin(ELEVATION) + 1.4) / Math.tan(v / 2);
-        const d = Math.max(dh, dv) * 1.02;
-        camera.position.set(0, d * Math.sin(ELEVATION), d * Math.cos(ELEVATION));
-        camera.lookAt(0, 0, 0.35);
-        camera.updateProjectionMatrix();
-        dirty = true;
+        const dh = (radius + 0.3) / Math.tan(h / 2);
+        const dv = (radius * Math.sin(ELEVATION) + 1.2) / Math.tan(v / 2);
+        return Math.max(dh, dv) * 1.02;
     };
+    const frame = (extent: number, moveCamera: boolean) => {
+        lastExtent = extent;
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        controls.maxDistance = fitDistance(extent) * 1.25;
+        controls.minDistance = 3.2;
+        if (moveCamera) {
+            // Framed on the table top (seats around the edge may be half in view; zoom out to see everyone).
+            const d = fitDistance(lastR * 0.92);
+            controls.target.set(0, 0, 0.3);
+            camera.position.set(0, d * Math.sin(ELEVATION), 0.3 + d * Math.cos(ELEVATION));
+            camera.lookAt(controls.target);
+            userMoved = false;
+        }
+        controls.update();
+        dirty = true;
+        viewChanged = true;
+    };
+
+    // Taps select, drags move the camera, and grabbing a wrapped gift and wiggling it shakes it.
+    let handlers: Handlers = {};
+    let press: { x: number; y: number; t: number; giftId: string | null; lastX: number; dir: number; turns: number; t0: number } | null = null;
+    const local = (e: PointerEvent) => {
+        const r = canvas.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onDown = (e: PointerEvent) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        const { x, y } = local(e);
+        const hit = api.pick(x, y);
+        const grab = hit?.giftId && gifts.get(hit.giftId)?.state === 'wrapped' ? hit.giftId : null;
+        // On a wrapped gift, the drag is yours to wiggle, not the camera's.
+        controls.enabled = !grab;
+        press = { x, y, t: performance.now(), giftId: grab, lastX: x, dir: 0, turns: 0, t0: performance.now() };
+    };
+    const onMove = (e: PointerEvent) => {
+        if (!press?.giftId) return;
+        const { x } = local(e);
+        const dx = x - press.lastX;
+        if (Math.abs(dx) < 4) return;
+        const dir = Math.sign(dx);
+        const now = performance.now();
+        if (now - press.t0 > 900) { press.turns = 0; press.t0 = now; }
+        if (press.dir && dir !== press.dir) press.turns++;
+        press.dir = dir;
+        press.lastX = x;
+        // The gift follows your hand a little, so the wiggle feels physical.
+        const o = gifts.get(press.giftId);
+        if (o) { o.group.rotation.z = Math.max(-0.35, Math.min(0.35, (x - press.x) * -0.01)); dirty = true; }
+        if (press.turns >= 3) {
+            handlers.onWiggle?.(press.giftId);
+            press.turns = 0;
+            press.t0 = now + 600; // one shake per wiggle, then a breather
+        }
+    };
+    const onUp = (e: PointerEvent) => {
+        if (!press) return;
+        const { x, y } = local(e);
+        const moved = Math.hypot(x - press.x, y - press.y);
+        const o = press.giftId ? gifts.get(press.giftId) : null;
+        if (o && o.shakeT0 < 0) { o.group.rotation.z = 0; dirty = true; }
+        if (moved < 8 && performance.now() - press.t < 700) handlers.onTap?.(api.pick(x, y));
+        press = null;
+        controls.enabled = true;
+    };
+    canvas.addEventListener('pointerdown', onDown, { capture: true });
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
     // Draw only when something changed or moves (at most ~30 frames a second): an idle table costs
     // nothing, which matters on phones and when several players share a slow machine.
     let dirty = true;
+    let viewChanged = true;
     let last = 0;
     const tick = (t: number) => {
+        if (controls.update()) dirty = true;
         const animating = [...gifts.values()].some(o => o.anim || o.shakeT0 >= 0);
         if (!animating && !dirty) return;
         if (t - last < 30) return;
@@ -400,17 +498,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
         }
         renderer.render(scene, camera);
+        if (viewChanged) {
+            viewChanged = false;
+            handlers.onView?.(userMoved);
+        }
     };
     renderer.setAnimationLoop(tick);
 
     const raycaster = new THREE.Raycaster();
-    return {
+    const api: TableScene = {
         update,
         resize(w, h) {
             width = Math.max(1, w);
             height = Math.max(1, h);
             renderer.setSize(width, height, false);
-            fitCamera(lastExtent);
+            frame(lastExtent, !userMoved);
         },
         pick(x, y) {
             raycaster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
@@ -423,14 +525,25 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         project(x, y, z) {
             const v = new THREE.Vector3(x, y, z).project(camera);
-            return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
+            return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, behind: v.z > 1 };
         },
         shake(giftId) {
             const o = gifts.get(giftId);
             if (o) o.shakeT0 = performance.now();
         },
+        resetView() {
+            frame(lastExtent, true);
+        },
+        setHandlers(h) {
+            handlers = h;
+        },
         dispose() {
             renderer.setAnimationLoop(null);
+            controls.dispose();
+            canvas.removeEventListener('pointerdown', onDown, { capture: true });
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
             scene.traverse(o => {
                 const m = o as THREE.Mesh;
                 if (m.geometry) m.geometry.dispose();
@@ -439,4 +552,5 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             renderer.dispose();
         },
     };
+    return api;
 }

@@ -58,3 +58,66 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('the demo needs no name, and dragging the table looks around without selecting anything', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.click('button:has-text("Start Demo Mode")'); // no name needed
+    const canvas = page.getByTestId('table-canvas');
+    await expect(canvas).toBeVisible();
+    await canvas.scrollIntoViewIfNeeded();
+    const gift = page.getByTestId('table-wrapped-gift').first();
+    await expect(gift).toHaveAttribute('data-screen', /\d+,\d+/);
+    const before = await gift.getAttribute('data-screen');
+    const box = (await canvas.boundingBox())!;
+
+    // Orbit: drag across the bottom of the table.
+    await page.mouse.move(box.x + box.width * 0.12, box.y + box.height * 0.9);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.getByTestId('reset-view')).toBeVisible();
+    await expect.poll(() => gift.getAttribute('data-screen')).not.toBe(before);
+    await expect(page.locator('[data-testid="table-wrapped-gift"][aria-pressed="true"]')).toHaveCount(0);
+    await page.getByTestId('reset-view').click();
+    await expect(page.getByTestId('reset-view')).toHaveCount(0);
+
+});
+
+
+test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
+    const contexts = await Promise.all([browser.newContext({ viewport: { width: 1100, height: 900 } }), browser.newContext()]);
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        const canvas = a.getByTestId('table-canvas');
+        await expect(canvas).toBeVisible();
+        await canvas.scrollIntoViewIfNeeded();
+        const target = a.getByTestId('table-wrapped-gift').first();
+        await expect(target).toHaveAttribute('data-screen', /\d+,\d+/);
+        const box = (await canvas.boundingBox())!;
+        const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        await a.mouse.move(box.x + gx, box.y + gy);
+        await a.mouse.down();
+        for (let i = 0; i < 6; i++) await a.mouse.move(box.x + gx + (i % 2 ? -18 : 18), box.y + gy, { steps: 3 });
+        await a.mouse.up();
+        // Selected, and shaken: you feel its weight. The camera didn't move (the drag was the gift's).
+        await expect(target).toHaveAttribute('aria-pressed', 'true');
+        await expect(a.getByTestId('table-feel')).not.toHaveText(/wiggle|Shake/, { timeout: 5000 });
+        await expect(a.getByTestId('reset-view')).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
