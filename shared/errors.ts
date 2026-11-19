@@ -22,6 +22,8 @@ export type CloseCode = (typeof CloseCode)[keyof typeof CloseCode];
 export type ErrorCode =
     /** The socket isn't bound to a seat any more: the client quietly rejoins and retries. */
     | "SESSION_ENDED"
+    /** This page is too old to play with the server (see shared/version.ts): it reloads. */
+    | "UPDATE_REQUIRED"
     // Refusals to join: shown on the landing page.
     | "NO_SUCH_GAME"
     | "LINK_INVALID"
@@ -33,6 +35,7 @@ export type ErrorCode =
     | "GAME_STARTED"
     | "GAME_FULL";
 
+/** Refusals to join (a page that must update reloads instead; see src/appUpdate.ts). */
 export const JOIN_REFUSALS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
     "NO_SUCH_GAME", "LINK_INVALID", "NAME_REQUIRED", "NAME_RESERVED", "NAME_TAKEN", "NAME_PLAYING",
     "NAME_CONNECTED", "GAME_STARTED", "GAME_FULL",

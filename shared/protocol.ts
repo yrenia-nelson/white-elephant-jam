@@ -195,7 +195,7 @@ export type ServerMessage =
      * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
      * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
-    | { type: "PRESENCE"; playerId: string; kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] }
+    | { type: "PRESENCE"; playerId: string; kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */

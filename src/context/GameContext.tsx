@@ -5,6 +5,8 @@ import { aiIconKey } from '../../shared/aiIcon';
 import type { Wrap } from '../../shared/wrap';
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
+import { PROTOCOL } from '../../shared/version';
+import { requestAppUpdate } from '../appUpdate';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
@@ -50,7 +52,7 @@ interface GameContextType {
     sendPresence: (msg: PresenceOut) => void;
 }
 
-export type PresenceOut = { kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] };
+export type PresenceOut = { kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string };
 export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -328,7 +330,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setConnectionError(null);
             const storedToken = getSeatToken(normalizedGameId);
             // Construct JOIN message
-            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current }));
+            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, protocol: PROTOCOL }));
             localStorage.setItem('white_elephant_name', normalizedName);
             lastHeardAt = Date.now();
             heartbeatRef.current = window.setInterval(() => {
@@ -419,6 +421,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     // Decided by the error's code, never its wording (see shared/errors.ts).
                     const code = data.code as ErrorCode | undefined;
                     const isRecoverableSessionError = code === "SESSION_ENDED";
+                    if (code === "UPDATE_REQUIRED") {
+                        // Too old to play with this server: load the new version (the seat is remembered).
+                        requestAppUpdate("required", "protocol");
+                        setActionError(message);
+                        return;
+                    }
                     // Join refusals: show them on the landing page instead of leaving the user half-joined.
                     const isFatalSessionError = !joinedRef.current && !!code && JOIN_REFUSALS.has(code);
 

@@ -744,6 +744,7 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Full game flow with five players (The Party)', async ({ browser }) => {
+        test.setTimeout(90000); // five live 3D tables on one machine
         const playerNames = ['Santa', 'Elf', 'Grinch', 'Rudolph', 'Frosty'];
         const gifts = playerNames.map((name) => `Gift from ${name}`);
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);

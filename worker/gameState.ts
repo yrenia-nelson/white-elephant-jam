@@ -7,6 +7,7 @@ import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
 import { takeAiBudget } from "./aiBudget";
 import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
+import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
@@ -298,11 +299,6 @@ export class GameState extends DurableObject<Env> {
             const gift = typeof m.giftId === "string" ? this.game.gifts.find(g => g.id === m.giftId) : undefined;
             if (!gift || gift.isUnwrapped || gift.ownerId) return;
             out.giftId = gift.id;
-            if (kind === "grab") {
-                const pivot = vec(m.pivot, 5);
-                if (!pivot) return;
-                out.pivot = pivot;
-            }
         }
         const msg = JSON.stringify(out);
         for (const [pid, session] of this.sessions) {
@@ -837,6 +833,11 @@ export class GameState extends DurableObject<Env> {
 
             switch (action.type) {
                 case "JOIN": {
+                    // Pages from before protocol numbers were sent speak protocol 1.
+                    const protocol = typeof action.protocol === "number" ? action.protocol : 1;
+                    if (protocol < MIN_CLIENT_PROTOCOL) {
+                        throw new GameError("UPDATE_REQUIRED", "This game has a new version. Reloading the page…");
+                    }
                     if (action.intent === "join" && this.game.players.size === 0) {
                         // A typo'd code would otherwise quietly create an empty game with you as its host.
                         throw new GameError("NO_SUCH_GAME", "There is no game with that code. Check the code with the host, or ask the host for the invite link.");

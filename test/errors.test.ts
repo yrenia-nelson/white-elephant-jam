@@ -39,6 +39,13 @@ describe('error and close codes', () => {
         expect((await open(stub, { name: 'Late Larry' })).error?.code).toBe('GAME_STARTED');
     });
 
+    it('a page too old to play is told to update (pages that don\'t say speak protocol 1)', async () => {
+        const stub = game('codes-protocol');
+        await open(stub, { name: 'Host', intent: 'create' });
+        expect((await open(stub, { name: 'Oldie', protocol: 0 })).error?.code).toBe('UPDATE_REQUIRED');
+        expect((await open(stub, { name: 'Newbie', protocol: 1 })).id).toBeTruthy();
+    });
+
     it('an ordinary "no" from the rules has a message but no code; a lost session has one', async () => {
         const stub = game('codes-rules');
         await open(stub, { name: 'Host', intent: 'create' });

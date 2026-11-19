@@ -389,6 +389,8 @@ export const Lobby = () => {
                                     id="gift-description"
                                     className="input-field h-full disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
                                     value={giftDesc}
+                                    // Tells an app update to wait: a reload now would lose this text.
+                                    data-unsaved={safeGiftDesc && safeGiftDesc !== sanitizeGiftDescription(mySubmittedGift?.description || "") ? "true" : undefined}
                                     onChange={e => setGiftDesc(e.target.value)}
                                     maxLength={120}
                                     disabled={actionsDisabled}

@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { GameState } from './gameState'
+import { BUILD_ID, MIN_CLIENT_PROTOCOL, PROTOCOL, type VersionInfo } from '../shared/version'
 
 // Game IDs are 7 lowercase letters/digits (see frontend generateGameId). Rejecting anything else
 // stops arbitrary URLs from creating new Durable Objects.
@@ -8,6 +9,12 @@ const GAME_ID_RE = /^[a-z0-9]{7}$/
 const app = new Hono<{ Bindings: Env }>()
 
 app.get('/health', (c) => c.text('White Elephant Backend is Running!'))
+
+// Open pages ask this now and then, to notice a new deploy and reload at a quiet moment.
+app.get('/version', (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json({ build: BUILD_ID, protocol: PROTOCOL, minProtocol: MIN_CLIENT_PROTOCOL } satisfies VersionInfo)
+})
 
 app.get('/ws/game/:id', async (c) => {
   if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {

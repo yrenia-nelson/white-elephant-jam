@@ -4,6 +4,7 @@ import { Landing } from './components/Landing';
 import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
 import { SeatLinkDialog } from './components/SeatLinkDialog';
+import { UpdateBanner } from './components/UpdateBanner';
 
 const GameContainer = () => {
     const { gameState } = useGame();
@@ -32,6 +33,7 @@ function App() {
         // Honour the OS "reduce motion" setting for every Framer Motion animation in the app.
         <MotionConfig reducedMotion="user">
             <GameProvider>
+                <UpdateBanner />
                 <GameContainer />
             </GameProvider>
         </MotionConfig>

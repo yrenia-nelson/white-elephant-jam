@@ -35,7 +35,7 @@ export type Handlers = {
     /** What your pointer is doing, for the other players to see (world coordinates). */
     onPresence?: (msg: PresenceMsg) => void;
 };
-export type PresenceMsg = { kind: 'move' | 'tap' | 'grab' | 'hold' | 'drop' | 'leave'; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] };
+export type PresenceMsg = { kind: 'move' | 'tap' | 'grab' | 'hold' | 'drop' | 'leave'; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string };
 
 export interface TableScene {
     update(model: SceneModel): void;
@@ -498,8 +498,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
 
     // ---------------------------------------------------------------------------------------------
-    // Hands: a tap selects; dragging the table moves the camera; dragging a wrapped gift picks it up by
-    // the point you touched, so it dangles and swings from there. Shake it back and forth to feel it.
+    // Hands: a tap selects; dragging the table moves the camera; dragging a wrapped gift picks it up the
+    // way you'd carry a parcel, in both hands: by its middle, upright, facing the way it was. It lags a
+    // little behind your hand, leans into the way you move it, and rocks as a whole when you shake it.
+    // (Not hung from one pin where you touched it, which made it dangle and spin like a node in a graph.)
     // ---------------------------------------------------------------------------------------------
     let handlers: Handlers = {};
     const raycaster = new THREE.Raycaster();
@@ -509,7 +511,72 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     let press: { x: number; y: number; t: number; giftId: string | null; point: THREE.Vector3 | null; pointer: 'mouse' | 'touch' } | null = null;
-    const remoteHands = new Map<string, { giftId: string; hand: CANNON.Body; joint: CANNON.PointToPointConstraint; target: CANNON.Vec3 }>();
+    /** A gift held in two hands: where the hands are (smoothed), where they're heading, and how fast. */
+    type Hold = { giftId: string; hand: CANNON.Vec3; target: CANNON.Vec3; vel: CANNON.Vec3; yaw: number };
+    const remoteHands = new Map<string, Hold>();
+    const yawOf = (q: CANNON.Quaternion) => {
+        const v = q.vmult(new CANNON.Vec3(1, 0, 0));
+        return Math.atan2(-v.z, v.x);
+    };
+    const beginHold = (giftId: string, w: Wrapped, at: CANNON.Vec3): Hold => {
+        w.body.wakeUp();
+        w.body.allowSleep = false;
+        return { giftId, hand: w.body.position.clone(), target: at.clone(), vel: new CANNON.Vec3(), yaw: yawOf(w.body.quaternion) };
+    };
+    const endHold = (h: Hold) => {
+        const w = wrapped.get(h.giftId);
+        if (!w) return;
+        w.body.allowSleep = true;
+        // Let go: it keeps a little of your hand's motion (a set-down, not a throw).
+        const v = w.body.velocity, speed = v.length();
+        if (speed > 6) v.scale(6 / speed, v);
+        w.body.wakeUp();
+    };
+    // The hands' pull, every physics substep: the gift's middle follows the hands (stiff enough to keep
+    // up, soft enough to feel carried), and it turns upright, leaning a little into the way they move.
+    const HOLD_FOLLOW = 13, HOLD_MAX_SPEED = 16, HOLD_TURN = 11, HOLD_LEAN = 0.055, HOLD_MAX_LEAN = 0.4;
+    const tmpQ = new CANNON.Quaternion(), tiltQ = new CANNON.Quaternion(), yawQ = new CANNON.Quaternion();
+    const servo = (h: Hold) => {
+        const w = wrapped.get(h.giftId);
+        if (!w) return;
+        const b = w.body, p = b.position, v = b.velocity;
+        let dx = (h.hand.x - p.x) * HOLD_FOLLOW, dy = (h.hand.y - p.y) * HOLD_FOLLOW, dz = (h.hand.z - p.z) * HOLD_FOLLOW;
+        const n = Math.hypot(dx, dy, dz);
+        if (n > HOLD_MAX_SPEED) { dx *= HOLD_MAX_SPEED / n; dy *= HOLD_MAX_SPEED / n; dz *= HOLD_MAX_SPEED / n; }
+        v.x += (dx - v.x) * 0.3;
+        v.y += (dy - v.y) * 0.3 - world.gravity.y / 60; // the arms hold its weight up
+        v.z += (dz - v.z) * 0.3;
+        // Upright and facing the way it was, tipped toward the hands' motion (up x velocity).
+        const speed = Math.hypot(h.vel.x, h.vel.z);
+        const lean = Math.min(HOLD_MAX_LEAN, speed * HOLD_LEAN);
+        if (speed > 1e-3) tiltQ.setFromAxisAngle(new CANNON.Vec3(h.vel.z / speed, 0, -h.vel.x / speed), lean);
+        else tiltQ.set(0, 0, 0, 1);
+        yawQ.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), h.yaw);
+        const want = tiltQ.mult(yawQ, tmpQ);
+        const err = want.mult(b.quaternion.conjugate());
+        if (err.w < 0) { err.x = -err.x; err.y = -err.y; err.z = -err.z; err.w = -err.w; }
+        const angle = 2 * Math.acos(Math.min(1, err.w));
+        const s = Math.sqrt(Math.max(1e-9, 1 - err.w * err.w));
+        const k = angle * HOLD_TURN;
+        const av = b.angularVelocity;
+        av.x += ((err.x / s) * k - av.x) * 0.3;
+        av.y += ((err.y / s) * k - av.y) * 0.3;
+        av.z += ((err.z / s) * k - av.z) * 0.3;
+    };
+    world.addEventListener('preStep', () => {
+        if (grab) servo(grab);
+        for (const r of remoteHands.values()) servo(r);
+    });
+    // The hands move toward their target (smoothed), and we keep how fast they're going for the lean.
+    const moveHands = (h: Hold, follow: number, dt: number) => {
+        const before = h.hand.clone();
+        h.hand.x += (h.target.x - h.hand.x) * follow;
+        h.hand.y += (h.target.y - h.hand.y) * follow;
+        h.hand.z += (h.target.z - h.hand.z) * follow;
+        const k = Math.min(1, dt * 12);
+        h.vel.x += ((h.hand.x - before.x) / dt - h.vel.x) * k;
+        h.vel.z += ((h.hand.z - before.z) / dt - h.vel.z) * k;
+    };
     const v3 = (v: { x: number; y: number; z: number }): [number, number, number] => [v.x, v.y, v.z];
     const onTable = (x: number, y: number) => {
         raycaster.setFromCamera(ndc(x, y), camera);
@@ -520,20 +587,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const dropRemote = (playerId: string) => {
         const r = remoteHands.get(playerId);
         if (!r) return;
-        world.removeConstraint(r.joint);
-        world.removeBody(r.hand);
         remoteHands.delete(playerId);
-        const w = wrapped.get(r.giftId);
-        if (w) { w.body.angularDamping = 0.18; w.body.linearDamping = 0.08; w.body.wakeUp(); }
+        endHold(r);
     };
-    let grab: {
-        giftId: string;
-        hand: CANNON.Body;
-        joint: CANNON.PointToPointConstraint;
+    let grab: (Hold & {
+        /** Carrying height of the gift's middle. */
         handY: number;
-        target: CANNON.Vec3;
+        /** From where the pointer is to the gift's middle (so it doesn't jump into your palm). */
+        offset: CANNON.Vec3;
         lastX: number; dir: number; reversals: number[]; quietUntil: number;
-    } | null = null;
+    }) | null = null;
 
     const pickHit = (x: number, y: number) => {
         raycaster.setFromCamera(ndc(x, y), camera);
@@ -557,37 +620,32 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (r > max) { p.x *= max / r; p.z *= max / r; }
         return new CANNON.Vec3(p.x, handY, p.z);
     };
+    /** Where the held gift's middle goes for a pointer at (x, y). */
+    const holdTargetAt = (x: number, y: number) => {
+        if (!grab) return null;
+        const t = handTargetAt(x, y, grab.handY);
+        return t && new CANNON.Vec3(t.x + grab.offset.x, grab.handY, t.z + grab.offset.z);
+    };
     const startGrab = (giftId: string, point: THREE.Vector3) => {
         const w = wrapped.get(giftId);
         if (!w) return;
-        const pivot = new CANNON.Vec3(point.x, point.y, point.z);
-        const localPivot = w.body.pointToLocalFrame(pivot, new CANNON.Vec3());
-        const hand = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, collisionFilterGroup: 0, collisionFilterMask: 0 });
-        hand.position.copy(pivot);
-        world.addBody(hand);
-        // Strong enough to lift anything, soft enough that it lags and swings behind your hand.
-        const joint = new CANNON.PointToPointConstraint(w.body, localPivot, hand, new CANNON.Vec3(0, 0, 0), w.body.mass * 90);
-        world.addConstraint(joint);
-        w.body.wakeUp();
-        w.body.angularDamping = 0.45;
-        w.body.linearDamping = 0.25;
+        const c = w.body.position;
+        const handY = Math.max(c.y + 1.1, 1.4 + (BODY[w.shape].h * w.k) / 2);
+        // The pointer stays over the same spot of the gift as you carry it.
+        const under = handTargetAt(press?.x ?? 0, press?.y ?? 0, handY) ?? new CANNON.Vec3(point.x, handY, point.z);
+        const offset = new CANNON.Vec3(c.x - under.x, 0, c.z - under.z);
+        const at = new CANNON.Vec3(c.x, c.y, c.z);
+        grab = { ...beginHold(giftId, w, at), handY, offset, lastX: press?.x ?? 0, dir: 0, reversals: [], quietUntil: 0 };
         handlers.onGrab?.(giftId);
-        handlers.onPresence?.({ kind: 'grab', pointer: press?.pointer ?? 'mouse', giftId, pivot: v3(localPivot), p: v3(pivot) });
-        grab = { giftId, hand, joint, handY: Math.max(point.y + 1.1, 1.8), target: pivot.clone(), lastX: press?.x ?? 0, dir: 0, reversals: [], quietUntil: 0 };
+        handlers.onPresence?.({ kind: 'grab', pointer: press?.pointer ?? 'mouse', giftId, p: v3(at) });
         dirty = true;
     };
     function releaseGrab() {
         if (!grab) return;
-        handlers.onPresence?.({ kind: 'drop', pointer: press?.pointer ?? 'mouse', giftId: grab.giftId, p: v3(grab.hand.position) });
-        world.removeConstraint(grab.joint);
-        world.removeBody(grab.hand);
-        const w = wrapped.get(grab.giftId);
-        if (w) {
-            w.body.angularDamping = 0.18;
-            w.body.linearDamping = 0.08;
-            w.body.wakeUp();
-        }
+        handlers.onPresence?.({ kind: 'drop', pointer: press?.pointer ?? 'mouse', giftId: grab.giftId, p: v3(grab.hand) });
+        endHold(grab);
         grab = null;
+        delete canvas.dataset.holdTilt;
     }
     const onDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -615,7 +673,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             startGrab(press.giftId, press.point);
         }
         if (!grab) return;
-        const t = handTargetAt(x, y, grab.handY);
+        const t = holdTargetAt(x, y);
         if (t) {
             grab.target = t;
             handlers.onPresence?.({ kind: 'hold', pointer: press.pointer, giftId: grab.giftId, p: v3(t) });
@@ -625,8 +683,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (Math.abs(dx) < 5) return;
         const dir = Math.sign(dx);
         const now = performance.now();
-        // Three changes of direction within ~1.4 s is a shake (a sliding window, so a slow start still counts).
-        if (grab.dir && dir !== grab.dir) grab.reversals = [...grab.reversals.filter(r => now - r < 1400), now];
+        // Three changes of direction within ~2 s is a shake (a sliding window, so a slow start, or a slow
+        // device that delivers few pointer events, still counts).
+        if (grab.dir && dir !== grab.dir) grab.reversals = [...grab.reversals.filter(r => now - r < 2000), now];
         grab.dir = dir;
         grab.lastX = x;
         if (grab.reversals.length >= 3 && now >= grab.quietUntil) {
@@ -687,22 +746,19 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const dt = Math.min(0.05, (t - (lastPhysics || t)) / 1000) || 1 / 60;
             lastPhysics = t;
             if (grab) {
-                // The hand rises to its carrying height, then follows the pointer (a touch of smoothing).
-                const h = grab.hand.position;
-                const target = grab.target;
-                const lift = Math.min(grab.handY, Math.max(target.y, h.y + 0.25));
-                h.x += (target.x - h.x) * 0.55;
-                h.z += (target.z - h.z) * 0.55;
-                h.y += (lift - h.y) * 0.55;
-                wrapped.get(grab.giftId)?.body.wakeUp();
+                // The hands lift it to carrying height, then follow the pointer (a touch of smoothing).
+                grab.target.y = Math.min(grab.handY, Math.max(grab.target.y, grab.hand.y + 0.25));
+                moveHands(grab, 0.55, dt);
+                const b = wrapped.get(grab.giftId)?.body;
+                if (b) {
+                    // How far from upright it is, in degrees (tests check it's carried, not dangled).
+                    const up = b.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+                    canvas.dataset.holdTilt = String(Math.round((Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI));
+                }
             }
             for (const r of remoteHands.values()) {
                 // Other players' hands, smoothed between their (10-20 a second) updates.
-                const h = r.hand.position;
-                h.x += (r.target.x - h.x) * 0.4;
-                h.y += (r.target.y - h.y) * 0.4;
-                h.z += (r.target.z - h.z) * 0.4;
-                wrapped.get(r.giftId)?.body.wakeUp();
+                moveHands(r, 0.4, dt);
                 lastTouch = t;
             }
             world.step(1 / 60, dt, 4);
@@ -782,20 +838,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             dirty = true;
         },
         remote(playerId, msg) {
-            if (msg.kind === 'grab' && msg.giftId && msg.pivot && msg.p) {
+            if (msg.kind === 'grab' && msg.giftId && msg.p) {
                 dropRemote(playerId);
                 const w = wrapped.get(msg.giftId);
-                if (!w) return;
-                const at = new CANNON.Vec3(...msg.p);
-                const hand = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, collisionFilterGroup: 0, collisionFilterMask: 0 });
-                hand.position.copy(at);
-                world.addBody(hand);
-                const joint = new CANNON.PointToPointConstraint(w.body, new CANNON.Vec3(...msg.pivot), hand, new CANNON.Vec3(0, 0, 0), w.body.mass * 90);
-                world.addConstraint(joint);
-                w.body.angularDamping = 0.45;
-                w.body.linearDamping = 0.25;
-                w.body.wakeUp();
-                remoteHands.set(playerId, { giftId: msg.giftId, hand, joint, target: at.clone() });
+                if (!w || grab?.giftId === msg.giftId) return;
+                remoteHands.set(playerId, beginHold(msg.giftId, w, new CANNON.Vec3(...msg.p)));
                 dirty = true;
             } else if (msg.kind === 'hold' && msg.p) {
                 const r = remoteHands.get(playerId);

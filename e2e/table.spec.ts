@@ -111,7 +111,12 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
         const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
         await a.mouse.move(box.x + gx, box.y + gy);
         await a.mouse.down();
-        for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + (i % 2 ? -18 : 18), box.y + gy, { steps: 3 });
+        // Carried in both hands, not hung from where you grabbed it: picked up near its edge and moved,
+        // it stays about upright (it leans a little into the motion, then rights itself).
+        await a.mouse.move(box.x + gx + 90, box.y + gy - 30, { steps: 10 });
+        await expect.poll(async () => Number(await canvas.getAttribute('data-hold-tilt')), { timeout: 5000 }).toBeLessThan(12);
+        await a.screenshot({ path: 'test-results/carry.png' });
+        for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + 90 + (i % 2 ? -18 : 18), box.y + gy - 30, { steps: 3 });
         await a.mouse.up();
         // Selected, and shaken: you feel its weight. The camera didn't move (the drag was the gift's).
         await expect(target).toHaveAttribute('aria-pressed', 'true');

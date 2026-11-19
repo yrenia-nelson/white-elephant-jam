@@ -37,19 +37,19 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const giftId = latest(bob.msgs).gifts[0].id;
 
         send({ kind: 'move', pointer: 'mouse', p: [1.23456, 0, -2] });
-        send({ kind: 'grab', pointer: 'touch', giftId, pivot: [0.1, 0.2, 0.3], p: [0, 1.5, 0] });
+        send({ kind: 'grab', pointer: 'touch', giftId, p: [0, 1.5, 0] });
         send({ kind: 'hold', pointer: 'touch', giftId, p: [999, 1.5, 0] }); // clamped
         send({ kind: 'drop', pointer: 'touch', giftId, p: [0, 1, 0] });
         // Dropped: bad kinds, bad numbers, gifts that can't be picked up.
         send({ kind: 'teleport', p: [0, 0, 0] });
         send({ kind: 'move', pointer: 'mouse', p: [0, 'x', 0] });
-        send({ kind: 'grab', pointer: 'mouse', giftId: 'nope', pivot: [0, 0, 0], p: [0, 0, 0] });
+        send({ kind: 'grab', pointer: 'mouse', giftId: 'nope', p: [0, 0, 0] });
         await until(() => presence(bob.msgs).length >= 4);
         await wait(100);
         const got = presence(bob.msgs);
         expect(got.map(m => m.kind)).toEqual(['move', 'grab', 'hold', 'drop']);
         expect(got[0]).toEqual({ type: 'PRESENCE', playerId: host.id, kind: 'move', pointer: 'mouse', p: [1.235, 0, -2] });
-        expect(got[1]).toMatchObject({ giftId, pivot: [0.1, 0.2, 0.3], pointer: 'touch' });
+        expect(got[1]).toMatchObject({ giftId, p: [0, 1.5, 0], pointer: 'touch' });
         expect(got[2].p[0]).toBe(40);
         expect(presence(host.msgs)).toHaveLength(0); // never echoed back
         // Presence doesn't spend the action budget: a real move right after still goes through.

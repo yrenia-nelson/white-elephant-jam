@@ -56,6 +56,21 @@ npm run deploy         # build, then deploy the Worker with the app as static as
 - After changing bindings in `wrangler.jsonc`, run `npm run cf-typegen` to refresh
   `worker-configuration.d.ts`.
 
+### Updating while people play
+
+A deploy doesn't kick anyone: Durable Objects keep their WebSockets open across a code update (they
+pick up the new code within about 5 minutes). Open pages notice the new build by themselves: they check
+`/version` when they open, every 2 minutes, and when the tab comes back into view. Then a note appears
+and the page reloads at a quiet moment: at once if the tab is in the background, otherwise after a few
+seconds of nobody typing or holding a gift, and never while there's unsaved gift text. The seat is
+remembered, so the player lands right back at the table. (See `src/appUpdate.ts`, `shared/version.ts`.)
+
+If a change means older pages can't play correctly any more (the messages between page and server
+changed), bump `PROTOCOL` and `MIN_CLIENT_PROTOCOL` in `shared/version.ts`. Older pages then reload
+right away, and the server refuses to seat them. For such a change, deploy with
+`npx wrangler deploy --durable-objects-code-update-mode immediate` so games don't keep running the old
+server code for those 5 minutes.
+
 ## Sound
 
 Game moments have sound effects (unwrap, steal, your turn, players joining, the final fanfare),
