@@ -53,6 +53,19 @@ describe('3D table layout', () => {
         }
     });
 
+    it('the pile stays clear of the opened gifts in front of each seat', () => {
+        for (const n of [3, 6, 10, 12]) {
+            const ps = players(n);
+            const l = layoutTable(ps, ps.map(p => p.id), gifts(n), 'p0');
+            for (const p of l.pile) {
+                for (const spot of l.spots.values()) {
+                    // The open box is ~0.66 across.
+                    expect(Math.hypot(p.x - spot.x, p.z - spot.z)).toBeGreaterThan(SHAPE_DIMS[p.shape].r * p.k + 0.33);
+                }
+            }
+        }
+    });
+
     it('the same gifts always land in the same places', () => {
         const ps = players(8);
         const a = layoutTable(ps, ps.map(p => p.id), gifts(8), 'p0');

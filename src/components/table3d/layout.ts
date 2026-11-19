@@ -61,7 +61,7 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
     });
     const spots = new Map<string, { x: number; z: number; angle: number }>();
     for (const s of seats) {
-        const r = dense ? R + 0.85 + s.ring * 0.9 * s.scale : R - 0.85;
+        const r = dense ? R + 0.85 + s.ring * 0.9 * s.scale : R - 0.6;
         spots.set(s.playerId, { x: Math.cos(s.angle) * r, z: Math.sin(s.angle) * r, angle: s.angle });
     }
 
@@ -73,7 +73,8 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
         .map(g => ({ g, shape: (g.wrap?.shape ?? "box") as WrapShape, k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
         .sort((a, b) => b.k - a.k || a.g.id.localeCompare(b.g.id));
     const placed: Array<PileSpot & { r: number; top: number; stackable: boolean }> = [];
-    const pileR = R * 0.55;
+    // Keeps clear of the opened gifts around the edge (they sit at R - 0.6).
+    const pileR = R * 0.46;
     sized.forEach(({ g, shape, k }, i) => {
         const dims = SHAPE_DIMS[shape];
         const r = dims.r * k;
