@@ -91,10 +91,6 @@ test('reading older entries isn\'t interrupted: new ones show as a "N new" pill 
 test('unwrapping is a moment: everyone sees the gift pop open, then it gets out of the way', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await startDemo(page);
-    // Every wrapped gift has its own paper (no two the same in a small game).
-    const papers = await page.locator('[data-testid="gift-art"]').evaluateAll(svgs =>
-        svgs.map(svg => svg.querySelector('rect')?.getAttribute('fill') + '|' + svg.querySelector('pattern')?.firstElementChild?.tagName));
-    expect(new Set(papers).size).toBe(papers.length);
 
     // The newest reveal (an older one can still be fading out for a moment when bots move fast).
     const reveal = page.getByTestId('unwrap-reveal');

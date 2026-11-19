@@ -29,8 +29,15 @@ const SHAKE_LINES: Record<WrapWeight, string[]> = {
     heavy: ["Whoa, that's heavy.", "Oof. Solid.", "Heavier than it looks."],
 };
 
-export function shakeLine(weight: WrapWeight, giftId: string): string {
-    const lines = SHAKE_LINES[weight];
+/** A gift bag doesn't thud: tissue paper rustles, a card slides, something soft shifts. */
+const BAG_LINES: Record<WrapWeight, string[]> = {
+    light: ["Tissue paper rustles. Something soft in there.", "A card slides around. And something squishy.", "Mostly tissue paper? Something light underneath."],
+    medium: ["Rustle, rustle. Something with a bit of weight under the tissue.", "A card, and something that shifts when you tip it.", "Soft on top, something firmer at the bottom."],
+    heavy: ["Heavy for a gift bag. Careful with the handles.", "The handles strain. Something solid under the tissue.", "Whoa. That's not just tissue paper."],
+};
+
+export function shakeLine(weight: WrapWeight, giftId: string, shape?: WrapShape): string {
+    const lines = shape === "bag" ? BAG_LINES[weight] : SHAKE_LINES[weight];
     let h = 0;
     for (const c of giftId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return lines[h % lines.length];

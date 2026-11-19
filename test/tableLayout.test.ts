@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { SHAPE_DIMS, layoutTable } from '../src/components/table3d/layout';
+import type { Gift } from '../shared/protocol';
+import type { WrapShape, WrapSize } from '../shared/wrap';
+
+const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
+const SHAPES: WrapShape[] = ['box', 'flat', 'tube', 'bag', 'lumpy'];
+const SIZES: WrapSize[] = ['pocket', 'shoebox', 'big', 'huge'];
+const gifts = (n: number): Gift[] => Array.from({ length: n }, (_, i) => ({
+    id: `g${i}`, description: '', submittedById: null, ownerId: null, isUnwrapped: false, stealsLeft: 3,
+    wrap: { size: SIZES[(i * 7) % 4], shape: SHAPES[(i * 3) % 5] },
+}));
+
+describe('3D table layout', () => {
+    it('you sit at the front, everyone else around the table in turn order', () => {
+        const ps = players(5);
+        const l = layoutTable(ps, ps.map(p => p.id), gifts(5), 'p2');
+        const me = l.seats.find(s => s.playerId === 'p2')!;
+        expect(Math.abs(me.x)).toBeLessThan(1e-9);
+        expect(me.z).toBeGreaterThan(0); // toward the camera
+        expect(l.seats).toHaveLength(5);
+        expect(l.dense).toBe(false);
+        for (const s of l.seats) expect(l.spots.get(s.playerId)).toBeDefined();
+    });
+
+    it('a 40-person party fits: seats in two rings, none overlapping, opened gifts ride on seats', () => {
+        const ps = players(40);
+        const l = layoutTable(ps, ps.map(p => p.id), gifts(40), 'p0');
+        expect(l.dense).toBe(true);
+        expect(new Set(l.seats.map(s => s.ring))).toEqual(new Set([0, 1]));
+        let closest = Infinity;
+        for (const a of l.seats) for (const b of l.seats) {
+            if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+        }
+        // A pawn's base is ~0.96 across at full size.
+        expect(closest).toBeGreaterThan(0.9 * l.seats[0].scale);
+    });
+
+    it('the pile stays on the table, and nothing rests on a bag, tube or lump', () => {
+        for (const n of [1, 6, 20, 60]) {
+            const ps = players(n);
+            const l = layoutTable(ps, ps.map(p => p.id), gifts(n), 'p0');
+            expect(l.pile).toHaveLength(n);
+            for (const p of l.pile) {
+                expect(Math.hypot(p.x, p.z) + SHAPE_DIMS[p.shape].r * p.k).toBeLessThan(l.R);
+            }
+            for (const top of l.pile.filter(p => p.y > 0)) {
+                const under = l.pile.filter(p => p !== top && p.y < top.y
+                    && Math.hypot(p.x - top.x, p.z - top.z) < (SHAPE_DIMS[p.shape].r * p.k + SHAPE_DIMS[top.shape].r * top.k) * 0.85);
+                expect(under.length).toBeGreaterThan(0);
+                for (const u of under) expect(SHAPE_DIMS[u.shape].stackable).toBe(true);
+            }
+        }
+    });
+
+    it('the same gifts always land in the same places', () => {
+        const ps = players(8);
+        const a = layoutTable(ps, ps.map(p => p.id), gifts(8), 'p0');
+        const b = layoutTable(ps, ps.map(p => p.id), gifts(8), 'p0');
+        expect(a.pile).toEqual(b.pile);
+    });
+});

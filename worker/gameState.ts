@@ -1009,7 +1009,8 @@ export class GameState extends DurableObject<Env> {
                         if (now - (this.lastShakeAt.get(playerId) ?? 0) < 900) return;
                         this.lastShakeAt.set(playerId, now);
                         const weight = this.game.shakeGift(giftId);
-                        this.send(ws, { type: "SHAKE_RESULT", giftId, weight, line: shakeLine(weight, giftId) });
+                        const shape = this.game.gifts.find(g => g.id === giftId)?.wrap?.shape;
+                        this.send(ws, { type: "SHAKE_RESULT", giftId, weight, line: shakeLine(weight, giftId, shape) });
                         // Everyone sees it wobble (like across the room), but only the shaker feels it.
                         for (const session of this.sessions.values()) {
                             if (session.ws === ws) continue;

@@ -244,7 +244,7 @@ test('the giver wraps their gift; others see its size and shape on the pile and 
         // The huge flat box is on the pile for everyone to see; shake it to feel how heavy it is.
         const box = guest.getByRole('button', { name: 'Wrapped gift: huge, flat' });
         await expect(box).toHaveCount(1);
-        await expect(box.getByTestId('gift-art')).toHaveAttribute('data-shape', 'flat');
+        await expect(box).toHaveAttribute('data-shape', 'flat');
         await box.dispatchEvent('click'); // a flat gift is drawn low in its box
         await guest.getByTestId('table-shake').click();
         await expect(guest.getByTestId('table-feel')).toHaveText(/feather|Barely|Hardly/);

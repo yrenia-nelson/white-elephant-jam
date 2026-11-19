@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// The table: the pile in the middle, everyone around it, opened gifts in front of their holders.
+// The table (3D): the pile in the middle, everyone around it, opened gifts in front of their holders.
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -35,8 +35,12 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
 
-        // Tap a gift in the pile: shake it, then unwrap it. It lands in front of you.
-        await first.getByTestId('table-wrapped-gift').first().click();
+        // Tap a gift in the 3D pile (by its bow: bows count as part of the gift), shake it, then unwrap it.
+        const target = first.getByTestId('table-wrapped-gift').first();
+        await expect(target).toHaveAttribute('data-bow', /\d+,\d+/);
+        const [bx, by] = (await target.getAttribute('data-bow'))!.split(',').map(Number);
+        await first.getByTestId('table-canvas').click({ position: { x: bx, y: by } });
+        await expect(target).toHaveAttribute('aria-pressed', 'true');
         await first.getByTestId('table-shake').click();
         await expect(first.getByTestId('table-feel')).not.toHaveText(/Shake it/);
         await first.getByTestId('table-unwrap').click();

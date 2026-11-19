@@ -45,6 +45,9 @@ describe('gift wrapping (rules)', () => {
 
     it('a shake reads the same every time for the same gift', () => {
         expect(shakeLine('heavy', 'gift-1')).toBe(shakeLine('heavy', 'gift-1'));
+        // Gift bags rustle instead of thudding.
+        expect(shakeLine('light', 'gift-1', 'bag')).toMatch(/tissue|card|soft/i);
+        expect(shakeLine('light', 'gift-1', 'box')).not.toMatch(/tissue/i);
     });
 });
 
