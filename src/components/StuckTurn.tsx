@@ -61,7 +61,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                                 {active.name} has been up for {formatElapsed(elapsed)}{offline ? " and is offline" : ""}.
                                 {canManage
                                     ? " Keep things moving?"
-                                    : " The host hasn't stepped in, so anyone can keep things moving."}
+                                    : " The host did not act, so any player can move the game forward."}
                             </span>
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -88,7 +88,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                         </div>
                     </div>
                     <p className="text-[11px] text-amber-800 mt-1 px-1">
-                        Away players stay in the game: everyone else votes on their moves until they're back.
+                        Away players stay in the game. The other players vote on their moves until they come back.
                     </p>
                 </motion.div>
             )}
@@ -104,7 +104,7 @@ export const AutoPlayNotice = ({ gameState, playerId, actionsDisabled, sendActio
     return (
         <div className="max-w-7xl mx-auto mt-3" data-testid="autoplay-notice">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
-                <p className="text-xs font-bold text-sky-900">You're marked away: the other players vote on your moves until you're back.</p>
+                <p className="text-xs font-bold text-sky-900">You are marked away. The other players vote on your moves until you come back.</p>
                 <button
                     type="button"
                     disabled={actionsDisabled}

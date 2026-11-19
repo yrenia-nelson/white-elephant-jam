@@ -160,8 +160,8 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat">
             <p className="text-xs text-gray-500">
                 {late
-                    ? "Someone arrived late? Add them with the gift they brought: they go after everyone already in line. Then send them their personal link."
-                    : "Add someone yourself and send them their personal link: they open it and they're in, no name to type."}
+                    ? "Did someone arrive late? Add them with the gift that they brought. They play after everyone already in line. Then send them their personal link."
+                    : "Add a player yourself, then send them their personal link. When they open it, they join without typing a name."}
             </p>
             <div className="flex gap-2">
                 <input

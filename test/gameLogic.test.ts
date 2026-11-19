@@ -355,7 +355,7 @@ describe('GameLogic', () => {
             game.stealGift('p2', g1.id);             // p2 steals G1, p1 is up
             expect(game.activePlayerId).toBe('p1');
             expect(game.isStealable('p1', g1)).toBe(false);
-            expect(() => game.stealGift('p1', g1.id)).toThrow(/can't steal back/);
+            expect(() => game.stealGift('p1', g1.id)).toThrow(/cannot steal it back/);
             expect(g1.ownerId).toBe('p2');
 
             // p1 unwraps instead; the block clears and normal play resumes.

@@ -59,7 +59,7 @@ describe('drop-out recovery (game rules)', () => {
         g.stealGift('c', aGift.id);
         expect(g.activePlayerId).toBe('a');
         // Nobody else is waiting: "go last" would just hand the turn straight back.
-        expect(() => g.deferTurn('a')).toThrow(/nobody else is waiting/);
+        expect(() => g.deferTurn('a')).toThrow(/Nobody else is waiting/);
         // ...and a can't take the gift straight back.
         expect(g.isStealable('a', aGift)).toBe(false);
         g.unwrapGift('a', wrapped(g)[0].id);
@@ -80,7 +80,7 @@ describe('drop-out recovery (game rules)', () => {
     });
 
     it('only hosts can move a turn along, unless the turn is stuck (override)', () => {
-        expect(() => g.deferTurn('c')).toThrow(/Only admin/);
+        expect(() => g.deferTurn('c')).toThrow(/Only a host or co-host/);
         g.deferTurn('c', true);
         expect(g.activePlayerId).toBe('b');
     });
@@ -88,8 +88,8 @@ describe('drop-out recovery (game rules)', () => {
     it('auto-play: anyone can step away themselves; others need host powers or a stuck turn', () => {
         g.setAutoPlay('c', 'c', true);
         expect(g.players.get('c')!.autoPlay).toBe(true);
-        expect(() => g.setAutoPlay('c', 'b', true)).toThrow(/Only admin/);
-        expect(() => g.setAutoPlay('c', 'b', true, true)).toThrow(/Only admin/); // b isn't up
+        expect(() => g.setAutoPlay('c', 'b', true)).toThrow(/Only a host or co-host/);
+        expect(() => g.setAutoPlay('c', 'b', true, true)).toThrow(/Only a host or co-host/); // b isn't up
         g.setAutoPlay('c', 'a', true, true); // a is up and stuck
         expect(g.players.get('a')!.autoPlay).toBe(true);
         g.setAutoPlay('a', 'a', false);
@@ -112,7 +112,7 @@ describe('drop-out recovery (game rules)', () => {
             lobby.addGift(`gift ${id}`, id);
         }
         lobby.setCoAdmin('h', 'x', true);
-        expect(() => lobby.removePlayer('y', 'x')).toThrow(/Only admin/);
+        expect(() => lobby.removePlayer('y', 'x')).toThrow(/Only a host or co-host/);
         expect(() => lobby.removePlayer('x', 'h')).toThrow(/host/);
         lobby.removePlayer('x', 'y');
         expect(lobby.players.has('y')).toBe(false);
@@ -200,7 +200,7 @@ describe('drop-out recovery (server)', () => {
         const voteId = vote.id;
         bob.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await until(() => bob.msgs.some(m => m.type === 'ERROR'));
-        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/can't vote/);
+        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/cannot vote/);
         host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await until(() => latest(cat.msgs)?.vote?.tally?.unwrap === 1 && latest(host.msgs)?.vote?.myBallot);
         expect(latest(cat.msgs).vote.tally).toEqual({ unwrap: 1 });
@@ -213,7 +213,7 @@ describe('drop-out recovery (server)', () => {
         // A late (double-clicked) ballot for that vote doesn't count toward any later one.
         host.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
         await until(() => host.msgs.some(m => m.type === 'ERROR'));
-        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already closed/);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/vote is closed/);
         expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for themselves
     });
 
@@ -262,7 +262,7 @@ describe('drop-out recovery (server)', () => {
         expect(latest(cat.msgs).undoLabel ?? null).toBeNull();
         cat.ws.send(JSON.stringify({ type: 'UNDO' }));
         await until(() => cat.msgs.some(m => m.type === 'ERROR'));
-        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         host.ws.send(JSON.stringify({ type: 'UNDO' }));
         await until(() => latest(host.msgs)?.events.at(-1)?.message?.startsWith('Host undid'));
         const s = latest(host.msgs);
@@ -293,7 +293,7 @@ describe('drop-out recovery (server)', () => {
         const { stub, bob, cat } = await startThree('recovery-anyone-nudge');
         cat.ws.send(JSON.stringify({ type: 'DEFER_TURN' }));
         await wait(80);
-        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).game.turnStartedAt = Date.now() - ANYONE_CAN_NUDGE_MS - 1000;
         });
@@ -319,21 +319,26 @@ describe('drop-out recovery (server)', () => {
         const bob = await open(stub, 'Bob');
         await open(stub, 'Cat');
         host.ws.close();
-        await wait(80);
+        // Wait until the server has noticed the host left.
+        for (let i = 0; i < 100; i++) {
+            const noticed = await runInDurableObject(stub, async (instance: GameState) => (instance as any).hostsAwaySince !== null);
+            if (noticed) break;
+            await wait(20);
+        }
         await runInDurableObject(stub, async (instance: GameState) => {
             const inst = instance as any;
             expect(inst.hostsAwaySince).not.toBeNull();
             inst.hostsAwaySince = Date.now() - STAND_IN_HOST_AFTER_MS - 1000;
         });
         await runDurableObjectAlarm(stub);
-        await wait(50);
+        await until(() => latest(bob.msgs)?.coAdminIds?.length);
         const s = latest(bob.msgs);
         expect(s.coAdminIds).toEqual([bob.id]); // Bob joined before Cat
         expect(s.events.at(-1).type).toBe('STAND_IN_HOST');
         // A stand-in can keep the game going but can't get other people's personal links.
         bob.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: s.players.find((p: any) => p.name === 'Cat').id }));
-        await wait(60);
-        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/co-host they picked/);
+        await until(() => bob.msgs.some(m => m.type === 'ERROR'));
+        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/a co-host that the host chose/);
     });
 
     it('the host can remove a lobby player, who is disconnected and cannot sneak back with the old token', async () => {
@@ -356,7 +361,7 @@ describe('drop-out recovery (server)', () => {
         const { stub, host, bob, cat } = await startThree('seat-links');
         cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
         await wait(60);
-        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         host.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
         await wait(60);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
@@ -383,7 +388,7 @@ describe('drop-out recovery (server)', () => {
         expect(bob.closes).toContain(4001);
         const stale = await open(stub, '', bob.token);
         expect(stale.id).toBeUndefined();
-        expect(stale.msgs.find(m => m.type === 'ERROR').message).toMatch(/expired or was replaced/);
+        expect(stale.msgs.find(m => m.type === 'ERROR').message).toMatch(/does not work now/);
         const back = await open(stub, '', fresh);
         expect(back.id).toBe(bob.id);
     });
@@ -406,7 +411,7 @@ describe('drop-out recovery (server)', () => {
         const guest = await open(stub, 'Guest');
         guest.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
         await wait(60);
-        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
         await wait(60);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
@@ -419,7 +424,7 @@ describe('drop-out recovery (server)', () => {
         // Typing the name doesn't take the seat...
         const imposter = await open(stub, 'Nana');
         expect(imposter.id).toBeUndefined();
-        expect(imposter.msgs.find(m => m.type === 'ERROR').message).toMatch(/saved for someone/);
+        expect(imposter.msgs.find(m => m.type === 'ERROR').message).toMatch(/saved that name/);
         // The host can bring someone's gift along too.
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Grandpa', gift: 'A jar of pickles' }));
         await wait(60);
@@ -439,7 +444,7 @@ describe('drop-out recovery (server)', () => {
         const guest = await open(stub, 'Guest');
         guest.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '$1', notes: 'hi' }));
         await wait(60);
-        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         host.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '  $25\u200b ', notes: 'Bring it   wrapped. ' + 'x'.repeat(400) }));
         await wait(60);
         const d = latest(guest.msgs).details;
@@ -457,7 +462,7 @@ describe('drop-out recovery (server)', () => {
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/last move changed/);
         host.ws.send(JSON.stringify({ type: 'DEFER_TURN', targetPlayerId: bob.id })); // it's Cat's turn now
         await wait(60);
-        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already moved on/);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/turn changed before your action arrived/);
         expect(latest(host.msgs).activePlayerId).toBe(cat.id);
     });
 
@@ -470,7 +475,7 @@ describe('drop-out recovery (server)', () => {
         });
         cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
         await wait(60);
-        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
     });
 
     it('stopping a demo forgets the undo, so it can\'t revive a game whose bots no longer move', async () => {
@@ -497,7 +502,7 @@ describe('drop-out recovery (server)', () => {
         await wait(60);
         guest.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$1', editing: true }));
         await wait(60);
-        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
+        expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
 
         host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', editing: true })); // focus
         host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$2', editing: true }));
@@ -530,10 +535,10 @@ describe('drop-out recovery (server)', () => {
             expect(timerOf(host.msgs)).toEqual({ limitMs: 0, current: null });
             cat.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
             await wait(60);
-            expect(errorOf(cat.msgs)).toMatch(/Only admin/);
+            expect(errorOf(cat.msgs)).toMatch(/Only a host or co-host/);
             host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 7 }));
             await wait(60);
-            expect(errorOf(host.msgs)).toMatch(/Cannot use that turn time/);
+            expect(errorOf(host.msgs)).toMatch(/turn time is not available/);
             host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
             await wait(60);
             const t = timerOf(bob.msgs);
@@ -560,10 +565,10 @@ describe('drop-out recovery (server)', () => {
             const { turnKey, deadline } = timerOf(host.msgs).current;
             bob.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey }));
             await wait(60);
-            expect(errorOf(bob.msgs)).toMatch(/Only admin/);
+            expect(errorOf(bob.msgs)).toMatch(/Only a host or co-host/);
             host.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey: 'someone-else:1' }));
             await wait(60);
-            expect(errorOf(host.msgs)).toMatch(/already moved on/);
+            expect(errorOf(host.msgs)).toMatch(/turn changed before your action arrived/);
             host.ws.send(JSON.stringify({ type: 'TIMER_ADD', turnKey }));
             await wait(60);
             expect(timerOf(host.msgs).current.deadline).toBe(deadline + 60_000);
@@ -590,7 +595,7 @@ describe('drop-out recovery (server)', () => {
             const { host, bob, cat } = await startThree('timer-pick-now');
             host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: cat.id }));
             await wait(60);
-            expect(errorOf(host.msgs)).toMatch(/already moved on/);
+            expect(errorOf(host.msgs)).toMatch(/turn changed before your action arrived/);
             host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: bob.id }));
             await wait(60);
             const s = latest(host.msgs);
@@ -628,7 +633,7 @@ describe('drop-out recovery (server)', () => {
         expect(stranger.msgs.find(m => m.type === 'ERROR').message).toMatch(/Ask the host to add you/);
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee' }));
         await wait(60);
-        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Gift description is required/);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/must bring a gift/);
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee', gift: 'Late-night snacks' }));
         await wait(80);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);

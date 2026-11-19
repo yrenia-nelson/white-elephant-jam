@@ -8,9 +8,9 @@ const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(m
 const RULES: Array<[string, string]> = [
     ["Bring a gift", "Everyone adds one gift to the pile. What's inside stays secret until someone opens it."],
     ["Take turns", "Turns go in a random order. On your turn, open a wrapped gift or steal one that's already open."],
-    ["Robbed? You go next", "If your gift is stolen, you pick again right away: open a new one or steal a different gift. No stealing it straight back."],
-    ["Locked gifts", `After ${STEALS_PER_GIFT} steals a gift is locked, and it stays with whoever has it.`],
-    ["Last word", "Once everyone has had a turn, the first player can swap their gift for any unlocked one, or keep it. Then the game ends."],
+    ["Robbed? You go next", "If someone steals your gift, you play again right away. Open a new gift, or steal a different gift. You cannot steal your gift straight back."],
+    ["Locked gifts", `After ${STEALS_PER_GIFT} steals, a gift locks. It stays with the player who has it.`],
+    ["Last word", "After every player plays once, the first player can swap their gift for any unlocked gift, or keep it. Then the game ends."],
 ];
 
 /** The rules, in a dialog anyone can open from any screen. */

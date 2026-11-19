@@ -270,7 +270,7 @@ test.describe('White Elephant Game Flow', () => {
             await duplicatePage.fill(PLAYER_NAME_INPUT, 'Maker');
             await duplicatePage.click('button:has-text("Join")');
 
-            await expect(duplicatePage.getByText('already taken in this game')).toBeVisible();
+            await expect(duplicatePage.getByText('already uses that name')).toBeVisible();
             await expect(duplicatePage.locator(LOBBY_TITLE)).not.toBeVisible();
 
             await duplicatePage.fill(PLAYER_NAME_INPUT, 'Guest');

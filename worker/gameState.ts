@@ -241,7 +241,7 @@ export class GameState extends DurableObject<Env> {
             return;
         }
         if (!this.takeActionToken(ws)) {
-            this.sendRateLimitedError(ws, "Slow down: too many actions. Try again in a moment.");
+            this.sendRateLimitedError(ws, "You sent too many actions. Wait a moment, then try again.");
             return;
         }
         let data: unknown;
@@ -394,7 +394,7 @@ export class GameState extends DurableObject<Env> {
         if (this.expiresAt > 0 && now >= this.expiresAt) {
             // Expire storage for idle games, but only once nobody is connected.
             if (this.sessions.size === 0) {
-                await this.expireGame("Expired due to inactivity.");
+                await this.expireGame("This game closed because nobody played for a long time.");
                 return;
             }
             // Someone still has the game open (e.g. a tab left on the results screen). Push the
@@ -459,7 +459,7 @@ export class GameState extends DurableObject<Env> {
 
     /** Host actions that only make sense for the turn they were looking at. */
     private requireCurrentTimer(turnKey: unknown) {
-        if (!this.timer || turnKey !== this.timer.turnKey) throw new Error("Cannot do that: the turn already moved on.");
+        if (!this.timer || turnKey !== this.timer.turnKey) throw new Error("The turn changed before your action arrived.");
         return this.timer;
     }
 
@@ -658,13 +658,13 @@ export class GameState extends DurableObject<Env> {
 
     private startDemo(requesterId: string) {
         if (this.game.status !== "LOBBY") {
-            throw new Error("Demo mode can only start from the lobby.");
+            throw new Error("You can start demo mode only from the lobby.");
         }
         if (!this.game.players.has(requesterId)) {
             throw new Error("Player not found.");
         }
         if (!this.game.canManage(requesterId)) {
-            throw new Error("Only admin or co-admin can start demo mode.");
+            throw new Error("Only a host or co-host can start demo mode.");
         }
 
         this.demoMode = true;
@@ -831,14 +831,14 @@ export class GameState extends DurableObject<Env> {
                 "PASS"
             ]);
             if (requiresBoundSession.has(action?.type) && !playerId) {
-                throw new Error("Session is no longer active. Please rejoin the game.");
+                throw new Error("Your connection to this game ended. Rejoin the game.");
             }
 
             switch (action.type) {
                 case "JOIN": {
                     if (action.intent === "join" && this.game.players.size === 0) {
                         // A typo'd code would otherwise quietly create an empty game with you as its host.
-                        throw new Error("There's no game with that code. Check it with the host, or ask them for the invite link.");
+                        throw new Error("There is no game with that code. Check the code with the host, or ask the host for the invite link.");
                     }
                     const rawName = typeof action.name === "string" ? action.name : "";
                     const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
@@ -848,8 +848,8 @@ export class GameState extends DurableObject<Env> {
                         || (tokenPlayerId ? sanitizePlayerName(this.game.players.get(tokenPlayerId)?.name ?? "") : "");
                     if (!requestedName) {
                         throw new Error(requestedToken
-                            ? "That personal link has expired or was replaced. Ask the host for a new one."
-                            : "Name is required to join");
+                            ? "That personal link does not work now (it is old, or the host made a new one). Ask the host for a new link."
+                            : "Type your name to join.");
                     }
 
                     // Check if player name already exists to allow safe re-joining.
@@ -879,22 +879,22 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else if (existingPlayerId) {
                         if (this.reservedSeatIds.has(existingPlayerId)) {
-                            throw new Error("That name is saved for someone. If it's you, open the personal link the host sent you.");
+                            throw new Error("The host saved that name for a player. If you are that player, open the personal link from the host.");
                         }
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (!this.releasedSeatIds.has(existingPlayerId)) {
                             // A seat is only ever retaken with its personal link (the token), so nobody
                             // can take over someone else's seat (or the host's) just by typing the name.
                             throw new Error(this.game.status === "LOBBY"
-                                ? "That name is already taken in this game. If it's you, open your personal link (the host can send it), or pick a different name."
-                                : "That name is already playing. Rejoin from your original device or open your personal link (the host can send it).");
+                                ? "A player in this game already uses that name. If that player is you, open your personal link (the host can send it). If not, pick a different name."
+                                : "A player with that name is already playing. If that player is you, use your first device, or open your personal link (the host can send it).");
                         }
                         this.releasedSeatIds.delete(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
                             const lastSeen = this.socketLastSeen(existingSession.ws, existingSession.lastSeen);
                             const isStale = this.now() - lastSeen > STALE_SESSION_MS;
                             if (!isStale) {
-                                throw new Error("That name is already connected in this game. Pick a different name.");
+                                throw new Error("A player with that name is already connected. Pick a different name.");
                             }
                             this.kickSocket(existingSession.ws, 4001, "Replaced by a newer connection");
                         }
@@ -906,10 +906,10 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
                         if (this.game.status !== "LOBBY") {
-                            throw new Error("Cannot join: this game has already started. Late? Ask the host to add you (Host tools) and send you your personal link.");
+                            throw new Error("This game started already, so you cannot join with a name. Ask the host to add you as a late arrival (in Host tools). The host then sends you your personal link.");
                         }
                         if (this.game.players.size >= MAX_PLAYERS) {
-                            throw new Error(`Cannot join: this game is full (${MAX_PLAYERS} players).`);
+                            throw new Error(`This game is full (${MAX_PLAYERS} players), so you cannot join.`);
                         }
                         playerId = crypto.randomUUID();
                         this.game.addPlayer(playerId, requestedName);
@@ -969,7 +969,7 @@ export class GameState extends DurableObject<Env> {
                 case "STOP_DEMO":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) {
-                            throw new Error("Only admin or co-admin can stop demo mode.");
+                            throw new Error("Only a host or co-host can stop demo mode.");
                         }
                         // Undoing back into a bot turn would stall (bots only move in demo mode).
                         this.undo = null;
@@ -989,20 +989,20 @@ export class GameState extends DurableObject<Env> {
                 case "RELEASE_SEAT":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) {
-                            throw new Error("Only admin or co-admin can release seats");
+                            throw new Error("Only a host or co-host can release seats.");
                         }
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
                         if (!targetPlayerId || !this.game.players.has(targetPlayerId)) {
                             throw new Error("Player not found");
                         }
                         if (targetPlayerId === playerId) {
-                            throw new Error("You cannot release your own seat");
+                            throw new Error("You cannot release your own seat.");
                         }
                         if (this.isBotPlayer(targetPlayerId)) {
-                            throw new Error("Bot seats can't be released");
+                            throw new Error("You cannot release a bot's seat.");
                         }
                         if (targetPlayerId === this.game.adminId) {
-                            throw new Error("Only the host's own device can reclaim the host seat");
+                            throw new Error("Only the host's own device can reclaim the host seat.");
                         }
                         const actorName = this.game.players.get(playerId)?.name ?? "Admin";
                         const targetName = this.game.players.get(targetPlayerId)?.name ?? "Player";
@@ -1013,7 +1013,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
-                            this.kickSocket(targetSession.ws, 4001, "Seat released by admin");
+                            this.kickSocket(targetSession.ws, 4001, "The host released your seat.");
                             this.sessions.delete(targetPlayerId);
                         }
                     }
@@ -1027,7 +1027,7 @@ export class GameState extends DurableObject<Env> {
                 case "DEFER_TURN":
                     if (playerId) {
                         if (typeof action.targetPlayerId === "string" && action.targetPlayerId !== this.game.activePlayerId) {
-                            throw new Error("Cannot do that: the turn already moved on.");
+                            throw new Error("The turn changed before your action arrived.");
                         }
                         const id = playerId;
                         this.withUndo(() => this.game.deferTurn(id, this.turnIsStuck()));
@@ -1101,13 +1101,13 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "ADD_SEAT":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can add players");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can add players.");
                         const seatName = sanitizePlayerName(action.name);
                         if (!seatName) throw new Error("Name is required");
                         const taken = Array.from(this.game.players.values())
                             .some(p => sanitizePlayerName(p.name).toLowerCase() === seatName.toLowerCase());
-                        if (taken) throw new Error("Someone in this game already has that name");
-                        if (this.game.players.size >= MAX_PLAYERS) throw new Error(`Cannot add: this game is full (${MAX_PLAYERS} players).`);
+                        if (taken) throw new Error("Someone in this game already has that name.");
+                        if (this.game.players.size >= MAX_PLAYERS) throw new Error(`This game is full (${MAX_PLAYERS} players), so you cannot add a player.`);
                         const seatId = crypto.randomUUID();
                         const late = this.game.status !== "LOBBY";
                         if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
@@ -1117,7 +1117,7 @@ export class GameState extends DurableObject<Env> {
                         this.reservedSeatIds.add(seatId);
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
                         this.game.recordEvent("JOINED", late
-                            ? `${actorName} added ${seatName}, who arrived late (they go after everyone else, with the gift they brought).`
+                            ? `${actorName} added ${seatName}, who arrived late with a gift. ${seatName} plays after everyone else.`
                             : `${actorName} saved a seat for ${seatName}.`, playerId);
                         // Optional in the lobby: the host enters their gift too (e.g. for someone who won't use the app until game time).
                         if (!late && sanitizeGiftDescription(action.gift)) this.game.addGift(action.gift, seatId, action.icon, action.wrap);
@@ -1127,7 +1127,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "SET_DETAILS":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the gift details");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the gift details.");
                         const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
                         if (next.budget === this.details.budget && next.notes === this.details.notes) return;
                         this.details = next;
@@ -1138,7 +1138,7 @@ export class GameState extends DurableObject<Env> {
                 case "EDIT_DETAILS":
                     if (playerId) {
                         // Live editing: each field syncs as a host types, and others see who's typing where.
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the gift details");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the gift details.");
                         const field: DetailsField | null = action.field === "budget" || action.field === "notes" ? action.field : null;
                         if (!field) throw new Error("Gift details: unknown field");
                         const clean = field === "budget" ? sanitizeBudget : sanitizeNotes;
@@ -1165,9 +1165,9 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "SET_TURN_TIMER":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can change the turn timer");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the turn timer.");
                         const limitMs = Number(action.limitMs);
-                        if (!(TURN_TIMER_OPTIONS_MS as readonly number[]).includes(limitMs)) throw new Error("Cannot use that turn time");
+                        if (!(TURN_TIMER_OPTIONS_MS as readonly number[]).includes(limitMs)) throw new Error("That turn time is not available.");
                         if (limitMs === this.turnTimerMs) return;
                         this.turnTimerMs = limitMs;
                         this.timer = null; // the current turn starts over with the new limit
@@ -1179,7 +1179,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "TIMER_ADD":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can add time");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can add time.");
                         const timer = this.requireCurrentTimer(action.turnKey);
                         // Up to 30 minutes left, so a stuck button can't freeze the game for hours.
                         const cap = 30 * 60_000;
@@ -1189,7 +1189,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "TIMER_PAUSE":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can pause the timer");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can pause the timer.");
                         const timer = this.requireCurrentTimer(action.turnKey);
                         if (action.paused && timer.pausedRemaining === null) {
                             timer.pausedRemaining = Math.max(0, timer.deadline - this.now());
@@ -1201,9 +1201,9 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "PICK_NOW":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can pick for someone");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can pick for a player.");
                         if (typeof action.targetPlayerId !== "string" || action.targetPlayerId !== this.game.activePlayerId) {
-                            throw new Error("Cannot do that: the turn already moved on.");
+                            throw new Error("The turn changed before your action arrived.");
                         }
                         if (this.vote) {
                             // An away player's turn: settle it with whatever votes are in.
@@ -1225,14 +1225,14 @@ export class GameState extends DurableObject<Env> {
                         if (!target || target.isBot) throw new Error("Player not found");
                         const isSelf = targetPlayerId === playerId;
                         if (!isSelf && !this.game.canManage(playerId)) {
-                            throw new Error("Only admin or co-admin can get someone else's link");
+                            throw new Error("Only a host or co-host can get another player's link.");
                         }
                         if (!isSelf && this.game.standInIds.has(playerId)) {
                             // Promoted automatically, not picked by the host: no access to other people's identities.
-                            throw new Error("Only the host or a co-host they picked can get someone else's link");
+                            throw new Error("Only the host, or a co-host that the host chose, can get another player's link.");
                         }
                         if (!isSelf && targetPlayerId === this.game.adminId && playerId !== this.game.adminId) {
-                            throw new Error("Only the host can get the host's link");
+                            throw new Error("Only the host can get the host's link.");
                         }
                         let token = this.playerTokens.get(targetPlayerId);
                         const regenerate = !!action.regenerate || !token;
@@ -1261,10 +1261,10 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         this.syncVote();
                         const vote = this.vote;
-                        if (!vote || action.voteId !== this.voteId(vote)) throw new Error("That vote has already closed");
-                        if (!this.eligibleVoters().includes(playerId)) throw new Error("You can't vote on this move");
+                        if (!vote || action.voteId !== this.voteId(vote)) throw new Error("That vote is closed.");
+                        if (!this.eligibleVoters().includes(playerId)) throw new Error("You cannot vote on this move.");
                         const optionId = typeof action.optionId === "string" ? action.optionId : "";
-                        if (!this.game.moveOptions().some(o => o.id === optionId)) throw new Error("That move isn't possible");
+                        if (!this.game.moveOptions().some(o => o.id === optionId)) throw new Error("That move is not possible.");
                         vote.ballots[playerId] = optionId;
                         // Everyone has voted: no need to wait out the clock.
                         if (await this.resolveVoteIfEveryoneVoted()) return;
@@ -1272,10 +1272,10 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "UNDO":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only admin or co-admin can undo");
-                        if (!this.undo) throw new Error("There's nothing to undo");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can undo.");
+                        if (!this.undo) throw new Error("There is nothing to undo.");
                         if (typeof action.expectLabel === "string" && action.expectLabel !== this.undo.label) {
-                            throw new Error("Cannot undo: the last move changed. Check it and try again.");
+                            throw new Error("The last move changed, so the undo did not happen. Check the new last move, then try again.");
                         }
                         const { snapshot, label } = this.undo;
                         this.undo = null;
@@ -1296,7 +1296,7 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : "";
                         if (this.isBotPlayer(targetPlayerId)) {
-                            throw new Error("Bots can't be removed");
+                            throw new Error("You cannot remove a bot.");
                         }
                         this.game.removePlayer(playerId, targetPlayerId);
                         this.reservedSeatIds.delete(targetPlayerId);

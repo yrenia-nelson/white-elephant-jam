@@ -521,7 +521,7 @@ describe('GameState Integration', () => {
         await wait(80);
         const guestError = guest.msgs.find(m => m.type === 'ERROR');
         expect(guestError).toBeDefined();
-        expect(guestError.message).toContain('Only admin or co-admin');
+        expect(guestError.message).toContain('Only a host or co-host');
 
         admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: coAdmin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'CoAdmin').id, enabled: true }));
         await wait(80);
@@ -572,7 +572,7 @@ describe('GameState Integration', () => {
 
         p2.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
         await wait(80);
-        const unauthorized = p2.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Only the admin'));
+        const unauthorized = p2.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Only the host can choose co-hosts'));
         expect(unauthorized).toBeDefined();
 
         admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
@@ -645,7 +645,7 @@ describe('GameState Integration', () => {
         const c2 = await connect('Casey');
         const error = c2.msgs.find(m => m.type === 'ERROR');
         expect(error).toBeDefined();
-        expect(error.message).toContain('already taken');
+        expect(error.message).toContain('already uses that name');
     });
 
     it('a disconnected player rejoins with their personal link, not by retyping the name', async () => {
@@ -674,7 +674,7 @@ describe('GameState Integration', () => {
 
         // Typing the name again doesn't take the seat (anyone could do that)...
         const stranger = await (async () => { const t = playerToken; playerToken = undefined; const r = await connect('MobilePlayer'); playerToken = t; return r; })();
-        expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already taken/);
+        expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already uses that name/);
 
         // ...the personal link (token) does, with no name needed.
         const second = await connect('');
@@ -798,7 +798,7 @@ describe('GameState Integration', () => {
         await wait(80);
         const error = msgs.find(m => m.type === 'ERROR');
         expect(error).toBeDefined();
-        expect(String(error.message)).toContain('Session is no longer active');
+        expect(String(error.message)).toContain('Your connection to this game ended');
     });
 
     it('should reject start when lobby is not ready', async () => {
@@ -823,7 +823,7 @@ describe('GameState Integration', () => {
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await wait(80);
 
-        const error = admin.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Need at least one gift per player'));
+        const error = admin.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Every player must add a gift'));
         expect(error).toBeDefined();
     });
 
@@ -894,7 +894,7 @@ describe('GameState Integration', () => {
         guest.ws.send(JSON.stringify({ type: 'FORCE_NEXT_TURN' }));
         guest.ws.send(JSON.stringify({ type: 'FORCE_END_GAME' }));
         await wait(100);
-        const forceErrors = guest.msgs.filter(m => m.type === 'ERROR' && String(m.message).includes('Only admin or co-admin'));
+        const forceErrors = guest.msgs.filter(m => m.type === 'ERROR' && String(m.message).includes('Only a host or co-host'));
         expect(forceErrors.length).toBeGreaterThanOrEqual(1);
     });
 
@@ -1069,7 +1069,7 @@ describe('GameState Integration', () => {
             }
             await wait(200);
             const errors = spammer.msgs.filter(m => m.type === 'ERROR');
-            expect(errors.some(m => /slow down/i.test(m.message))).toBe(true);
+            expect(errors.some(m => /too many actions/i.test(m.message))).toBe(true);
             // Rejections are throttled too: far fewer error replies than messages sent.
             expect(errors.length).toBeLessThan(30);
         });
@@ -1092,7 +1092,7 @@ describe('GameState Integration', () => {
             await wait(100);
             const impostor = await open(stub, 'Guest');
             expect(impostor.id).toBeUndefined();
-            expect(impostor.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/original device/);
+            expect(impostor.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already playing/);
 
             // The real player, with their token, gets back in.
             const back = await open(stub, 'Guest', guest.token);
@@ -1161,7 +1161,7 @@ describe('GameState Integration', () => {
             for (const name of ['alice', 'HOST']) {
                 const mallory = await open(stub, name);
                 expect(mallory.id).toBeUndefined();
-                expect(mallory.msgs.find(m => m.type === 'ERROR').message).toMatch(/already taken/);
+                expect(mallory.msgs.find(m => m.type === 'ERROR').message).toMatch(/already uses that name/);
             }
             expect(latestState(keeper.msgs).adminId).toBe(host.id);
             expect((await open(stub, '', alice.token)).id).toBe(alice.id);
@@ -1197,7 +1197,7 @@ describe('GameState Integration', () => {
 
             const stranger = await open(stub, 'Carol');
             expect(stranger.id).toBeUndefined();
-            expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already started/);
+            expect(stranger.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/started already/);
             expect(latestState(host.msgs).players).toHaveLength(2);
         });
     });

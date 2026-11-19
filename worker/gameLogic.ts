@@ -153,9 +153,9 @@ export class GameLogic {
     }
 
     setCoAdmin(requesterId: string, targetId: string, enabled: boolean) {
-        if (this.adminId !== requesterId) throw new Error("Only the admin can manage co-admins");
+        if (this.adminId !== requesterId) throw new Error("Only the host can choose co-hosts.");
         if (!this.players.has(targetId)) throw new Error("Player not found");
-        if (targetId === this.adminId) throw new Error("Admin is already the primary admin");
+        if (targetId === this.adminId) throw new Error("The host cannot also be a co-host.");
         // The host's own choice either way: a stand-in they confirm becomes a regular co-host.
         this.standInIds.delete(targetId);
         const alreadyCoAdmin = this.coAdminIds.has(targetId);
@@ -166,10 +166,10 @@ export class GameLogic {
         const targetName = this.players.get(targetId)?.name ?? "Player";
         if (enabled) {
             this.coAdminIds.add(targetId);
-            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} made ${targetName} a co-admin.`, requesterId);
+            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} made ${targetName} a co-host.`, requesterId);
         } else {
             this.coAdminIds.delete(targetId);
-            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} removed co-admin from ${targetName}.`, requesterId);
+            this.recordEvent("CO_ADMIN_UPDATED", `${requesterName} removed ${targetName} as co-host.`, requesterId);
         }
     }
 
@@ -185,13 +185,13 @@ export class GameLogic {
     startGame(customOrder?: string[], requesterId?: string, force = false) {
         if (this.status !== "LOBBY") return;
         if (requesterId && !this.isAdminLike(requesterId)) {
-            throw new Error("Only admin or co-admin can start the game");
+            throw new Error("Only a host or co-host can start the game.");
         }
         if (!force) {
-            if (this.players.size < 2) throw new Error("Need at least 2 players to start");
-            if (this.gifts.length < this.players.size) throw new Error("Need at least one gift per player");
+            if (this.players.size < 2) throw new Error("The game needs 2 or more players to start.");
+            if (this.gifts.length < this.players.size) throw new Error("Every player must add a gift before the game starts.");
         }
-        if (this.players.size === 0) throw new Error("Need at least 1 player to start");
+        if (this.players.size === 0) throw new Error("The game needs 1 or more players to start.");
 
         // Work out the turn order first so a bad request can't leave the game half-started.
         let turnOrder: string[];
@@ -237,13 +237,13 @@ export class GameLogic {
      * now it means "move them to the back", or "keep for them" on the final turn.
      */
     forceAdvanceTurn(requesterId: string) {
-        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can advance turns");
+        if (!this.isAdminLike(requesterId)) throw new Error("Only a host or co-host can move the game to the next turn.");
         if (this.status === "FINAL_STEAL") this.playForActivePlayer();
         else this.deferTurn(requesterId);
     }
 
     forceEndGame(requesterId: string) {
-        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can end the game");
+        if (!this.isAdminLike(requesterId)) throw new Error("Only a host or co-host can end the game.");
         if (this.status === "ENDED") return;
         this.status = "ENDED";
         this.setActive(null);
@@ -257,8 +257,8 @@ export class GameLogic {
      * `override` lets a non-host do it once a turn has been stuck long enough (an away host).
      */
     deferTurn(requesterId: string, override = false) {
-        if (!override && !this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can move a turn along");
-        if (this.status === "FINAL_STEAL") throw new Error("Cannot move the final turn to the back. Pick for them or remove them instead.");
+        if (!override && !this.isAdminLike(requesterId)) throw new Error("Only a host or co-host can send a player to the back of the line.");
+        if (this.status === "FINAL_STEAL") throw new Error("On the final turn, a player cannot go to the back of the line. Pick for them, or remove them instead.");
         if (this.status !== "PLAYING" || !this.activePlayerId) return;
         const deferredId = this.activePlayerId;
         const index = this.turnOrder.indexOf(deferredId);
@@ -267,7 +267,7 @@ export class GameLogic {
         const someoneElseWaiting = this.turnOrder.slice(this.currentPlayerIndex)
             .some(id => id !== deferredId && !this.gifts.some(g => g.ownerId === id) && this.hasLegalMove(id));
         if (!someoneElseWaiting) {
-            throw new Error("Cannot move them to the back: nobody else is waiting. Mark them away instead.");
+            throw new Error("Nobody else is waiting, so this player cannot go to the back of the line. Mark them away instead.");
         }
         this.turnOrder.splice(index, 1);
         if (index < this.currentPlayerIndex) this.currentPlayerIndex--;
@@ -365,7 +365,7 @@ export class GameLogic {
         if (!target) throw new Error("Player not found");
         const isSelf = requesterId === targetId;
         if (!isSelf && !this.isAdminLike(requesterId) && !(override && targetId === this.activePlayerId)) {
-            throw new Error("Only admin or co-admin can do that");
+            throw new Error("Only a host or co-host can do that.");
         }
         if (this.status === "ENDED") return;
         if (!!target.autoPlay === enabled) return;
@@ -384,7 +384,7 @@ export class GameLogic {
     addLatePlayer(id: string, name: string, giftDescription: string, icon?: unknown, wrap?: unknown) {
         if (this.status !== "PLAYING") throw new Error("Cannot add players now: the game is on its final turn or over");
         const safeGift = sanitizeGiftDescription(giftDescription);
-        if (!safeGift) throw new Error("Gift description is required for a late arrival (they need to bring one)");
+        if (!safeGift) throw new Error("A late arrival must bring a gift. Type the gift that they brought.");
         this.addPlayer(id, name);
         const safeIcon = sanitizeGiftIcon(icon);
         this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, ...(safeIcon ? { icon: safeIcon } : {}), wrap: sanitizeWrap(wrap) ?? guessWrap(safeGift).wrap });
@@ -405,12 +405,12 @@ export class GameLogic {
 
     /** Lobby only (like kicking someone from a table before it starts): the player and their gift are removed. */
     removePlayer(requesterId: string, targetId: string) {
-        if (!this.isAdminLike(requesterId)) throw new Error("Only admin or co-admin can remove players");
+        if (!this.isAdminLike(requesterId)) throw new Error("Only a host or co-host can remove players.");
         if (this.status !== "LOBBY") throw new Error("Cannot remove players once the game has started. Mark them away instead.");
         const target = this.players.get(targetId);
         if (!target) throw new Error("Player not found");
-        if (targetId === requesterId) throw new Error("You cannot remove yourself");
-        if (targetId === this.adminId) throw new Error("The host can't be removed");
+        if (targetId === requesterId) throw new Error("You cannot remove yourself.");
+        if (targetId === this.adminId) throw new Error("Nobody can remove the host.");
         const requesterName = this.players.get(requesterId)?.name ?? "Admin";
         this.coAdminIds.delete(targetId);
         this.standInIds.delete(targetId);
@@ -459,7 +459,7 @@ export class GameLogic {
         const gift = this.gifts.find(g => g.id === giftId);
         if (!gift) return;
         if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === thiefId) {
-            throw new Error("You can't steal back the gift that was just taken from you. Pick another gift or unwrap a new one.");
+            throw new Error("Someone just took this gift from you, so you cannot steal it back now. Steal a different gift, or unwrap a new one.");
         }
         if (!this.isStealable(thiefId, gift)) return;
 
@@ -547,7 +547,7 @@ export class GameLogic {
     shakeGift(giftId: string): WrapWeight {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") throw new Error("Gifts can be shaken once the game starts.");
         const gift = this.gifts.find(g => g.id === giftId);
-        if (!gift || gift.isUnwrapped || gift.ownerId) throw new Error("Only wrapped gifts on the pile can be shaken.");
+        if (!gift || gift.isUnwrapped || gift.ownerId) throw new Error("You can shake only the wrapped gifts on the pile.");
         return (gift.wrap as Wrap | undefined)?.weight ?? guessWrap(gift.description).wrap.weight;
     }
 

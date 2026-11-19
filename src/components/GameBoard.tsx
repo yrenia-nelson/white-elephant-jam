@@ -93,7 +93,7 @@ export const GameBoard = () => {
     };
 
     const handleForceEndGame = () => {
-        const ok = window.confirm("End the game for everyone? This cannot be undone.");
+        const ok = window.confirm("End the game for everyone? You cannot undo this.");
         if (!ok) return;
         sendAction({ type: "FORCE_END_GAME" });
     };
@@ -102,7 +102,7 @@ export const GameBoard = () => {
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
         if (midGame && me && !me.isBot) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
-            const ok = window.confirm("Leave the game? While you're gone, the other players vote on your moves, so nobody waits on you. To come back, open the invite link on this device (or your personal link on any device).");
+            const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link.");
             if (!ok) return;
             if (!me.autoPlay) sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: true });
             leaveGame();
@@ -261,7 +261,7 @@ export const GameBoard = () => {
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                            {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
+                            {connectionError || "You are not connected to the game. Refresh the page, or open the invite link again."}
                         </p>
                     </div>
                 )}
@@ -413,7 +413,7 @@ export const GameBoard = () => {
                 {gameState.demoMode && (
                     <div className="max-w-7xl mx-auto mt-3">
                         <p className="text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
-                            Demo mode: bots play automatically. When it is your turn, click a wrapped gift to unwrap, or steal an opened gift.
+                            Demo mode: bots play automatically. On your turn, tap a wrapped gift to unwrap it, or tap an opened gift to steal it.
                         </p>
                     </div>
                 )}
@@ -438,7 +438,7 @@ export const GameBoard = () => {
                 {isMyTurn && isFinalTurn && (
                     <div className="max-w-7xl mx-auto mt-3">
                         <p className="text-xs font-bold text-festive-red-dark bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
-                            Final turn: swap your gift for any opened gift that isn't locked, or keep yours. Either way, the game ends.
+                            Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.
                         </p>
                     </div>
                 )}
@@ -447,7 +447,7 @@ export const GameBoard = () => {
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
                             <p className="text-xs font-bold text-festive-red-dark">
                                 {gameState.lastSteal?.victimId === playerId
-                                    ? "Your gift was stolen! Unwrap a new one or steal a different opened gift (no instant steal-backs)."
+                                    ? "Someone stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back."
                                     : "Your turn. Unwrap a gift or steal an opened one."}
                             </p>
                             <div className="flex flex-wrap items-center gap-2">

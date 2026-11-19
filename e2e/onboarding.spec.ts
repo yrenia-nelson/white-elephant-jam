@@ -59,7 +59,7 @@ test('host adds someone by name and their link drops them straight into the lobb
         await other.goto(host.url());
         await other.fill(PLAYER_NAME_INPUT, 'Nana');
         await other.click('button:has-text("Join")');
-        await expect(other.getByText(/saved for someone/)).toBeVisible();
+        await expect(other.getByText(/saved that name/)).toBeVisible();
 
         const nanaCtx = await browser.newContext();
         contexts.push(nanaCtx);

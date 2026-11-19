@@ -87,7 +87,7 @@ export const Lobby = () => {
     };
 
     const handleForceStart = () => {
-        const ok = window.confirm("Force start the game now? This should only be used for recovery.");
+        const ok = window.confirm("Force start the game now? Use this only to recover a game that cannot start.");
         if (!ok) return;
         sendAction({ type: "FORCE_START" });
     };
@@ -105,10 +105,10 @@ export const Lobby = () => {
         const saved = sanitizeGiftDescription(mySubmittedGift?.description || "");
         const hasUnsavedGiftText = !!current && current !== saved;
         if (hasUnsavedGiftText) {
-            const ok = window.confirm("Leave this game? Your gift text isn't saved yet.");
+            const ok = window.confirm("Leave this game? You did not save your gift text.");
             if (!ok) return;
         } else if (mySubmittedGift && !isAdmin) {
-            const ok = window.confirm("Leave this game? Your gift comes out of the pile too (you can rejoin with the invite link).");
+            const ok = window.confirm("Leave this game? Your gift leaves the pile too. You can rejoin with the invite link.");
             if (!ok) return;
         }
         // Leaving the lobby frees your seat, so a wrong name or a change of plans doesn't leave a
@@ -120,7 +120,7 @@ export const Lobby = () => {
     const copyInviteLink = async () => {
         if (!inviteUrl) {
             setCopied(false);
-            setCopyError("Game link missing from the URL. Rejoin from the invite link and try again.");
+            setCopyError("The page address has no game code. Open the invite link, then try again.");
             return;
         }
         try {
@@ -404,7 +404,7 @@ export const Lobby = () => {
                             {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={actionsDisabled} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
-                                    Reconnecting... actions are temporarily disabled.
+                                    Reconnecting. You can play again when the connection is back.
                                 </p>
                             )}
                             {giftNameFromLink(giftDesc) && (

@@ -64,8 +64,8 @@ export const SeatLinkDialog = () => {
                 </div>
                 <p className="text-sm text-gray-600">
                     {isMe
-                        ? "Open this on any phone or computer to play as you. No name to type."
-                        : `Send this to ${name}. Opening it plays as ${name} on any device, no name to type.`}
+                        ? "Open this link on any phone or computer to play as you. You do not need to type a name."
+                        : `Send this link to ${name}. ${name} can open it on any device and play without typing a name.`}
                     {" "}Anyone with the link can play as {isMe ? "you" : name}, so keep it private.
                 </p>
                 <div className="flex items-center gap-2 bg-gray-50 rounded-xl p-2">

@@ -87,7 +87,7 @@ export const HostTurnControls = ({ gameState, disabled, sendAction }: { gameStat
     const inPlay = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
     if (!inPlay || !active) return null;
     const pickNow = () => {
-        if (!window.confirm(`Pick for ${active.name} now? The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn: they keep theirs)" : ""}.`)) return;
+        if (!window.confirm(`Pick for ${active.name} now? The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn, they keep their gift)" : ""}.`)) return;
         sendAction({ type: "PICK_NOW", targetPlayerId: active.id });
     };
     return (

@@ -110,8 +110,8 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                 <button
                     type="button"
                     data-testid="icon-change"
-                    aria-label={`Gift icon: ${labelOf(selected) || selected}${ownPick ? "" : guessByAi ? " (AI guess)" : " (our guess)"}. Shown when it's opened. Change it`}
-                    title="The icon everyone sees once your gift is opened. Tap for other ideas."
+                    aria-label={`Gift icon: ${labelOf(selected) || selected}${ownPick ? "" : guessByAi ? " (AI guess)" : " (our guess)"}. Everyone sees it when someone opens the gift. Change it`}
+                    title="Everyone sees this icon when someone opens your gift. Tap it for other icons."
                     aria-expanded={open}
                     disabled={disabled}
                     onClick={() => setOpen(v => !v)}

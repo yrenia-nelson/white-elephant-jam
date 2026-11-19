@@ -66,7 +66,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false }: {
                         data-testid="wrap-change"
                         disabled={disabled}
                         onClick={() => setEditing(true)}
-                        title="Everyone sees the size and shape on the pile; they shake it to feel the weight."
+                        title="Everyone sees the size and shape on the pile. Players shake the gift to feel the weight."
                         className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
                     >
                         Change
@@ -86,7 +86,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false }: {
                         </select>
                     </div>
                     <p className="flex flex-wrap items-baseline gap-x-1.5">
-                        <span>Everyone sees the size and shape; they shake it to feel the weight.</span>
+                        <span>Everyone sees the size and shape. Players shake the gift to feel the weight.</span>
                         <button type="button" onClick={() => setEditing(false)} className="font-bold text-gray-700 underline underline-offset-2">Done</button>
                     </p>
                 </div>

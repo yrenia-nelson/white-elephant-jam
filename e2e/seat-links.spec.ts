@@ -48,7 +48,7 @@ test.describe('Personal links', () => {
             await expect(phone.getByText('Guest (You)')).toBeVisible();
             expect(phone.url()).not.toContain('seat='); // the secret doesn't linger in the address bar
             // The same seat can't be in two places: the old device is told why it was signed out.
-            await expect(guest.getByText(/opened elsewhere/)).toBeVisible();
+            await expect(guest.getByText(/open on another device/)).toBeVisible();
         } finally {
             await Promise.all(contexts.map(c => c.close()));
         }
@@ -81,7 +81,7 @@ test.describe('Personal links', () => {
             const stranger = await (await browser.newContext()).newPage();
             contexts.push(stranger.context());
             await stranger.goto(oldLink);
-            await expect(stranger.getByText(/expired or was replaced/)).toBeVisible();
+            await expect(stranger.getByText(/does not work now/)).toBeVisible();
 
             const phone = await (await browser.newContext()).newPage();
             contexts.push(phone.context());
@@ -119,7 +119,7 @@ test.describe('Personal links', () => {
             // The host's own tab is still the host, even after a reload.
             await host.reload();
             await expect(host.getByText('Robin (You)')).toBeVisible();
-            await expect(guest.getByText(/opened elsewhere/)).toBeVisible();
+            await expect(guest.getByText(/open on another device/)).toBeVisible();
         } finally {
             await Promise.all(contexts.map(c => c.close()));
         }

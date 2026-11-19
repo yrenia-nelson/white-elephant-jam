@@ -227,7 +227,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (reconnectingRef.current) return;
         if (!gameIdRef.current || joinNameRef.current === null) return;
         if (reconnectAttemptsRef.current >= RECONNECT_MAX_ATTEMPTS) {
-            setConnectionError("Connection lost. Rejoin this game from the link or refresh to reconnect.");
+            setConnectionError("The connection to the game stopped. Refresh the page, or open the invite link again.");
             return;
         }
 
@@ -414,18 +414,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         lastSentAtRef.current = Date.now();
                     }
                 } else if (data.type === "ERROR") {
-                    const message = data.message || "Unable to process action.";
-                    const isRecoverableSessionError = message.includes("Session is no longer active");
+                    const message = data.message || "The game could not do that action.";
+                    const isRecoverableSessionError = message.includes("Your connection to this game ended");
                     // Join refusals: show them on the landing page instead of leaving the user half-joined.
                     const isFatalSessionError = !joinedRef.current && (
                         message.includes("already connected")
-                        || message.includes("original device")
-                        || message.includes("Name is required")
+                        || message.includes("already playing")
+                        || message.includes("Type your name to join")
                         || message.includes("game is full")
-                        || message.includes("already started")
+                        || message.includes("started already")
                         || message.includes("personal link")
-                        || message.includes("saved for someone")
-                        || message.includes("already taken")
+                        || message.includes("saved that name")
+                        || message.includes("already uses that name")
                         || message.includes("no game with that code")
                     );
 
@@ -484,10 +484,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (event?.code === 4001) {
                 const reason = (event as CloseEvent | undefined)?.reason || "";
                 const msg = reason.includes("Seat released")
-                    ? "Seat released by admin. Rejoin the game."
+                    ? "The host released your seat. Rejoin the game."
                     : reason.includes("Personal link replaced")
                         ? "The host made you a new personal link. Open the new one to keep playing."
-                        : "This session was opened elsewhere. Open your personal link to take it back.";
+                        : "Your seat is open on another device now. To play on this device, open your personal link again.";
                 if (reason.includes("Personal link replaced") && gameIdRef.current) {
                     clearSeatToken(gameIdRef.current);
                 }
@@ -578,7 +578,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return;
         }
 
-        setActionError("You are disconnected. Rejoin the game before sending actions.");
+        setActionError("You are not connected. Rejoin the game, then try again.");
     };
 
     const requestSeatLink = (targetPlayerId: string, regenerate = false) => {
