@@ -32,7 +32,10 @@ export type Handlers = {
     onWiggle?: (giftId: string) => void;
     /** The camera moved (redraw anything pinned to the scene). `moved`: the player has moved it. */
     onView?: (moved: boolean) => void;
+    /** What your pointer is doing, for the other players to see (world coordinates). */
+    onPresence?: (msg: PresenceMsg) => void;
 };
+export type PresenceMsg = { kind: 'move' | 'tap' | 'grab' | 'hold' | 'drop' | 'leave'; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] };
 
 export interface TableScene {
     update(model: SceneModel): void;
@@ -45,6 +48,8 @@ export interface TableScene {
     shake(giftId: string): void;
     /** Where a wrapped gift is on screen right now (its middle and its bow), or null if it isn't on the table. */
     screenOf(giftId: string): { x: number; y: number; bowX: number; bowY: number } | null;
+    /** Another player's hand: picking up, carrying and dropping a wrapped gift (everyone sees it swing). */
+    remote(playerId: string, msg: PresenceMsg): void;
     /** Back to the starting view. */
     resetView(): void;
     setHandlers(handlers: Handlers): void;
@@ -332,6 +337,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const w = wrapped.get(id);
         if (!w) return null;
         if (grab?.giftId === id) releaseGrab();
+        for (const [pid, r] of remoteHands) if (r.giftId === id) dropRemote(pid);
         world.removeBody(w.body);
         scene.remove(w.outer, w.shadow);
         wrapped.delete(id);
@@ -502,14 +508,31 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const r = canvas.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
-    let press: { x: number; y: number; t: number; giftId: string | null; point: THREE.Vector3 | null } | null = null;
+    let press: { x: number; y: number; t: number; giftId: string | null; point: THREE.Vector3 | null; pointer: 'mouse' | 'touch' } | null = null;
+    const remoteHands = new Map<string, { giftId: string; hand: CANNON.Body; joint: CANNON.PointToPointConstraint; target: CANNON.Vec3 }>();
+    const v3 = (v: { x: number; y: number; z: number }): [number, number, number] => [v.x, v.y, v.z];
+    const onTable = (x: number, y: number) => {
+        raycaster.setFromCamera(ndc(x, y), camera);
+        const p = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
+        return Math.hypot(p.x, p.z) < lastR + 2 ? p : null;
+    };
+    const dropRemote = (playerId: string) => {
+        const r = remoteHands.get(playerId);
+        if (!r) return;
+        world.removeConstraint(r.joint);
+        world.removeBody(r.hand);
+        remoteHands.delete(playerId);
+        const w = wrapped.get(r.giftId);
+        if (w) { w.body.angularDamping = 0.18; w.body.linearDamping = 0.08; w.body.wakeUp(); }
+    };
     let grab: {
         giftId: string;
         hand: CANNON.Body;
         joint: CANNON.PointToPointConstraint;
         handY: number;
         target: CANNON.Vec3;
-        lastX: number; dir: number; turns: number; t0: number;
+        lastX: number; dir: number; reversals: number[]; quietUntil: number;
     } | null = null;
 
     const pickHit = (x: number, y: number) => {
@@ -549,11 +572,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         w.body.angularDamping = 0.45;
         w.body.linearDamping = 0.25;
         handlers.onGrab?.(giftId);
-        grab = { giftId, hand, joint, handY: Math.max(point.y + 1.1, 1.8), target: pivot.clone(), lastX: press?.x ?? 0, dir: 0, turns: 0, t0: performance.now() };
+        handlers.onPresence?.({ kind: 'grab', pointer: press?.pointer ?? 'mouse', giftId, pivot: v3(localPivot), p: v3(pivot) });
+        grab = { giftId, hand, joint, handY: Math.max(point.y + 1.1, 1.8), target: pivot.clone(), lastX: press?.x ?? 0, dir: 0, reversals: [], quietUntil: 0 };
         dirty = true;
     };
     function releaseGrab() {
         if (!grab) return;
+        handlers.onPresence?.({ kind: 'drop', pointer: press?.pointer ?? 'mouse', giftId: grab.giftId, p: v3(grab.hand.position) });
         world.removeConstraint(grab.joint);
         world.removeBody(grab.hand);
         const w = wrapped.get(grab.giftId);
@@ -572,10 +597,18 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         lastTouch = performance.now();
         // On a wrapped gift, the drag is yours to pick it up, not the camera's.
         controls.enabled = !giftId;
-        press = { x, y, t: performance.now(), giftId, point: giftId && hit ? hit.point.clone() : null };
+        press = { x, y, t: performance.now(), giftId, point: giftId && hit ? hit.point.clone() : null, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
     };
     const onMove = (e: PointerEvent) => {
-        if (!press?.giftId) return;
+        if (!press?.giftId) {
+            // Hovering (a mouse) or dragging a finger across the table: others see where you're pointing.
+            if (e.target !== canvas && !press) return;
+            if (!press && e.pointerType !== 'mouse') return;
+            const { x, y } = local(e);
+            const p = onTable(x, y);
+            if (p) handlers.onPresence?.({ kind: 'move', pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch', p: v3(p) });
+            return;
+        }
         const { x, y } = local(e);
         if (!grab) {
             if (Math.hypot(x - press.x, y - press.y) < 6 || !press.point) return;
@@ -583,20 +616,23 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         if (!grab) return;
         const t = handTargetAt(x, y, grab.handY);
-        if (t) grab.target = t;
+        if (t) {
+            grab.target = t;
+            handlers.onPresence?.({ kind: 'hold', pointer: press.pointer, giftId: grab.giftId, p: v3(t) });
+        }
         // Shaking: quick back-and-forth with the gift in hand.
         const dx = x - grab.lastX;
         if (Math.abs(dx) < 5) return;
         const dir = Math.sign(dx);
         const now = performance.now();
-        if (now - grab.t0 > 900) { grab.turns = 0; grab.t0 = now; }
-        if (grab.dir && dir !== grab.dir) grab.turns++;
+        // Three changes of direction within ~1.4 s is a shake (a sliding window, so a slow start still counts).
+        if (grab.dir && dir !== grab.dir) grab.reversals = [...grab.reversals.filter(r => now - r < 1400), now];
         grab.dir = dir;
         grab.lastX = x;
-        if (grab.turns >= 3) {
+        if (grab.reversals.length >= 3 && now >= grab.quietUntil) {
             handlers.onWiggle?.(grab.giftId);
-            grab.turns = 0;
-            grab.t0 = now + 600; // one shake per flurry, then a breather
+            grab.reversals = [];
+            grab.quietUntil = now + 600; // one shake per flurry, then a breather
         }
     };
     const onUp = (e: PointerEvent) => {
@@ -604,11 +640,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const { x, y } = local(e);
         const moved = Math.hypot(x - press.x, y - press.y);
         if (grab) releaseGrab();
-        else if (moved < 8 && performance.now() - press.t < 700) handlers.onTap?.(api.pick(x, y));
+        else if (moved < 8 && performance.now() - press.t < 700) {
+            handlers.onTap?.(api.pick(x, y));
+            const at = pickHit(x, y)?.point ?? onTable(x, y);
+            if (at) handlers.onPresence?.({ kind: 'tap', pointer: press.pointer, p: v3(at) });
+        } else if (press.pointer === 'touch') handlers.onPresence?.({ kind: 'leave', pointer: 'touch' });
         press = null;
         controls.enabled = true;
     };
+    const onLeave = () => { if (!press) handlers.onPresence?.({ kind: 'leave', pointer: 'mouse' }); };
     canvas.addEventListener('pointerdown', onDown, { capture: true });
+    canvas.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -625,7 +667,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let lastTouch = 0;
     const tick = (t: number) => {
         if (controls.update()) dirty = true;
-        const moving = !!grab || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
+        const moving = !!grab || remoteHands.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         const animating = [...opened.values()].some(o => o.anim);
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
@@ -654,9 +696,18 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 h.y += (lift - h.y) * 0.55;
                 wrapped.get(grab.giftId)?.body.wakeUp();
             }
+            for (const r of remoteHands.values()) {
+                // Other players' hands, smoothed between their (10-20 a second) updates.
+                const h = r.hand.position;
+                h.x += (r.target.x - h.x) * 0.4;
+                h.y += (r.target.y - h.y) * 0.4;
+                h.z += (r.target.z - h.z) * 0.4;
+                wrapped.get(r.giftId)?.body.wakeUp();
+                lastTouch = t;
+            }
             world.step(1 / 60, dt, 4);
             // Backstop: nothing keeps twitching (and costing battery) long after anyone touched the table.
-            if (!grab && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
+            if (!grab && remoteHands.size === 0 && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
             for (const [id, w] of wrapped) {
                 // Knocked off the table onto the rug: it goes back on the pile once it settles.
                 if (w.body.position.y < TABLE_TOP - 0.3 && w.body.sleepState === CANNON.Body.SLEEPING && grab?.giftId !== id) {
@@ -721,6 +772,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         shake(giftId) {
             const w = wrapped.get(giftId);
             if (!w || grab?.giftId === giftId) return; // you're already shaking it yourself
+            if ([...remoteHands.values()].some(r => r.giftId === giftId)) return; // their hand is already shaking it
             // Picked up and given a shake: a hop and a tumble.
             const m = w.body.mass;
             w.body.wakeUp();
@@ -728,6 +780,29 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             w.body.angularVelocity.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7);
             lastTouch = performance.now();
             dirty = true;
+        },
+        remote(playerId, msg) {
+            if (msg.kind === 'grab' && msg.giftId && msg.pivot && msg.p) {
+                dropRemote(playerId);
+                const w = wrapped.get(msg.giftId);
+                if (!w) return;
+                const at = new CANNON.Vec3(...msg.p);
+                const hand = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, collisionFilterGroup: 0, collisionFilterMask: 0 });
+                hand.position.copy(at);
+                world.addBody(hand);
+                const joint = new CANNON.PointToPointConstraint(w.body, new CANNON.Vec3(...msg.pivot), hand, new CANNON.Vec3(0, 0, 0), w.body.mass * 90);
+                world.addConstraint(joint);
+                w.body.angularDamping = 0.45;
+                w.body.linearDamping = 0.25;
+                w.body.wakeUp();
+                remoteHands.set(playerId, { giftId: msg.giftId, hand, joint, target: at.clone() });
+                dirty = true;
+            } else if (msg.kind === 'hold' && msg.p) {
+                const r = remoteHands.get(playerId);
+                if (r && r.giftId === msg.giftId) r.target.set(...msg.p);
+            } else if (msg.kind === 'drop' || msg.kind === 'leave') {
+                dropRemote(playerId);
+            }
         },
         resetView() {
             frame(lastExtent, true);
@@ -739,6 +814,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             renderer.setAnimationLoop(null);
             controls.dispose();
             canvas.removeEventListener('pointerdown', onDown, { capture: true });
+            canvas.removeEventListener('pointerleave', onLeave);
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
             window.removeEventListener('pointercancel', onUp);

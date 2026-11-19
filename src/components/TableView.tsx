@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Lock } from 'lucide-react';
+import { Hand, Lock, MousePointer2 } from 'lucide-react';
 import type { GameState, Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
@@ -8,7 +8,8 @@ import { playerColor } from './playerColor';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { BanditMask } from './BanditMask';
 import { layoutTable } from './table3d/layout';
-import type { SceneModel, TableScene } from './table3d/scene';
+import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
+import { useGame } from '../context/GameContext';
 
 export type StealCheck = { can: boolean; why: string };
 
@@ -59,6 +60,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
+    const { onPresence, sendPresence } = useGame();
+
+    // Other players' pointers: where they are in the room (world), and where that is on your screen.
+    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number };
+    const cursorWorld = useRef(new Map<string, Cursor>());
+    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }>>([]);
+    const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
         import('./table3d/scene').then(({ createTableScene }) => {
@@ -127,12 +135,25 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     : scene.project(spot.x, 1.35, spot.z);
                 return { giftId: g.id, ...at };
             }),
+            // (Other players' cursors are re-projected below too.)
             // Wrapped gifts are physical: wherever they've tumbled to.
             piles: l.pile.flatMap(p => {
                 const at = scene.screenOf(p.giftId);
                 return at ? [{ giftId: p.giftId, ...at }] : [];
             }),
         });
+    }, []);
+    const projectCursors = useCallback(() => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        const now = Date.now();
+        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }> = [];
+        for (const [playerId, c] of cursorWorld.current) {
+            if (now - c.at > 4000) { cursorWorld.current.delete(playerId); continue; }
+            const at = scene.project(...c.p);
+            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding });
+        }
+        setCursors(list);
     }, []);
     useEffect(() => {
         const scene = sceneRef.current;
@@ -143,6 +164,22 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return () => cancelAnimationFrame(raf);
     }, [ready, model, size, reproject]);
 
+    // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
+    const lastSent = useRef(0);
+    const pendingMove = useRef<number | null>(null);
+    const sharePresence = (msg: PresenceMsg) => {
+        if (msg.kind === 'move' || msg.kind === 'hold') {
+            const now = performance.now();
+            if (now - lastSent.current < 80) {
+                if (pendingMove.current) window.clearTimeout(pendingMove.current);
+                pendingMove.current = window.setTimeout(() => { lastSent.current = performance.now(); sendPresence(msg); }, 80);
+                return;
+            }
+            lastSent.current = now;
+        }
+        if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+        sendPresence(msg);
+    };
     // Taps pick gifts (or a seat's gift); grabbing a wrapped gift and wiggling it shakes it.
     useEffect(() => {
         sceneRef.current?.setHandlers({
@@ -161,9 +198,35 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             onView: moved => {
                 setViewMoved(moved);
                 reproject();
+                projectCursors();
             },
+            onPresence: msg => sharePresence(msg),
         });
     });
+
+    useEffect(() => onPresence(msg => {
+        const scene = sceneRef.current;
+        if (!scene || msg.playerId === playerId) return;
+        scene.remote(msg.playerId, msg);
+        if (msg.kind === 'leave' || msg.kind === 'drop') {
+            if (msg.kind === 'leave') cursorWorld.current.delete(msg.playerId);
+            else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
+        } else if (msg.p) {
+            cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: Date.now() });
+            if (msg.kind === 'tap') {
+                const at = scene.project(...msg.p);
+                const key = Date.now() + Math.random();
+                setRipples(r => [...r.slice(-6), { key, playerId: msg.playerId, x: at.x, y: at.y }]);
+                window.setTimeout(() => setRipples(r => r.filter(x => x.key !== key)), 900);
+            }
+        }
+        projectCursors();
+    }), [onPresence, playerId, projectCursors]);
+    // Idle cursors fade away.
+    useEffect(() => {
+        const t = window.setInterval(() => { if (cursorWorld.current.size) projectCursors(); }, 1000);
+        return () => window.clearInterval(t);
+    }, [projectCursors]);
 
     // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
     const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
@@ -315,6 +378,46 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         </motion.button>
                     );
                 })}
+
+                {/* Other players' pointers */}
+                {cursors.map(c => {
+                    const idx = gameState.players.findIndex(p => p.id === c.playerId);
+                    const name = gameState.players[idx]?.name ?? "";
+                    const color = playerColor(idx);
+                    return (
+                        <div
+                            key={c.playerId}
+                            data-testid="remote-cursor"
+                            data-player-name={name}
+                            data-holding={c.holding ? "true" : "false"}
+                            className="absolute z-40 pointer-events-none transition-[left,top] duration-100 ease-linear"
+                            style={{ left: c.x, top: c.y }}
+                            aria-hidden
+                        >
+                            {c.holding
+                                ? <Hand className="w-6 h-6 -translate-x-1/2 -translate-y-1/2 drop-shadow" style={{ color, fill: "white" }} />
+                                : c.pointer === 'mouse'
+                                    ? <MousePointer2 className="w-5 h-5 drop-shadow" style={{ color, fill: color }} />
+                                    : <span className="block w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />}
+                            <span className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: color }}>
+                                {name}
+                            </span>
+                        </div>
+                    );
+                })}
+                <AnimatePresence>
+                    {ripples.map(r => (
+                        <motion.span
+                            key={r.key}
+                            aria-hidden
+                            initial={{ scale: 0.2, opacity: 0.9 }}
+                            animate={{ scale: 1.6, opacity: 0 }}
+                            transition={{ duration: 0.8, ease: "easeOut" }}
+                            className="absolute z-40 w-10 h-10 -ml-5 -mt-5 rounded-full border-4 pointer-events-none"
+                            style={{ left: r.x, top: r.y, borderColor: playerColor(gameState.players.findIndex(p => p.id === r.playerId)) }}
+                        />
+                    ))}
+                </AnimatePresence>
 
                 {/* The bandit strikes */}
                 <AnimatePresence>

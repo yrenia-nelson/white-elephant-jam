@@ -190,6 +190,11 @@ export type ServerMessage =
     | { type: "GIFT_SHAKEN"; giftId: string; playerId: string }
     /** What the shaker felt. Sent only to them. */
     | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; line: string }
+    /**
+     * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
+     * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
+     */
+    | { type: "PRESENCE"; playerId: string; kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     | { type: "ERROR"; message: string }

@@ -103,7 +103,7 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
         }
         await a.getByTestId('start-game').click();
         const canvas = a.getByTestId('table-canvas');
-        await expect(canvas).toBeVisible();
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 }); // the pile has landed
         await canvas.scrollIntoViewIfNeeded();
         const target = a.getByTestId('table-wrapped-gift').first();
         await expect(target).toHaveAttribute('data-screen', /\d+,\d+/);
@@ -111,12 +111,62 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
         const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
         await a.mouse.move(box.x + gx, box.y + gy);
         await a.mouse.down();
-        for (let i = 0; i < 6; i++) await a.mouse.move(box.x + gx + (i % 2 ? -18 : 18), box.y + gy, { steps: 3 });
+        for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + (i % 2 ? -18 : 18), box.y + gy, { steps: 3 });
         await a.mouse.up();
         // Selected, and shaken: you feel its weight. The camera didn't move (the drag was the gift's).
         await expect(target).toHaveAttribute('aria-pressed', 'true');
         await expect(a.getByTestId('table-feel')).not.toHaveText(/wiggle|Shake/, { timeout: 5000 });
         await expect(a.getByTestId('reset-view')).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('everyone sees where others point, and a gift someone picks up swings on their screen too', async ({ browser }) => {
+    const contexts = await Promise.all([browser.newContext({ viewport: { width: 1100, height: 900 } }), browser.newContext({ viewport: { width: 1100, height: 900 } })]);
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        for (const p of [a, b]) {
+            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+            await p.getByTestId('table-canvas').scrollIntoViewIfNeeded();
+        }
+        const canvas = a.getByTestId('table-canvas');
+        const box = (await canvas.boundingBox())!;
+
+        // Robin hovers over the table: Sam sees Robin's cursor.
+        await a.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.55);
+        await a.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.6, { steps: 5 });
+        const cursor = b.locator('[data-testid="remote-cursor"][data-player-name="Robin"]');
+        await expect(cursor).toBeVisible();
+        await expect(cursor).toHaveAttribute('data-holding', 'false');
+
+        // Robin picks a gift up and carries it: Sam sees a hand, and the gift moves on Sam's screen.
+        const giftOnB = b.getByTestId('table-wrapped-gift').first();
+        const id = await giftOnB.getAttribute('data-gift-id');
+        const before = await giftOnB.getAttribute('data-screen');
+        const target = a.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${id}"]`);
+        const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        await a.mouse.move(box.x + gx, box.y + gy);
+        await a.mouse.down();
+        await a.mouse.move(box.x + gx + 120, box.y + gy - 40, { steps: 12 });
+        await expect(cursor).toHaveAttribute('data-holding', 'true');
+        await a.mouse.move(box.x + gx + 180, box.y + gy - 40, { steps: 8 });
+        await a.mouse.up();
+        await expect(b.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await expect.poll(() => giftOnB.getAttribute('data-screen')).not.toBe(before);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

@@ -43,7 +43,14 @@ interface GameContextType {
     shakes: Record<string, number>;
     /** What I felt when I last shook a gift. */
     shakeFeel: { giftId: string; line: string; key: number } | null;
+    /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
+    onPresence: (listener: (msg: PresenceIn) => void) => () => void;
+    /** Share where your pointer is / what you're doing (dropped if not connected; never queued or retried). */
+    sendPresence: (msg: PresenceOut) => void;
 }
+
+export type PresenceOut = { kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] };
+export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 const HEARTBEAT_INTERVAL_MS = 10000;
@@ -137,6 +144,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const aiWrapAskedRef = useRef(new Set<string>());
     const [shakes, setShakes] = useState<Record<string, number>>({});
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
+    const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
     const pendingStartDemoRef = useRef(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
@@ -350,6 +358,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "PRESENCE") {
+                    for (const listener of presenceListeners.current) listener(data as PresenceIn);
                 } else if (data.type === "WRAP_SUGGESTION") {
                     setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
@@ -589,6 +599,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "SUGGEST_WRAP", description });
     };
     const shakeGift = (giftId: string) => sendAction({ type: "SHAKE", giftId });
+    const onPresence = (listener: (msg: PresenceIn) => void) => {
+        presenceListeners.current.add(listener);
+        return () => { presenceListeners.current.delete(listener); };
+    };
+    const sendPresence = (msg: PresenceOut) => {
+        const ws = wsRef.current;
+        // "type" first: the server spots presence by its opening bytes and skips the action path.
+        if (ws && ws.readyState === WebSocket.OPEN && joinedRef.current) ws.send(JSON.stringify({ type: "PRESENCE", ...msg }));
+    };
 
     const playerId = localPlayerId;
     const myPlayer = gameState?.players.find(p => p.id === playerId);
@@ -596,7 +615,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, onPresence, sendPresence }}>
             {children}
         </GameContext.Provider>
     );

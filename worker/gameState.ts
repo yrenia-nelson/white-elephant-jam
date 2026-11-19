@@ -31,6 +31,13 @@ const MIN_ALARM_DELAY_MS = 1000;
 const RATE_LIMIT_BURST = 20;
 const RATE_LIMIT_PER_SECOND = 5;
 const MAX_MESSAGE_BYTES = 4096;
+// Live presence (cursors, taps, picking gifts up) has its own, roomier budget: it's relayed to the other
+// players and never stored, so it can't crowd out real moves.
+const PRESENCE_BURST = 30;
+const PRESENCE_PER_SECOND = 20;
+/** Above this many players, plain cursor hovering isn't shared (taps and gift handling still are). */
+const PRESENCE_HOVER_MAX_PLAYERS = 16;
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave"]);
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
@@ -107,6 +114,7 @@ export class GameState extends DurableObject<Env> {
     /** Live "who's typing where" for the gift details (in memory only: it's gone in seconds anyway). */
     detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
+    presenceBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number }> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -228,6 +236,10 @@ export class GameState extends DurableObject<Env> {
             this.sendRateLimitedError(ws, "Message rejected.");
             return;
         }
+        if (message.startsWith('{"type":"PRESENCE"')) {
+            this.relayPresence(ws, message);
+            return;
+        }
         if (!this.takeActionToken(ws)) {
             this.sendRateLimitedError(ws, "Slow down: too many actions. Try again in a moment.");
             return;
@@ -244,6 +256,62 @@ export class GameState extends DurableObject<Env> {
             return;
         }
         await this.handleAction(ws, data);
+    }
+
+    /**
+     * Where someone's pointer is and what they're doing with it (hovering, tapping, holding a gift):
+     * passed straight on to everyone else so they can see it. Validated, never stored, silently dropped
+     * past its budget.
+     */
+    relayPresence(ws: WebSocket, raw: string) {
+        const now = this.now();
+        const bucket = this.presenceBuckets.get(ws) ?? { tokens: PRESENCE_BURST, updatedAt: now };
+        bucket.tokens = Math.min(PRESENCE_BURST, bucket.tokens + ((now - bucket.updatedAt) / 1000) * PRESENCE_PER_SECOND);
+        bucket.updatedAt = now;
+        this.presenceBuckets.set(ws, bucket);
+        if (bucket.tokens < 1) return;
+        bucket.tokens -= 1;
+        const playerId = this.findPlayerIdBySocket(ws);
+        if (!playerId || (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL")) return;
+        let m: Record<string, unknown>;
+        try {
+            m = JSON.parse(raw);
+        } catch {
+            return;
+        }
+        const kind = m.kind;
+        if (typeof kind !== "string" || !PRESENCE_KINDS.has(kind)) return;
+        if (kind === "move" && this.game.players.size > PRESENCE_HOVER_MAX_PLAYERS) return;
+        const vec = (v: unknown, limit: number): [number, number, number] | null => {
+            if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return null;
+            return v.map(n => Math.round(Math.max(-limit, Math.min(limit, n as number)) * 1000) / 1000) as [number, number, number];
+        };
+        const out: Record<string, unknown> = { type: "PRESENCE", playerId, kind, pointer: m.pointer === "touch" ? "touch" : "mouse" };
+        if (kind !== "leave") {
+            const p = vec(m.p, 40);
+            if (!p) return;
+            out.p = p;
+        }
+        if (kind === "grab" || kind === "hold" || kind === "drop") {
+            // Only wrapped gifts on the pile can be picked up.
+            const gift = typeof m.giftId === "string" ? this.game.gifts.find(g => g.id === m.giftId) : undefined;
+            if (!gift || gift.isUnwrapped || gift.ownerId) return;
+            out.giftId = gift.id;
+            if (kind === "grab") {
+                const pivot = vec(m.pivot, 5);
+                if (!pivot) return;
+                out.pivot = pivot;
+            }
+        }
+        const msg = JSON.stringify(out);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
     }
 
     /**
