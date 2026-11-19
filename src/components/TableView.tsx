@@ -7,7 +7,7 @@ import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { BanditMask } from './BanditMask';
-import { SHAPE_DIMS, layoutTable } from './table3d/layout';
+import { layoutTable } from './table3d/layout';
 import type { SceneModel, TableScene } from './table3d/scene';
 
 export type StealCheck = { can: boolean; why: string };
@@ -127,11 +127,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     : scene.project(spot.x, 1.35, spot.z);
                 return { giftId: g.id, ...at };
             }),
-            piles: l.pile.map(p => {
-                const h = SHAPE_DIMS[p.shape].h * p.k;
-                const mid = scene.project(p.x, p.y + h / 2, p.z);
-                const bow = scene.project(p.x, p.y + h + 0.12 * p.k, p.z);
-                return { giftId: p.giftId, x: mid.x, y: mid.y, bowX: bow.x, bowY: bow.y };
+            // Wrapped gifts are physical: wherever they've tumbled to.
+            piles: l.pile.flatMap(p => {
+                const at = scene.screenOf(p.giftId);
+                return at ? [{ giftId: p.giftId, ...at }] : [];
             }),
         });
     }, []);
@@ -154,6 +153,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (theirs) select(theirs.id);
                 } else setSelectedId(null);
             },
+            onGrab: giftId => setSelectedId(giftId),
             onWiggle: giftId => {
                 setSelectedId(giftId);
                 if (!actionsDisabled) onShake(giftId);
@@ -383,7 +383,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : touch ? "Shake your phone, wiggle it with a finger, or tap Shake." : "Grab it and wiggle, or press Shake, to feel how heavy it is."}
+                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is."}
                                         </p>
                                     </div>
                                     <div className="flex gap-2">

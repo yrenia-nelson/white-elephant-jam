@@ -16,6 +16,7 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
+    "cannon-es": "^0.20.0",
     "emojibase-data": "^18.0.0",
     "framer-motion": "^12.24.7",
     "hono": "^4.13.18",

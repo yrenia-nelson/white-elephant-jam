@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 
 export type SceneGift = {
@@ -25,7 +26,9 @@ export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
     /** A tap (not a drag): what's under it, or null for empty table. */
     onTap?: (hit: Pick | null) => void;
-    /** Someone grabbed a wrapped gift and wiggled it back and forth. */
+    /** You picked up a wrapped gift (it's in your hand now). */
+    onGrab?: (giftId: string) => void;
+    /** Someone picked up a wrapped gift and shook it back and forth. */
     onWiggle?: (giftId: string) => void;
     /** The camera moved (redraw anything pinned to the scene). `moved`: the player has moved it. */
     onView?: (moved: boolean) => void;
@@ -38,7 +41,10 @@ export interface TableScene {
     pick(x: number, y: number): Pick | null;
     /** A world point on the canvas, in CSS pixels (`behind`: it's behind the camera). */
     project(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
+    /** Somebody shook it (or the Shake button / phone): it hops and tumbles. */
     shake(giftId: string): void;
+    /** Where a wrapped gift is on screen right now (its middle and its bow), or null if it isn't on the table. */
+    screenOf(giftId: string): { x: number; y: number; bowX: number; bowY: number } | null;
     /** Back to the starting view. */
     resetView(): void;
     setHandlers(handlers: Handlers): void;
@@ -199,7 +205,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             top = 0.86;
         }
         if (top > 0) grp.add(bow(ribbon, top, g.id));
-        grp.add(blob(g.shape === 'flat' ? 0.75 : 0.55));
         return grp;
     };
 
@@ -218,89 +223,183 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return grp;
     };
 
-    type Obj = {
-        group: THREE.Group;
-        state: SceneGift['state'];
-        target: THREE.Vector3;
-        anim: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; arc: number } | null;
-        shakeT0: number;
+    // ---------------------------------------------------------------------------------------------
+    // Physics: wrapped gifts are rigid bodies (cannon-es) that rest on, lean on and knock into each other.
+    // Mass comes from size, never the gift's real (secret) weight: only shaking tells you that.
+    // ---------------------------------------------------------------------------------------------
+    const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0), allowSleep: true });
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.defaultContactMaterial.friction = 0.55;
+    world.defaultContactMaterial.restitution = 0.12;
+    const GIFT_GROUP = 1, STATIC_GROUP = 4;
+    let tableBodies: CANNON.Body[] = [];
+    const buildTableBodies = (R: number) => {
+        for (const b of tableBodies) world.removeBody(b);
+        // The octagonal top as two squares turned 45° to each other (their overlap is the octagon):
+        // flat box contacts settle cleanly, where a convex cylinder jitters forever.
+        const top = new CANNON.Body({ mass: 0, collisionFilterGroup: STATIC_GROUP });
+        const half = R * Math.cos(Math.PI / 8);
+        for (const turn of [Math.PI / 8 + Math.PI / 8, Math.PI / 8 + Math.PI / 8 + Math.PI / 4]) {
+            top.addShape(new CANNON.Box(new CANNON.Vec3(half, 0.45, half)), new CANNON.Vec3(0, -0.45, 0), new CANNON.Quaternion().setFromEuler(0, turn, 0));
+        }
+        const floor = new CANNON.Body({ mass: 0, collisionFilterGroup: STATIC_GROUP });
+        floor.addShape(new CANNON.Plane());
+        floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+        floor.position.set(0, FLOOR, 0);
+        tableBodies = [top, floor];
+        for (const b of tableBodies) world.addBody(b);
+    };
+
+    /** Collision shape (half extents, size 1) and full height of each kind of wrapped gift. */
+    const BODY: Record<WrapShape, { half: [number, number, number]; h: number }> = {
+        box: { half: [0.45, 0.375, 0.45], h: 0.75 },
+        flat: { half: [0.65, 0.15, 0.475], h: 0.3 },
+        tube: { half: [0.3, 0.66, 0.3], h: 1.32 }, // a box collider: a convex cylinder never settles
+        bag: { half: [0.425, 0.58, 0.25], h: 1.16 },
+        lumpy: { half: [0.5, 0.4, 0.48], h: 0.8 },
+    };
+
+    type Wrapped = {
+        kind: 'wrapped';
+        outer: THREE.Group;
+        inner: THREE.Group;
+        body: CANNON.Body;
+        shadow: THREE.Mesh;
+        shape: WrapShape;
         k: number;
         key: string;
-        lift: number;
+        home: THREE.Vector3;
+        rotY: number;
     };
-    const gifts = new Map<string, Obj>();
-    const pawns = new Map<string, { group: THREE.Group; ring: THREE.Mesh; active: boolean; key: string }>();
+    type Opened = {
+        kind: 'opened';
+        group: THREE.Group;
+        target: THREE.Vector3;
+        anim: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; arc: number } | null;
+        key: string;
+    };
+    const wrapped = new Map<string, Wrapped>();
+    const opened = new Map<string, Opened>();
+    const pawns = new Map<string, { group: THREE.Group; ring: THREE.Mesh; key: string }>();
     let first = true;
     let selectedId: string | null = null;
 
     const tagHits = (group: THREE.Object3D, giftId: string) => group.traverse(o => { if (!o.userData.giftId) o.userData.giftId = giftId; });
-    // Selected: a thick gold outline (thin lines vanish on a phone), and the gift lifts a little.
-    const setOutline = (o: Obj, selected: boolean) => {
-        o.group.traverse(c => {
+    // Selected: a thick gold outline (thin lines vanish on a phone).
+    const setOutline = (group: THREE.Object3D, selected: boolean) => {
+        group.traverse(c => {
             if (!c.userData.outline) return;
             if (c.userData.baseScale === undefined) c.userData.baseScale = c.scale.x;
             (c as THREE.Mesh).material = selected ? selectedMat : outlineMat;
             c.scale.setScalar(selected ? c.userData.baseScale + 0.1 : c.userData.baseScale);
         });
-        o.lift = selected && o.state === 'wrapped' ? 0.25 : 0;
         dirty = true;
+    };
+    const objectOf = (id: string) => wrapped.get(id)?.outer ?? opened.get(id)?.group;
+
+    const addWrapped = (g: SceneGift, drop: boolean) => {
+        const spec = BODY[g.shape];
+        const k = g.k;
+        const inner = buildWrapped(g);
+        inner.scale.setScalar(k);
+        inner.position.y = -(spec.h * k) / 2;
+        const outer = new THREE.Group();
+        outer.add(inner);
+        tagHits(outer, g.id);
+        scene.add(outer);
+        const body = new CANNON.Body({
+            mass: Math.max(0.3, spec.half[0] * spec.half[1] * spec.half[2] * 8 * k * k * k),
+            collisionFilterGroup: GIFT_GROUP,
+            collisionFilterMask: GIFT_GROUP | STATIC_GROUP,
+            linearDamping: 0.08,
+            angularDamping: 0.18,
+            sleepSpeedLimit: 0.3,
+            sleepTimeLimit: 0.35,
+        });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(spec.half[0] * k, spec.half[1] * k, spec.half[2] * k)));
+        body.position.set(g.x, g.y + (spec.h * k) / 2 + 0.02 + (drop ? 2.2 : 0), g.z);
+        body.quaternion.setFromEuler(0, g.rotY, 0);
+        world.addBody(body);
+        lastTouch = performance.now();
+        const shadow = blob(spec.h > 1 ? 0.45 * k : 0.6 * k * (g.shape === 'flat' ? 1.2 : 1));
+        scene.add(shadow);
+        const w: Wrapped = { kind: 'wrapped', outer, inner, body, shadow, shape: g.shape, k, key: wrappedKey(g), home: new THREE.Vector3(g.x, g.y, g.z), rotY: g.rotY };
+        wrapped.set(g.id, w);
+        syncWrapped(w);
+        return w;
+    };
+    const removeWrapped = (id: string) => {
+        const w = wrapped.get(id);
+        if (!w) return null;
+        if (grab?.giftId === id) releaseGrab();
+        world.removeBody(w.body);
+        scene.remove(w.outer, w.shadow);
+        wrapped.delete(id);
+        return w;
+    };
+    const wrappedKey = (g: SceneGift) => `${g.shape}|${g.k.toFixed(3)}|${g.paper}|${g.ribbon}`;
+    const syncWrapped = (w: Wrapped) => {
+        w.outer.position.set(w.body.position.x, w.body.position.y, w.body.position.z);
+        w.outer.quaternion.set(w.body.quaternion.x, w.body.quaternion.y, w.body.quaternion.z, w.body.quaternion.w);
+        // A soft shadow on whatever's below: fainter and smaller the higher it's held.
+        const ground = w.body.position.x ** 2 + w.body.position.z ** 2 < lastR * lastR ? TABLE_TOP : FLOOR;
+        const height = Math.max(0, w.body.position.y - ground - (BODY[w.shape].h * w.k) / 2);
+        w.shadow.position.set(w.body.position.x, ground + 0.012, w.body.position.z);
+        const fade = 1 / (1 + height * 0.8);
+        w.shadow.scale.setScalar((BODY[w.shape].h > 1 ? 0.45 : 0.6) * w.k * (0.6 + 0.4 * fade));
+        w.shadow.visible = fade > 0.15;
     };
 
     const update = (model: SceneModel) => {
+        if (lastR !== model.R || first) buildTableBodies(model.R);
         buildRoom(model.R);
         const now = performance.now();
         const seen = new Set<string>();
         for (const g of model.gifts) {
             seen.add(g.id);
-            const target = new THREE.Vector3(g.x, g.y, g.z);
-            const key = `${g.state}|${g.shape}|${g.paper}|${g.ribbon}|${g.hidden ? 1 : 0}`;
-            let o = gifts.get(g.id);
-            if (!o) {
-                const group = g.state === 'wrapped' ? buildWrapped(g) : buildOpened(g);
-                tagHits(group, g.id);
-                group.position.copy(target);
-                group.rotation.y = g.rotY;
-                group.scale.setScalar(g.state === 'wrapped' ? g.k : 1);
-                group.visible = !g.hidden;
-                scene.add(group);
-                o = { group, state: g.state, target, anim: null, shakeT0: -1, k: g.k, key, lift: 0 };
-                gifts.set(g.id, o);
-                if (!first) {
-                    o.group.scale.setScalar(0.01);
-                    o.anim = { from: target.clone().add(new THREE.Vector3(0, 1.5, 0)), to: target, t0: now, dur: 500, arc: 0 };
+            if (g.state === 'wrapped') {
+                if (opened.has(g.id)) {
+                    // Undone: back to the pile.
+                    scene.remove(opened.get(g.id)!.group);
+                    opened.delete(g.id);
+                }
+                const w = wrapped.get(g.id);
+                if (!w) addWrapped(g, !first);
+                else if (w.key !== wrappedKey(g)) {
+                    const at = w.body.position.clone();
+                    removeWrapped(g.id);
+                    addWrapped({ ...g, x: at.x, y: Math.max(0, at.y - (BODY[g.shape].h * g.k) / 2), z: at.z }, false);
                 }
                 continue;
             }
-            if (o.key !== key) {
-                // Unwrapped (or its look changed): swap the model in place, then it flies to its holder.
-                const from = o.group.position.clone();
-                scene.remove(o.group);
-                const group = g.state === 'wrapped' ? buildWrapped(g) : buildOpened(g);
+            // Opened: the wrapped gift (wherever it is now) becomes an open box that flies to its holder.
+            const target = new THREE.Vector3(g.x, g.y, g.z);
+            const key = `${g.paper}|${g.hidden ? 1 : 0}`;
+            let o = opened.get(g.id);
+            if (!o || o.key !== key) {
+                const from = wrapped.get(g.id)?.body.position ?? o?.group.position ?? target;
+                const start = new THREE.Vector3(from.x, from.y, from.z);
+                removeWrapped(g.id);
+                if (o) scene.remove(o.group);
+                const group = buildOpened(g);
                 tagHits(group, g.id);
-                group.position.copy(from);
                 group.rotation.y = g.rotY;
-                group.scale.setScalar(g.state === 'wrapped' ? g.k : 1);
                 group.visible = !g.hidden;
+                group.position.copy(first ? target : start);
                 scene.add(group);
-                o.group = group;
-                o.state = g.state;
-                o.key = key;
+                o = { kind: 'opened', group, target: first ? target : start, anim: null, key };
+                opened.set(g.id, o);
             }
-            o.k = g.k;
             if (!o.target.equals(target)) {
                 const from = o.group.position.clone();
                 const far = from.distanceTo(target);
-                o.anim = { from, to: target, t0: now, dur: Math.min(1000, 350 + far * 90), arc: g.state === 'opened' ? Math.min(2.5, 0.6 + far * 0.25) : 0.3 };
+                o.anim = { from, to: target, t0: now, dur: Math.min(1000, 350 + far * 90), arc: Math.min(2.5, 0.6 + far * 0.25) };
                 o.target = target;
             }
             o.group.rotation.y = g.rotY;
         }
-        for (const [id, o] of gifts) {
-            if (!seen.has(id)) {
-                scene.remove(o.group);
-                gifts.delete(id);
-            }
-        }
+        for (const id of [...wrapped.keys()]) if (!seen.has(id)) removeWrapped(id);
+        for (const [id, o] of opened) if (!seen.has(id)) { scene.remove(o.group); opened.delete(id); }
 
         const seatSeen = new Set<string>();
         for (const s of model.seats) {
@@ -321,28 +420,18 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 group.traverse(c => { c.userData.playerId = s.playerId; });
                 group.scale.setScalar(s.scale);
                 scene.add(group);
-                p = { group, ring, active: false, key };
+                p = { group, ring, key };
                 pawns.set(s.playerId, p);
             }
             p.group.position.set(s.x, FLOOR, s.z);
-            p.active = s.active;
             p.ring.visible = s.active;
         }
-        for (const [id, p] of pawns) {
-            if (!seatSeen.has(id)) {
-                scene.remove(p.group);
-                pawns.delete(id);
-            }
-        }
+        for (const [id, p] of pawns) if (!seatSeen.has(id)) { scene.remove(p.group); pawns.delete(id); }
 
-        if (selectedId !== model.selectedId) {
-            if (selectedId) { const o = gifts.get(selectedId); if (o) setOutline(o, false); }
-            selectedId = model.selectedId;
-            if (selectedId) { const o = gifts.get(selectedId); if (o) setOutline(o, true); }
-        } else if (selectedId) {
-            const o = gifts.get(selectedId);
-            if (o) setOutline(o, true);
-        }
+        if (selectedId && selectedId !== model.selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, false); }
+        selectedId = model.selectedId;
+        if (selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, true); }
+
         if (first || Math.abs(lastExtent - model.extent) > 0.01 || lastR !== model.R) {
             lastR = model.R;
             frame(model.extent, first || !userMoved);
@@ -402,49 +491,120 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         viewChanged = true;
     };
 
-    // Taps select, drags move the camera, and grabbing a wrapped gift and wiggling it shakes it.
+    // ---------------------------------------------------------------------------------------------
+    // Hands: a tap selects; dragging the table moves the camera; dragging a wrapped gift picks it up by
+    // the point you touched, so it dangles and swings from there. Shake it back and forth to feel it.
+    // ---------------------------------------------------------------------------------------------
     let handlers: Handlers = {};
-    let press: { x: number; y: number; t: number; giftId: string | null; lastX: number; dir: number; turns: number; t0: number } | null = null;
+    const raycaster = new THREE.Raycaster();
+    const ndc = (x: number, y: number) => new THREE.Vector2((x / width) * 2 - 1, -(y / height) * 2 + 1);
     const local = (e: PointerEvent) => {
         const r = canvas.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+    let press: { x: number; y: number; t: number; giftId: string | null; point: THREE.Vector3 | null } | null = null;
+    let grab: {
+        giftId: string;
+        hand: CANNON.Body;
+        joint: CANNON.PointToPointConstraint;
+        handY: number;
+        target: CANNON.Vec3;
+        lastX: number; dir: number; turns: number; t0: number;
+    } | null = null;
+
+    const pickHit = (x: number, y: number) => {
+        raycaster.setFromCamera(ndc(x, y), camera);
+        const targets: THREE.Object3D[] = [
+            ...[...wrapped.values()].map(w => w.outer),
+            ...[...opened.values()].filter(o => o.group.visible).map(o => o.group),
+            ...[...pawns.values()].map(p => p.group),
+        ];
+        for (const hit of raycaster.intersectObjects(targets, true)) {
+            if (hit.object.userData.giftId) return { giftId: hit.object.userData.giftId as string, point: hit.point };
+            if (hit.object.userData.playerId) return { playerId: hit.object.userData.playerId as string, point: hit.point };
+        }
+        return null;
+    };
+    const handTargetAt = (x: number, y: number, handY: number) => {
+        raycaster.setFromCamera(ndc(x, y), camera);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -handY);
+        const p = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(plane, p)) return null;
+        const r = Math.hypot(p.x, p.z), max = lastR + 0.6;
+        if (r > max) { p.x *= max / r; p.z *= max / r; }
+        return new CANNON.Vec3(p.x, handY, p.z);
+    };
+    const startGrab = (giftId: string, point: THREE.Vector3) => {
+        const w = wrapped.get(giftId);
+        if (!w) return;
+        const pivot = new CANNON.Vec3(point.x, point.y, point.z);
+        const localPivot = w.body.pointToLocalFrame(pivot, new CANNON.Vec3());
+        const hand = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, collisionFilterGroup: 0, collisionFilterMask: 0 });
+        hand.position.copy(pivot);
+        world.addBody(hand);
+        // Strong enough to lift anything, soft enough that it lags and swings behind your hand.
+        const joint = new CANNON.PointToPointConstraint(w.body, localPivot, hand, new CANNON.Vec3(0, 0, 0), w.body.mass * 90);
+        world.addConstraint(joint);
+        w.body.wakeUp();
+        w.body.angularDamping = 0.45;
+        w.body.linearDamping = 0.25;
+        handlers.onGrab?.(giftId);
+        grab = { giftId, hand, joint, handY: Math.max(point.y + 1.1, 1.8), target: pivot.clone(), lastX: press?.x ?? 0, dir: 0, turns: 0, t0: performance.now() };
+        dirty = true;
+    };
+    function releaseGrab() {
+        if (!grab) return;
+        world.removeConstraint(grab.joint);
+        world.removeBody(grab.hand);
+        const w = wrapped.get(grab.giftId);
+        if (w) {
+            w.body.angularDamping = 0.18;
+            w.body.linearDamping = 0.08;
+            w.body.wakeUp();
+        }
+        grab = null;
+    }
     const onDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         const { x, y } = local(e);
-        const hit = api.pick(x, y);
-        const grab = hit?.giftId && gifts.get(hit.giftId)?.state === 'wrapped' ? hit.giftId : null;
-        // On a wrapped gift, the drag is yours to wiggle, not the camera's.
-        controls.enabled = !grab;
-        press = { x, y, t: performance.now(), giftId: grab, lastX: x, dir: 0, turns: 0, t0: performance.now() };
+        const hit = pickHit(x, y);
+        const giftId = hit?.giftId && wrapped.has(hit.giftId) ? hit.giftId : null;
+        lastTouch = performance.now();
+        // On a wrapped gift, the drag is yours to pick it up, not the camera's.
+        controls.enabled = !giftId;
+        press = { x, y, t: performance.now(), giftId, point: giftId && hit ? hit.point.clone() : null };
     };
     const onMove = (e: PointerEvent) => {
         if (!press?.giftId) return;
-        const { x } = local(e);
-        const dx = x - press.lastX;
-        if (Math.abs(dx) < 4) return;
+        const { x, y } = local(e);
+        if (!grab) {
+            if (Math.hypot(x - press.x, y - press.y) < 6 || !press.point) return;
+            startGrab(press.giftId, press.point);
+        }
+        if (!grab) return;
+        const t = handTargetAt(x, y, grab.handY);
+        if (t) grab.target = t;
+        // Shaking: quick back-and-forth with the gift in hand.
+        const dx = x - grab.lastX;
+        if (Math.abs(dx) < 5) return;
         const dir = Math.sign(dx);
         const now = performance.now();
-        if (now - press.t0 > 900) { press.turns = 0; press.t0 = now; }
-        if (press.dir && dir !== press.dir) press.turns++;
-        press.dir = dir;
-        press.lastX = x;
-        // The gift follows your hand a little, so the wiggle feels physical.
-        const o = gifts.get(press.giftId);
-        if (o) { o.group.rotation.z = Math.max(-0.35, Math.min(0.35, (x - press.x) * -0.01)); dirty = true; }
-        if (press.turns >= 3) {
-            handlers.onWiggle?.(press.giftId);
-            press.turns = 0;
-            press.t0 = now + 600; // one shake per wiggle, then a breather
+        if (now - grab.t0 > 900) { grab.turns = 0; grab.t0 = now; }
+        if (grab.dir && dir !== grab.dir) grab.turns++;
+        grab.dir = dir;
+        grab.lastX = x;
+        if (grab.turns >= 3) {
+            handlers.onWiggle?.(grab.giftId);
+            grab.turns = 0;
+            grab.t0 = now + 600; // one shake per flurry, then a breather
         }
     };
     const onUp = (e: PointerEvent) => {
         if (!press) return;
         const { x, y } = local(e);
         const moved = Math.hypot(x - press.x, y - press.y);
-        const o = press.giftId ? gifts.get(press.giftId) : null;
-        if (o && o.shakeT0 < 0) { o.group.rotation.z = 0; dirty = true; }
-        if (moved < 8 && performance.now() - press.t < 700) handlers.onTap?.(api.pick(x, y));
+        if (grab) releaseGrab();
+        else if (moved < 8 && performance.now() - press.t < 700) handlers.onTap?.(api.pick(x, y));
         press = null;
         controls.enabled = true;
     };
@@ -453,48 +613,75 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
-    // Draw only when something changed or moves (at most ~30 frames a second): an idle table costs
-    // nothing, which matters on phones and when several players share a slow machine.
+    // ---------------------------------------------------------------------------------------------
+    // The loop: physics while anything's awake, drawing only when something changed (an idle table
+    // costs nothing, which matters on phones and when several players share a slow machine).
+    // ---------------------------------------------------------------------------------------------
     let dirty = true;
     let viewChanged = true;
+    let wasMoving = false;
     let last = 0;
+    let lastPhysics = 0;
+    let lastTouch = 0;
     const tick = (t: number) => {
         if (controls.update()) dirty = true;
-        const animating = [...gifts.values()].some(o => o.anim || o.shakeT0 >= 0);
-        if (!animating && !dirty) return;
-        if (t - last < 30) return;
+        const moving = !!grab || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
+        const animating = [...opened.values()].some(o => o.anim);
+        if (wasMoving !== moving) {
+            // Everything settled (or started moving): overlays catch up, and tests can wait on it.
+            canvas.dataset.settled = moving ? 'false' : 'true';
+            if (!moving) { viewChanged = true; dirty = true; }
+            wasMoving = moving;
+        }
+        if (!moving && !animating && !dirty) {
+            lastPhysics = t;
+            return;
+        }
+        // 30 frames a second is plenty for a settling pile; 60 while a gift is in your hand.
+        if (t - last < (grab ? 15 : 31)) return;
         last = t;
         dirty = false;
-        for (const o of gifts.values()) {
-            if (o.anim) {
-                const p = Math.min(1, (t - o.anim.t0) / o.anim.dur);
-                const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-                o.group.position.lerpVectors(o.anim.from, o.anim.to, e);
-                o.group.position.y += Math.sin(Math.PI * p) * o.anim.arc;
-                const base = o.state === 'wrapped' ? o.k : 1;
-                if (o.group.scale.x < base) o.group.scale.setScalar(Math.max(0.01, base * Math.min(1, p * 1.4)));
-                if (p >= 1) {
-                    o.group.position.copy(o.anim.to);
-                    o.group.scale.setScalar(base);
-                    o.anim = null;
-                }
+        if (moving) {
+            const dt = Math.min(0.05, (t - (lastPhysics || t)) / 1000) || 1 / 60;
+            lastPhysics = t;
+            if (grab) {
+                // The hand rises to its carrying height, then follows the pointer (a touch of smoothing).
+                const h = grab.hand.position;
+                const target = grab.target;
+                const lift = Math.min(grab.handY, Math.max(target.y, h.y + 0.25));
+                h.x += (target.x - h.x) * 0.55;
+                h.z += (target.z - h.z) * 0.55;
+                h.y += (lift - h.y) * 0.55;
+                wrapped.get(grab.giftId)?.body.wakeUp();
             }
-            if (!o.anim) o.group.position.y = o.target.y + o.lift;
-            if (o.shakeT0 >= 0) {
-                const p = (t - o.shakeT0) / 650;
-                const w = Math.sin(p * Math.PI * 7) * (1 - p) * 0.25;
-                o.group.rotation.z = w;
-                o.group.rotation.x = w * 0.4;
-                o.group.traverse(c => {
-                    // Tissue paper rustles a beat behind the bag.
-                    if (c.userData.tissue) c.rotation.z = Math.sin(p * Math.PI * 9 + 1) * (1 - p) * 0.4;
-                });
-                if (p >= 1) {
-                    o.group.rotation.z = 0;
-                    o.group.rotation.x = 0;
-                    o.group.traverse(c => { if (c.userData.tissue) c.rotation.z = 0; });
-                    o.shakeT0 = -1;
+            world.step(1 / 60, dt, 4);
+            // Backstop: nothing keeps twitching (and costing battery) long after anyone touched the table.
+            if (!grab && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
+            for (const [id, w] of wrapped) {
+                // Knocked off the table onto the rug: it goes back on the pile once it settles.
+                if (w.body.position.y < TABLE_TOP - 0.3 && w.body.sleepState === CANNON.Body.SLEEPING && grab?.giftId !== id) {
+                    w.body.position.set(w.home.x, BODY[w.shape].h * w.k + 2.2, w.home.z);
+                    w.body.velocity.setZero();
+                    w.body.angularVelocity.setZero();
+                    w.body.quaternion.setFromEuler(0, w.rotY, 0);
+                    w.body.wakeUp();
                 }
+                syncWrapped(w);
+                // A gift bag's tissue paper flutters while it moves.
+                const speed = w.body.angularVelocity.length() + w.body.velocity.length() * 0.5;
+                w.inner.traverse(c => { if (c.userData.tissue) c.rotation.z = Math.sin(t / 45) * Math.min(0.45, speed * 0.06); });
+            }
+        }
+        for (const o of opened.values()) {
+            if (!o.anim) continue;
+            const p = Math.min(1, (t - o.anim.t0) / o.anim.dur);
+            const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            o.group.position.lerpVectors(o.anim.from, o.anim.to, e);
+            o.group.position.y += Math.sin(Math.PI * p) * o.anim.arc;
+            if (p >= 1) {
+                o.group.position.copy(o.anim.to);
+                o.anim = null;
+                viewChanged = true;
             }
         }
         renderer.render(scene, camera);
@@ -505,7 +692,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
     renderer.setAnimationLoop(tick);
 
-    const raycaster = new THREE.Raycaster();
     const api: TableScene = {
         update,
         resize(w, h) {
@@ -515,21 +701,33 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             frame(lastExtent, !userMoved);
         },
         pick(x, y) {
-            raycaster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
-            const targets: THREE.Object3D[] = [...[...gifts.values()].filter(o => o.group.visible).map(o => o.group), ...[...pawns.values()].map(p => p.group)];
-            for (const hit of raycaster.intersectObjects(targets, true)) {
-                if (hit.object.userData.giftId) return { giftId: hit.object.userData.giftId as string };
-                if (hit.object.userData.playerId) return { playerId: hit.object.userData.playerId as string };
-            }
-            return null;
+            const hit = pickHit(x, y);
+            if (!hit) return null;
+            return hit.giftId ? { giftId: hit.giftId } : { playerId: hit.playerId };
         },
         project(x, y, z) {
             const v = new THREE.Vector3(x, y, z).project(camera);
             return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, behind: v.z > 1 };
         },
+        screenOf(giftId) {
+            const w = wrapped.get(giftId);
+            if (!w) return null;
+            const mid = w.outer.position.clone().project(camera);
+            const bow = w.outer.localToWorld(new THREE.Vector3(0, (BODY[w.shape].h * w.k) / 2 + 0.12 * w.k, 0)).project(camera);
+            const px = (v: THREE.Vector3) => ({ x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height });
+            const m = px(mid), b = px(bow);
+            return { x: m.x, y: m.y, bowX: b.x, bowY: b.y };
+        },
         shake(giftId) {
-            const o = gifts.get(giftId);
-            if (o) o.shakeT0 = performance.now();
+            const w = wrapped.get(giftId);
+            if (!w || grab?.giftId === giftId) return; // you're already shaking it yourself
+            // Picked up and given a shake: a hop and a tumble.
+            const m = w.body.mass;
+            w.body.wakeUp();
+            w.body.applyImpulse(new CANNON.Vec3((Math.random() - 0.5) * m * 2, m * 6.5, (Math.random() - 0.5) * m * 2));
+            w.body.angularVelocity.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7);
+            lastTouch = performance.now();
+            dirty = true;
         },
         resetView() {
             frame(lastExtent, true);
