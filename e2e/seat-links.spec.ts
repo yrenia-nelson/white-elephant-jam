@@ -36,7 +36,8 @@ test.describe('Personal links', () => {
         const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
-            await host.getByTestId('seat-link').first().click();
+            await host.getByTestId('player-menu').first().click();
+            await host.getByTestId('seat-link').click();
             await expect(host.getByTestId('seat-link-dialog')).toContainText("Guest's personal link");
             const link = await readDialogLink(host);
 
@@ -64,11 +65,13 @@ test.describe('Personal links', () => {
             await host.getByTestId('start-game').click();
             await expect(guest.locator(BOARD_TITLE)).toBeVisible();
 
-            await guest.getByTestId('seat-link').filter({ hasText: /^My link$/, visible: true }).click();
+            await guest.locator('[data-testid="player-row"][data-player-name="Guest"]:visible').getByTestId('player-menu').click();
+            await guest.getByRole('menuitem', { name: 'My personal link' }).click();
             const oldLink = await readDialogLink(guest);
             await guest.getByRole('button', { name: 'Done' }).click();
 
-            await host.getByTestId('seat-link').filter({ hasText: /^Link$/, visible: true }).first().click();
+            await host.locator('[data-testid="player-row"][data-player-name="Guest"]:visible').getByTestId('player-menu').click();
+            await host.getByRole('menuitem', { name: 'Personal link' }).click();
             host.once('dialog', d => d.accept());
             await host.getByTestId('seat-link-regenerate').click();
             await expect.poll(() => host.getByTestId('seat-link-value').inputValue()).not.toBe(oldLink);
@@ -95,7 +98,7 @@ test.describe('Personal links', () => {
             await pages[1].getByTestId('my-seat-link').click();
             await expect(pages[1].getByTestId('seat-link-dialog')).toContainText('Your personal link');
             await readDialogLink(pages[1]);
-            await expect(pages[1].getByTestId('seat-link')).toHaveCount(0); // guests can't get others' links
+            await expect(pages[1].getByTestId('player-menu')).toHaveCount(0); // guests can't get others' links
         } finally {
             await Promise.all(contexts.map(c => c.close()));
         }
@@ -105,7 +108,8 @@ test.describe('Personal links', () => {
         const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
-            await host.getByTestId('seat-link').first().click();
+            await host.getByTestId('player-menu').first().click();
+            await host.getByTestId('seat-link').click();
             const link = await readDialogLink(host);
             await host.getByRole('button', { name: 'Done' }).click();
             // The host checks the link in a second tab of the same browser.

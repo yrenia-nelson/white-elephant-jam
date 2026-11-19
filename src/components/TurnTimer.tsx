@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Pause, Play, Plus, SkipForward, Timer } from 'lucide-react';
+import { Pause, Timer } from 'lucide-react';
 import { TURN_TIMER_OPTIONS_MS, type GameState } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
 import { useServerClock } from './useServerClock';
@@ -96,17 +96,17 @@ export const HostTurnControls = ({ gameState, disabled, sendAction }: { gameStat
                 <>
                     <button type="button" data-testid="timer-add" className={hostButton(disabled)} disabled={disabled}
                         onClick={() => sendAction({ type: "TIMER_ADD", turnKey: current.turnKey })}>
-                        <Plus className="w-3.5 h-3.5" />1 min
+                        +1 min
                     </button>
                     <button type="button" data-testid="timer-pause" className={hostButton(disabled)} disabled={disabled}
                         onClick={() => sendAction({ type: "TIMER_PAUSE", turnKey: current.turnKey, paused: current.pausedRemaining === null })}>
-                        {current.pausedRemaining === null ? <><Pause className="w-3.5 h-3.5" />Pause</> : <><Play className="w-3.5 h-3.5" />Resume</>}
+                        {current.pausedRemaining === null ? "Pause" : "Resume"}
                     </button>
                 </>
             )}
             {!active.isBot && (
                 <button type="button" data-testid="pick-now" className={hostButton(disabled)} disabled={disabled} onClick={pickNow}>
-                    <SkipForward className="w-3.5 h-3.5" />Pick for {active.name} now
+                    Pick for {active.name} now
                 </button>
             )}
         </>

@@ -73,7 +73,8 @@ test.describe('Drop-out recovery', () => {
             const host = t.pages[0];
             const other = t.pages[3 - idx]; // the guest who isn't up
             const row = host.locator(`[data-testid="player-row"][data-player-name="${name}"]:visible`);
-            await row.getByTestId('toggle-autoplay').click();
+            await row.getByTestId('player-menu').click();
+            await host.getByTestId('toggle-autoplay').click();
             await expect(row).toContainText('Away');
             // The away player sees why, and can't vote on their own move.
             await expect(t.pages[idx].getByTestId('autoplay-notice')).toBeVisible();
@@ -135,6 +136,7 @@ test.describe('Drop-out recovery', () => {
         try {
             const [host, ghost] = t.pages;
             host.once('dialog', d => d.accept());
+            await host.getByTestId('player-menu').first().click();
             await host.getByTestId('remove-player').click();
             await expect(ghost.getByText('The host removed you from this game.')).toBeVisible();
             await expect(host.getByText('Robin removed Ghost.').first()).toBeVisible();

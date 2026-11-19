@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Lock, Vibrate } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import type { GameState, Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, WRAP_SIZES } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
@@ -221,7 +221,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     </div>
                                     <div className="flex gap-2">
                                         <button type="button" data-testid="table-shake" disabled={actionsDisabled} onClick={() => onShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
-                                            <Vibrate className="w-4 h-4" /> Shake
+                                            Shake
                                         </button>
                                         <button
                                             type="button"

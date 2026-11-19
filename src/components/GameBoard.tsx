@@ -20,7 +20,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Trophy, Clock, Users, ArrowRight, Zap, Info, LogOut } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 
 const NO_GIFTS: never[] = [];
 
@@ -342,13 +342,11 @@ export const GameBoard = () => {
                                 }`}
                         >
                             <div className="flex items-center gap-2">
-                                <Clock className={`w-5 h-5 ${isMyTurn ? "text-festive-gold animate-spin-slow" : "text-gray-400"}`} />
                                 <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
                                     {turnLabel}
                                 </span>
                                 <TurnCountdown gameState={gameState} isMine={isMyTurn} />
                             </div>
-                            {isMyTurn && !actionsDisabled && <ArrowRight className="w-5 h-5 text-festive-gold animate-bounce-x" />}
                         </motion.div>
 
                     {isMyTurn && gameState.status === "FINAL_STEAL" && (
@@ -367,8 +365,7 @@ export const GameBoard = () => {
                     )}
 
                     <div className="hidden lg:flex items-center gap-2 text-sm text-gray-600">
-                        <Users className="w-4 h-4" />
-                        <span className="font-bold">{gameState.players.length} Players Playing</span>
+                        <span className="font-bold">{gameState.players.length} players</span>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -380,10 +377,7 @@ export const GameBoard = () => {
                         className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
                         aria-label="Leave game"
                     >
-                        <span className="inline-flex items-center gap-2">
-                            <LogOut className="w-4 h-4" />
-                            <span>Leave</span>
-                        </span>
+                        Leave
                     </button>
                     </div>
                 </div>
@@ -564,12 +558,10 @@ export const GameBoard = () => {
                     <section>
                         <div className="flex items-center justify-between mb-6 md:mb-8">
                             <h3 className="text-2xl font-black text-gray-800 flex items-center gap-3">
-                                <Zap className="w-7 h-7 text-festive-gold" />
                                 Opened Gifts
                             </h3>
                             <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase bg-gray-50 px-3 py-1.5 rounded-full">
-                                <Info className="w-4 h-4" />
-                                {unwrappedGifts.length} items revealed
+                                {unwrappedGifts.length} {unwrappedGifts.length === 1 ? "gift" : "gifts"} opened
                             </div>
                         </div>
 
@@ -634,7 +626,6 @@ export const GameBoard = () => {
                         className="pt-6 md:pt-8 border-t border-gray-100 scroll-mt-28 md:scroll-mt-24"
                     >
                         <h3 className="text-2xl font-black text-gray-800 mb-8 flex items-center gap-3">
-                            <ArrowRight className="w-7 h-7 text-festive-red" />
                             Wrapped Gifts
                         </h3>
                         <div className={`grid ${wrappedGridCols} ${wrappedGridAlign} gap-4 md:gap-6`}>

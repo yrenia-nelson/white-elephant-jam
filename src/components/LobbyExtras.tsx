@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { UserPlus, Wallet } from 'lucide-react';
 import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeGiftDescription, sanitizePlayerName } from '../../shared/text';
 import type { DetailsField, GameState } from '../../shared/protocol';
 import { useServerClock } from './useServerClock';
@@ -39,7 +38,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
         if (!saved.budget && !saved.notes) return null;
         return (
             <div className="card-festive space-y-2" data-testid="gift-details">
-                <h3 className="font-bold text-lg flex items-center gap-2"><Wallet className="w-5 h-5 text-festive-green" />Gift details</h3>
+                <h3 className="font-bold text-lg flex items-center gap-2">Gift details</h3>
                 {saved.budget && <p className="text-sm text-gray-700"><span className="font-bold">Budget:</span> {saved.budget}</p>}
                 {saved.notes && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-bold">Handing gifts over:</span> {saved.notes}</p>}
             </div>
@@ -91,7 +90,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     return (
         <div className="card-festive space-y-3" data-testid="gift-details">
             <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-lg flex items-center gap-2"><Wallet className="w-5 h-5 text-festive-green" />Gift details</h3>
+                <h3 className="font-bold text-lg flex items-center gap-2">Gift details</h3>
                 <span data-testid="details-status" className="text-[11px] font-semibold text-gray-400">{pending ? "Saving…" : "Saved"}</span>
             </div>
             <p className="text-xs text-gray-500">Changes save as you type. Everyone sees these in the lobby, under "How it works" and on the results screen.</p>
@@ -153,7 +152,6 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                 data-testid="add-seat-open"
                 className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-1"
             >
-                <UserPlus className="w-4 h-4" />
                 {late ? "Add a late arrival" : "Add someone yourself"}
             </button>
         );
@@ -185,7 +183,6 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                     onClick={submit}
                     data-testid="add-seat-submit"
                 >
-                    <UserPlus className="w-4 h-4" />
                     Add
                 </button>
             </div>

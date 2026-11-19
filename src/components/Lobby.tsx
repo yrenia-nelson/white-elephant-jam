@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Gift, Play, Plus, Copy, CheckCircle2, LogOut, KeyRound } from 'lucide-react';
 import { ActivityLog } from './ActivityLog';
 import { FloatingDecor } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
@@ -11,6 +10,7 @@ import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
 import { PersonAvatar } from './PersonAvatar';
+import { PlayerMenu } from './PlayerMenu';
 import { playerColor } from './playerColor';
 import { sameWrap, sanitizeWrap, type Wrap } from '../../shared/wrap';
 import { useLobbySounds } from '../audio/useGameSounds';
@@ -215,9 +215,8 @@ export const Lobby = () => {
                     <div className="card-festive">
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="text-2xl font-bold text-festive-red">Game Lobby</h2>
-                            <div className="bg-festive-red/10 text-festive-red px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1">
-                                <Users className="w-4 h-4" />
-                                {gameState.players.length}
+                            <div className="text-sm font-bold text-gray-500">
+                                {gameState.players.length} {gameState.players.length === 1 ? "player" : "players"}
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
@@ -229,7 +228,6 @@ export const Lobby = () => {
                                 className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
                                 aria-label="Leave game"
                             >
-                                <LogOut className="w-4 h-4" />
                                 Leave
                             </button>
                         </div>
@@ -264,7 +262,6 @@ export const Lobby = () => {
                                             : "text-gray-400 cursor-not-allowed"
                                             }`}
                                     >
-                                        {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5" />}
                                         <span className={`text-xs font-bold ${copied ? "text-green-600" : (inviteUrl ? "text-festive-gold" : "text-gray-400")}`}>
                                             {copied ? "Copied" : "Copy"}
                                         </span>
@@ -278,7 +275,6 @@ export const Lobby = () => {
                                 data-testid="my-seat-link"
                                 className="w-full text-xs font-bold text-gray-600 hover:text-festive-red flex items-center justify-center gap-1.5 py-1"
                             >
-                                <KeyRound className="w-3.5 h-3.5" />
                                 Your personal link (play from another device)
                             </button>
                             {copyError && (
@@ -310,7 +306,6 @@ export const Lobby = () => {
                                     : "bg-gray-200 text-gray-400 cursor-not-allowed"
                                     }`}
                             >
-                                <Play className="w-6 h-6" />
                                 {startButtonText}
                             </button>
 
@@ -382,7 +377,6 @@ export const Lobby = () => {
 
                     <div className="card-festive border-t-4 border-festive-gold">
                         <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
-                            <Gift className="w-5 h-5 text-festive-gold" />
                             Add Your Gift
                         </h3>
                         {gameState.details?.budget && (
@@ -432,7 +426,6 @@ export const Lobby = () => {
                                     disabled={actionsDisabled || !safeGiftDesc || !hasGiftChanges}
                                     className="btn-secondary w-full col-span-2 md:col-span-1"
                                 >
-                                    <Plus className="w-5 h-5" />
                                     {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                                 </button>
                                 <button
@@ -476,7 +469,6 @@ export const Lobby = () => {
                 {/* Right Column: Player List */}
                 <div className="md:col-span-3 self-start card-festive overflow-hidden order-2 min-w-0">
                     <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
-                        <Users className="w-6 h-6 text-festive-green" />
                         Players
                     </h3>
 
@@ -492,92 +484,51 @@ export const Lobby = () => {
                                     transition={{ type: "spring", stiffness: 320, damping: 24 }}
                                     data-testid="player-row"
                                     data-player-name={p.name}
-                                    className={`flex items-center justify-between p-4 rounded-xl border transition-colors ${p.id === playerId
+                                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors ${p.id === playerId
                                         ? "bg-festive-gold/10 border-festive-gold shadow-sm"
                                         : "bg-white border-gray-100"
                                         }`}
                                 >
-                                    <div className="flex items-center gap-4">
-                                        <PersonAvatar color={playerColor(idx)} className="w-10 h-10 rounded-full shadow-md" />
-                                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                            <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
-                                                {p.name} {p.id === playerId && "(You)"}
-                                            </span>
-                                            {p.isBot && (
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className="relative shrink-0">
+                                            <PersonAvatar color={playerColor(idx)} className="w-10 h-10 rounded-full" />
+                                            {!p.isBot && connectedPlayers.has(p.id) && (
+                                                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-green-500 ring-2 ring-white" title="Online" />
                                             )}
-                                            {!p.isBot && (
-                                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${connectedPlayers.has(p.id)
-                                                    ? "bg-festive-green/10 text-festive-green"
-                                                    : "bg-gray-200 text-gray-500"
-                                                    }`}>
-                                                    {connectedPlayers.has(p.id) ? "Online" : p.invited ? "Invited" : "Offline"}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                                <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
+                                                    {p.name} {p.id === playerId && "(You)"}
                                                 </span>
-                                            )}
-                                            {p.isAdmin && (
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-red/15 text-festive-red font-bold uppercase">Admin</span>
-                                            )}
-                                            {p.isCoAdmin && (
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-festive-green/15 text-festive-green font-bold uppercase">Co-Admin</span>
-                                            )}
+                                                {p.isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red font-bold uppercase">Host</span>}
+                                                {p.isCoAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Co-host</span>}
+                                                {p.isBot && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>}
+                                            </div>
+                                            {/* Only what needs attention gets words: being online is the norm (the green dot). */}
+                                            {(() => {
+                                                const notes = [
+                                                    !p.isBot && !connectedPlayers.has(p.id) ? (p.invited ? "Invited" : "Offline") : null,
+                                                    !p.hasGift ? "No gift yet" : null,
+                                                ].filter(Boolean);
+                                                return (
+                                                    <p className="text-xs text-gray-500">
+                                                        {!p.isBot && connectedPlayers.has(p.id) && <span className="sr-only">Online. </span>}
+                                                        {notes.join(" · ")}
+                                                    </p>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {isAdmin && p.id !== playerId && !p.isAdmin && (
-                                            <button
-                                                onClick={() => handleToggleCoAdmin(p.id, !p.isCoAdmin)}
-                                                disabled={actionsDisabled}
-                                                data-testid="toggle-coadmin"
-                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
-                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                                    : "border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
-                                                    }`}
-                                            >
-                                                {p.isCoAdmin ? "Remove Co-Admin" : "Make Co-Admin"}
-                                            </button>
-                                        )}
-                                        {canLink && p.id !== playerId && !p.isAdmin && !p.isBot && (
-                                            <button
-                                                onClick={() => requestSeatLink(p.id)}
-                                                disabled={actionsDisabled}
-                                                data-testid="seat-link"
-                                                title={`A link that signs in as ${p.name} on any device`}
-                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
-                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                                    : "border-festive-red/30 text-festive-red hover:bg-festive-red/10"
-                                                    }`}
-                                            >
-                                                Link
-                                            </button>
-                                        )}
-                                        {canManage && p.id !== playerId && !p.isAdmin && !p.isBot && (
-                                            <button
-                                                onClick={() => handleRemovePlayer(p.id, p.name)}
-                                                disabled={actionsDisabled}
-                                                data-testid="remove-player"
-                                                className={`text-[10px] px-2 py-1 rounded-lg border font-bold ${actionsDisabled
-                                                    ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                                    : "border-gray-300 text-gray-600 hover:bg-gray-100"
-                                                    }`}
-                                            >
-                                                Remove
-                                            </button>
-                                        )}
-                                        <AnimatePresence>
-                                            {p.hasGift && (
-                                                <motion.div
-                                                    key="has-gift"
-                                                    className="text-festive-green"
-                                                    initial={{ scale: 0, rotate: -45, y: -10 }}
-                                                    animate={{ scale: 1, rotate: 0, y: 0 }}
-                                                    exit={{ scale: 0, opacity: 0 }}
-                                                    transition={{ type: "spring", stiffness: 500, damping: 14 }}
-                                                >
-                                                    <Gift className="w-5 h-5 fill-current" />
-                                                </motion.div>
-                                            )}
-                                        </AnimatePresence>
-                                    </div>
+                                    <PlayerMenu
+                                        name={p.name}
+                                        disabled={actionsDisabled}
+                                        items={p.id === playerId || p.isAdmin || p.isBot ? [] : [
+                                            ...(isAdmin ? [{ label: p.isCoAdmin ? "Remove co-host" : "Make co-host", testId: "toggle-coadmin", onSelect: () => handleToggleCoAdmin(p.id, !p.isCoAdmin) }] : []),
+                                            ...(canLink ? [{ label: "Personal link", testId: "seat-link", onSelect: () => requestSeatLink(p.id) }] : []),
+                                            ...(canManage ? [{ label: "Remove from game", testId: "remove-player", danger: true, onSelect: () => handleRemovePlayer(p.id, p.name) }] : []),
+                                        ]}
+                                    />
                                 </motion.div>
                             ))}
                         </AnimatePresence>

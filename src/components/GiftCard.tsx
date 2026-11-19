@@ -3,7 +3,6 @@ import { giftEmoji, type GiftLook } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { Gift } from '../../shared/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Vibrate } from 'lucide-react';
 import type { GiftMoment } from './useGiftMoments';
 import { SHAPE_LABELS, SIZE_LABELS } from '../../shared/wrap';
 
@@ -155,7 +154,7 @@ export const GiftCard: React.FC<GiftCardProps> = ({ gift, onClick, canInteract, 
                 title="Shake it to feel how heavy it is"
                 className="absolute top-2 right-2 z-10 rounded-full bg-white/90 border border-gray-200 shadow-sm px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-festive-gold/10 hover:border-festive-gold/60 active:scale-95"
             >
-                <Vibrate className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden /> Shake
+                Shake
             </button>
             <AnimatePresence>
                 {feel && (

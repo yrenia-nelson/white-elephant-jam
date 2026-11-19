@@ -109,8 +109,9 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                                             data-event-type={event.type}
                                             className={`flex items-start gap-2 rounded-lg px-1.5 py-1.5 ${kind.move ? "" : "opacity-75"}`}
                                         >
-                                            <span className={`mt-0.5 w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${kind.tone}`}>
-                                                <Icon className="w-3.5 h-3.5" />
+                                            {/* Icons only mark game moves; routine lines (joined, added a gift) stay plain. */}
+                                            <span className={`mt-0.5 w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${kind.move ? kind.tone : ""}`}>
+                                                {kind.move ? <Icon className="w-3.5 h-3.5" /> : <span className="w-1 h-1 rounded-full bg-gray-300" />}
                                             </span>
                                             <span className={`flex-1 min-w-0 text-sm leading-snug ${kind.move ? "text-gray-800 font-medium" : "text-gray-500"}`}>
                                                 {event.message}

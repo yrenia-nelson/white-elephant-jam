@@ -127,6 +127,7 @@ test('two hosts edit gift details live: no save button, and each sees who is typ
         await co.fill(PLAYER_NAME_INPUT, 'Cohost');
         await co.click('button:has-text("Join")');
         await expect(co.locator(LOBBY_TITLE)).toBeVisible();
+        await host.getByTestId('player-menu').first().click();
         await host.getByTestId('toggle-coadmin').click();
         await expect(co.getByTestId('details-budget')).toBeVisible();
 

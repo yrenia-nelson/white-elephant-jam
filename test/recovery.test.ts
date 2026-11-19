@@ -257,14 +257,14 @@ describe('drop-out recovery (server)', () => {
         const { host, bob, cat } = await startThree('recovery-undo');
         const giftId = latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id;
         bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.undoLabel && latest(cat.msgs)?.gifts.some((g: any) => g.isUnwrapped));
         expect(latest(host.msgs).undoLabel).toBe('Bob unwrapped a gift.');
         expect(latest(cat.msgs).undoLabel ?? null).toBeNull();
         cat.ws.send(JSON.stringify({ type: 'UNDO' }));
-        await wait(60);
+        await until(() => cat.msgs.some(m => m.type === 'ERROR'));
         expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only admin/);
         host.ws.send(JSON.stringify({ type: 'UNDO' }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.events.at(-1)?.message?.startsWith('Host undid'));
         const s = latest(host.msgs);
         expect(s.activePlayerId).toBe(bob.id);
         expect(s.gifts.every((g: any) => !g.isUnwrapped && !g.ownerId)).toBe(true);
@@ -274,16 +274,16 @@ describe('drop-out recovery (server)', () => {
 
     it('undo can take back the final move that ended the game', async () => {
         const { host, bob, cat } = await startThree('recovery-undo-final');
-        for (const p of [bob, cat, host]) {
+        for (const [n, p] of [bob, cat, host].entries()) {
             p.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(p.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
-            await wait(80);
+            await until(() => [host, bob, cat].every(q => latest(q.msgs)?.gifts.filter((g: any) => g.isUnwrapped).length === n + 1));
         }
         expect(latest(host.msgs).status).toBe('FINAL_STEAL');
         bob.ws.send(JSON.stringify({ type: 'PASS' }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.status === 'ENDED');
         expect(latest(host.msgs).status).toBe('ENDED');
         host.ws.send(JSON.stringify({ type: 'UNDO' }));
-        await wait(80);
+        await until(() => latest(bob.msgs)?.status === 'FINAL_STEAL');
         const s = latest(bob.msgs);
         expect(s.status).toBe('FINAL_STEAL');
         expect(s.activePlayerId).toBe(bob.id);

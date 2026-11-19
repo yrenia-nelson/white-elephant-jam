@@ -34,7 +34,8 @@ export const HowItWorksButton = ({ details, turnLimitMs, compact = false }: { de
                 title="How it works"
                 className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
             >
-                <HelpCircle className="w-4 h-4" />
+                {/* Only where the words are hidden (compact, on phones). */}
+                {compact && <HelpCircle className="w-4 h-4 sm:hidden" />}
                 <span className={compact ? "hidden sm:inline" : ""}>How it works</span>
             </button>
             <AnimatePresence>

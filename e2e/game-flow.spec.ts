@@ -398,8 +398,9 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Guest Gift');
 
             await expect(helperPage.getByTestId('start-game')).toBeDisabled();
-            await hostPage.getByRole('button', { name: 'Make Co-Admin' }).first().click();
-            await expect(playerRow(helperPage, 'Helper').getByText('Co-Admin', { exact: true })).toBeVisible();
+            await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
+            await hostPage.getByRole('menuitem', { name: 'Make co-host' }).click();
+            await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
             await expect(helperPage.getByTestId('start-game')).toBeEnabled();
 
             await helperPage.getByTestId('start-game').click();
@@ -421,9 +422,10 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestOnePage, 'Guest One Gift');
             await addGift(guestTwoPage, 'Guest Two Gift');
 
-            await expect(hostPage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(2);
-            await expect(guestOnePage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(0);
-            await expect(guestTwoPage.getByRole('button', { name: 'Make Co-Admin' })).toHaveCount(0);
+            // The host gets a menu for each other player; guests get none.
+            await expect(hostPage.getByTestId('player-menu')).toHaveCount(2);
+            await expect(guestOnePage.getByTestId('player-menu')).toHaveCount(0);
+            await expect(guestTwoPage.getByTestId('player-menu')).toHaveCount(0);
             await expect(guestOnePage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
             await expect(guestTwoPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
         } finally {
@@ -469,7 +471,7 @@ test.describe('White Elephant Game Flow', () => {
             await expect(page.locator(LOBBY_TITLE)).toBeVisible();
 
             await page.getByTestId('copy-invite-link').click();
-            await expect(page.locator('svg.text-green-500')).toBeVisible();
+            await expect(page.getByTestId('copy-invite-link')).toContainText('Copied');
         } finally {
             await closeContexts(contexts);
         }
@@ -485,12 +487,15 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(helperPage, 'Helper Gift');
             await addGift(guestPage, 'Guest Gift');
 
-            await playerRow(hostPage, 'Helper').getByTestId('toggle-coadmin').click();
-            await expect(playerRow(helperPage, 'Helper').getByText('Co-Admin', { exact: true })).toBeVisible();
+            await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
+            await hostPage.getByTestId('toggle-coadmin').click();
+            await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
             await expect(helperPage.getByTestId('start-game')).toBeEnabled();
 
-            await hostPage.getByRole('button', { name: 'Remove Co-Admin' }).first().click();
-            await expect(playerRow(hostPage, 'Helper').getByRole('button', { name: 'Make Co-Admin' })).toBeVisible();
+            await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
+            await hostPage.getByRole('menuitem', { name: 'Remove co-host' }).click();
+            await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
+            await expect(hostPage.getByRole('menuitem', { name: 'Make co-host' })).toBeVisible();
             await expect(helperPage.getByTestId('start-game')).toBeDisabled();
         } finally {
             await closeContexts(contexts);
