@@ -1,3 +1,4 @@
+import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
@@ -533,7 +534,7 @@ export class GameState extends DurableObject<Env> {
         // Close any lingering sockets, including ones that never joined (normally there are none).
         for (const ws of this.ctx.getWebSockets()) {
             try {
-                ws.close(4000, reason);
+                ws.close(CloseCode.EXPIRED, reason);
             } catch {
                 // Ignore close errors.
             }
@@ -831,14 +832,14 @@ export class GameState extends DurableObject<Env> {
                 "PASS"
             ]);
             if (requiresBoundSession.has(action?.type) && !playerId) {
-                throw new Error("Your connection to this game ended. Rejoin the game.");
+                throw new GameError("SESSION_ENDED", "Your connection to this game ended. Rejoin the game.");
             }
 
             switch (action.type) {
                 case "JOIN": {
                     if (action.intent === "join" && this.game.players.size === 0) {
                         // A typo'd code would otherwise quietly create an empty game with you as its host.
-                        throw new Error("There is no game with that code. Check the code with the host, or ask the host for the invite link.");
+                        throw new GameError("NO_SUCH_GAME", "There is no game with that code. Check the code with the host, or ask the host for the invite link.");
                     }
                     const rawName = typeof action.name === "string" ? action.name : "";
                     const requestedToken = typeof action.playerToken === "string" ? action.playerToken.trim() : "";
@@ -847,9 +848,9 @@ export class GameState extends DurableObject<Env> {
                     const requestedName = sanitizePlayerName(rawName)
                         || (tokenPlayerId ? sanitizePlayerName(this.game.players.get(tokenPlayerId)?.name ?? "") : "");
                     if (!requestedName) {
-                        throw new Error(requestedToken
-                            ? "That personal link does not work now (it is old, or the host made a new one). Ask the host for a new link."
-                            : "Type your name to join.");
+                        throw requestedToken
+                            ? new GameError("LINK_INVALID", "That personal link does not work now (it is old, or the host made a new one). Ask the host for a new link.")
+                            : new GameError("NAME_REQUIRED", "Type your name to join.");
                     }
 
                     // Check if player name already exists to allow safe re-joining.
@@ -872,31 +873,31 @@ export class GameState extends DurableObject<Env> {
                         playerId = tokenPlayerId;
                         const existingSession = this.sessions.get(playerId);
                         if (existingSession && existingSession.ws !== ws) {
-                            this.kickSocket(existingSession.ws, 4001, "Replaced by token-authenticated reconnect");
+                            this.kickSocket(existingSession.ws, CloseCode.REPLACED, "Opened on another device");
                         }
                         this.reservedSeatIds.delete(playerId);
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else if (existingPlayerId) {
                         if (this.reservedSeatIds.has(existingPlayerId)) {
-                            throw new Error("The host saved that name for a player. If you are that player, open the personal link from the host.");
+                            throw new GameError("NAME_RESERVED", "The host saved that name for a player. If you are that player, open the personal link from the host.");
                         }
                         const existingSession = this.sessions.get(existingPlayerId);
                         if (!this.releasedSeatIds.has(existingPlayerId)) {
                             // A seat is only ever retaken with its personal link (the token), so nobody
                             // can take over someone else's seat (or the host's) just by typing the name.
-                            throw new Error(this.game.status === "LOBBY"
-                                ? "A player in this game already uses that name. If that player is you, open your personal link (the host can send it). If not, pick a different name."
-                                : "A player with that name is already playing. If that player is you, use your first device, or open your personal link (the host can send it).");
+                            throw this.game.status === "LOBBY"
+                                ? new GameError("NAME_TAKEN", "A player in this game already uses that name. If that player is you, open your personal link (the host can send it). If not, pick a different name.")
+                                : new GameError("NAME_PLAYING", "A player with that name is already playing. If that player is you, use your first device, or open your personal link (the host can send it).");
                         }
                         this.releasedSeatIds.delete(existingPlayerId);
                         if (existingSession && existingSession.ws !== ws) {
                             const lastSeen = this.socketLastSeen(existingSession.ws, existingSession.lastSeen);
                             const isStale = this.now() - lastSeen > STALE_SESSION_MS;
                             if (!isStale) {
-                                throw new Error("A player with that name is already connected. Pick a different name.");
+                                throw new GameError("NAME_CONNECTED", "A player with that name is already connected. Pick a different name.");
                             }
-                            this.kickSocket(existingSession.ws, 4001, "Replaced by a newer connection");
+                            this.kickSocket(existingSession.ws, CloseCode.REPLACED, "Opened on another device");
                         }
                         playerId = existingPlayerId;
                         // Taken without a token (lobby takeover, stale session, released seat): issue a
@@ -906,10 +907,10 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
                     } else {
                         if (this.game.status !== "LOBBY") {
-                            throw new Error("This game started already, so you cannot join with a name. Ask the host to add you as a late arrival (in Host tools). The host then sends you your personal link.");
+                            throw new GameError("GAME_STARTED", "This game started already, so you cannot join with a name. Ask the host to add you as a late arrival (in Host tools). The host then sends you your personal link.");
                         }
                         if (this.game.players.size >= MAX_PLAYERS) {
-                            throw new Error(`This game is full (${MAX_PLAYERS} players), so you cannot join.`);
+                            throw new GameError("GAME_FULL", `This game is full (${MAX_PLAYERS} players), so you cannot join.`);
                         }
                         playerId = crypto.randomUUID();
                         this.game.addPlayer(playerId, requestedName);
@@ -1013,7 +1014,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
-                            this.kickSocket(targetSession.ws, 4001, "The host released your seat.");
+                            this.kickSocket(targetSession.ws, CloseCode.SEAT_RELEASED, "Seat released");
                             this.sessions.delete(targetPlayerId);
                         }
                     }
@@ -1244,7 +1245,7 @@ export class GameState extends DurableObject<Env> {
                             const targetSession = this.sessions.get(targetPlayerId);
                             if (targetSession && !isSelf) {
                                 this.sessions.delete(targetPlayerId);
-                                this.kickSocket(targetSession.ws, 4001, "Personal link replaced");
+                                this.kickSocket(targetSession.ws, CloseCode.LINK_REPLACED, "Personal link replaced");
                             }
                             if (action.regenerate) {
                                 const actorName = this.game.players.get(playerId)?.name ?? "A host";
@@ -1305,7 +1306,7 @@ export class GameState extends DurableObject<Env> {
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
                             this.sessions.delete(targetPlayerId);
-                            this.kickSocket(targetSession.ws, 4002, "Removed by host");
+                            this.kickSocket(targetSession.ws, CloseCode.REMOVED, "Removed by host");
                         }
                     }
                     break;
@@ -1366,32 +1367,15 @@ export class GameState extends DurableObject<Env> {
             this.broadcastState();
             await this.syncDemoDriver();
         } catch (e) {
-            const message = (e as Error)?.message || "Unable to process action.";
-
-            // Treat common gameplay validation errors as expected rejections (warn-only, no stack).
-            // These are user-caused and shouldn't flood logs.
-            const rejectedPatterns: RegExp[] = [
-                /already connected/i,
-                /name is required/i,
-                /session is no longer active/i,
-                /^only /i,
-                /^need /i,
-                /^cannot /i,
-                /^you /i,
-                /^gift /i,
-                /^player /i,
-                /^that personal link/i,
-                /^that name/i,
-                /^there's no game/i,
-                /^gift description/i,
-                /^someone /i,
-            ];
-            const isRejected = rejectedPatterns.some((re) => re.test(message));
-
-            if (isRejected) console.warn("Action rejected:", message);
+            // A plain Error (or a GameError) is a rule saying no: expected, so a warning without a stack.
+            // Anything else (a TypeError, say) is a bug: logged in full, and the player gets a generic message.
+            const expected = e instanceof GameError || (e instanceof Error && e.constructor === Error);
+            const message = expected ? (e as Error).message : "Something went wrong. Try again.";
+            const code = e instanceof GameError ? e.code : undefined;
+            if (expected) console.warn("Action rejected:", message);
             else console.error("Error handling action:", e);
             try {
-                this.send(ws, { type: "ERROR", message });
+                this.send(ws, { type: "ERROR", message, ...(code ? { code } : {}) });
             } catch {
                 // Socket may already be closed (e.g., replaced session); no-op.
             }

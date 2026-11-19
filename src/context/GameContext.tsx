@@ -3,6 +3,7 @@ import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
 import type { Wrap } from '../../shared/wrap';
+import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
@@ -415,19 +416,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
                 } else if (data.type === "ERROR") {
                     const message = data.message || "The game could not do that action.";
-                    const isRecoverableSessionError = message.includes("Your connection to this game ended");
+                    // Decided by the error's code, never its wording (see shared/errors.ts).
+                    const code = data.code as ErrorCode | undefined;
+                    const isRecoverableSessionError = code === "SESSION_ENDED";
                     // Join refusals: show them on the landing page instead of leaving the user half-joined.
-                    const isFatalSessionError = !joinedRef.current && (
-                        message.includes("already connected")
-                        || message.includes("already playing")
-                        || message.includes("Type your name to join")
-                        || message.includes("game is full")
-                        || message.includes("started already")
-                        || message.includes("personal link")
-                        || message.includes("saved that name")
-                        || message.includes("already uses that name")
-                        || message.includes("no game with that code")
-                    );
+                    const isFatalSessionError = !joinedRef.current && !!code && JOIN_REFUSALS.has(code);
 
                     if (isRecoverableSessionError) {
                         const now = Date.now();
@@ -465,11 +458,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             clearHeartbeat();
 
             // Intentional client closes (resync/reconnect/fatal) should not trigger reconnect loops.
-            if (event?.code === 4000) {
+            if (event?.code === CloseCode.EXPIRED) {
                 return;
             }
             // Removed from the lobby by the host: back to the landing page, no reconnect.
-            if (event?.code === 4002) {
+            if (event?.code === CloseCode.REMOVED) {
                 if (gameIdRef.current) {
                     try {
                         clearSeatToken(gameIdRef.current);
@@ -480,15 +473,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 resetClientState("The host removed you from this game.");
                 return;
             }
-            // If the server replaced our socket (token reclaim), don't auto-fight for the seat.
-            if (event?.code === 4001) {
-                const reason = (event as CloseEvent | undefined)?.reason || "";
-                const msg = reason.includes("Seat released")
+            // The server closed our seat on purpose: say why (by close code), and don't fight for the seat.
+            if (event?.code === CloseCode.REPLACED || event?.code === CloseCode.SEAT_RELEASED || event?.code === CloseCode.LINK_REPLACED) {
+                const msg = event.code === CloseCode.SEAT_RELEASED
                     ? "The host released your seat. Rejoin the game."
-                    : reason.includes("Personal link replaced")
+                    : event.code === CloseCode.LINK_REPLACED
                         ? "The host made you a new personal link. Open the new one to keep playing."
                         : "Your seat is open on another device now. To play on this device, open your personal link again.";
-                if (reason.includes("Personal link replaced") && gameIdRef.current) {
+                if (event.code === CloseCode.LINK_REPLACED && gameIdRef.current) {
                     clearSeatToken(gameIdRef.current);
                 }
                 setConnectionError(msg);

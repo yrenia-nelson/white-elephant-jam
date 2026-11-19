@@ -291,8 +291,9 @@ describe('drop-out recovery (server)', () => {
 
     it('a stuck turn can be moved along by any player once the host is unresponsive', async () => {
         const { stub, bob, cat } = await startThree('recovery-anyone-nudge');
+        const before0 = cat.msgs.filter(m => m.type === 'ERROR').length;
         cat.ws.send(JSON.stringify({ type: 'DEFER_TURN' }));
-        await wait(80);
+        await until(() => cat.msgs.filter(m => m.type === 'ERROR').length > before0);
         expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).game.turnStartedAt = Date.now() - ANYONE_CAN_NUDGE_MS - 1000;
@@ -359,18 +360,20 @@ describe('drop-out recovery (server)', () => {
 
     it('personal links: the token alone signs a player back in; only hosts get others\' links', async () => {
         const { stub, host, bob, cat } = await startThree('seat-links');
+        const before1 = cat.msgs.filter(m => m.type === 'ERROR').length;
         cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
-        await wait(60);
+        await until(() => cat.msgs.filter(m => m.type === 'ERROR').length > before1);
         expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
+        const before2 = host.msgs.filter(m => m.type === 'SEAT_LINK').length;
         host.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'SEAT_LINK').length > before2);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
         expect(link).toEqual({ type: 'SEAT_LINK', playerId: bob.id, token: bob.token });
         // A new device with just the token (no name) gets Bob's seat mid-game; the old one is closed.
         const phone = await open(stub, '', link.token);
         expect(phone.id).toBe(bob.id);
         expect(phone.msgs.find(m => m.type === 'JOINED').name).toBe('Bob');
-        await wait(50);
+        await until(() => bob.closes.length);
         expect(bob.closes).toContain(4001);
     });
 
@@ -378,14 +381,17 @@ describe('drop-out recovery (server)', () => {
         const { stub, host, bob, cat } = await startThree('seat-links-regen');
         host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: cat.id, enabled: true }));
         await wait(60);
+        const before3 = cat.msgs.filter(m => m.type === 'ERROR').length;
         cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: host.id }));
-        await wait(60);
+        await until(() => cat.msgs.filter(m => m.type === 'ERROR').length > before3);
         expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only the host/);
+        const before4 = cat.msgs.filter(m => m.type === 'SEAT_LINK').length;
         cat.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id, regenerate: true }));
-        await wait(80);
+        await until(() => cat.msgs.filter(m => m.type === 'SEAT_LINK').length > before4);
         const fresh = cat.msgs.filter(m => m.type === 'SEAT_LINK').at(-1).token;
         expect(fresh).not.toBe(bob.token);
-        expect(bob.closes).toContain(4001);
+        await until(() => bob.closes.length);
+        expect(bob.closes).toContain(4004); // CloseCode.LINK_REPLACED
         const stale = await open(stub, '', bob.token);
         expect(stale.id).toBeUndefined();
         expect(stale.msgs.find(m => m.type === 'ERROR').message).toMatch(/does not work now/);
@@ -395,8 +401,9 @@ describe('drop-out recovery (server)', () => {
 
     it('making your own new link keeps this device signed in', async () => {
         const { stub, bob } = await startThree('seat-links-self');
+        const before5 = bob.msgs.filter(m => m.type === 'SEAT_LINK').length;
         bob.ws.send(JSON.stringify({ type: 'SEAT_LINK', targetPlayerId: bob.id, regenerate: true }));
-        await wait(80);
+        await until(() => bob.msgs.filter(m => m.type === 'SEAT_LINK').length > before5);
         const fresh = bob.msgs.filter(m => m.type === 'SEAT_LINK').at(-1).token;
         expect(fresh).not.toBe(bob.token);
         expect(bob.closes).toHaveLength(0);
@@ -409,17 +416,20 @@ describe('drop-out recovery (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('seats-hosted'));
         const host = await open(stub, 'Host');
         const guest = await open(stub, 'Guest');
+        const before6 = guest.msgs.filter(m => m.type === 'ERROR').length;
         guest.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
-        await wait(60);
+        await until(() => guest.msgs.filter(m => m.type === 'ERROR').length > before6);
         expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
+        const before7 = host.msgs.filter(m => m.type === 'SEAT_LINK').length;
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Nana' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'SEAT_LINK').length > before7);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
         const nana = latest(host.msgs).players.find((p: any) => p.name === 'Nana');
         expect(nana.id).toBe(link.playerId);
         expect(nana.invited).toBe(true);
+        const before8 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'nana' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before8);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/already has that name/);
         // Typing the name doesn't take the seat...
         const imposter = await open(stub, 'Nana');
@@ -427,7 +437,7 @@ describe('drop-out recovery (server)', () => {
         expect(imposter.msgs.find(m => m.type === 'ERROR').message).toMatch(/saved that name/);
         // The host can bring someone's gift along too.
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Grandpa', gift: 'A jar of pickles' }));
-        await wait(60);
+        await until(() => latest(host.msgs)?.players.some((p: any) => p.name === 'Grandpa') && latest(host.msgs)?.gifts.length === 1);
         const grandpa = latest(host.msgs).players.find((p: any) => p.name === 'Grandpa');
         expect(latest(host.msgs).gifts).toHaveLength(1);
         const grandpaLink = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
@@ -442,8 +452,9 @@ describe('drop-out recovery (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('gift-details'));
         const host = await open(stub, 'Host');
         const guest = await open(stub, 'Guest');
+        const before9 = guest.msgs.filter(m => m.type === 'ERROR').length;
         guest.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '$1', notes: 'hi' }));
-        await wait(60);
+        await until(() => guest.msgs.filter(m => m.type === 'ERROR').length > before9);
         expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
         host.ws.send(JSON.stringify({ type: 'SET_DETAILS', budget: '  $25\u200b ', notes: 'Bring it   wrapped. ' + 'x'.repeat(400) }));
         await wait(60);
@@ -457,11 +468,13 @@ describe('drop-out recovery (server)', () => {
         const { host, bob, cat } = await startThree('recovery-stale-target');
         bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
         await wait(80);
+        const before10 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'UNDO', expectLabel: 'Somebody stole from someone.' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before10);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/last move changed/);
+        const before11 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'DEFER_TURN', targetPlayerId: bob.id })); // it's Cat's turn now
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before11);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/turn changed before your action arrived/);
         expect(latest(host.msgs).activePlayerId).toBe(cat.id);
     });
@@ -473,8 +486,9 @@ describe('drop-out recovery (server)', () => {
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).game.turnStartedAt = Date.now() - ANYONE_CAN_NUDGE_MS - 1000;
         });
+        const before12 = cat.msgs.filter(m => m.type === 'ERROR').length;
         cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
-        await wait(60);
+        await until(() => cat.msgs.filter(m => m.type === 'ERROR').length > before12);
         expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
     });
 
@@ -487,8 +501,9 @@ describe('drop-out recovery (server)', () => {
         await wait(60);
         host.ws.send(JSON.stringify({ type: 'STOP_DEMO' }));
         await wait(80);
+        const before13 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'UNDO' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before13);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/nothing to undo/);
         expect(latest(host.msgs).status).toBe('ENDED');
     });
@@ -500,8 +515,9 @@ describe('drop-out recovery (server)', () => {
         const guest = await open(stub, 'Guest');
         host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: co.id, enabled: true }));
         await wait(60);
+        const before14 = guest.msgs.filter(m => m.type === 'ERROR').length;
         guest.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', value: '$1', editing: true }));
-        await wait(60);
+        await until(() => guest.msgs.filter(m => m.type === 'ERROR').length > before14);
         expect(guest.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
 
         host.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'budget', editing: true })); // focus
@@ -631,11 +647,13 @@ describe('drop-out recovery (server)', () => {
         const { stub, host, bob, cat } = await startThree('late-arrival');
         const stranger = await open(stub, 'Lee');
         expect(stranger.msgs.find(m => m.type === 'ERROR').message).toMatch(/Ask the host to add you/);
+        const before15 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before15);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/must bring a gift/);
+        const before16 = host.msgs.filter(m => m.type === 'SEAT_LINK').length;
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Lee', gift: 'Late-night snacks' }));
-        await wait(80);
+        await until(() => host.msgs.filter(m => m.type === 'SEAT_LINK').length > before16);
         const link = host.msgs.filter(m => m.type === 'SEAT_LINK').at(-1);
         let s = latest(host.msgs);
         expect(s.turnOrder.at(-1)).toBe(link.playerId);
@@ -654,8 +672,9 @@ describe('drop-out recovery (server)', () => {
         await wait(80);
         expect(latest(host.msgs).status).toBe('FINAL_STEAL');
         // Not on the final turn.
+        const before17 = host.msgs.filter(m => m.type === 'ERROR').length;
         host.ws.send(JSON.stringify({ type: 'ADD_SEAT', name: 'Too Late', gift: 'x' }));
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > before17);
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/final turn or over/);
     });
 
@@ -725,12 +744,14 @@ describe('drop-out recovery (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('ai-icons'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
+        const before18 = host.msgs.filter(m => m.type === 'ICON_SUGGESTION').length;
         host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: '  Ukulele ' }));
-        await wait(80);
+        await until(() => host.msgs.filter(m => m.type === 'ICON_SUGGESTION').length > before18);
         expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1)).toEqual({ type: 'ICON_SUGGESTION', description: '  Ukulele ', icons: ['🎸'] });
         expect(bob.msgs.some(m => m.type === 'ICON_SUGGESTION')).toBe(false);
+        const before19 = host.msgs.filter(m => m.type === 'ICON_SUGGESTION').length;
         host.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: 'qwzx flarb' }));
-        await wait(80);
+        await until(() => host.msgs.filter(m => m.type === 'ICON_SUGGESTION').length > before19);
         expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1).icons).toEqual([]); // no Workers AI in tests
         // Paced like a person typing (a burst would hit the general flood limit first).
         for (let i = 0; i < 30; i++) {

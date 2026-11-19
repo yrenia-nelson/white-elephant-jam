@@ -1,3 +1,4 @@
+import type { ErrorCode } from "./errors";
 import type { VisibleWrap, Wrap, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
@@ -197,7 +198,8 @@ export type ServerMessage =
     | { type: "PRESENCE"; playerId: string; kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; pivot?: [number, number, number] }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
-    | { type: "ERROR"; message: string }
+    /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
+    | { type: "ERROR"; message: string; code?: ErrorCode }
     | { type: "PONG" };
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
