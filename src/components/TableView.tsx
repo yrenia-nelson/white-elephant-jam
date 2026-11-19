@@ -259,14 +259,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             key={mask.key}
                             data-testid="steal-mask"
                             aria-hidden
-                            initial={{ scale: 0.2, opacity: 0, rotate: -25, y: 10 }}
-                            animate={{ scale: 1, opacity: 1, rotate: -8, y: -34 }}
-                            exit={{ opacity: 0, scale: 0.8, y: -50 }}
+                            // Beside the gift, so it doesn't cover the thief's name tag.
+                            initial={{ scale: 0.2, opacity: 0, rotate: -25, x: 0 }}
+                            animate={{ scale: 1, opacity: 1, rotate: -8, x: 44 }}
+                            exit={{ opacity: 0, scale: 0.8, x: 60 }}
                             transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.5 }}
                             className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none text-[#2b2118] drop-shadow-lg"
                             style={{ left: bubblePos.get(mask.giftId)!.x, top: bubblePos.get(mask.giftId)!.y }}
                         >
-                            <BanditMask className="w-14 h-14 sm:w-16 sm:h-16" />
+                            <BanditMask className="w-12 h-12 sm:w-14 sm:h-14" />
                         </motion.div>
                     )}
                 </AnimatePresence>

@@ -214,6 +214,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         shakeT0: number;
         k: number;
         key: string;
+        lift: number;
     };
     const gifts = new Map<string, Obj>();
     const pawns = new Map<string, { group: THREE.Group; ring: THREE.Mesh; active: boolean; key: string }>();
@@ -221,9 +222,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let selectedId: string | null = null;
 
     const tagHits = (group: THREE.Object3D, giftId: string) => group.traverse(o => { if (!o.userData.giftId) o.userData.giftId = giftId; });
-    const setOutline = (o: Obj, selected: boolean) => o.group.traverse(c => {
-        if (c.userData.outline) (c as THREE.Mesh).material = selected ? selectedMat : outlineMat;
-    });
+    // Selected: a thick gold outline (thin lines vanish on a phone), and the gift lifts a little.
+    const setOutline = (o: Obj, selected: boolean) => {
+        o.group.traverse(c => {
+            if (!c.userData.outline) return;
+            if (c.userData.baseScale === undefined) c.userData.baseScale = c.scale.x;
+            (c as THREE.Mesh).material = selected ? selectedMat : outlineMat;
+            c.scale.setScalar(selected ? c.userData.baseScale + 0.1 : c.userData.baseScale);
+        });
+        o.lift = selected && o.state === 'wrapped' ? 0.25 : 0;
+        dirty = true;
+    };
 
     const update = (model: SceneModel) => {
         buildRoom(model.R);
@@ -242,7 +251,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 group.scale.setScalar(g.state === 'wrapped' ? g.k : 1);
                 group.visible = !g.hidden;
                 scene.add(group);
-                o = { group, state: g.state, target, anim: null, shakeT0: -1, k: g.k, key };
+                o = { group, state: g.state, target, anim: null, shakeT0: -1, k: g.k, key, lift: 0 };
                 gifts.set(g.id, o);
                 if (!first) {
                     o.group.scale.setScalar(0.01);
@@ -372,6 +381,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     o.anim = null;
                 }
             }
+            if (!o.anim) o.group.position.y = o.target.y + o.lift;
             if (o.shakeT0 >= 0) {
                 const p = (t - o.shakeT0) / 650;
                 const w = Math.sin(p * Math.PI * 7) * (1 - p) * 0.25;

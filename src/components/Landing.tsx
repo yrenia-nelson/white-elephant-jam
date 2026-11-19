@@ -121,12 +121,8 @@ export const Landing = () => {
     const handleDemo = async () => {
         clearConnectionError();
         setValidationError(null);
-        const normalizedName = sanitizePlayerName(name);
-        if (!normalizedName) {
-            setValidationError("Enter your name to start demo mode.");
-            return;
-        }
-        setName(normalizedName);
+        // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
+        const normalizedName = sanitizePlayerName(name) || "Defacto";
         await startDemoGame(normalizedName);
     };
 
@@ -287,14 +283,14 @@ export const Landing = () => {
                         )}
                         <button
                             onClick={handleDemo}
-                            disabled={!hasSafeName || isConnecting}
+                            disabled={isConnecting}
                             className="btn-secondary w-full"
                         >
                             <Sparkles className="w-5 h-5" />
                             {isConnecting ? "Connecting..." : "Start Demo Mode"}
                         </button>
                         <p className="text-xs text-gray-500 leading-relaxed px-1">
-                            Demo starts instantly with bot players so you can preview a full round.
+                            Demo starts instantly with bot players so you can preview a full round. No name needed.
                         </p>
 
                         <div className="relative py-4">
