@@ -6,6 +6,7 @@ import type { Wrap } from '../../shared/wrap';
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
+import type { GiftPose, PresenceKind } from '../../shared/protocol';
 import { requestAppUpdate } from '../appUpdate';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
@@ -43,7 +44,8 @@ interface GameContextType {
     /** Shake a wrapped gift on the pile. */
     shakeGift: (giftId: string) => void;
     /** The latest shake of each gift, by anyone (for the wobble). */
-    shakes: Record<string, number>;
+    shakes: Record<string, { at: number; mine: boolean }>;
+    restPoses: GiftPose[];
     /** What I felt when I last shook a gift. */
     shakeFeel: { giftId: string; line: string; key: number } | null;
     /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
@@ -52,7 +54,7 @@ interface GameContextType {
     sendPresence: (msg: PresenceOut) => void;
 }
 
-export type PresenceOut = { kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string };
+export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] };
 export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -145,7 +147,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const aiIconAskedRef = useRef(new Set<string>());
     const [aiWraps, setAiWraps] = useState<Record<string, Wrap | null>>({});
     const aiWrapAskedRef = useRef(new Set<string>());
-    const [shakes, setShakes] = useState<Record<string, number>>({});
+    // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
+    const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
+    // Where wrapped gifts came to rest on the table (sent when joining).
+    const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
     const pendingStartDemoRef = useRef(false);
@@ -361,15 +366,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "POSES" && Array.isArray(data.poses)) {
+                    setRestPoses(data.poses as GiftPose[]);
                 } else if (data.type === "PRESENCE") {
                     for (const listener of presenceListeners.current) listener(data as PresenceIn);
                 } else if (data.type === "WRAP_SUGGESTION") {
                     setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
-                    setShakes(prev => ({ ...prev, [data.giftId]: Date.now() }));
+                    setShakes(prev => ({ ...prev, [data.giftId]: { at: Date.now(), mine: false } }));
                 } else if (data.type === "SHAKE_RESULT" && typeof data.giftId === "string") {
                     const key = Date.now();
-                    setShakes(prev => ({ ...prev, [data.giftId]: key }));
+                    setShakes(prev => ({ ...prev, [data.giftId]: { at: key, mine: true } }));
                     setShakeFeel({ giftId: data.giftId, line: String(data.line ?? ""), key });
                     window.setTimeout(() => setShakeFeel(f => f?.key === key ? null : f), 5000); // long enough to read
                 } else if (data.type === "ICON_SUGGESTION") {
@@ -615,7 +622,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, onPresence, sendPresence }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, restPoses, onPresence, sendPresence }}>
             {children}
         </GameContext.Provider>
     );

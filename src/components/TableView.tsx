@@ -23,7 +23,7 @@ type Props = {
     onUnwrap: (giftId: string) => void;
     onSteal: (giftId: string) => void;
     onShake: (giftId: string) => void;
-    shakes: Record<string, number>;
+    shakes: Record<string, { at: number; mine: boolean }>;
     shakeFeel: { giftId: string; line: string; key: number } | null;
 };
 
@@ -60,7 +60,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
-    const { onPresence, sendPresence } = useGame();
+    const { onPresence, sendPresence, restPoses } = useGame();
 
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
     type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number };
@@ -159,15 +159,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!ready || !scene || !size.w) return;
         scene.resize(size.w, size.h);
+        scene.setRestPoses(restPoses);
         scene.update(model);
         const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
-    }, [ready, model, size, reproject]);
+    }, [ready, model, size, reproject, restPoses]);
 
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
     const pendingMove = useRef<number | null>(null);
     const sharePresence = (msg: PresenceMsg) => {
+        // Where gifts are goes out on its own beat (the scene sends it ~12 a second), and a gift's
+        // final resting place always goes out: never held back or replaced by a hover.
+        if (msg.poses) { sendPresence(msg); return; }
         if (msg.kind === 'move' || msg.kind === 'hold') {
             const now = performance.now();
             if (now - lastSent.current < 80) {
@@ -269,13 +273,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     };
     const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
-    // Shakes (anyone's) wobble the gift; a bag's tissue paper rustles.
+    // Your shake makes the gift hop on your table; everyone else sees that hop as it's shared (the
+    // shaker's screen runs it), so it looks the same for all.
     const seenShakes = useRef<Record<string, number>>({});
     useEffect(() => {
-        for (const [id, at] of Object.entries(shakes)) {
-            if (seenShakes.current[id] !== at) {
-                seenShakes.current[id] = at;
-                sceneRef.current?.shake(id);
+        for (const [id, s] of Object.entries(shakes)) {
+            if (seenShakes.current[id] !== s.at) {
+                seenShakes.current[id] = s.at;
+                if (s.mine) sceneRef.current?.shake(id);
             }
         }
     }, [shakes]);

@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STAND_IN_HOST_AFTER_MS, VOTE_MS } from "../shared/protocol";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -35,11 +35,11 @@ const RATE_LIMIT_PER_SECOND = 5;
 const MAX_MESSAGE_BYTES = 4096;
 // Live presence (cursors, taps, picking gifts up) has its own, roomier budget: it's relayed to the other
 // players and never stored, so it can't crowd out real moves.
-const PRESENCE_BURST = 30;
-const PRESENCE_PER_SECOND = 20;
+const PRESENCE_BURST = 45;
+const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
 /** Above this many players, plain cursor hovering isn't shared (taps and gift handling still are). */
 const PRESENCE_HOVER_MAX_PLAYERS = 16;
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses"]);
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
@@ -138,6 +138,8 @@ export class GameState extends DurableObject<Env> {
     turnTimerMs = 0;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
     undo: UndoState | null = null;
+    /** Where wrapped gifts came to rest (kept apart from the game: it changes often and matters little). */
+    restPoses = new Map<string, GiftPose>();
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -146,6 +148,8 @@ export class GameState extends DurableObject<Env> {
         this.restoreSessionsAfterWake();
         this.ctx.blockConcurrencyWhile(async () => {
             let stored = await this.ctx.storage.get<any>("game_state");
+            const poses = await this.ctx.storage.get<GiftPose[]>("rest_poses");
+            if (Array.isArray(poses)) for (const pose of poses) this.restPoses.set(pose.id, pose);
             const storedExpiresAt = stored?.meta?.expiresAt;
             const hasOpenSockets = this.ctx.getWebSockets().length > 0;
             if (typeof storedExpiresAt === "number" && Number.isFinite(storedExpiresAt) && storedExpiresAt <= Date.now() && !hasOpenSockets) {
@@ -289,16 +293,46 @@ export class GameState extends DurableObject<Env> {
             return v.map(n => Math.round(Math.max(-limit, Math.min(limit, n as number)) * 1000) / 1000) as [number, number, number];
         };
         const out: Record<string, unknown> = { type: "PRESENCE", playerId, kind, pointer: m.pointer === "touch" ? "touch" : "mouse" };
-        if (kind !== "leave") {
+        if (kind !== "leave" && kind !== "poses") {
             const p = vec(m.p, 40);
             if (!p) return;
             out.p = p;
         }
+        const onPile = (id: unknown) => {
+            const gift = typeof id === "string" ? this.game.gifts.find(g => g.id === id) : undefined;
+            return gift && !gift.isUnwrapped && !gift.ownerId ? gift : undefined;
+        };
         if (kind === "grab" || kind === "hold" || kind === "drop") {
             // Only wrapped gifts on the pile can be picked up.
-            const gift = typeof m.giftId === "string" ? this.game.gifts.find(g => g.id === m.giftId) : undefined;
-            if (!gift || gift.isUnwrapped || gift.ownerId) return;
+            const gift = onPile(m.giftId);
+            if (!gift) return;
             out.giftId = gift.id;
+        }
+        if ((kind === "hold" || kind === "drop" || kind === "poses") && Array.isArray(m.poses)) {
+            // Where the gifts this player is moving are now (their screen runs the physics for them).
+            const poses: GiftPose[] = [];
+            let rested = false;
+            for (const raw of m.poses.slice(0, MAX_POSES_PER_MESSAGE)) {
+                const gift = onPile(raw?.id);
+                const p = vec(raw?.p, 40);
+                const q = Array.isArray(raw?.q) && raw.q.length === 4 && raw.q.every((n: unknown) => typeof n === "number" && Number.isFinite(n))
+                    ? (raw.q as number[]).map(n => Math.round(Math.max(-1, Math.min(1, n)) * 10000) / 10000) as GiftPose["q"]
+                    : null;
+                if (!gift || !p || !q) continue;
+                const pose: GiftPose = raw.rest === true ? { id: gift.id, p, q, rest: true } : { id: gift.id, p, q };
+                poses.push(pose);
+                if (pose.rest) {
+                    this.restPoses.set(gift.id, { id: gift.id, p, q });
+                    rested = true;
+                }
+            }
+            if (poses.length) out.poses = poses;
+            else if (kind === "poses") return;
+            if (rested) {
+                // Only gifts still on the pile are worth remembering.
+                for (const id of this.restPoses.keys()) if (!onPile(id)) this.restPoses.delete(id);
+                void this.ctx.storage.put("rest_poses", [...this.restPoses.values()]);
+            }
         }
         const msg = JSON.stringify(out);
         for (const [pid, session] of this.sessions) {
@@ -933,6 +967,11 @@ export class GameState extends DurableObject<Env> {
                     this.sessions.set(playerId, { ws, lastSeen: this.now() });
                     ws.serializeAttachment({ playerId, joinedAt: this.now() } satisfies SocketAttachment);
                     this.send(ws, { type: "JOINED", playerId, playerToken, name: this.game.players.get(playerId)?.name ?? requestedName });
+                    const poses = [...this.restPoses.values()].filter(pose => {
+                        const gift = this.game.gifts.find(g => g.id === pose.id);
+                        return gift && !gift.isUnwrapped && !gift.ownerId;
+                    });
+                    if (poses.length) this.send(ws, { type: "POSES", poses });
                     if (this.game.players.get(playerId)?.autoPlay) {
                         // Welcome back: they play their own turns again.
                         this.game.setAutoPlay(playerId, playerId, false);

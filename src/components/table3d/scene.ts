@@ -4,6 +4,7 @@
  * three.js behind a tiny API; TableView owns the React side (name tags, buttons, the action bar).
  */
 import * as THREE from 'three';
+import { MAX_POSES_PER_MESSAGE, type GiftPose, type PresenceKind } from '../../../shared/protocol';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
@@ -35,7 +36,7 @@ export type Handlers = {
     /** What your pointer is doing, for the other players to see (world coordinates). */
     onPresence?: (msg: PresenceMsg) => void;
 };
-export type PresenceMsg = { kind: 'move' | 'tap' | 'grab' | 'hold' | 'drop' | 'leave'; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string };
+export type PresenceMsg = { kind: PresenceKind; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] };
 
 export interface TableScene {
     update(model: SceneModel): void;
@@ -48,8 +49,10 @@ export interface TableScene {
     shake(giftId: string): void;
     /** Where a wrapped gift is on screen right now (its middle and its bow), or null if it isn't on the table. */
     screenOf(giftId: string): { x: number; y: number; bowX: number; bowY: number } | null;
-    /** Another player's hand: picking up, carrying and dropping a wrapped gift (everyone sees it swing). */
+    /** Another player's hand and the gifts their screen is moving (everyone sees the same thing). */
     remote(playerId: string, msg: PresenceMsg): void;
+    /** Where gifts came to rest before you arrived (from the server), so your pile matches everyone's. */
+    setRestPoses(poses: GiftPose[]): void;
     /** Back to the starting view. */
     resetView(): void;
     setHandlers(handlers: Handlers): void;
@@ -322,9 +325,30 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             sleepTimeLimit: 0.35,
         });
         body.addShape(new CANNON.Box(new CANNON.Vec3(spec.half[0] * k, spec.half[1] * k, spec.half[2] * k)));
-        body.position.set(g.x, g.y + (spec.h * k) / 2 + 0.02 + (drop ? 2.2 : 0), g.z);
-        body.quaternion.setFromEuler(0, g.rotY, 0);
+        const rest = restPoses.get(g.id);
+        if (rest) {
+            // Where it came to rest on everyone's table (someone moved it before you arrived).
+            body.position.set(...rest.p);
+            body.quaternion.set(...rest.q);
+        } else {
+            body.position.set(g.x, g.y + (spec.h * k) / 2 + 0.02 + (drop ? 2.2 : 0), g.z);
+            body.quaternion.setFromEuler(0, g.rotY, 0);
+        }
         world.addBody(body);
+        if (rest) body.sleep();
+        bodyIds.set(body, g.id);
+        // Whatever a gift you're moving knocks into is yours to move too (until it settles).
+        body.addEventListener('collide', (e: { body: CANNON.Body }) => {
+            const other = bodyIds.get(e.body);
+            if (!other || mine.has(other) || remoteOwned.has(other)) return;
+            if (mine.has(g.id)) mine.add(other);
+            else {
+                // Bumped by a gift someone else is moving: it's their screen's to move, so it holds
+                // still here until they say where it went (if their gift didn't move it, it stays).
+                const r = remoteOwned.get(g.id);
+                if (r) holdForRemote(other, r.playerId);
+            }
+        });
         lastTouch = performance.now();
         const shadow = blob(spec.h > 1 ? 0.45 * k : 0.6 * k * (g.shape === 'flat' ? 1.2 : 1));
         scene.add(shadow);
@@ -337,7 +361,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const w = wrapped.get(id);
         if (!w) return null;
         if (grab?.giftId === id) releaseGrab();
-        for (const [pid, r] of remoteHands) if (r.giftId === id) dropRemote(pid);
+        mine.delete(id);
+        remoteOwned.delete(id);
+        bodyIds.delete(w.body);
         world.removeBody(w.body);
         scene.remove(w.outer, w.shadow);
         wrapped.delete(id);
@@ -513,7 +539,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let press: { x: number; y: number; t: number; giftId: string | null; point: THREE.Vector3 | null; pointer: 'mouse' | 'touch' } | null = null;
     /** A gift held in two hands: where the hands are (smoothed), where they're heading, and how fast. */
     type Hold = { giftId: string; hand: CANNON.Vec3; target: CANNON.Vec3; vel: CANNON.Vec3; yaw: number };
-    const remoteHands = new Map<string, Hold>();
     const yawOf = (q: CANNON.Quaternion) => {
         const v = q.vmult(new CANNON.Vec3(1, 0, 0));
         return Math.atan2(-v.z, v.x);
@@ -577,7 +602,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
     world.addEventListener('preStep', () => {
         if (grab) servo(grab);
-        for (const r of remoteHands.values()) servo(r);
     });
     // The hands move toward their target (smoothed), and we keep how fast they're going for the lean.
     const moveHands = (h: Hold, follow: number, dt: number) => {
@@ -596,11 +620,69 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
         return Math.hypot(p.x, p.z) < lastR + 2 ? p : null;
     };
-    const dropRemote = (playerId: string) => {
-        const r = remoteHands.get(playerId);
-        if (!r) return;
-        remoteHands.delete(playerId);
-        endHold(r);
+    // ---------------------------------------------------------------------------------------------
+    // Sharing the table: whoever moves gifts runs their physics, and everyone else sees exactly that.
+    // The gift you pick up (or shake) is yours, and so is anything it knocks into, until it all comes
+    // to rest. Your screen sends where those gifts are (~12 times a second) and, once each settles,
+    // its final place. Other screens don't simulate them meanwhile: they follow what you send.
+    // ---------------------------------------------------------------------------------------------
+    const mine = new Set<string>();
+    const remoteOwned = new Map<string, { playerId: string; p: CANNON.Vec3; q: CANNON.Quaternion; at: number }>();
+    const restPoses = new Map<string, GiftPose>();
+    const bodyIds = new Map<CANNON.Body, string>();
+    let lastPosesSent = 0;
+    const round = (n: number, d = 1000) => Math.round(n * d) / d;
+    const poseOf = (id: string, b: CANNON.Body, rest: boolean): GiftPose => ({
+        id,
+        p: [round(b.position.x), round(b.position.y), round(b.position.z)],
+        q: [round(b.quaternion.x, 10000), round(b.quaternion.y, 10000), round(b.quaternion.z, 10000), round(b.quaternion.w, 10000)],
+        ...(rest ? { rest: true as const } : {}),
+    });
+    /** Hands a gift to another player's screen: it follows what they send from here on. */
+    const holdForRemote = (id: string, playerId: string) => {
+        const b = wrapped.get(id)?.body;
+        if (!b) return null;
+        mine.delete(id);
+        let r = remoteOwned.get(id);
+        if (!r) {
+            r = { playerId, p: b.position.clone(), q: b.quaternion.clone(), at: performance.now() };
+            remoteOwned.set(id, r);
+            b.type = CANNON.Body.KINEMATIC;
+            b.velocity.setZero();
+            b.angularVelocity.setZero();
+            b.wakeUp();
+        }
+        r.playerId = playerId;
+        r.at = performance.now();
+        return r;
+    };
+    /** Hands a gift back to this screen's physics (its owner is done with it, or went quiet). */
+    const releaseRemote = (id: string, settle: boolean) => {
+        remoteOwned.delete(id);
+        const b = wrapped.get(id)?.body;
+        if (!b) return;
+        b.type = CANNON.Body.DYNAMIC;
+        b.velocity.setZero();
+        b.angularVelocity.setZero();
+        if (settle) b.sleep(); else b.wakeUp();
+    };
+    /** Sends where your gifts are; a gift that has settled goes out once more, as its final place. */
+    const sendPoses = (t: number) => {
+        if (!mine.size || t - lastPosesSent < 80) return;
+        lastPosesSent = t;
+        const poses: GiftPose[] = [];
+        for (const id of mine) {
+            const b = wrapped.get(id)?.body;
+            if (!b) { mine.delete(id); continue; }
+            const rest = b.sleepState === CANNON.Body.SLEEPING && grab?.giftId !== id;
+            poses.push(poseOf(id, b, rest));
+            if (rest) mine.delete(id);
+            if (poses.length >= MAX_POSES_PER_MESSAGE) break;
+        }
+        if (!poses.length) return;
+        const pointer = press?.pointer ?? 'mouse';
+        if (grab) handlers.onPresence?.({ kind: 'hold', pointer, giftId: grab.giftId, p: v3(grab.target), poses });
+        else handlers.onPresence?.({ kind: 'poses', pointer, poses });
     };
     let grab: (Hold & {
         /** Carrying height of the gift's middle. */
@@ -649,6 +731,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const offset = new CANNON.Vec3(c.x - under.x, 0, c.z - under.z);
         const at = new CANNON.Vec3(c.x, c.y, c.z);
         grab = { ...beginHold(giftId, w, at), handY, offset, lastX: press?.x ?? 0, dir: 0, reversals: [], quietUntil: 0 };
+        mine.add(giftId);
         handlers.onGrab?.(giftId);
         handlers.onPresence?.({ kind: 'grab', pointer: press?.pointer ?? 'mouse', giftId, p: v3(at) });
         dirty = true;
@@ -664,7 +747,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         const { x, y } = local(e);
         const hit = pickHit(x, y);
-        const giftId = hit?.giftId && wrapped.has(hit.giftId) ? hit.giftId : null;
+        // A gift in someone else's hands can't be taken from them (dragging there moves the camera).
+        const giftId = hit?.giftId && wrapped.has(hit.giftId) && !remoteOwned.has(hit.giftId) ? hit.giftId : null;
         lastTouch = performance.now();
         // On a wrapped gift, the drag is yours to pick it up, not the camera's.
         controls.enabled = !giftId;
@@ -687,10 +771,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         if (!grab) return;
         const t = holdTargetAt(x, y);
-        if (t) {
-            grab.target = t;
-            handlers.onPresence?.({ kind: 'hold', pointer: press.pointer, giftId: grab.giftId, p: v3(t) });
-        }
+        if (t) grab.target = t; // shared with the gift's place on the next frame (sendPoses)
         // Shaking: quick back-and-forth with the gift in hand.
         const dx = x - grab.lastX;
         if (Math.abs(dx) < 5) return;
@@ -739,12 +820,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let lastTouch = 0;
     const tick = (t: number) => {
         if (controls.update()) dirty = true;
-        const moving = !!grab || remoteHands.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
+        const moving = !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         const animating = [...opened.values()].some(o => o.anim);
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
             canvas.dataset.settled = moving ? 'false' : 'true';
-            if (!moving) canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
+            if (!moving) {
+                canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
+                // Where each wrapped gift came to rest (tests compare players' tables).
+                canvas.dataset.pile = JSON.stringify(Object.fromEntries([...wrapped].map(([id, w]) => [id, [round(w.body.position.x, 100), round(w.body.position.z, 100)]])));
+            }
             if (!moving) { viewChanged = true; dirty = true; }
             wasMoving = moving;
         }
@@ -770,18 +855,29 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     canvas.dataset.holdTilt = String(Math.round((Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI));
                 }
             }
-            for (const r of remoteHands.values()) {
-                // Other players' hands, smoothed between their (10-20 a second) updates.
-                moveHands(r, 0.4, dt);
+            const now = performance.now();
+            for (const [id, r] of remoteOwned) {
+                // Gifts someone else is moving: follow what their screen sends, smoothed between updates.
+                const b = wrapped.get(id)?.body;
+                if (!b) { remoteOwned.delete(id); continue; }
+                if (now - r.at > 2500) { releaseRemote(id, false); continue; } // they went quiet
+                b.position.x += (r.p.x - b.position.x) * 0.4;
+                b.position.y += (r.p.y - b.position.y) * 0.4;
+                b.position.z += (r.p.z - b.position.z) * 0.4;
+                b.quaternion.slerp(r.q, 0.4, b.quaternion);
+                b.velocity.setZero();
+                b.angularVelocity.setZero();
                 lastTouch = t;
             }
             world.step(1 / 60, dt, 4);
             // Backstop: nothing keeps twitching (and costing battery) long after anyone touched the table.
-            if (!grab && remoteHands.size === 0 && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
+            if (!grab && remoteOwned.size === 0 && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
+            sendPoses(t);
             for (const [id, w] of wrapped) {
                 // Knocked off the table (another gift shoved it over the edge): you see it fall, and as it
-                // reaches the rug it drops back onto the pile.
-                if (w.body.position.y < FLOOR + 0.5 && grab?.giftId !== id) {
+                // reaches the rug it drops back onto the pile (by whoever's screen knocked it off).
+                if (w.body.position.y < FLOOR + 0.5 && grab?.giftId !== id && !remoteOwned.has(id)) {
+                    mine.add(id);
                     w.body.position.set(w.home.x, BODY[w.shape].h * w.k + 2.2, w.home.z);
                     w.body.velocity.setZero();
                     w.body.angularVelocity.setZero();
@@ -841,9 +937,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             return { x: m.x, y: m.y, bowX: b.x, bowY: b.y };
         },
         shake(giftId) {
+            // Your own shake: it hops on your screen and everyone sees that (someone else's arrives the same way).
             const w = wrapped.get(giftId);
             if (!w || grab?.giftId === giftId) return; // you're already shaking it yourself
-            if ([...remoteHands.values()].some(r => r.giftId === giftId)) return; // their hand is already shaking it
+            if (remoteOwned.has(giftId)) return; // someone else has it
+            mine.add(giftId);
             // Picked up and given a shake: a hop and a tumble.
             const m = w.body.mass;
             w.body.wakeUp();
@@ -853,19 +951,37 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             dirty = true;
         },
         remote(playerId, msg) {
-            if (msg.kind === 'grab' && msg.giftId && msg.p) {
-                dropRemote(playerId);
-                const w = wrapped.get(msg.giftId);
-                if (!w || grab?.giftId === msg.giftId) return;
-                remoteHands.set(playerId, beginHold(msg.giftId, w, new CANNON.Vec3(...msg.p)));
-                dirty = true;
-            } else if (msg.kind === 'hold' && msg.p) {
-                const r = remoteHands.get(playerId);
-                const w = r && wrapped.get(r.giftId);
-                if (r && w && r.giftId === msg.giftId) overTable(r.target.set(...msg.p), w);
-            } else if (msg.kind === 'drop' || msg.kind === 'leave') {
-                dropRemote(playerId);
+            // They're moving it now: their screen runs it (unless it's in your hands).
+            const claim = (id: string) => (grab?.giftId === id ? null : holdForRemote(id, playerId));
+            if (msg.kind === 'grab' && msg.giftId) claim(msg.giftId);
+            for (const pose of msg.poses ?? []) {
+                const r = claim(pose.id);
+                if (!r) continue;
+                r.p.set(...pose.p);
+                r.q.set(...pose.q);
+                if (pose.rest) {
+                    // Its final place: exactly there, then it's an ordinary resting gift again.
+                    const b = wrapped.get(pose.id)!.body;
+                    b.position.set(...pose.p);
+                    b.quaternion.set(...pose.q);
+                    restPoses.set(pose.id, pose);
+                    releaseRemote(pose.id, true);
+                }
             }
+            dirty = true;
+        },
+        setRestPoses(poses) {
+            for (const pose of poses) {
+                restPoses.set(pose.id, pose);
+                const b = wrapped.get(pose.id)?.body;
+                if (!b || mine.has(pose.id) || remoteOwned.has(pose.id)) continue;
+                b.position.set(...pose.p);
+                b.quaternion.set(...pose.q);
+                b.velocity.setZero();
+                b.angularVelocity.setZero();
+                b.sleep();
+            }
+            dirty = true;
         },
         resetView() {
             frame(lastExtent, true);

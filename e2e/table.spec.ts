@@ -221,3 +221,60 @@ test('a gift can be carried anywhere on the table, but not tossed off it', async
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('everyone sees the same table: whoever moves the gifts runs their physics', async ({ browser }) => {
+    test.setTimeout(60000);
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        for (const p of [a, b]) {
+            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+            await p.getByTestId('table-canvas').scrollIntoViewIfNeeded();
+        }
+        const pile = async (p: Page) => JSON.parse((await p.getByTestId('table-canvas').getAttribute('data-pile')) ?? '{}') as Record<string, [number, number]>;
+        const same = async () => {
+            const [pa, pb] = await Promise.all([pile(a), pile(b)]);
+            const ids = Object.keys(pa);
+            return ids.length === 2 && ids.every(id => pb[id] && Math.hypot(pa[id][0] - pb[id][0], pa[id][1] - pb[id][1]) < 0.05);
+        };
+        const before = await pile(a);
+
+        // Robin carries a gift across, through the other one, and drops it.
+        const canvas = a.getByTestId('table-canvas');
+        const box = (await canvas.boundingBox())!;
+        const target = a.getByTestId('table-wrapped-gift').first();
+        const id = (await target.getAttribute('data-gift-id'))!;
+        const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        await a.mouse.move(box.x + gx, box.y + gy);
+        await a.mouse.down();
+        await a.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.45, { steps: 15 });
+        await a.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 15 });
+        await a.mouse.up();
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        const after = await pile(a);
+        expect(Math.hypot(after[id][0] - before[id][0], after[id][1] - before[id][1])).toBeGreaterThan(0.5); // it did move
+
+        // Sam's table shows exactly where it all ended up on Robin's.
+        await expect.poll(same, { timeout: 15000 }).toBe(true);
+
+        // And so does Sam's after a reload (the resting places are remembered).
+        await b.reload();
+        await expect(b.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await expect.poll(same, { timeout: 15000 }).toBe(true);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

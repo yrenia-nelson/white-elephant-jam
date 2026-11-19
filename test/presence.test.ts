@@ -7,15 +7,16 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         for (const start = Date.now(); !check() && Date.now() - start < timeoutMs;) await wait(20);
     };
     const latest = (m: any[]) => [...m].reverse().find(x => x.type === 'STATE_UPDATE')?.state;
-    const open = async (stub: DurableObjectStub, name: string) => {
+    const open = async (stub: DurableObjectStub, name: string, playerToken?: string) => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
         const ws = resp.webSocket!;
         ws.accept();
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name }));
+        ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
         await until(() => msgs.some(m => m.type === 'JOINED'));
-        return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
+        const joined = msgs.find(m => m.type === 'JOINED');
+        return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
     };
     const presence = (msgs: any[]) => msgs.filter(m => m.type === 'PRESENCE');
 
@@ -69,7 +70,45 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         for (let i = 0; i < 80; i++) host.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'move', pointer: 'mouse', p: [i / 40, 0, 0] }));
         await wait(300);
         const n = presence(bob.msgs).length;
-        expect(n).toBeGreaterThan(20);
-        expect(n).toBeLessThan(45);
+        // A burst of 45, then 30 a second (a pointer and the gifts it moves, ~12 a second each).
+        expect(n).toBeGreaterThan(40);
+        expect(n).toBeLessThan(65);
+    });
+
+    it('where moved gifts are is shared, and where they come to rest is remembered for later arrivals', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-poses'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        await until(() => latest(host.msgs)?.gifts.length === 2);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const [g1, g2] = latest(bob.msgs).gifts.map((g: any) => g.id);
+        const send = (m: object) => host.ws.send(JSON.stringify({ type: 'PRESENCE', ...m }));
+        const q = [0, 0.3827, 0, 0.9239];
+
+        // While carrying: the hand and the gifts' places go to the others, cleaned up.
+        send({ kind: 'hold', pointer: 'mouse', giftId: g1, p: [0, 1.5, 0], poses: [
+            { id: g1, p: [0.123456, 1.2, 0], q },
+            { id: g2, p: [1, 0.4, 0], q: [0, 0, 0, 2] }, // clamped
+            { id: 'nope', p: [0, 0, 0], q }, // not a gift on the pile: dropped
+            { id: g2, p: [0, 'x', 0], q }, // bad numbers: dropped
+        ] });
+        // After letting go: places only (no hand), and the final one marked as the resting place.
+        send({ kind: 'poses', pointer: 'mouse', poses: [{ id: g1, p: [0.5, 0.4, 0.5], q, rest: true }] });
+        send({ kind: 'poses', pointer: 'mouse', poses: [{ id: 'nope', p: [0, 0, 0], q }] }); // nothing valid: not sent
+        await until(() => presence(bob.msgs).length >= 2);
+        await wait(100);
+        const got = presence(bob.msgs);
+        expect(got).toHaveLength(2);
+        expect(got[0].poses).toEqual([{ id: g1, p: [0.123, 1.2, 0], q }, { id: g2, p: [1, 0.4, 0], q: [0, 0, 0, 1] }]);
+        expect(got[1]).toEqual({ type: 'PRESENCE', playerId: host.id, kind: 'poses', pointer: 'mouse', poses: [{ id: g1, p: [0.5, 0.4, 0.5], q, rest: true }] });
+
+        // Someone coming back (a reload, a new deploy) gets the resting places, so their pile matches.
+        bob.ws.close();
+        const back = await open(stub, '', bob.token);
+        expect(back.id).toBe(bob.id);
+        await until(() => back.msgs.some(m => m.type === 'POSES'));
+        expect(back.msgs.find(m => m.type === 'POSES').poses).toEqual([{ id: g1, p: [0.5, 0.4, 0.5], q }]);
     });
 });

@@ -195,7 +195,9 @@ export type ServerMessage =
      * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
      * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
-    | { type: "PRESENCE"; playerId: string; kind: "move" | "tap" | "grab" | "hold" | "drop" | "leave"; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string }
+    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] }
+    /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
+    | { type: "POSES"; poses: GiftPose[] }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
@@ -203,3 +205,12 @@ export type ServerMessage =
     | { type: "PONG" };
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
+
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses";
+/**
+ * A wrapped gift's place on the table: position and rotation (a quaternion). Whoever moves gifts runs
+ * their physics and sends these; everyone else shows exactly that. `rest` marks its final place.
+ */
+export type GiftPose = { id: string; p: [number, number, number]; q: [number, number, number, number]; rest?: true };
+/** At most this many gifts in one message (the one in your hands and what it knocks into). */
+export const MAX_POSES_PER_MESSAGE = 16;
