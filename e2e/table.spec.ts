@@ -116,11 +116,17 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
         await a.mouse.move(box.x + gx + 90, box.y + gy - 30, { steps: 10 });
         await expect.poll(async () => Number(await canvas.getAttribute('data-hold-tilt')), { timeout: 5000 }).toBeLessThan(12);
         await a.screenshot({ path: 'test-results/carry.png' });
+        // Watch from before the wiggle: how it feels shows as soon as the shake registers (for a few
+        // seconds), and on a busy machine the rest of the wiggle can take that long.
+        const felt = a.waitForFunction(() => {
+            const text = document.querySelector('[data-testid="table-feel"]')?.textContent ?? '';
+            return !!text && !/wiggle|Shake/.test(text);
+        }, null, { polling: 50, timeout: 15000 });
         for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + 90 + (i % 2 ? -18 : 18), box.y + gy - 30, { steps: 3 });
         await a.mouse.up();
         // Selected, and shaken: you feel its weight. The camera didn't move (the drag was the gift's).
         await expect(target).toHaveAttribute('aria-pressed', 'true');
-        await expect(a.getByTestId('table-feel')).not.toHaveText(/wiggle|Shake/, { timeout: 5000 });
+        await felt;
         await expect(a.getByTestId('reset-view')).toHaveCount(0);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
@@ -172,6 +178,45 @@ test('everyone sees where others point, and a gift someone picks up swings on th
         await a.mouse.up();
         await expect(b.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
         await expect.poll(() => giftOnB.getAttribute('data-screen')).not.toBe(before);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('a gift can be carried anywhere on the table, but not tossed off it', async ({ browser }) => {
+    test.setTimeout(60000); // three throws, each waiting for the pile to come to rest
+    const contexts = await Promise.all([browser.newContext({ viewport: { width: 1100, height: 900 } }), browser.newContext()]);
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        const canvas = a.getByTestId('table-canvas');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await canvas.scrollIntoViewIfNeeded();
+        const box = (await canvas.boundingBox())!;
+        // Out past every edge, then a hard flick outward as it's let go.
+        for (const [ex, ey] of [[0, 0.5], [1, 0.5], [0.5, 1]]) {
+            const target = a.getByTestId('table-wrapped-gift').first();
+            const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+            await a.mouse.move(box.x + gx, box.y + gy);
+            await a.mouse.down();
+            await a.mouse.move(box.x + box.width * ex, box.y + box.height * ey, { steps: 12 });
+            await a.mouse.move(box.x + box.width * (ex * 1.4 - 0.2), box.y + box.height * (ey * 1.4 - 0.2), { steps: 2 });
+            await a.mouse.up();
+            await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+            await expect(canvas).toHaveAttribute('data-off-table', '0');
+        }
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

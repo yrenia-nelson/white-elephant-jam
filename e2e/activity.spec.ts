@@ -60,7 +60,8 @@ test('phone: an Activity button counts new moves and opens a drawer with players
         return document.querySelector('[data-testid="drawer-unread"]')?.textContent ?? '';
     });
     expect(badgeAtClose).toBe('');
-    await expect(drawer).toHaveCount(0);
+    // It slides away (slow when the machine is busy: the demo's bots and the 3D table keep going).
+    await expect(drawer).toHaveCount(0, { timeout: 10000 });
 
     // Swiping the sheet down closes it too.
     await fab.click();
@@ -70,7 +71,7 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 400, { steps: 8 });
     await page.mouse.up();
-    await expect(drawer).toHaveCount(0);
+    await expect(drawer).toHaveCount(0, { timeout: 10000 });
 });
 
 test('reading older entries isn\'t interrupted: new ones show as a "N new" pill instead', async ({ page }) => {

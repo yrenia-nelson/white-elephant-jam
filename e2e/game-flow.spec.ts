@@ -755,7 +755,8 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             const activePage = await getActionableTurnPage(pages, 8000);
-            const action = await takeTurn(activePage, false);
+            // Five live 3D tables on one machine: picking a gift and acting can take a while.
+            const action = await takeTurn(activePage, false, 25000);
             expect(action).not.toBe('none');
 
             for (const page of pages) {

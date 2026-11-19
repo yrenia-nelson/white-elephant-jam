@@ -371,7 +371,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     const key = Date.now();
                     setShakes(prev => ({ ...prev, [data.giftId]: key }));
                     setShakeFeel({ giftId: data.giftId, line: String(data.line ?? ""), key });
-                    window.setTimeout(() => setShakeFeel(f => f?.key === key ? null : f), 2600);
+                    window.setTimeout(() => setShakeFeel(f => f?.key === key ? null : f), 5000); // long enough to read
                 } else if (data.type === "ICON_SUGGESTION") {
                     setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: Array.isArray(data.icons) ? data.icons : [] }));
                 } else if (data.type === "SEAT_LINK") {

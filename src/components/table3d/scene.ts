@@ -518,6 +518,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const v = q.vmult(new CANNON.Vec3(1, 0, 0));
         return Math.atan2(-v.z, v.x);
     };
+    /**
+     * Keeps a carried gift over the tabletop (the octagon's inner circle, less the gift's own size):
+     * you can carry a gift anywhere on the table, not out over the floor.
+     */
+    const overTable = (v: CANNON.Vec3, w: Wrapped) => {
+        const spec = BODY[w.shape];
+        const max = Math.max(0, lastR * Math.cos(Math.PI / 8) - Math.max(spec.half[0], spec.half[2]) * w.k - 0.15);
+        const r = Math.hypot(v.x, v.z);
+        if (r > max) { v.x *= max / r; v.z *= max / r; }
+        return v;
+    };
     const beginHold = (giftId: string, w: Wrapped, at: CANNON.Vec3): Hold => {
         w.body.wakeUp();
         w.body.allowSleep = false;
@@ -527,9 +538,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const w = wrapped.get(h.giftId);
         if (!w) return;
         w.body.allowSleep = true;
-        // Let go: it keeps a little of your hand's motion (a set-down, not a throw).
-        const v = w.body.velocity, speed = v.length();
-        if (speed > 6) v.scale(6 / speed, v);
+        // Let go: it's set down, not thrown (a little of your hand's motion, and never off the table).
+        const v = w.body.velocity, flat = Math.hypot(v.x, v.z);
+        if (flat > 2) { v.x *= 2 / flat; v.z *= 2 / flat; }
+        if (v.y > 1) v.y = 1;
         w.body.wakeUp();
     };
     // The hands' pull, every physics substep: the gift's middle follows the hands (stiff enough to keep
@@ -624,7 +636,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const holdTargetAt = (x: number, y: number) => {
         if (!grab) return null;
         const t = handTargetAt(x, y, grab.handY);
-        return t && new CANNON.Vec3(t.x + grab.offset.x, grab.handY, t.z + grab.offset.z);
+        const w = wrapped.get(grab.giftId);
+        return t && w ? overTable(new CANNON.Vec3(t.x + grab.offset.x, grab.handY, t.z + grab.offset.z), w) : null;
     };
     const startGrab = (giftId: string, point: THREE.Vector3) => {
         const w = wrapped.get(giftId);
@@ -731,6 +744,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
             canvas.dataset.settled = moving ? 'false' : 'true';
+            if (!moving) canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
             if (!moving) { viewChanged = true; dirty = true; }
             wasMoving = moving;
         }
@@ -765,8 +779,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             // Backstop: nothing keeps twitching (and costing battery) long after anyone touched the table.
             if (!grab && remoteHands.size === 0 && t - lastTouch > 6000) for (const w of wrapped.values()) w.body.sleep();
             for (const [id, w] of wrapped) {
-                // Knocked off the table onto the rug: it goes back on the pile once it settles.
-                if (w.body.position.y < TABLE_TOP - 0.3 && w.body.sleepState === CANNON.Body.SLEEPING && grab?.giftId !== id) {
+                // Knocked off the table (another gift shoved it over the edge): you see it fall, and as it
+                // reaches the rug it drops back onto the pile.
+                if (w.body.position.y < FLOOR + 0.5 && grab?.giftId !== id) {
                     w.body.position.set(w.home.x, BODY[w.shape].h * w.k + 2.2, w.home.z);
                     w.body.velocity.setZero();
                     w.body.angularVelocity.setZero();
@@ -846,7 +861,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 dirty = true;
             } else if (msg.kind === 'hold' && msg.p) {
                 const r = remoteHands.get(playerId);
-                if (r && r.giftId === msg.giftId) r.target.set(...msg.p);
+                const w = r && wrapped.get(r.giftId);
+                if (r && w && r.giftId === msg.giftId) overTable(r.target.set(...msg.p), w);
             } else if (msg.kind === 'drop' || msg.kind === 'leave') {
                 dropRemote(playerId);
             }
