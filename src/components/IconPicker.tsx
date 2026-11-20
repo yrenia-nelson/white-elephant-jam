@@ -44,7 +44,8 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     const nameMatches = index ? emojiForDescription(index, description) : [];
     // Nothing from our rules or the emoji names: ask the model (once the giver stops typing).
     const needsAi = ruleGuess === MYSTERY_ICON && !!index && nameMatches.length === 0 && description.trim().length >= 4;
-    const aiChoices = needsAi ? (aiIcons[aiIconKey(description)] ?? []).filter(e => e !== MYSTERY_ICON) : [];
+    // (Only ones in the emoji index: it leaves out emoji too new for many devices to show.)
+    const aiChoices = needsAi ? (aiIcons[aiIconKey(description)] ?? []).filter(e => e !== MYSTERY_ICON && index!.some(x => x.emoji === e)) : [];
     // Best effort: our rule, else the emoji names, else the model's first pick, else the plain gift box.
     const guess = ruleGuess !== MYSTERY_ICON ? ruleGuess : nameMatches[0] ?? aiChoices[0] ?? MYSTERY_ICON;
     const guessByAi = guess !== MYSTERY_ICON && guess === aiChoices[0];

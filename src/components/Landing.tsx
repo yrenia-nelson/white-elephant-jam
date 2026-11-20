@@ -118,12 +118,12 @@ export const Landing = () => {
         connect(normalizedGameId, normalizedName);
     };
 
-    const handleDemo = async () => {
+    const handleDemo = async (as: "host" | "guest" = "host") => {
         clearConnectionError();
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
         const normalizedName = sanitizePlayerName(name) || "Defacto";
-        await startDemoGame(normalizedName);
+        await startDemoGame(normalizedName, as);
     };
 
     const connectRef = useRef(connect);
@@ -282,7 +282,7 @@ export const Landing = () => {
                             </button>
                         )}
                         <button
-                            onClick={handleDemo}
+                            onClick={() => handleDemo("host")}
                             disabled={isConnecting}
                             className="btn-secondary w-full"
                         >
@@ -290,7 +290,17 @@ export const Landing = () => {
                             {isConnecting ? "Connecting..." : "Start Demo Mode"}
                         </button>
                         <p className="text-xs text-gray-500 leading-relaxed px-1">
-                            Demo starts instantly with bot players so you can preview a full round. No name needed.
+                            Demo starts instantly with bot players so you can preview a full round. No name needed.{" "}
+                            <button
+                                type="button"
+                                data-testid="demo-as-guest"
+                                onClick={() => handleDemo("guest")}
+                                disabled={isConnecting}
+                                className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                            >
+                                Or try it as a guest
+                            </button>
+                            : a bot hosts, you add a gift and play.
                         </p>
 
                         <div className="relative py-4">

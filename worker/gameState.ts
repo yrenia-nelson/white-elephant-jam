@@ -29,6 +29,8 @@ const PRESENCE_CHECK_MS = 20_000;
 const DEMO_BOT_COUNT = 4;
 // A beat after the last move (its unwrap reveal plays for ~3.4 s), then the bot thinks out loud.
 const DEMO_STEP_DELAY_MS = 2200;
+/** In a guest demo's lobby: how often a bot arrives (and the pause before the bot host starts). */
+const DEMO_LOBBY_STEP_MS = 2500;
 /** Between a bot's thoughts, and from its last thought to its move. */
 const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
 const MIN_ALARM_DELAY_MS = 1000;
@@ -475,6 +477,11 @@ export class GameState extends DurableObject<Env> {
             return;
         }
 
+        if (this.botHostsLobby() && this.hasConnectedHumanSession()) {
+            await this.runDemoLobbyStep();
+            return;
+        }
+
         if (this.shouldDriveAutoTurn()) {
             await this.runAutoTurnFromAlarm();
             return;
@@ -529,7 +536,9 @@ export class GameState extends DurableObject<Env> {
         const now = this.now();
         const connectedHumans = Array.from(this.game.players.keys())
             .filter((id) => this.sessions.has(id) && !this.isBotPlayer(id) && !this.game.players.get(id)?.autoPlay);
-        const hostConnected = connectedHumans.some((id) => this.game.canManage(id));
+        const hostConnected = connectedHumans.some((id) => this.game.canManage(id))
+            // A demo's bot host is always "here" (nobody needs to stand in for it).
+            || (this.demoMode && this.isBotPlayer(this.game.adminId));
         const previous = this.hostsAwaySince;
         if (hostConnected || connectedHumans.length === 0 || this.game.status === "ENDED") {
             this.hostsAwaySince = null;
@@ -580,6 +589,8 @@ export class GameState extends DurableObject<Env> {
             // Nobody around to vote: just a short pause so people can follow along.
             else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
         }
+        // A guest demo's lobby: the next bot arrives (or the bot host starts) in a moment.
+        if (this.botHostsLobby() && this.hasConnectedHumanSession()) candidates.push(now + DEMO_LOBBY_STEP_MS);
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
         // The turn clock only runs out while someone is around (an empty game doesn't play itself).
         if (this.timer && this.timer.pausedRemaining === null && this.hasConnectedHumanSession()) candidates.push(this.timer.deadline);
@@ -693,20 +704,82 @@ export class GameState extends DurableObject<Env> {
         return items[Math.floor(Math.random() * items.length)];
     }
 
+    /** Demo bots' profiles, in a random order (with spares, should a game need more). */
+    private demoProfiles(count: number) {
+        const available = [...DEMO_BOT_PROFILES];
+        return Array.from({ length: count }, (_, i) => available.length > 0
+            ? available.splice(Math.floor(Math.random() * available.length), 1)[0]
+            : { name: `Chaos Elf ${i + 1}`, gift: "A suspiciously noisy mystery bundle", icon: "🎁", wrap: w("shoebox", "lumpy", "medium") });
+    }
+
+    /** A demo bot joins and puts its gift on the pile. */
+    private addDemoBot(profile: (typeof DEMO_BOT_PROFILES)[number], announce = false) {
+        const botId = crypto.randomUUID();
+        const botName = this.uniqueName(profile.name);
+        const normalizedGift = profile.gift.toLowerCase();
+        const giftAlreadyExists = this.game.gifts.some((gift) => gift.description.toLowerCase() === normalizedGift);
+        const giftDescription = giftAlreadyExists ? `${profile.gift} (${botName})` : profile.gift;
+        this.game.addPlayer(botId, botName, true);
+        if (announce) this.game.recordEvent("JOINED", `${botName} joined the game.`, botId);
+        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap);
+        if (announce) this.game.recordEvent("GIFT_ADDED", `${botName} added a gift to the pile.`, botId);
+        return botId;
+    }
+
     private addDemoBotsAndGifts() {
-        const availableProfiles = [...DEMO_BOT_PROFILES];
-        for (let i = 1; i <= DEMO_BOT_COUNT; i++) {
-            const botId = crypto.randomUUID();
-            const selectedProfile = availableProfiles.length > 0
-                ? availableProfiles.splice(Math.floor(Math.random() * availableProfiles.length), 1)[0]
-                : { name: `Chaos Elf ${i}`, gift: "A suspiciously noisy mystery bundle", icon: "🎁", wrap: w("shoebox", "lumpy", "medium") };
-            const botName = this.uniqueName(selectedProfile.name);
-            const normalizedGift = selectedProfile.gift.toLowerCase();
-            const giftAlreadyExists = this.game.gifts.some((gift) => gift.description.toLowerCase() === normalizedGift);
-            const giftDescription = giftAlreadyExists ? `${selectedProfile.gift} (${botName})` : selectedProfile.gift;
-            this.game.addPlayer(botId, botName, true);
-            this.game.addGift(giftDescription, botId, selectedProfile.icon, selectedProfile.wrap);
+        for (const profile of this.demoProfiles(DEMO_BOT_COUNT)) this.addDemoBot(profile);
+    }
+
+    /**
+     * A demo where you're a guest: a bot is the host. Bots trickle into the lobby with their gifts;
+     * once yours is on the pile and everyone's in, the bot host starts the game. (In memory: after a
+     * restart the lobby simply has fewer bots.)
+     */
+    demoArrivals: (typeof DEMO_BOT_PROFILES)[number][] = [];
+    demoStartAnnounced = false;
+    /** In a guest demo's lobby, waiting on the bot host. */
+    private botHostsLobby() {
+        return this.demoMode && this.game.status === "LOBBY" && this.isBotPlayer(this.game.adminId);
+    }
+
+    private startGuestDemo(requesterId: string) {
+        const [hostProfile, firstGuest, ...later] = this.demoProfiles(DEMO_BOT_COUNT);
+        const hostId = this.addDemoBot(hostProfile);
+        // The bot runs the game; you're a guest.
+        this.game.adminId = hostId;
+        this.game.coAdminIds.delete(requesterId);
+        this.addDemoBot(firstGuest);
+        this.demoArrivals = later;
+        this.demoStartAnnounced = false;
+        const hostName = this.game.players.get(hostId)?.name ?? "The host";
+        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift; ${hostName} starts once everyone's in.`, hostId);
+    }
+
+    /** One beat of a guest demo's lobby: the next bot arrives, or the bot host gets the game going. */
+    private async runDemoLobbyStep() {
+        const hostId = this.game.adminId!;
+        const next = this.demoArrivals.shift();
+        if (next) {
+            this.addDemoBot(next, true);
+        } else {
+            const humans = [...this.game.players.values()].filter(p => !p.isBot);
+            const ready = humans.length > 0 && humans.every(p => this.game.gifts.some(g => g.submittedById === p.id));
+            if (!ready) { await this.scheduleAlarm(); return; }
+            if (!this.demoStartAnnounced) {
+                this.demoStartAnnounced = true;
+                const msg = JSON.stringify({ type: "BOT_THINKING", playerId: hostId, giftId: null, line: "Everyone's here? Let's start!" } satisfies ServerMessage);
+                for (const session of this.sessions.values()) {
+                    try { session.ws.send(msg); } catch { /* closing */ }
+                }
+                await this.scheduleAlarm();
+                return;
+            }
+            this.game.startGame(undefined, hostId);
         }
+        this.syncTimer();
+        await this.persistState();
+        this.broadcastState();
+        await this.scheduleAlarm();
     }
 
     private ensureHumanHasGift(humanPlayerId: string) {
@@ -717,7 +790,7 @@ export class GameState extends DurableObject<Env> {
         this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap);
     }
 
-    private startDemo(requesterId: string) {
+    private startDemo(requesterId: string, as: "host" | "guest" = "host") {
         if (this.game.status !== "LOBBY") {
             throw new Error("You can start demo mode only from the lobby.");
         }
@@ -730,6 +803,10 @@ export class GameState extends DurableObject<Env> {
 
         this.demoMode = true;
         this.demoStopReason = null;
+        if (as === "guest") {
+            this.startGuestDemo(requesterId);
+            return;
+        }
 
         this.ensureHumanHasGift(requesterId);
         this.addDemoBotsAndGifts();
@@ -797,7 +874,7 @@ export class GameState extends DurableObject<Env> {
             return;
         }
 
-        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL") {
+        if (this.game.status !== "PLAYING" && this.game.status !== "FINAL_STEAL" && !this.botHostsLobby()) {
             await this.stopDemoInternal("The game is no longer active.");
             return;
         }
@@ -1072,7 +1149,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "START_DEMO":
                     if (playerId) {
-                        this.startDemo(playerId);
+                        this.startDemo(playerId, action.as === "guest" ? "guest" : "host");
                         console.log("Demo mode started!");
                     }
                     break;

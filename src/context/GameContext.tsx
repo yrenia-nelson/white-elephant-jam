@@ -22,7 +22,8 @@ interface GameContextType {
     /** "create" for a brand-new game; "join" (default) refuses game IDs that don't exist. */
     connect: (gameId: string, name: string, intent?: "create" | "join") => boolean;
     createGame: () => Promise<string>;
-    startDemoGame: (name: string) => Promise<void>;
+    /** A demo with bots: as the host (straight into play), or as a guest (a bot hosts; add your gift first). */
+    startDemoGame: (name: string, as?: "host" | "guest") => Promise<void>;
     stopDemoGame: () => void;
     leaveGame: () => void;
     sendAction: (action: GameAction) => void;
@@ -156,7 +157,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
-    const pendingStartDemoRef = useRef(false);
+    const pendingStartDemoRef = useRef<false | "host" | "guest">(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
     const reconnectingRef = useRef(false);
@@ -420,8 +421,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         }
                     }
                     if (pendingStartDemoRef.current) {
+                        const as = pendingStartDemoRef.current;
                         pendingStartDemoRef.current = false;
-                        ws.send(JSON.stringify({ type: "START_DEMO" }));
+                        ws.send(JSON.stringify({ type: "START_DEMO", as }));
                     }
                     if (pendingActionRef.current) {
                         const action = pendingActionRef.current;
@@ -538,9 +540,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return generateGameId();
     };
 
-    const startDemoGame = async (name: string) => {
+    const startDemoGame = async (name: string, as: "host" | "guest" = "host") => {
         const gameId = await createGame();
-        pendingStartDemoRef.current = true;
+        pendingStartDemoRef.current = as;
         connect(gameId, name, "create");
     };
 

@@ -75,4 +75,54 @@ describe('demo bots at the table', () => {
         expect(thoughts).toBeGreaterThanOrEqual(botMoves);
         expect(botFromBot).toBeGreaterThan(0);
     }, 60_000);
+
+    it('as a guest: a bot hosts, bots arrive, and the host starts once your gift is in', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('demo-guest'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Robin', intent: 'create' }));
+        await until(() => msgs.some(m => m.type === 'JOINED'));
+        const me = msgs.find(m => m.type === 'JOINED').playerId as string;
+        ws.send(JSON.stringify({ type: 'START_DEMO', as: 'guest' }));
+        await until(() => latest(msgs)?.demoMode);
+        let s = latest(msgs);
+        expect(s.status).toBe('LOBBY');
+        const host = s.players.find((p: any) => p.isAdmin);
+        expect(host.isBot).toBe(true); // a bot runs it
+        expect(s.players.find((p: any) => p.id === me).isAdmin).toBe(false);
+        expect(s.players).toHaveLength(3); // the host, one guest bot, and you
+
+        let clock = Date.now();
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock; });
+        const beat = async () => {
+            const n = msgs.length;
+            clock += 3000;
+            await runDurableObjectAlarm(stub);
+            await until(() => msgs.length > n, 500);
+        };
+        // More bots arrive, each with a gift; nobody starts without your gift, and nobody makes you host.
+        for (let i = 0; i < 6; i++) await beat();
+        s = latest(msgs);
+        expect(s.status).toBe('LOBBY');
+        expect(s.players.filter((p: any) => p.isBot)).toHaveLength(4);
+        expect(s.gifts).toHaveLength(4);
+        expect(s.events.some((e: any) => e.type === 'JOINED' && e.actorId !== me)).toBe(true);
+        expect(s.players.find((p: any) => p.id === me).isAdmin).toBe(false);
+
+        // Your gift goes in: the host says so, then starts.
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
+        await until(() => latest(msgs)?.gifts.length === 5);
+        await beat();
+        expect(msgs.filter(m => m.type === 'BOT_THINKING').at(-1)).toMatchObject({ playerId: host.id, line: expect.stringMatching(/start/i) });
+        expect(latest(msgs).status).toBe('LOBBY');
+        await beat();
+        s = latest(msgs);
+        expect(s.status).toBe('PLAYING');
+        expect(s.events.at(-1)).toMatchObject({ type: 'STARTED', actorId: host.id });
+        expect(s.turnOrder).toContain(me);
+        expect(s.demoMode).toBe(true);
+    });
 });

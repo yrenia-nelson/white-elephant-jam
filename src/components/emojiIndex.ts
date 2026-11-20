@@ -6,12 +6,20 @@ export type EmojiEntry = { emoji: string; label: string; words: string };
 
 let cache: Promise<EmojiEntry[]> | null = null;
 
+/**
+ * Emoji newer than this aren't offered: a gift's icon is shown to everyone when it's opened, and
+ * newer ones show up as an empty box on many phones and computers (15.0 came out in 2022).
+ */
+const NEWEST_EMOJI_VERSION = 15.0;
+
 export function loadEmojiIndex(): Promise<EmojiEntry[]> {
-    cache ??= import('emojibase-data/en/compact.json').then(mod => {
-        const data = (mod.default ?? mod) as Array<{ unicode: string; label: string; tags?: string[]; group?: number }>;
+    cache ??= Promise.all([import('emojibase-data/en/compact.json'), import('emojibase-data/versions/emoji.json')]).then(([mod, ver]) => {
+        const data = (mod.default ?? mod) as Array<{ unicode: string; hexcode: string; label: string; tags?: string[]; group?: number }>;
+        const versions = (ver.default ?? ver) as Record<string, string[]>;
+        const tooNew = new Set(Object.entries(versions).filter(([v]) => Number(v) > NEWEST_EMOJI_VERSION).flatMap(([, codes]) => codes));
         return data
-            // Skip skin-tone swatches (group 2) and lone letters for flags (no group).
-            .filter(d => d.group !== undefined && d.group !== 2)
+            // Skip skin-tone swatches (group 2), lone letters for flags (no group), and emoji too new to show everywhere.
+            .filter(d => d.group !== undefined && d.group !== 2 && !tooNew.has(d.hexcode))
             .map(d => ({ emoji: d.unicode, label: d.label, words: `${d.label} ${(d.tags ?? []).join(' ')}`.toLowerCase() }));
     });
     return cache;
