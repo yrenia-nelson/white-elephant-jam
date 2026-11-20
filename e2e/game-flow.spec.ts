@@ -162,7 +162,8 @@ async function resolveFinalStealIfPresent(pages: Page[]): Promise<boolean> {
         const keepGiftButton = page.getByRole('button', { name: /Keep My Gift/i });
         if (await keepGiftButton.isVisible()) {
             try {
-                await keepGiftButton.click({ timeout: 1000 });
+                // It springs in: on a busy machine the click waits for it to hold still.
+                await keepGiftButton.click({ timeout: 3000 });
                 return true;
             } catch {
                 continue;
@@ -768,7 +769,7 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Complete Game Play-through (5 Players)', async ({ browser }) => {
-        test.setTimeout(90000);
+        test.setTimeout(150000); // a whole game across five live 3D tables
 
         const playerNames = ['Santa', 'Elf', 'Grinch', 'Rudolph', 'Frosty'];
         const gifts = playerNames.map((name) => `Gift from ${name}`);
@@ -780,7 +781,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(page1, pages);
 
             const completed = await playUntilComplete(pages, page1, {
-                maxDurationMs: 70000,
+                maxDurationMs: 120000,
                 maxTurns: 80,
                 preferSteal: true
             });

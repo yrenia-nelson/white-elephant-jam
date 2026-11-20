@@ -26,9 +26,9 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
         <div
             data-testid="player-row"
             data-player-name={player.name}
-            className={`flex items-center rounded-xl border transition-all ${dense ? "gap-2 px-2 py-1.5" : "gap-3 p-3"} ${isActive
-                ? "bg-festive-gold/5 border-festive-gold shadow-sm"
-                : "border-transparent text-gray-400"
+            className={`flex items-center rounded-xl transition-all ${dense ? "gap-2 px-2 py-1.5" : "gap-3 p-3"} ${isActive
+                ? "bg-festive-gold/10"
+                : "text-gray-400"
                 }`}
         >
             <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"

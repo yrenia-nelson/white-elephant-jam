@@ -52,10 +52,10 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
     const content = (
         <div className={fill ? "flex flex-col h-full min-h-0" : ""}>
             {(!hideTitle || showFilter) && (
-                <div className="flex items-center justify-between gap-2 mb-3 border-b pb-3">
-                    {!hideTitle ? <h4 className="font-black text-lg text-festive-red">{title}</h4> : <span />}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                    {!hideTitle ? <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{title}</h4> : <span />}
                     {showFilter && (
-                        <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 cursor-pointer select-none">
+                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-400 hover:text-gray-600 cursor-pointer select-none">
                             <input
                                 type="checkbox"
                                 data-testid="log-moves-only"

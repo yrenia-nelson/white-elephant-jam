@@ -764,7 +764,8 @@ async function elementsPastEdge(page: import('@playwright/test').Page): Promise<
         for (const el of Array.from(document.querySelectorAll('body *'))) {
             if (el.closest('[aria-hidden="true"], [aria-hidden=""]')) continue; // decorations (confetti, drifting icons)
             const r = el.getBoundingClientRect();
-            if (r.width > 0 && r.right > window.innerWidth + 1) out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} (+${Math.round(r.right - window.innerWidth)}px)`);
+            const where = el.getAttribute('data-testid') ?? el.parentElement?.closest('[data-testid]')?.getAttribute('data-testid') ?? '';
+            if (r.width > 0 && r.right > window.innerWidth + 1) out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} [${where}] (+${Math.round(r.right - window.innerWidth)}px)`);
         }
         return out.slice(0, 5);
     });
@@ -788,7 +789,8 @@ test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, gam
     await page.click('button:has-text("Start Demo Mode")');
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(3000); // a few bot moves
-    expect(await elementsPastEdge(page)).toEqual([]);
+    // Settled layout, not a frame mid-animation (a gift popping open can overshoot for an instant).
+    await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
     await page.getByTestId('drawer-open').click();
-    expect(await elementsPastEdge(page)).toEqual([]);
+    await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
 });

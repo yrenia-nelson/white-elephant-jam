@@ -14,7 +14,7 @@ const RULES: Array<[string, string]> = [
 ];
 
 /** The rules, in a dialog anyone can open from any screen. */
-export const HowItWorksButton = ({ details, turnLimitMs, compact = false }: { details?: GameDetails; turnLimitMs?: number; compact?: boolean }) => {
+export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -32,11 +32,15 @@ export const HowItWorksButton = ({ details, turnLimitMs, compact = false }: { de
                 data-testid="how-it-works"
                 aria-label="How it works"
                 title="How it works"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
+                className={quiet
+                    ? "inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 hover:bg-gray-100"
+                    : "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"}
             >
-                {/* Only where the words are hidden (compact, on phones). */}
-                {compact && <HelpCircle className="w-4 h-4 sm:hidden" />}
-                <span className={compact ? "hidden sm:inline" : ""}>How it works</span>
+                {quiet ? <HelpCircle className="w-[18px] h-[18px]" /> : <>
+                    {/* Only where the words are hidden (compact, on phones). */}
+                    {compact && <HelpCircle className="w-4 h-4 sm:hidden" />}
+                    <span className={compact ? "hidden sm:inline" : ""}>How it works</span>
+                </>}
             </button>
             <AnimatePresence>
                 {open && (

@@ -24,6 +24,16 @@ const NO_GIFTS: never[] = [];
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
+    const hostToolsRef = useRef<HTMLDivElement | null>(null);
+    // The host tools panel closes on a click elsewhere or Escape.
+    useEffect(() => {
+        if (!hostToolsOpen) return;
+        const onPointer = (e: PointerEvent) => { if (!hostToolsRef.current?.contains(e.target as Node)) setHostToolsOpen(false); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setHostToolsOpen(false); };
+        document.addEventListener('pointerdown', onPointer);
+        document.addEventListener('keydown', onKey);
+        return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
+    }, [hostToolsOpen]);
     const [showAllPlayers, setShowAllPlayers] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
     const [headerHeight, setHeaderHeight] = useState(140);
@@ -257,7 +267,7 @@ export const GameBoard = () => {
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
             {/* Pinned on tablets and up; on phones the header plus its notices would cover most of the screen. */}
-            <header ref={headerRef} className="relative md:sticky top-0 z-50 glass border-b border-white/20 px-4 py-3 md:px-6 md:py-4 mb-6 md:mb-8">
+            <header ref={headerRef} className="relative md:sticky top-0 z-50 glass border-b border-white/20 px-4 py-2 md:px-6 mb-4">
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
@@ -278,83 +288,86 @@ export const GameBoard = () => {
                         </button>
                     </div>
                 )}
-                <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-festive-red rounded-xl flex items-center justify-center text-white shadow-lg rotate-3">
-                            <Trophy className="w-6 h-6" />
+                {/* One row: the game, whose turn it is, and a few quiet controls. */}
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 bg-festive-red rounded-lg flex items-center justify-center text-white rotate-3 shrink-0" aria-hidden>
+                            <Trophy className="w-4 h-4" />
                         </div>
-                        <h2 className="text-2xl font-black text-gray-800 tracking-tight">White Elephant <span className="text-festive-red">Jam</span></h2>
+                        {/* Phones: just the mark, so the controls fit on the same row. */}
+                        <h2 className="text-lg font-black text-gray-800 tracking-tight whitespace-nowrap max-sm:sr-only">White Elephant <span className="text-festive-red">Jam</span></h2>
+                        {gameState.demoMode && (
+                            <span
+                                data-testid="demo-tag"
+                                title="Demo: bots play automatically. On your turn, tap a wrapped gift to unwrap it, or an opened gift to steal it."
+                                className="text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-100 rounded-full px-2 py-0.5"
+                            >
+                                Demo
+                            </span>
+                        )}
                     </div>
 
-                    {/* No exit animation: the previous player's "Your Turn!" must disappear at once. */}
+                    <div className="flex items-center gap-3 order-last w-full justify-center md:order-none md:w-auto">
+                        {/* No exit animation: the previous player's "Your Turn!" must disappear at once. */}
                         <motion.div
                             key={`${gameState.activePlayerId}-${gameState.status}`}
-                            initial={{ opacity: 0, y: -14, scale: isMyTurn ? 0.7 : 0.95 }}
+                            initial={{ opacity: 0, y: -10, scale: isMyTurn ? 0.7 : 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             transition={{ type: "spring", stiffness: 420, damping: isMyTurn ? 14 : 26 }}
-                            className={`flex items-center gap-4 px-6 py-2 rounded-2xl border-2 transition-colors ${isMyTurn
-                                ? "bg-festive-gold/10 border-festive-gold animate-glow"
-                                : "bg-white border-gray-100"
-                                }`}
+                            className={`flex items-center gap-2 px-4 py-1 rounded-full ${isMyTurn ? "bg-festive-gold/15 ring-2 ring-festive-gold animate-glow" : "bg-gray-100"}`}
                         >
-                            <div className="flex items-center gap-2">
-                                <span className={`text-lg font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
-                                    {turnLabel}
-                                </span>
-                                <TurnCountdown gameState={gameState} isMine={isMyTurn} />
-                            </div>
+                            <span className={`text-base font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
+                                {turnLabel}
+                            </span>
+                            <TurnCountdown gameState={gameState} isMine={isMyTurn} />
                         </motion.div>
-
-                    {isMyTurn && gameState.status === "FINAL_STEAL" && (
-                        <motion.button
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            onClick={handlePass}
-                            disabled={actionsDisabled}
-                            className={`px-6 py-2 rounded-xl font-bold transition-colors shadow-lg flex items-center gap-2 ${actionsDisabled
-                                ? "bg-gray-200 text-gray-400 cursor-not-allowed shadow-none"
-                                : "bg-festive-green text-white hover:bg-festive-green/90"
-                                }`}
-                        >
-                            {actionsDisabled ? "Reconnecting..." : "Keep My Gift"}
-                        </motion.button>
-                    )}
-
-                    <div className="hidden lg:flex items-center gap-2 text-sm text-gray-600">
-                        <span className="font-bold">{gameState.players.length} players</span>
+                        {isMyTurn && gameState.status === "FINAL_STEAL" && (
+                            <motion.button
+                                initial={{ scale: 0.8, opacity: 0 }}
+                                animate={{ scale: 1, opacity: 1 }}
+                                onClick={handlePass}
+                                disabled={actionsDisabled}
+                                className={`px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 ${actionsDisabled
+                                    ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                                    : "bg-festive-green text-white hover:bg-festive-green/90"
+                                    }`}
+                            >
+                                {actionsDisabled ? "Reconnecting..." : "Keep My Gift"}
+                            </motion.button>
+                        )}
+                        {isMyTurn && gameState.status === "PLAYING" && !gameState.players.find(p => p.id === playerId)?.autoPlay && (
+                            <button
+                                type="button"
+                                data-testid="turn-step-away"
+                                onClick={() => playerId && handleSetAutoPlay(playerId, true)}
+                                disabled={actionsDisabled}
+                                title="The other players will vote on your moves until you're back."
+                                className="text-xs font-semibold text-gray-500 underline underline-offset-2 hover:text-gray-800 disabled:opacity-50"
+                            >
+                                Can't play now? Step away
+                            </button>
+                        )}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                    <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact />
-                    <SoundToggle />
-                    <button
-                        type="button"
-                        onClick={handleLeave}
-                        className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
-                        aria-label="Leave game"
-                    >
-                        Leave
-                    </button>
-                    </div>
-                </div>
-
-                {canManage && (
-                    <div className="max-w-7xl mx-auto mt-3 flex flex-wrap items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => setHostToolsOpen(v => !v)}
-                            disabled={actionsDisabled}
-                            aria-expanded={hostToolsOpen}
-                            className={`text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 ${actionsDisabled
-                                ? "text-gray-400 bg-gray-100 cursor-not-allowed"
-                                : "text-gray-600 bg-white hover:bg-gray-50"
-                                }`}
-                        >
-                            Host tools
-                        </button>
-                        <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
-                        {hostToolsOpen && (
-                            <>
+                    <div className="flex items-center gap-0.5">
+                        {canManage && (
+                            <div className="relative" ref={hostToolsRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setHostToolsOpen(v => !v)}
+                                    disabled={actionsDisabled}
+                                    aria-expanded={hostToolsOpen}
+                                    className={`text-xs font-bold px-2.5 py-2 rounded-xl ${hostToolsOpen ? "bg-gray-100 text-gray-800" : "text-gray-600 hover:bg-gray-100"} disabled:text-gray-400`}
+                                >
+                                    Host tools
+                                </button>
+                                {hostToolsOpen && (
+                                    // Floats over the page instead of pushing the table down.
+                                    <div
+                                        data-testid="host-tools-panel"
+                                        className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-white shadow-xl p-3 flex flex-wrap items-center gap-2"
+                                    >
+                                        <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 {gameState.status === "PLAYING" && !gameState.demoMode && (
                                     <div className="w-full sm:w-80"><AddSeatForm late disabled={actionsDisabled} sendAction={sendAction} /></div>
@@ -406,17 +419,23 @@ export const GameBoard = () => {
                                         Stop Demo
                                     </button>
                                 )}
-                            </>
+                                    </div>
+                                )}
+                            </div>
                         )}
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <SoundToggle quiet />
+                        <button
+                            type="button"
+                            onClick={handleLeave}
+                            className="text-xs font-bold px-2.5 py-2 rounded-xl text-gray-600 hover:bg-gray-100"
+                            aria-label="Leave game"
+                        >
+                            Leave
+                        </button>
                     </div>
-                )}
-                {gameState.demoMode && (
-                    <div className="max-w-7xl mx-auto mt-3">
-                        <p className="text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
-                            Demo mode: bots play automatically. On your turn, tap a wrapped gift to unwrap it, or tap an opened gift to steal it.
-                        </p>
-                    </div>
-                )}
+                </div>
+
                 <StuckTurnBanner
                     gameState={gameState}
                     playerId={playerId}
@@ -435,35 +454,16 @@ export const GameBoard = () => {
                     actionsDisabled={actionsDisabled}
                     sendAction={sendAction}
                 />
+                {/* Only when it says something the turn label doesn't. */}
                 {isMyTurn && isFinalTurn && (
-                    <div className="max-w-7xl mx-auto mt-3">
-                        <p className="text-xs font-bold text-festive-red-dark bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
-                            Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.
-                        </p>
-                    </div>
+                    <p className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
+                        Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.
+                    </p>
                 )}
-                {isMyTurn && gameState.status === "PLAYING" && (
-                    <div className="max-w-7xl mx-auto mt-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-festive-gold/10 border border-festive-gold/30 rounded-xl px-3 py-2">
-                            <p className="text-xs font-bold text-festive-red-dark">
-                                {gameState.lastSteal?.victimId === playerId
-                                    ? "Someone stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back."
-                                    : "Your turn. Unwrap a gift or steal an opened one."}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2">
-                            {!gameState.players.find(p => p.id === playerId)?.autoPlay && <button
-                                type="button"
-                                data-testid="turn-step-away"
-                                onClick={() => playerId && handleSetAutoPlay(playerId, true)}
-                                disabled={actionsDisabled}
-                                title="The other players will vote on your moves until you're back."
-                                className="text-xs font-bold px-3 py-1.5 rounded-lg border border-festive-gold/40 text-festive-red-dark bg-white hover:bg-festive-gold/10"
-                            >
-                                Can't play now? Step away
-                            </button>}
-                            </div>
-                        </div>
-                    </div>
+                {isMyTurn && gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId && (
+                    <p className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
+                        Someone stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.
+                    </p>
                 )}
             </header>
 
@@ -491,26 +491,27 @@ export const GameBoard = () => {
                     className="hidden lg:flex lg:col-span-1 flex-col gap-4 sticky self-start"
                     style={{ top: headerHeight + 16, height: `calc(100vh - ${headerHeight + 32}px)` }}
                 >
-                    <div className="card-festive !p-4 shrink-0 max-h-[50%] flex flex-col min-h-0" data-testid="rail-players">
-                        <div className="flex items-center justify-between gap-2 mb-3 border-b pb-3">
-                            <h4 className="font-black text-lg text-festive-green">Players</h4>
+                    {/* No cards: quiet headings over the players and the log, straight on the page. */}
+                    <div className="shrink-0 max-h-[50%] flex flex-col min-h-0" data-testid="rail-players">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Players</h4>
                             {gameState.turnOrder.length > upNext.length && (
                                 <button
                                     type="button"
                                     data-testid="rail-players-toggle"
                                     onClick={() => setShowAllPlayers(v => !v)}
-                                    className="text-xs font-bold text-gray-500 hover:text-gray-800"
+                                    className="text-[11px] font-semibold text-gray-400 hover:text-gray-700"
                                 >
                                     {showAllPlayers ? "Show fewer" : `Show all ${gameState.turnOrder.length}`}
                                 </button>
                             )}
                         </div>
-                        <div className="overflow-y-auto min-h-0 space-y-2 pr-1">
+                        <div className="overflow-y-auto min-h-0 space-y-1 pr-1">
                             {(showAllPlayers ? gameState.turnOrder : upNext).map(pid => renderPlayerRow(pid, true))}
                         </div>
                     </div>
-                    <div className="card-festive !p-4 flex-1 min-h-0 flex flex-col">
-                        <ActivityLog events={gameState.events ?? []} variant="bare" showFilter fill />
+                    <div className="flex-1 min-h-0 flex flex-col pt-3 border-t border-gray-200/70">
+                        <ActivityLog events={gameState.events ?? []} variant="bare" title="Activity" showFilter fill />
                     </div>
                 </aside>
             </main>

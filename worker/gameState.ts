@@ -36,6 +36,8 @@ const MAX_MESSAGE_BYTES = 4096;
 // Live presence (cursors, taps, picking gifts up) has its own, roomier budget: it's relayed to the other
 // players and never stored, so it can't crowd out real moves.
 const PRESENCE_BURST = 45;
+/** A player away for less than this comes back without a "rejoined" line in the log. */
+const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
 /** Above this many players, plain cursor hovering isn't shared (taps and gift handling still are). */
 const PRESENCE_HOVER_MAX_PLAYERS = 16;
@@ -140,6 +142,18 @@ export class GameState extends DurableObject<Env> {
     undo: UndoState | null = null;
     /** Where wrapped gifts came to rest (kept apart from the game: it changes often and matters little). */
     restPoses = new Map<string, GiftPose>();
+    /** When each player's connection last closed (in memory: after a long quiet spell it's forgotten). */
+    leftAt = new Map<string, number>();
+    /**
+     * "X rejoined the game" is news only after a real absence. A reload, a phone waking up or a new
+     * version loading is back within seconds, and logging those buried the moves.
+     */
+    private noteRejoin(playerId: string, name: string, wasConnected: boolean) {
+        const left = this.leftAt.get(playerId);
+        this.leftAt.delete(playerId);
+        if (wasConnected || (left !== undefined && this.now() - left < REJOIN_LOG_AFTER_MS)) return;
+        this.game.recordEvent("REJOINED", `${name} rejoined the game.`, playerId);
+    }
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -395,6 +409,7 @@ export class GameState extends DurableObject<Env> {
         for (const [id, session] of this.sessions) {
             if (session.ws === ws) {
                 this.sessions.delete(id);
+                this.leftAt.set(id, this.now());
                 for (const field of ["budget", "notes"] as const) {
                     if (this.detailsEditors[field]?.playerId === id) delete this.detailsEditors[field];
                 }
@@ -912,7 +927,7 @@ export class GameState extends DurableObject<Env> {
                         }
                         this.reservedSeatIds.delete(playerId);
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
-                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
+                        this.noteRejoin(playerId, requestedName, !!existingSession);
                     } else if (existingPlayerId) {
                         if (this.reservedSeatIds.has(existingPlayerId)) {
                             throw new GameError("NAME_RESERVED", "The host saved that name for a player. If you are that player, open the personal link from the host.");
@@ -939,7 +954,7 @@ export class GameState extends DurableObject<Env> {
                         // new token so whoever held the old one can't use it to grab the seat later.
                         this.playerTokens.delete(playerId);
                         console.log(`Player re-joined: ${requestedName} (${playerId})`);
-                        this.game.recordEvent("REJOINED", `${requestedName} rejoined the game.`, playerId);
+                        this.noteRejoin(playerId, requestedName, !!existingSession);
                     } else {
                         if (this.game.status !== "LOBBY") {
                             throw new GameError("GAME_STARTED", "This game started already, so you cannot join with a name. Ask the host to add you as a late arrival (in Host tools). The host then sends you your personal link.");

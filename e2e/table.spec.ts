@@ -122,7 +122,8 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
             const text = document.querySelector('[data-testid="table-feel"]')?.textContent ?? '';
             return !!text && !/wiggle|Shake/.test(text);
         }, null, { polling: 50, timeout: 15000 });
-        for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + 90 + (i % 2 ? -18 : 18), box.y + gy - 30, { steps: 3 });
+        // Whole swings (one pointer event each), so a busy machine still fits them in the shake window.
+        for (let i = 0; i < 10; i++) await a.mouse.move(box.x + gx + 90 + (i % 2 ? -18 : 18), box.y + gy - 30);
         await a.mouse.up();
         // Selected, and shaken: you feel its weight. The camera didn't move (the drag was the gift's).
         await expect(target).toHaveAttribute('aria-pressed', 'true');

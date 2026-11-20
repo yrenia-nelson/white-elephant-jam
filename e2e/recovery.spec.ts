@@ -160,6 +160,8 @@ test.describe('Drop-out recovery', () => {
             await expect(other.getByTestId('rules-timer')).toContainText('1 minute per turn');
             await other.keyboard.press('Escape');
 
+            // The timer controls are in the host tools (they float over the table).
+            await host.getByRole('button', { name: 'Host tools' }).click();
             await host.getByTestId('timer-add').click();
             await expect(other.getByTestId('turn-countdown')).toHaveText(/1:5\d|2:00/);
             await host.getByTestId('timer-pause').click();
