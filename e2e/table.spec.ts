@@ -379,3 +379,19 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('demo bots think out loud before they move', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.click('button:has-text("Start Demo Mode")');
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
+    // A bubble over a bot's name ("Hmm…", "Ooh, that…", "Sorry, …!"), and its pointer on the gift.
+    const thought = page.getByTestId('bot-thought');
+    await expect(thought).toBeVisible({ timeout: 20000 });
+    await expect(thought).not.toHaveText(/^\s*$/);
+    const bot = await thought.getAttribute('data-player-id');
+    await expect(page.locator('[data-testid="remote-cursor"]')).not.toHaveCount(0);
+    await page.screenshot({ path: 'test-results/bot-thinking.png' });
+    expect(bot).toBeTruthy();
+});

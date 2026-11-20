@@ -46,6 +46,7 @@ interface GameContextType {
     /** The latest shake of each gift, by anyone (for the wobble). */
     shakes: Record<string, { at: number; mine: boolean }>;
     restPoses: GiftPose[];
+    botThought: { playerId: string; giftId: string | null; line: string; key: number } | null;
     /** What I felt when I last shook a gift. */
     shakeFeel: { giftId: string; line: string; key: number } | null;
     /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
@@ -149,6 +150,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const aiWrapAskedRef = useRef(new Set<string>());
     // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
     const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
+    // A demo bot thinking out loud on its turn (shown for a moment).
+    const [botThought, setBotThought] = useState<{ playerId: string; giftId: string | null; line: string; key: number } | null>(null);
     // Where wrapped gifts came to rest on the table (sent when joining).
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
@@ -366,6 +369,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                } else if (data.type === "BOT_THINKING" && typeof data.playerId === "string") {
+                    const key = Date.now();
+                    setBotThought({ playerId: data.playerId, giftId: typeof data.giftId === "string" ? data.giftId : null, line: String(data.line ?? ""), key });
+                    window.setTimeout(() => setBotThought(t => (t?.key === key ? null : t)), 2600);
                 } else if (data.type === "POSES" && Array.isArray(data.poses)) {
                     setRestPoses(data.poses as GiftPose[]);
                 } else if (data.type === "PRESENCE") {
@@ -622,7 +629,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, restPoses, onPresence, sendPresence }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
             {children}
         </GameContext.Provider>
     );

@@ -198,6 +198,8 @@ export type ServerMessage =
     | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
+    /** A demo bot thinking out loud on its turn: looking at a gift (or the pile) and muttering. */
+    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */

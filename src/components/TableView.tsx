@@ -71,7 +71,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
-    const { onPresence, sendPresence, restPoses } = useGame();
+    const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
     type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number };
@@ -242,6 +242,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
         projectCursors();
     }), [onPresence, playerId, projectCursors]);
+    // A demo bot eyeing a gift: its pointer goes there (like a person's would), next to its thought.
+    useEffect(() => {
+        if (!botThought?.giftId) return;
+        const p = sceneRef.current?.worldOf(botThought.giftId);
+        if (!p) return;
+        cursorWorld.current.set(botThought.playerId, { p, pointer: 'mouse', holding: false, at: Date.now() });
+        projectCursors();
+    }, [botThought, projectCursors]);
     // Idle cursors fade away.
     useEffect(() => {
         const t = window.setInterval(() => { if (cursorWorld.current.size) projectCursors(); }, 1000);
@@ -384,6 +392,26 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </button>
                 )}
 
+                {/* A demo bot thinking out loud, above its name */}
+                <AnimatePresence>
+                    {botThought && seatPos.get(botThought.playerId) && inView(seatPos.get(botThought.playerId), 0) && (
+                        <motion.div
+                            key={botThought.key}
+                            data-testid="bot-thought"
+                            data-player-id={botThought.playerId}
+                            initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                            className="absolute z-40 -translate-x-1/2 -translate-y-full pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic"
+                            style={{ left: clampX(seatPos.get(botThought.playerId)!.x), top: Math.max(40, seatPos.get(botThought.playerId)!.y - 26) }}
+                        >
+                            {botThought.line}
+                            {/* the bubble's tail */}
+                            <span aria-hidden className="absolute left-1/2 -bottom-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-white" />
+                        </motion.div>
+                    )}
+                </AnimatePresence>
                 {/* Name tags */}
                 {layout.seats.map(s => {
                     const player = gameState.players.find(p => p.id === s.playerId);

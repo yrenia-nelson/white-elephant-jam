@@ -8,6 +8,7 @@ import { takeAiBudget } from "./aiBudget";
 import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
+import { planBotTurn, type BotDecision } from "./demoBot";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
@@ -26,8 +27,10 @@ const QUIET_SESSION_MS = 30_000;
 // While a game is being played, how often the alarm checks for players who've gone quiet.
 const PRESENCE_CHECK_MS = 20_000;
 const DEMO_BOT_COUNT = 4;
+// A beat after the last move (its unwrap reveal plays for ~3.4 s), then the bot thinks out loud.
 const DEMO_STEP_DELAY_MS = 2200;
-const DEMO_BOT_STEAL_CHANCE = 0.35;
+/** Between a bot's thoughts, and from its last thought to its move. */
+const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
 const MIN_ALARM_DELAY_MS = 1000;
 // Per-socket action rate limit (token bucket) and max message size.
 const RATE_LIMIT_BURST = 20;
@@ -142,6 +145,15 @@ export class GameState extends DurableObject<Env> {
     undo: UndoState | null = null;
     /** Where wrapped gifts came to rest (kept apart from the game: it changes often and matters little). */
     restPoses = new Map<string, GiftPose>();
+    /**
+     * The demo bot whose turn it is, mid-thought: what it decided, the thoughts it shares on the way
+     * (one per alarm), and which turn it's for (anything else happening first makes it think again).
+     * In memory only: after a restart it simply thinks again.
+     */
+    botPlan: { turnKey: string; decision: BotDecision; next: number; at: number } | null = null;
+    private botTurnKey() {
+        return `${this.game.activePlayerId}|${this.game.status}|${this.game.events.length}`;
+    }
     /** When each player's connection last closed (in memory: after a long quiet spell it's forgotten). */
     leftAt = new Map<string, number>();
     /**
@@ -561,7 +573,10 @@ export class GameState extends DurableObject<Env> {
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
         const candidates = [expiryAt];
         if (this.shouldDriveAutoTurn()) {
-            if (this.isBotPlayer(this.game.activePlayerId)) candidates.push(now + DEMO_STEP_DELAY_MS);
+            if (this.isBotPlayer(this.game.activePlayerId)) {
+                const plan = this.botPlan?.turnKey === this.botTurnKey() ? this.botPlan : null;
+                candidates.push(plan ? plan.at : now + DEMO_STEP_DELAY_MS);
+            }
             // Nobody around to vote: just a short pause so people can follow along.
             else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
         }
@@ -813,18 +828,57 @@ export class GameState extends DurableObject<Env> {
             }
             await this.resolveVote();
             return;
-        } else if (this.game.status === "FINAL_STEAL") {
-            this.withUndo(() => this.game.passFinalSteal(activePlayerId));
-        } else if (this.game.status === "PLAYING") {
-            // Bots mix it up: usually unwrap, sometimes steal a random eligible gift.
-            const stealable = this.game.gifts.filter((gift) => this.game.isStealable(activePlayerId, gift));
-            const wrapped = this.game.gifts.filter((gift) => !gift.isUnwrapped && !gift.ownerId);
-            const wantsToSteal = stealable.length > 0 && (wrapped.length === 0 || Math.random() < DEMO_BOT_STEAL_CHANCE);
+        } else {
+            // A demo bot: think out loud first (one thought per alarm), then move.
+            const turnKey = this.botTurnKey();
+            if (this.botPlan?.turnKey !== turnKey) {
+                const final = this.game.status === "FINAL_STEAL";
+                const decision = planBotTurn({
+                    botId: activePlayerId,
+                    gifts: this.game.gifts,
+                    stealable: this.game.gifts.filter(g => this.game.isStealable(activePlayerId, g)),
+                    wrapped: final ? [] : this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId),
+                    final,
+                    nameOf: id => this.game.players.get(id ?? "")?.name ?? "someone",
+                });
+                this.botPlan = { turnKey, decision, next: 0, at: 0 };
+            }
+            const plan = this.botPlan!;
+            if (plan.at && this.now() < plan.at - 50) {
+                // Woken early (a presence check, say): let the last thought have its moment.
+                await this.scheduleAlarm();
+                return;
+            }
+            const thought = plan.decision.ponder[plan.next];
+            if (thought) {
+                plan.next++;
+                const [lo, hi] = DEMO_THOUGHT_MS;
+                plan.at = this.now() + lo + Math.random() * (hi - lo);
+                const msg = JSON.stringify({ type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line } satisfies ServerMessage);
+                for (const session of this.sessions.values()) {
+                    try { session.ws.send(msg); } catch { /* closing: it'll catch up */ }
+                }
+                await this.scheduleAlarm();
+                return;
+            }
+            this.botPlan = null;
+            const d = plan.decision;
             this.withUndo(() => {
-                if (wantsToSteal) {
-                    this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
-                } else if (wrapped.length > 0) {
-                    this.game.unwrapGift(activePlayerId, this.randomItem(wrapped).id);
+                if (d.kind === "keep") {
+                    this.game.passFinalSteal(activePlayerId);
+                } else if (d.kind === "steal" && this.game.gifts.some(g => g.id === d.giftId && this.game.isStealable(activePlayerId, g))) {
+                    this.game.stealGift(activePlayerId, d.giftId);
+                } else if (this.game.status === "FINAL_STEAL") {
+                    this.game.passFinalSteal(activePlayerId);
+                } else {
+                    // Its pick went away somehow: any wrapped gift, else anything it may steal.
+                    const wrapped = this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+                    const target = wrapped.find(g => g.id === d.giftId) ?? (wrapped.length ? this.randomItem(wrapped) : undefined);
+                    if (target) this.game.unwrapGift(activePlayerId, target.id);
+                    else {
+                        const stealable = this.game.gifts.filter(g => this.game.isStealable(activePlayerId, g));
+                        if (stealable.length) this.game.stealGift(activePlayerId, this.randomItem(stealable).id);
+                    }
                 }
             });
         }

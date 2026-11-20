@@ -55,6 +55,8 @@ export interface TableScene {
     remote(playerId: string, msg: PresenceMsg): void;
     /** Where gifts came to rest before you arrived (from the server), so your pile matches everyone's. */
     setRestPoses(poses: GiftPose[]): void;
+    /** Where a gift is on the table (wrapped or opened), in table coordinates. */
+    worldOf(giftId: string): [number, number, number] | null;
     /** Back to the starting view. */
     resetView(): void;
     setHandlers(handlers: Handlers): void;
@@ -990,6 +992,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 }
             }
             dirty = true;
+        },
+        worldOf(giftId) {
+            const w = wrapped.get(giftId);
+            if (w) return [w.body.position.x, w.body.position.y + (BODY[w.shape].h * w.k) / 2, w.body.position.z];
+            const o = opened.get(giftId);
+            return o ? [o.group.position.x, o.group.position.y + 0.6, o.group.position.z] : null;
         },
         setRestPoses(poses) {
             for (const pose of poses) {
