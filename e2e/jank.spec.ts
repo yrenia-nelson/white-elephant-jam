@@ -318,7 +318,7 @@ test('Landing offers two ways to try it, and says what each one does', async ({ 
     await expect(page.getByTestId('demo-play')).toContainText('Play a round');
     await expect(page.getByTestId('demo-play')).toContainText('Play now with bots.');
     await expect(page.getByTestId('demo-as-guest')).toContainText('Join as a guest');
-    await expect(page.getByTestId('demo-as-guest')).toContainText('A bot invites you and hosts.');
+    await expect(page.getByTestId('demo-as-guest')).toContainText('A bot is the host. It invites you.');
 });
 
 test('An invite offers only a practice round, in a new tab, so the invite stays open', async ({ page, context }) => {

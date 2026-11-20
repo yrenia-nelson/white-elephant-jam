@@ -76,7 +76,7 @@ describe('demo bots at the table', () => {
         expect(botFromBot).toBeGreaterThan(0);
     }, 60_000);
 
-    it('as a guest: a bot hosts, bots arrive, and the host starts once your gift is in', async () => {
+    it('as a guest: a bot hosts; your gift starts a 10-second countdown while the other bots arrive and talk', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('demo-guest'));
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
         const ws = resp.webSocket!;
@@ -86,6 +86,9 @@ describe('demo bots at the table', () => {
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Robin', intent: 'create' }));
         await until(() => msgs.some(m => m.type === 'JOINED'));
         const me = msgs.find(m => m.type === 'JOINED').playerId as string;
+
+        let clock = Date.now();
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock; });
         ws.send(JSON.stringify({ type: 'START_DEMO', as: 'guest' }));
         await until(() => latest(msgs)?.demoMode);
         let s = latest(msgs);
@@ -94,39 +97,56 @@ describe('demo bots at the table', () => {
         expect(host.isBot).toBe(true); // a bot runs it
         expect(s.players.find((p: any) => p.id === me).isAdmin).toBe(false);
         expect(s.players).toHaveLength(3); // the host, one guest bot, and you
+        expect(s.demoLobby).toEqual({ waitingSeats: 2, startsAt: null }); // two more seats: not here yet
 
-        let clock = Date.now();
-        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock; });
-        const beat = async () => {
+        const beat = async (ms: number) => {
             const n = msgs.length;
-            clock += 3000;
+            clock += ms;
             await runDurableObjectAlarm(stub);
             await until(() => msgs.length > n, 500);
         };
-        // More bots arrive, each with a gift; nobody starts without your gift, and nobody makes you host.
-        for (let i = 0; i < 6; i++) await beat();
+        // Nobody starts without your gift, and nobody makes you host.
+        for (let i = 0; i < 4; i++) await beat(3000);
         s = latest(msgs);
         expect(s.status).toBe('LOBBY');
+        expect(s.players).toHaveLength(3);
+        expect(s.demoLobby.startsAt).toBeNull();
+
+        // Your gift goes in: the countdown starts, and gifts are locked in.
+        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
+        await until(() => latest(msgs)?.demoLobby?.startsAt);
+        expect(latest(msgs).demoLobby.startsAt).toBe(clock + 10_000);
+        const myGift = latest(msgs).gifts.find((g: any) => g.submittedById === me);
+        ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId: myGift.id }));
+        await until(() => msgs.some(m => m.type === 'ERROR'));
+        expect(msgs.find(m => m.type === 'ERROR').message).toContain('cannot change gifts');
+
+        // During the countdown: the other bots walk in (with gifts), and the bots talk.
+        const thoughtsBefore = msgs.filter(m => m.type === 'BOT_THINKING').length;
+        for (let t = 0; t < 9000; t += 1000) {
+            await beat(1000);
+            expect(latest(msgs).status).toBe('LOBBY');
+        }
+        s = latest(msgs);
         expect(s.players.filter((p: any) => p.isBot)).toHaveLength(4);
-        expect(s.gifts).toHaveLength(4);
-        expect(s.events.some((e: any) => e.type === 'JOINED' && e.actorId !== me)).toBe(true);
+        expect(s.gifts).toHaveLength(5);
+        expect(s.demoLobby.waitingSeats).toBe(0);
         // Each bot's gift is logged once, not twice.
         for (const bot of s.players.filter((p: any) => p.isBot)) {
             expect(s.events.filter((e: any) => e.type === 'GIFT_ADDED' && e.actorId === bot.id)).toHaveLength(1);
         }
-        expect(s.players.find((p: any) => p.id === me).isAdmin).toBe(false);
+        expect(s.events.some((e: any) => e.type === 'JOINED' && e.actorId !== me)).toBe(true);
+        const talk = msgs.filter(m => m.type === 'BOT_THINKING').slice(thoughtsBefore);
+        expect(talk.length).toBeGreaterThanOrEqual(5);
+        expect(talk.at(-1)).toMatchObject({ playerId: host.id, line: expect.stringMatching(/start/i) });
 
-        // Your gift goes in: the host says so, then starts.
-        ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
-        await until(() => latest(msgs)?.gifts.length === 5);
-        await beat();
-        expect(msgs.filter(m => m.type === 'BOT_THINKING').at(-1)).toMatchObject({ playerId: host.id, line: expect.stringMatching(/start/i) });
-        expect(latest(msgs).status).toBe('LOBBY');
-        await beat();
+        // At 0 the host starts the game.
+        await beat(1000);
         s = latest(msgs);
         expect(s.status).toBe('PLAYING');
         expect(s.events.at(-1)).toMatchObject({ type: 'STARTED', actorId: host.id });
         expect(s.turnOrder).toContain(me);
         expect(s.demoMode).toBe(true);
+        expect(s.demoLobby).toBeNull();
     });
 });

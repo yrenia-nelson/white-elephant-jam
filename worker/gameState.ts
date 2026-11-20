@@ -29,8 +29,15 @@ const PRESENCE_CHECK_MS = 20_000;
 const DEMO_BOT_COUNT = 4;
 // A beat after the last move (its unwrap reveal plays for ~3.4 s), then the bot thinks out loud.
 const DEMO_STEP_DELAY_MS = 2200;
-/** In a guest demo's lobby: how often a bot arrives (and the pause before the bot host starts). */
+/** In a guest demo's lobby: how often the server checks for your gift. */
 const DEMO_LOBBY_STEP_MS = 2500;
+/** A guest demo's countdown, from your gift going in to the bot host starting the game. */
+const DEMO_COUNTDOWN_MS = 10_000;
+/** What a bot says as it walks into a guest demo's lobby. */
+const ARRIVAL_LINES = ["Sorry I'm late! Did I miss the stealing?", "I'm here! Hide your gifts.", "Traffic was awful. Who's ready to lose?", "Made it! Somebody's going home sad."];
+type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift } | { at: number; kind: "talk" | "call" };
+/** A gift's description, cut short enough for a speech bubble. */
+const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
 /** Between a bot's thoughts, and from its last thought to its move. */
 const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
 const MIN_ALARM_DELAY_MS = 1000;
@@ -589,8 +596,8 @@ export class GameState extends DurableObject<Env> {
             // Nobody around to vote: just a short pause so people can follow along.
             else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
         }
-        // A guest demo's lobby: the next bot arrives (or the bot host starts) in a moment.
-        if (this.botHostsLobby() && this.hasConnectedHumanSession()) candidates.push(now + DEMO_LOBBY_STEP_MS);
+        // A guest demo's lobby: check for your gift, or the countdown's next beat.
+        if (this.botHostsLobby() && this.hasConnectedHumanSession()) candidates.push(this.nextDemoLobbyBeat(now));
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
         // The turn clock only runs out while someone is around (an empty game doesn't play itself).
         if (this.timer && this.timer.pausedRemaining === null && this.hasConnectedHumanSession()) candidates.push(this.timer.deadline);
@@ -730,15 +737,23 @@ export class GameState extends DurableObject<Env> {
     }
 
     /**
-     * A demo where you're a guest: a bot is the host. Bots trickle into the lobby with their gifts;
-     * once yours is on the pile and everyone's in, the bot host starts the game. (In memory: after a
-     * restart the lobby simply has fewer bots.)
+     * A demo where you're a guest: a bot is the host, with one bot already in the lobby. The other
+     * seats show as "not here yet". Once your gift is on the pile, a 10-second countdown starts: the
+     * rest of the bots arrive during it, everyone trades some smack talk, and at 0 the host starts.
+     * (In memory: after a restart the lobby simply has fewer bots.)
      */
     demoArrivals: (typeof DEMO_BOT_PROFILES)[number][] = [];
-    demoStartAnnounced = false;
+    /** The guest demo's countdown: when the bot host starts, and what happens before then. */
+    demoStartsAt: number | null = null;
+    demoScript: DemoBeat[] = [];
     /** In a guest demo's lobby, waiting on the bot host. */
     private botHostsLobby() {
         return this.demoMode && this.game.status === "LOBBY" && this.isBotPlayer(this.game.adminId);
+    }
+
+    /** The guest demo's countdown is running: gifts are locked in. */
+    private demoCountdownRunning() {
+        return this.botHostsLobby() && this.demoStartsAt !== null;
     }
 
     private startGuestDemo(requesterId: string) {
@@ -749,36 +764,98 @@ export class GameState extends DurableObject<Env> {
         this.game.coAdminIds.delete(requesterId);
         this.addDemoBot(firstGuest);
         this.demoArrivals = later;
-        this.demoStartAnnounced = false;
+        this.demoStartsAt = null;
+        this.demoScript = [];
         const hostName = this.game.players.get(hostId)?.name ?? "The host";
-        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift. ${hostName} starts the game when all players are here.`, hostId);
+        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift. Then ${hostName} starts the game.`, hostId);
     }
 
-    /** One beat of a guest demo's lobby: the next bot arrives, or the bot host gets the game going. */
+    private everyHumanHasGift() {
+        const humans = [...this.game.players.values()].filter(p => !p.isBot);
+        return humans.length > 0 && humans.every(p => this.game.gifts.some(g => g.submittedById === p.id));
+    }
+
+    /** Your gift is in: plan the countdown (bots arriving, smack talk, the host's call to start). */
+    private planDemoCountdown(now: number) {
+        const arrivals = this.demoArrivals;
+        this.demoArrivals = [];
+        const script: DemoBeat[] = [];
+        // Arrivals spread over the first ~7 s, so it feels like people are still coming in.
+        arrivals.forEach((profile, i) => {
+            script.push({ at: now + 1800 + i * (5200 / Math.max(1, arrivals.length - 1)), kind: "arrive", profile });
+        });
+        // Smack talk between arrivals, from whoever is in the room by then.
+        for (const at of [900, 3300, 5600, 7600]) script.push({ at: now + at, kind: "talk" });
+        script.push({ at: now + DEMO_COUNTDOWN_MS - 1200, kind: "call" });
+        script.sort((a, b) => a.at - b.at);
+        this.demoScript = script;
+        this.demoStartsAt = now + DEMO_COUNTDOWN_MS;
+    }
+
+    private sayInLobby(playerId: string, line: string) {
+        const msg = JSON.stringify({ type: "BOT_THINKING", playerId, giftId: null, line } satisfies ServerMessage);
+        for (const session of this.sessions.values()) {
+            try { session.ws.send(msg); } catch { /* closing */ }
+        }
+    }
+
+    /** A line of smack talk from a bot in the lobby (not the one who spoke last). */
+    private lastLobbySpeaker: string | null = null;
+    private botSmackTalk(speakerId?: string) {
+        const bots = [...this.game.players.values()].filter(p => p.isBot && p.id !== this.lastLobbySpeaker);
+        const speaker = speakerId ? this.game.players.get(speakerId) : this.randomItem(bots);
+        if (!speaker) return;
+        this.lastLobbySpeaker = speaker.id;
+        const gifts = this.game.gifts.filter(g => g.submittedById !== speaker.id);
+        const target = this.randomItem([...this.game.players.values()].filter(p => p.id !== speaker.id));
+        const gift = this.randomItem(gifts);
+        const lines = [
+            ...(gift ? [`Whoever brought "${shortGift(gift.description)}": that one's MINE.`, `I'm stealing "${shortGift(gift.description)}". Just so you know.`] : []),
+            ...(target ? [`${target.name}, I hope you like coal.`, `Watch your back, ${target.name}.`, `${target.name} looks like a gift thief to me.`] : []),
+            "Nobody touch the big one.",
+            "I came here to steal, and I'm all out of patience.",
+            "Remember: it's not stealing, it's strategy.",
+        ];
+        this.sayInLobby(speaker.id, this.randomItem(lines) ?? lines[0]);
+    }
+
+    /** One beat of a guest demo's lobby: wait for your gift, then run the countdown to the start. */
     private async runDemoLobbyStep() {
         const hostId = this.game.adminId!;
-        const next = this.demoArrivals.shift();
-        if (next) {
-            this.addDemoBot(next, true);
+        const now = this.now();
+        if (this.demoStartsAt === null) {
+            // Normally your gift starts the countdown straight away (see ADD_GIFT); this catches the rest.
+            if (!this.everyHumanHasGift()) { await this.scheduleAlarm(); return; }
+            this.planDemoCountdown(now);
         } else {
-            const humans = [...this.game.players.values()].filter(p => !p.isBot);
-            const ready = humans.length > 0 && humans.every(p => this.game.gifts.some(g => g.submittedById === p.id));
-            if (!ready) { await this.scheduleAlarm(); return; }
-            if (!this.demoStartAnnounced) {
-                this.demoStartAnnounced = true;
-                const msg = JSON.stringify({ type: "BOT_THINKING", playerId: hostId, giftId: null, line: "Everyone's here? Let's start!" } satisfies ServerMessage);
-                for (const session of this.sessions.values()) {
-                    try { session.ws.send(msg); } catch { /* closing */ }
+            while (this.demoScript.length > 0 && this.demoScript[0].at <= now) {
+                const beat = this.demoScript.shift()!;
+                if (beat.kind === "arrive") {
+                    const botId = this.addDemoBot(beat.profile, true);
+                    this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
+                    this.lastLobbySpeaker = botId;
+                } else if (beat.kind === "talk") {
+                    this.botSmackTalk();
+                } else {
+                    this.sayInLobby(hostId, "Everyone's here? Let's start!");
                 }
-                await this.scheduleAlarm();
-                return;
             }
-            this.game.startGame(undefined, hostId);
+            if (now >= this.demoStartsAt) {
+                this.demoStartsAt = null;
+                this.demoScript = [];
+                this.game.startGame(undefined, hostId);
+            }
         }
         this.syncTimer();
         await this.persistState();
         this.broadcastState();
         await this.scheduleAlarm();
+    }
+
+    /** When the guest demo's lobby needs its next beat. */
+    private nextDemoLobbyBeat(now: number) {
+        if (this.demoStartsAt === null) return now + DEMO_LOBBY_STEP_MS;
+        return Math.min(this.demoScript[0]?.at ?? this.demoStartsAt, this.demoStartsAt);
     }
 
     private ensureHumanHasGift(humanPlayerId: string) {
@@ -1503,16 +1580,21 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "ADD_GIFT":
                     if (playerId) {
+                        if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.addGift(action.description, playerId, action.icon, action.wrap);
+                        // A guest demo: your gift starts the countdown to the game.
+                        if (this.botHostsLobby() && this.demoStartsAt === null && this.everyHumanHasGift()) this.planDemoCountdown(this.now());
                     }
                     break;
                 case "UPDATE_GIFT":
                     if (playerId) {
+                        if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap);
                     }
                     break;
                 case "REMOVE_GIFT":
                     if (playerId) {
+                        if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.removeGift(action.giftId, playerId);
                     }
                     break;
@@ -1662,6 +1744,7 @@ export class GameState extends DurableObject<Env> {
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
+            demoLobby: this.botHostsLobby() ? { waitingSeats: this.demoArrivals.length + this.demoScript.filter(b => b.kind === "arrive").length, startsAt: this.demoStartsAt } : null,
         };
     }
 

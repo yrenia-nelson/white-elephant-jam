@@ -300,17 +300,17 @@ export const Landing = () => {
                                     rel="noopener"
                                     className="font-bold text-festive-red underline underline-offset-2"
                                 >
-                                    Try a practice round first
+                                    Try a practice round first.
                                 </a>
-                                {" "}(it opens in a new tab).
+                                {" "}It opens in a new tab.
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="space-y-2">
-                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">Try it first</h3>
+                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">Try the game first</h3>
                                 <div className="grid grid-cols-2 gap-2">
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", lines: ["Play now with bots.", "Unwrap, steal, and shake gifts."] },
-                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", lines: ["A bot invites you and hosts.", "Add a gift. Then play."] },
+                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", lines: ["A bot is the host. It invites you.", "Add a gift. The game starts 10 seconds after."] },
                                     ] as const).map(d => (
                                         <button
                                             key={d.as}
@@ -330,7 +330,7 @@ export const Landing = () => {
                                         </button>
                                     ))}
                                 </div>
-                                <p className="text-xs text-gray-400 px-1">You do not have to type a name.</p>
+                                <p className="text-xs text-gray-400 px-1">You can start without a name.</p>
                             </section>
                         )}
 

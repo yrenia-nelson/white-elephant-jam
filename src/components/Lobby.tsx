@@ -17,13 +17,14 @@ import { useLobbySounds } from '../audio/useGameSounds';
 import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
 
 export const Lobby = () => {
-    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink } = useGame();
+    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought } = useGame();
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
+    const demoStartsIn = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
     const mySubmittedGift = playerId ? gameState?.gifts.find(g => g.submittedById === playerId) : undefined;
     const myGiftId = mySubmittedGift?.id;
     const myGiftDescription = mySubmittedGift?.description;
@@ -151,6 +152,10 @@ export const Lobby = () => {
     const canManage = isAdmin || isCoAdmin;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
+    // A guest demo: seats for bots not here yet, and the countdown once your gift is in.
+    const waitingSeats = gameState.demoLobby?.waitingSeats ?? 0;
+    const giftsLocked = demoStartsIn !== null;
+    const giftDisabled = actionsDisabled || giftsLocked;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     // Force start still needs at least one gift to play with.
     const canForceStart = canManage && gameState.players.length >= 2 && gameState.gifts.length >= 1 && !canStart;
@@ -183,6 +188,8 @@ export const Lobby = () => {
     } else if (!canManage) {
         lobbyStatus = "Ready. Waiting for the host to start...";
     }
+    // A guest demo's countdown says it all.
+    if (demoStartsIn !== null) lobbyStatus = null;
 
     const startButtonText = actionsDisabled
         ? "Reconnecting..."
@@ -366,7 +373,9 @@ export const Lobby = () => {
                                 <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                                     {canManage
                                         ? "Demo mode is active. Bots will take turns automatically."
-                                        : "Demo: you are a guest, and a bot is the host. Add your gift. The host starts the game when all players are here."}
+                                        : demoStartsIn !== null
+                                            ? <span data-testid="demo-countdown" role="timer">The game starts in {demoStartsIn} {demoStartsIn === 1 ? "second" : "seconds"}.</span>
+                                            : "Demo: you are a guest, and a bot is the host. Add your gift. Then the game starts in 10 seconds."}
                                 </p>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (
@@ -386,7 +395,7 @@ export const Lobby = () => {
                         )}
                         <div className="space-y-3">
                             <label htmlFor="gift-description" className="sr-only">Gift description</label>
-                            <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={actionsDisabled}>
+                            <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={giftDisabled}>
                             <input
                                     id="gift-description"
                                     className="input-field h-full disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
@@ -395,17 +404,17 @@ export const Lobby = () => {
                                     data-unsaved={safeGiftDesc && safeGiftDesc !== sanitizeGiftDescription(mySubmittedGift?.description || "") ? "true" : undefined}
                                     onChange={e => setGiftDesc(e.target.value)}
                                     maxLength={120}
-                                    disabled={actionsDisabled}
+                                    disabled={giftDisabled}
                                     placeholder="e.g. A mystery cactus"
                                     onKeyDown={(e) => {
                                         if (e.key !== 'Enter') return;
                                         e.preventDefault();
-                                        if (actionsDisabled) return;
+                                        if (giftDisabled) return;
                                         handleSaveGift();
                                     }}
                                 />
                             </IconPicker>
-                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={actionsDisabled} />}
+                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting. You can play again when the connection is back.
@@ -426,15 +435,15 @@ export const Lobby = () => {
                             )}
                             <button
                                 onClick={handleSaveGift}
-                                disabled={actionsDisabled || !safeGiftDesc || !hasGiftChanges}
+                                disabled={giftDisabled || !safeGiftDesc || !hasGiftChanges}
                                 className="btn-secondary w-full"
                             >
                                 {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                             </button>
                             {myHasSubmittedGift && (
                                 <p className="text-xs text-center">
-                                    <span className="text-festive-green font-semibold">Gift submitted. You can edit or retract it until the game starts.</span>{" "}
-                                    <button
+                                    <span className="text-festive-green font-semibold">{giftsLocked ? "Gift submitted." : "Gift submitted. You can edit or retract it until the game starts."}</span>{" "}
+                                    {!giftsLocked && <button
                                         type="button"
                                         data-testid="retract-gift"
                                         onClick={handleRetractGift}
@@ -442,7 +451,7 @@ export const Lobby = () => {
                                         className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
                                     >
                                         Retract
-                                    </button>
+                                    </button>}
                                 </p>
                             )}
                             <div className="space-y-1.5">
@@ -519,6 +528,21 @@ export const Lobby = () => {
                                                     </p>
                                                 );
                                             })()}
+                                            {/* A demo bot's smack talk while everyone arrives */}
+                                            <AnimatePresence>
+                                                {botThought?.playerId === p.id && botThought.line && (
+                                                    <motion.p
+                                                        key={botThought.key}
+                                                        data-testid="lobby-bot-talk"
+                                                        initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                        exit={{ opacity: 0 }}
+                                                        className="mt-1 inline-block max-w-full rounded-2xl rounded-tl-sm bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900 break-words"
+                                                    >
+                                                        “{botThought.line}”
+                                                    </motion.p>
+                                                )}
+                                            </AnimatePresence>
                                         </div>
                                     </div>
                                     <PlayerMenu
@@ -530,6 +554,21 @@ export const Lobby = () => {
                                             ...(canManage ? [{ label: "Remove from game", testId: "remove-player", danger: true, onSelect: () => handleRemovePlayer(p.id, p.name) }] : []),
                                         ]}
                                     />
+                                </motion.div>
+                            ))}
+                            {/* Seats for players who are not here yet: see-through, until each one walks in */}
+                            {Array.from({ length: waitingSeats }, (_, i) => (
+                                <motion.div
+                                    key={`waiting-${i}`}
+                                    layout
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0, scale: 0.9 }}
+                                    data-testid="waiting-seat"
+                                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-dashed border-gray-300"
+                                >
+                                    <PersonAvatar color={playerColor(gameState.players.length + i)} className="w-10 h-10 rounded-full opacity-25 grayscale" />
+                                    <span className="text-sm font-semibold text-gray-400">Not here yet</span>
                                 </motion.div>
                             ))}
                         </AnimatePresence>
@@ -551,3 +590,19 @@ export const Lobby = () => {
         </div>
     );
 };
+
+/** Whole seconds until `startsAt` (server clock), ticking; null when there is no countdown. */
+function useDemoCountdown(startsAt: number | null, serverNow: number | undefined) {
+    const [left, setLeft] = useState<{ startsAt: number; seconds: number } | null>(null);
+    useEffect(() => {
+        if (startsAt === null) return;
+        // The server's clock can differ from this device's: count down to the same moment here.
+        const localDeadline = startsAt - (serverNow ?? Date.now()) + Date.now();
+        const update = () => setLeft({ startsAt, seconds: Math.max(0, Math.ceil((localDeadline - Date.now()) / 1000)) });
+        const first = window.setTimeout(update, 0);
+        const id = window.setInterval(update, 250);
+        return () => { window.clearTimeout(first); window.clearInterval(id); };
+    }, [startsAt, serverNow]);
+    if (startsAt === null) return null;
+    return left?.startsAt === startsAt ? left.seconds : 10; // the first tick lands in a moment
+}

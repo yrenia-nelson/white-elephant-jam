@@ -91,6 +91,8 @@ export type GameState = {
     connectedPlayerIds?: string[];
     demoMode?: boolean;
     demoStopReason?: string | null;
+    /** A guest demo's lobby: seats for bots not here yet, and when the bot host starts (server clock). */
+    demoLobby?: { waitingSeats: number; startsAt: number | null } | null;
     /** The most recent steal; its victim can't take that gift straight back. */
     lastSteal?: LastSteal | null;
     /** When the current turn began (server clock). */

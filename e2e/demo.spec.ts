@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 
-test('demo as a guest: a bot hosts, you add your gift, the host starts, you play without host tools', async ({ page }) => {
+test('demo as a guest: a bot hosts, you add your gift, bots arrive during a countdown, you play without host tools', async ({ page }) => {
     test.setTimeout(60000);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
@@ -14,7 +14,8 @@ test('demo as a guest: a bot hosts, you add your gift, the host starts, you play
     // The guest's lobby: no host tools; bots arriving with their gifts.
     await expect(page.getByTestId('start-game')).toBeDisabled(); // guests see it, but only the host starts
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
-    await expect(page.getByText(/joined the game/).first()).toBeVisible({ timeout: 15000 });
+    // Seats for the bots who are not here yet.
+    await expect(page.getByTestId('waiting-seat')).toHaveCount(2);
     await page.screenshot({ path: 'test-results/guest-lobby.png' });
 
     // Your gift goes on the pile; the bot host starts the game.
@@ -23,7 +24,13 @@ test('demo as a guest: a bot hosts, you add your gift, the host starts, you play
     await expect(page.getByTestId('icon-current')).toHaveText(/🥒|🫙/);
     await page.screenshot({ path: 'test-results/guest-gift.png' });
     await page.click('button:has-text("Add to Pile")');
-    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 25000 });
+    // A 10-second countdown: the other bots walk in and talk some smack, then the host starts.
+    await expect(page.getByTestId('demo-countdown')).toContainText(/The game starts in \d+ seconds?\./);
+    await expect(page.locator(GIFT_INPUT)).toBeDisabled();
+    await expect(page.getByTestId('lobby-bot-talk').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('waiting-seat')).toHaveCount(0, { timeout: 9000 });
+    await expect(page.getByText(/joined the game/).first()).toBeVisible();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/started the game/).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 });
