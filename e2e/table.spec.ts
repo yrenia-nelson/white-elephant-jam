@@ -185,7 +185,7 @@ test('everyone sees where others point, and a gift someone picks up swings on th
     }
 });
 
-test('a gift can be carried anywhere on the table, but not tossed off it', async ({ browser }) => {
+test('a gift can be carried anywhere on the table, not tossed off it, and lands upright', async ({ browser }) => {
     test.setTimeout(60000); // three throws, each waiting for the pile to come to rest
     const contexts = await Promise.all([browser.newContext({ viewport: { width: 1100, height: 900 } }), browser.newContext()]);
     try {
@@ -218,7 +218,10 @@ test('a gift can be carried anywhere on the table, but not tossed off it', async
             await a.mouse.up();
             await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
             await expect(canvas).toHaveAttribute('data-off-table', '0');
+            // And it landed standing up (so did anything it knocked into).
+            expect(Number(await canvas.getAttribute('data-max-tilt'))).toBeLessThan(3);
         }
+
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }
@@ -434,6 +437,39 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
         await expect.poll(() => heard(second), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'gotIt']));
         await expect.poll(() => heard(first), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'robbed']));
         expect(await heard(second)).not.toContain('robbed');
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a tall bottle of wine'], [b, 'a board game']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        const canvas = a.getByTestId('table-canvas');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        for (let round = 0; round < 2; round++) {
+            for (const gift of await a.getByTestId('table-wrapped-gift').all()) {
+                await gift.dispatchEvent('click');
+                await a.getByTestId('table-shake').click();
+                await a.waitForTimeout(1000); // one shake a second
+            }
+            await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+            expect(Number(await canvas.getAttribute('data-max-tilt'))).toBeLessThan(3);
+        }
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

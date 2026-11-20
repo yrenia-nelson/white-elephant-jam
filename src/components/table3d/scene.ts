@@ -345,10 +345,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             // Where it came to rest on everyone's table (someone moved it before you arrived).
             body.position.set(...rest.p);
             body.quaternion.set(...rest.q);
+            upright(body.quaternion);
         } else {
             body.position.set(g.x, g.y + (spec.h * k) / 2 + 0.02 + (drop ? 2.2 : 0), g.z);
             body.quaternion.setFromEuler(0, g.rotY, 0);
         }
+        // Gifts stay upright on the table: they can spin and slide, but never tip onto a side.
+        body.angularFactor.set(0, 1, 0);
         world.addBody(body);
         if (rest) body.sleep();
         bodyIds.set(body, g.id);
@@ -571,7 +574,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (r > max) { v.x *= max / r; v.z *= max / r; }
         return v;
     };
+    /** The same heading, standing upright (any tilt removed). */
+    const upright = (q: CANNON.Quaternion) => q.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yawOf(q));
     const beginHold = (giftId: string, w: Wrapped, at: CANNON.Vec3): Hold => {
+        // In your hands it may lean a little into the way you move it.
+        w.body.angularFactor.set(1, 1, 1);
         w.body.wakeUp();
         w.body.allowSleep = false;
         return { giftId, hand: w.body.position.clone(), target: at.clone(), vel: new CANNON.Vec3(), yaw: yawOf(w.body.quaternion) };
@@ -580,6 +587,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const w = wrapped.get(h.giftId);
         if (!w) return;
         w.body.allowSleep = true;
+        // Back on the table it can't tip again (and rights itself from any lean: see preStep).
+        w.body.angularFactor.set(0, 1, 0);
+        w.body.angularVelocity.x = 0;
+        w.body.angularVelocity.z = 0;
         // Let go: it's set down, not thrown (a little of your hand's motion, and never off the table).
         const v = w.body.velocity, flat = Math.hypot(v.x, v.z);
         if (flat > 2) { v.x *= 2 / flat; v.z *= 2 / flat; }
@@ -617,8 +628,19 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         av.y += ((err.y / s) * k - av.y) * 0.3;
         av.z += ((err.z / s) * k - av.z) * 0.3;
     };
+    const straight = new CANNON.Quaternion();
     world.addEventListener('preStep', () => {
         if (grab) servo(grab);
+        // Anything left leaning (set down mid-lean) rights itself within a fraction of a second.
+        for (const [id, w] of wrapped) {
+            const q = w.body.quaternion;
+            if (grab?.giftId === id || remoteOwned.has(id) || w.body.sleepState === CANNON.Body.SLEEPING) continue;
+            if (Math.abs(q.x) + Math.abs(q.z) < 1e-4) continue;
+            straight.copy(q);
+            upright(straight);
+            q.slerp(straight, 0.25, q);
+            q.normalize();
+        }
     });
     // The hands move toward their target (smoothed), and we keep how fast they're going for the lean.
     const moveHands = (h: Hold, follow: number, dt: number) => {
@@ -844,6 +866,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             canvas.dataset.settled = moving ? 'false' : 'true';
             if (!moving) {
                 canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
+                // The most any resting gift leans, in degrees (tests check they all stand upright).
+                canvas.dataset.maxTilt = String(Math.round(Math.max(0, ...[...wrapped.values()].map(w => {
+                    const up = w.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+                    return (Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI;
+                }))));
                 // Where each wrapped gift came to rest (tests compare players' tables).
                 canvas.dataset.pile = JSON.stringify(Object.fromEntries([...wrapped].map(([id, w]) => [id, [round(w.body.position.x, 100), round(w.body.position.z, 100)]])));
             }
@@ -963,7 +990,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const m = w.body.mass;
             w.body.wakeUp();
             w.body.applyImpulse(new CANNON.Vec3((Math.random() - 0.5) * m * 2, m * 6.5, (Math.random() - 0.5) * m * 2));
-            w.body.angularVelocity.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7);
+            w.body.angularVelocity.set(0, (Math.random() - 0.5) * 6, 0); // a hop with a twist: it lands upright
             lastTouch = performance.now();
             dirty = true;
         },
@@ -987,6 +1014,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     const b = wrapped.get(pose.id)!.body;
                     b.position.set(...pose.p);
                     b.quaternion.set(...pose.q);
+                    upright(b.quaternion); // (pages from before gifts stayed upright could send a tilt)
                     restPoses.set(pose.id, pose);
                     releaseRemote(pose.id, true);
                 }
@@ -1006,6 +1034,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 if (!b || mine.has(pose.id) || remoteOwned.has(pose.id)) continue;
                 b.position.set(...pose.p);
                 b.quaternion.set(...pose.q);
+                upright(b.quaternion);
                 b.velocity.setZero();
                 b.angularVelocity.setZero();
                 b.sleep();
