@@ -6,7 +6,7 @@ import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine } from '../../shared/wrap'
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { giftEmoji, type GiftLook } from './giftLook';
-import { BanditMask } from './BanditMask';
+import { Burglar } from './Burglar';
 import { layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import { useGame } from '../context/GameContext';
@@ -318,7 +318,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
     }, [shakes]);
 
-    // A steal gets a moment: the bandit mask pops up where the gift lands.
+    // A steal gets a moment: the burglar pops up where the gift lands.
     const owners = useRef(new Map<string, string>());
     const [mask, setMask] = useState<{ giftId: string; key: number } | null>(null);
     useEffect(() => {
@@ -343,6 +343,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const seatPos = new Map(overlay.seats.map(s => [s.playerId, s]));
     const bubblePos = new Map(overlay.bubbles.map(b => [b.giftId, b]));
     const pilePos = new Map(overlay.piles.map(p => [p.giftId, p]));
+    // A bot's thought bubble needs ~40px above its name tag; near the top edge it goes below instead.
+    const thoughtBelow = !!botThought && (seatPos.get(botThought.playerId)?.y ?? 99) - 28 < 40;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
@@ -403,12 +405,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: -4 }}
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                            className="absolute z-40 -translate-x-1/2 -translate-y-full pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic"
-                            style={{ left: clampX(seatPos.get(botThought.playerId)!.x), top: Math.max(40, seatPos.get(botThought.playerId)!.y - 26) }}
+                            // Above the name tag; below it when the tag is near the top edge (no room above).
+                            className={`absolute z-40 -translate-x-1/2 ${thoughtBelow ? "" : "-translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            style={{ left: clampX(seatPos.get(botThought.playerId)!.x), top: thoughtBelow ? seatPos.get(botThought.playerId)!.y + 8 : seatPos.get(botThought.playerId)!.y - 28 }}
                         >
                             {botThought.line}
-                            {/* the bubble's tail */}
-                            <span aria-hidden className="absolute left-1/2 -bottom-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-white" />
+                            {/* the bubble's tail, pointing at the name */}
+                            <span aria-hidden className={`absolute left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-white ${thoughtBelow ? "-top-1" : "-bottom-1"}`} />
                         </motion.div>
                     )}
                 </AnimatePresence>
@@ -500,7 +503,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     ))}
                 </AnimatePresence>
 
-                {/* The bandit strikes */}
+                {/* The thief strikes: a burglar with the loot pops up beside the stolen gift */}
                 <AnimatePresence>
                     {mask && bubblePos.get(mask.giftId) && (
                         <motion.div
@@ -512,10 +515,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             animate={{ scale: 1, opacity: 1, rotate: -8, x: 44 }}
                             exit={{ opacity: 0, scale: 0.8, x: 60 }}
                             transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.5 }}
-                            className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none text-[#2b2118] drop-shadow-lg"
+                            // A white badge, so it stands out over any pawn or gift.
+                            className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none rounded-full bg-white p-1.5 text-[#2b2118] shadow-lg ring-[3px] ring-festive-red"
                             style={{ left: bubblePos.get(mask.giftId)!.x, top: bubblePos.get(mask.giftId)!.y }}
                         >
-                            <BanditMask className="w-12 h-12 sm:w-14 sm:h-14" />
+                            <Burglar withSack className="w-12 h-12 sm:w-14 sm:h-14" />
                         </motion.div>
                     )}
                 </AnimatePresence>
