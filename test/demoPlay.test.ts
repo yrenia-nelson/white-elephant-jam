@@ -110,6 +110,10 @@ describe('demo bots at the table', () => {
         expect(s.players.filter((p: any) => p.isBot)).toHaveLength(4);
         expect(s.gifts).toHaveLength(4);
         expect(s.events.some((e: any) => e.type === 'JOINED' && e.actorId !== me)).toBe(true);
+        // Each bot's gift is logged once, not twice.
+        for (const bot of s.players.filter((p: any) => p.isBot)) {
+            expect(s.events.filter((e: any) => e.type === 'GIFT_ADDED' && e.actorId === bot.id)).toHaveLength(1);
+        }
         expect(s.players.find((p: any) => p.id === me).isAdmin).toBe(false);
 
         // Your gift goes in: the host says so, then starts.

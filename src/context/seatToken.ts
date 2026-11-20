@@ -52,3 +52,17 @@ export function adoptLinkToken(gameId: string, token: string) {
 export function usingTabToken(gameId: string): boolean {
     return safe(() => !!sessionStorage.getItem(tabKey(gameId)), false);
 }
+
+/**
+ * Demo games this tab started. A demo is a throwaway game, so its name (often the "Defacto" default)
+ * must not become the name this browser offers next time, for example on a real invite.
+ */
+const demoKey = (gameId: string) => `white_elephant_demo_${gameId}`;
+
+export function markDemoGame(gameId: string) {
+    safe(() => sessionStorage.setItem(demoKey(gameId), "1"), undefined);
+}
+
+export function isDemoGame(gameId: string): boolean {
+    return safe(() => !!sessionStorage.getItem(demoKey(gameId)), false);
+}

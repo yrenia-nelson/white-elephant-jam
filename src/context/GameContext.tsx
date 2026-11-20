@@ -4,7 +4,7 @@ import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
 import type { Wrap } from '../../shared/wrap';
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
-import { clearSeatToken, getSeatToken, setSeatToken, usingTabToken } from './seatToken';
+import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
 import type { GiftPose, PresenceKind } from '../../shared/protocol';
 import { requestAppUpdate } from '../appUpdate';
@@ -340,7 +340,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const storedToken = getSeatToken(normalizedGameId);
             // Construct JOIN message
             ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, protocol: PROTOCOL }));
-            localStorage.setItem('white_elephant_name', normalizedName);
+            if (!isDemoGame(normalizedGameId)) localStorage.setItem('white_elephant_name', normalizedName);
             lastHeardAt = Date.now();
             heartbeatRef.current = window.setInterval(() => {
                 if (!isCurrent()) return;
@@ -402,8 +402,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     localPlayerIdRef.current = data.playerId || null;
                     const joinedName = sanitizePlayerName(data.name || "") || normalizedName;
                     joinNameRef.current = joinedName;
-                    // Remember the name for next time, unless this tab is playing someone else's seat.
-                    if (gameIdRef.current && !usingTabToken(gameIdRef.current)) localStorage.setItem('white_elephant_name', joinedName);
+                    // Remember the name for next time, unless this tab is playing someone else's seat or a demo.
+                    if (gameIdRef.current && !usingTabToken(gameIdRef.current) && !isDemoGame(gameIdRef.current)) localStorage.setItem('white_elephant_name', joinedName);
                     joinedRef.current = true;
                     setIsConnected(true);
                     joinIntentRef.current = "join"; // it exists now: reconnects are plain joins
@@ -543,6 +543,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const startDemoGame = async (name: string, as: "host" | "guest" = "host") => {
         const gameId = await createGame();
         pendingStartDemoRef.current = as;
+        markDemoGame(gameId);
         connect(gameId, name, "create");
     };
 

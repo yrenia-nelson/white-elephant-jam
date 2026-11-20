@@ -346,6 +346,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // A bot's thought bubble needs ~40px above its name tag; near the top edge it goes below instead.
     const thoughtBelow = !!botThought && (seatPos.get(botThought.playerId)?.y ?? 99) - 28 < 40;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
+    // An opened gift floats in front of its holder; at the side seats that is right where the holder's
+    // name tag sits. Nudge the gift just below the tag so both stay readable.
+    const giftSpot = (giftId: string, ownerId: string | null | undefined) => {
+        const at = bubblePos.get(giftId);
+        const seat = ownerId ? seatPos.get(ownerId) : undefined;
+        if (!at || !seat || !ownerId || !showName(ownerId) || !inView(seat, 60)) return at;
+        const owner = gameState.players.find(p => p.id === ownerId);
+        const label = ownerId === playerId ? "You" : (owner?.name ?? "");
+        const halfTag = Math.min(112, label.length * 7 + 16) / 2;
+        const tagBottom = Math.max(26, seat.y), tagTop = tagBottom - 24;
+        const r = layout.dense ? 12 : 24;
+        const overlaps = Math.abs(at.x - clampX(seat.x)) < halfTag + r && at.y + r > tagTop && at.y - r < tagBottom;
+        return overlaps ? { ...at, y: tagBottom + r + 2 } : at;
+    };
+    const maskAt = mask ? giftSpot(mask.giftId, opened.find(g => g.id === mask.giftId)?.ownerId) : undefined;
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
@@ -440,7 +455,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Opened gifts: what's inside, floating over the box in front of its holder */}
                 {opened.map(g => {
-                    const at = bubblePos.get(g.id);
+                    const at = giftSpot(g.id, g.ownerId);
                     const locked = g.stealsLeft <= 0;
                     return (
                         <motion.button
@@ -505,7 +520,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* The thief strikes: a burglar with the loot pops up beside the stolen gift */}
                 <AnimatePresence>
-                    {mask && bubblePos.get(mask.giftId) && (
+                    {mask && maskAt && (
                         <motion.div
                             key={mask.key}
                             data-testid="steal-mask"
@@ -517,7 +532,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.5 }}
                             // A white badge, so it stands out over any pawn or gift.
                             className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none rounded-full bg-white p-1.5 text-[#2b2118] shadow-lg ring-[3px] ring-festive-red"
-                            style={{ left: bubblePos.get(mask.giftId)!.x, top: bubblePos.get(mask.giftId)!.y }}
+                            style={{ left: maskAt.x, top: maskAt.y }}
                         >
                             <Burglar withSack className="w-12 h-12 sm:w-14 sm:h-14" />
                         </motion.div>

@@ -64,11 +64,9 @@ function isValidGameId(raw: string): boolean {
 export const Landing = () => {
     const { connect, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
     const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
-    const [joinId, setJoinId] = useState(() => {
-        const gRaw = getGameParamFromSearch(window.location.search);
-        const g = normalizeGameId(gRaw);
-        return isValidGameId(g) ? g : "";
-    });
+    // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
+    // different game. (Left empty, Join still goes to the invite's game.)
+    const [joinId, setJoinId] = useState("");
     const [validationError, setValidationError] = useState<string | null>(() => {
         // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
         const gRaw = getGameParamFromSearch(window.location.search);
@@ -341,7 +339,7 @@ export const Landing = () => {
                                 <div className="w-full border-t border-gray-200"></div>
                             </div>
                             <div className="relative flex justify-center text-sm uppercase">
-                                <span className="bg-white/50 px-3 text-gray-400 font-bold backdrop-blur-sm">Or Join Existing</span>
+                                <span className="bg-white/50 px-3 text-gray-400 font-bold backdrop-blur-sm">{inviteDetected ? "Or join a different game" : "Or Join Existing"}</span>
                             </div>
                         </div>
 

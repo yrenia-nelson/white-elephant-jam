@@ -27,3 +27,29 @@ test('demo as a guest: a bot hosts, you add your gift, the host starts, you play
     await expect(page.getByText(/started the game/).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 });
+
+test('practice round from an invite: opens in a new tab and does not change the name the invite offers', async ({ page, browser }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Hosty');
+    await page.getByRole('button', { name: /Create New Game/ }).click();
+    const gameId = (await page.getByTestId('game-id-value').textContent())!.trim();
+
+    // The guest is on their own phone (a fresh browser), with no saved name.
+    const context = await browser.newContext();
+    const guest = await context.newPage();
+    await guest.goto(`/?game=${gameId}`);
+    // The invite has one Join Game button; the other box is empty, for a different game.
+    await expect(guest.locator('#game-id')).toHaveValue('');
+    await expect(guest.getByText('Or join a different game')).toBeVisible();
+
+    const [practice] = await Promise.all([context.waitForEvent('page'), guest.getByTestId('practice-round').click()]);
+    await expect(practice.locator(LOBBY_TITLE)).toBeVisible();
+    await expect(practice.getByTestId('demo-lobby-note')).toContainText('you are a guest');
+
+    // Back on the invite: the demo's stand-in name is not offered as yours.
+    await guest.reload();
+    await expect(guest.getByTestId('invite-detected')).toBeVisible();
+    await expect(guest.locator('input[placeholder="e.g. Jolly Nick"]')).toHaveValue('');
+    await context.close();
+});

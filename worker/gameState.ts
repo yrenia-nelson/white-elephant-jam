@@ -721,8 +721,7 @@ export class GameState extends DurableObject<Env> {
         const giftDescription = giftAlreadyExists ? `${profile.gift} (${botName})` : profile.gift;
         this.game.addPlayer(botId, botName, true);
         if (announce) this.game.recordEvent("JOINED", `${botName} joined the game.`, botId);
-        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap);
-        if (announce) this.game.recordEvent("GIFT_ADDED", `${botName} added a gift to the pile.`, botId);
+        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap); // records "added a gift"
         return botId;
     }
 
