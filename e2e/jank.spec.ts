@@ -222,7 +222,7 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
     await guest.goto('/');
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.fill('#game-id', inviteLink);
-    await guest.click('button:has-text("Join")');
+    await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 });
 
@@ -254,7 +254,7 @@ test('Join rejects invalid game ids (prevents accidental nonsense games)', async
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
 
     await page.fill('#game-id', 'not-a-real game id');
-    await page.click('button:has-text("Join")');
+    await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
 
     await expect(page.getByText("That game ID doesn't look right. It should look like abc1234.")).toBeVisible();
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
@@ -313,9 +313,21 @@ test('Landing sanitizes stale invalid name from localStorage', async ({ page }) 
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
 });
 
-test('Landing explains what demo mode does before clicking', async ({ page }) => {
+test('Landing offers two ways to try it, and says what each one does', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByText('Demo starts instantly with bot players so you can preview a full round.')).toBeVisible();
+    await expect(page.getByTestId('demo-play')).toContainText('Play a round');
+    await expect(page.getByTestId('demo-play')).toContainText('Play now with bots.');
+    await expect(page.getByTestId('demo-as-guest')).toContainText('Join as a guest');
+    await expect(page.getByTestId('demo-as-guest')).toContainText('A bot invites you and hosts.');
+});
+
+test('An invite offers only a practice round, in a new tab, so the invite stays open', async ({ page, context }) => {
+    await page.goto('/?game=abcdefg');
+    await expect(page.getByTestId('demo-play')).toHaveCount(0);
+    const [practice] = await Promise.all([context.waitForEvent('page'), page.getByTestId('practice-round').click()]);
+    // The new tab starts a guest demo; this tab still shows the invite.
+    await expect(practice.getByTestId('demo-lobby-note')).toContainText('you are a guest', { timeout: 15000 });
+    await expect(page.getByTestId('invite-detected')).toBeVisible();
 });
 
 test('Server clamps overly long player names (even if client validation is bypassed)', async ({ page }) => {
@@ -614,7 +626,7 @@ test('The table hint does not mislead non-active players', async ({ page }) => {
     const guest = await page.context().newPage();
     await guest.goto(`/?game=${gameId}`);
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
-    await guest.click('button:has-text("Join")');
+    await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 
     await page.fill('#gift-description', 'Host gift');
@@ -641,7 +653,7 @@ test('Mobile drawer uses tabs (Players vs Log) to reduce chrome', async ({ page 
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
 
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
@@ -664,7 +676,7 @@ test('No horizontal scroll on 320px wide screens (gift grid fits)', async ({ pag
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Tiny');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
 
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
@@ -692,7 +704,7 @@ test('Opened gift owner label truncates long names on mobile', async ({ page }) 
     await guest.setViewportSize({ width: 320, height: 700 });
     await guest.goto(`/?game=${gameId}`);
     await guest.fill(PLAYER_NAME_INPUT, longGuestName);
-    await guest.click('button:has-text("Join")');
+    await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
     await expect(guest.getByText('Game Lobby', { exact: true })).toBeVisible();
 
     await page.fill('#gift-description', 'Host gift');
@@ -717,7 +729,7 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
 
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
@@ -734,7 +746,7 @@ test('Mobile game header leave button keeps visible text label', async ({ page }
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
 
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Leave game' })).toContainText('Leave');
@@ -744,7 +756,7 @@ test('Confetti bursts never make the phone page scroll sideways', async ({ page 
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
     // Demo bots unwrap every couple of seconds, each firing a confetti burst. Sample while they play.
@@ -786,7 +798,7 @@ test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, gam
 
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(3000); // a few bot moves
     // Settled layout, not a frame mid-animation (a gift popping open can overshoot for an instant).

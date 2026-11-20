@@ -647,7 +647,7 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
     } else if (gift) {
         title = `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
         lines.push(gift.ownerId === playerId ? "You have it." : `${nameOf(gift.ownerId)} has it.`);
-        lines.push(gift.stealsLeft <= 0 ? "Locked: nobody can steal it now." : `Can be stolen ${gift.stealsLeft} more time${gift.stealsLeft === 1 ? "" : "s"}.`);
+        lines.push(gift.stealsLeft <= 0 ? "Locked: nobody can steal it now." : `Players can steal it ${gift.stealsLeft} more time${gift.stealsLeft === 1 ? "" : "s"}.`);
         if (isMyTurn && gift.ownerId !== playerId) {
             const check = stealCheck(gift);
             lines.push(check.can ? "Click it to steal it." : check.why);

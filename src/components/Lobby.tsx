@@ -366,7 +366,7 @@ export const Lobby = () => {
                                 <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                                     {canManage
                                         ? "Demo mode is active. Bots will take turns automatically."
-                                        : "Demo: you're a guest, and a bot is the host. Add your gift; the host starts once everyone's in."}
+                                        : "Demo: you are a guest, and a bot is the host. Add your gift. The host starts the game when all players are here."}
                                 </p>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (

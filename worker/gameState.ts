@@ -752,7 +752,7 @@ export class GameState extends DurableObject<Env> {
         this.demoArrivals = later;
         this.demoStartAnnounced = false;
         const hostName = this.game.players.get(hostId)?.name ?? "The host";
-        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift; ${hostName} starts once everyone's in.`, hostId);
+        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift. ${hostName} starts the game when all players are here.`, hostId);
     }
 
     /** One beat of a guest demo's lobby: the next bot arrives, or the bot host gets the game going. */
@@ -1016,7 +1016,7 @@ export class GameState extends DurableObject<Env> {
                     // Pages from before protocol numbers were sent speak protocol 1.
                     const protocol = typeof action.protocol === "number" ? action.protocol : 1;
                     if (protocol < MIN_CLIENT_PROTOCOL) {
-                        throw new GameError("UPDATE_REQUIRED", "This game has a new version. Reloading the page…");
+                        throw new GameError("UPDATE_REQUIRED", "This game has a new version. The page reloads now.");
                     }
                     if (action.intent === "join" && this.game.players.size === 0) {
                         // A typo'd code would otherwise quietly create an empty game with you as its host.

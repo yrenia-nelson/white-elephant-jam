@@ -8,7 +8,7 @@ const BOARD_TITLE = 'h2:has-text("White Elephant")';
 async function startDemo(page: import('@playwright/test').Page) {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
     await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
 }
 

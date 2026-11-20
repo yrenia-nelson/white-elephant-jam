@@ -22,7 +22,7 @@ async function openLobby(browser: Browser, names: string[], opts: { fakeHostCloc
         if (i === 0 && opts.fakeHostClock) await page.clock.install();
         await page.goto(i === 0 ? '/' : `/?game=${gameId}`);
         await page.fill(PLAYER_NAME_INPUT, name);
-        await page.click(i === 0 ? 'button:has-text("Create New Game")' : 'button:has-text("Join")');
+        await page.click(i === 0 ? 'button:has-text("Create New Game")' : 'button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(page.locator(LOBBY_TITLE)).toBeVisible();
         if (i === 0) gameId = (page.url().match(/game=([^&]+)/) || [])[1] ?? '';
     }
@@ -188,7 +188,7 @@ test.describe('Drop-out recovery', () => {
             await expect(t.pages[0].getByText('Bob stepped away.').first()).toBeVisible();
             await bob.goto(t.pages[0].url());
             await bob.fill('input[placeholder="e.g. Jolly Nick"]', 'Bob');
-            await bob.click('button:has-text("Join")');
+            await bob.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
             await expect(bob.locator(BOARD_TITLE)).toBeVisible();
             await expect(t.pages[0].getByText('Bob is back and playing again.').first()).toBeVisible();
         } finally {
@@ -223,7 +223,7 @@ test.describe('Drop-out recovery', () => {
         await page.goto('/');
         await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Tim');
         await page.fill('input[placeholder="Game ID or invite link"]', 'nope' + Math.floor(Math.random() * 900 + 100));
-        await page.click('button:has-text("Join")');
+        await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(page.getByText(/no game with that code/)).toBeVisible();
         await expect(page.locator('h2:has-text("Game Lobby")')).toHaveCount(0);
     });

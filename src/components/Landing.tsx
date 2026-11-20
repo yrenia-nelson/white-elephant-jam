@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { FloatingDecor } from './fx';
 import { HowItWorksButton } from './HowItWorks';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Gift, Plus, ChevronRight, Sparkles } from 'lucide-react';
+import { Gift, Plus, ChevronRight, Play, Mail } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
 
 function parseGameId(raw: string): string {
@@ -125,6 +125,17 @@ export const Landing = () => {
         const normalizedName = sanitizePlayerName(name) || "Defacto";
         await startDemoGame(normalizedName, as);
     };
+
+    // "Try a practice round first" (from an invite) opens /?practice=guest in a new tab.
+    const practiceStarted = useRef(false);
+    useEffect(() => {
+        const practice = new URLSearchParams(window.location.search).get('practice');
+        if (practiceStarted.current || (practice !== 'guest' && practice !== 'play')) return;
+        practiceStarted.current = true;
+        window.history.replaceState(null, '', window.location.pathname);
+        void startDemoGame(sanitizePlayerName(localStorage.getItem('white_elephant_name') || '') || "Defacto", practice === 'guest' ? 'guest' : 'host');
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+    }, []);
 
     const connectRef = useRef(connect);
     useEffect(() => {
@@ -281,27 +292,49 @@ export const Landing = () => {
                                 {isConnecting ? "Connecting..." : "Create New Game Instead"}
                             </button>
                         )}
-                        <button
-                            onClick={() => handleDemo("host")}
-                            disabled={isConnecting}
-                            className="btn-secondary w-full"
-                        >
-                            <Sparkles className="w-5 h-5" />
-                            {isConnecting ? "Connecting..." : "Start Demo Mode"}
-                        </button>
-                        <p className="text-xs text-gray-500 leading-relaxed px-1">
-                            Demo starts instantly with bot players so you can preview a full round. No name needed.{" "}
-                            <button
-                                type="button"
-                                data-testid="demo-as-guest"
-                                onClick={() => handleDemo("guest")}
-                                disabled={isConnecting}
-                                className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
-                            >
-                                Or try it as a guest
-                            </button>
-                            : a bot hosts, you add a gift and play.
-                        </p>
+                        {inviteDetected ? (
+                            // Invited: only a practice round, in a new tab, so this invite stays open.
+                            <p className="text-xs text-gray-500 text-center px-1">
+                                <a
+                                    data-testid="practice-round"
+                                    href="/?practice=guest"
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="font-bold text-festive-red underline underline-offset-2"
+                                >
+                                    Try a practice round first
+                                </a>
+                                {" "}(it opens in a new tab).
+                            </p>
+                        ) : (
+                            <section aria-labelledby="try-it" className="space-y-2">
+                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">Try it first</h3>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {([
+                                        { as: "host", testId: "demo-play", icon: Play, title: "Play a round", lines: ["Play now with bots.", "Unwrap, steal, and shake gifts."] },
+                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", lines: ["A bot invites you and hosts.", "Add a gift. Then play."] },
+                                    ] as const).map(d => (
+                                        <button
+                                            key={d.as}
+                                            type="button"
+                                            data-testid={d.testId}
+                                            onClick={() => handleDemo(d.as)}
+                                            disabled={isConnecting}
+                                            className="text-left rounded-2xl border border-gray-200 bg-white/70 hover:border-festive-gold hover:bg-white px-3 py-2.5 transition-colors disabled:opacity-50"
+                                        >
+                                            <span className="flex items-center gap-1.5 font-bold text-gray-800 text-sm">
+                                                <d.icon className="w-4 h-4 text-festive-red shrink-0" aria-hidden />
+                                                {d.title}
+                                            </span>
+                                            <ul className="mt-1 space-y-0.5 text-xs text-gray-500 leading-snug list-disc pl-4">
+                                                {d.lines.map(l => <li key={l}>{l}</li>)}
+                                            </ul>
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-gray-400 px-1">You do not have to type a name.</p>
+                            </section>
+                        )}
 
                         <div className="relative py-4">
                             <div className="absolute inset-0 flex items-center">

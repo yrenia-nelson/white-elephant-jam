@@ -10,7 +10,7 @@ test('demo as a guest: a bot hosts, you add your gift, the host starts, you play
     await page.goto('/');
     await page.getByTestId('demo-as-guest').click();
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
-    await expect(page.getByTestId('demo-lobby-note')).toContainText("you're a guest");
+    await expect(page.getByTestId('demo-lobby-note')).toContainText('you are a guest');
     // The guest's lobby: no host tools; bots arriving with their gifts.
     await expect(page.getByTestId('start-game')).toBeDisabled(); // guests see it, but only the host starts
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);

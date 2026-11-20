@@ -41,7 +41,7 @@ async function createMultiplayerGame(browser: Browser, playerNames: string[]): P
 
         await page.goto(`/?game=${gameId}`);
         await page.fill(PLAYER_NAME_INPUT, playerNames[i]);
-        await page.click('button:has-text("Join")');
+        await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(page.locator(LOBBY_TITLE)).toBeVisible();
     }
 
@@ -242,7 +242,7 @@ test.describe('White Elephant Game Flow', () => {
             const secondPage = await context.newPage();
             await secondPage.goto(`/?game=${gameId}`);
             await secondPage.fill(PLAYER_NAME_INPUT, 'Traveler');
-            await secondPage.click('button:has-text("Join")');
+            await secondPage.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
             await expect(secondPage.locator(LOBBY_TITLE)).toBeVisible();
             await expect(secondPage.locator('text=Traveler (You)')).toBeVisible();
 
@@ -271,13 +271,13 @@ test.describe('White Elephant Game Flow', () => {
 
             await duplicatePage.goto(`/?game=${gameId}`);
             await duplicatePage.fill(PLAYER_NAME_INPUT, 'Maker');
-            await duplicatePage.click('button:has-text("Join")');
+            await duplicatePage.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
 
             await expect(duplicatePage.getByText('already uses that name')).toBeVisible();
             await expect(duplicatePage.locator(LOBBY_TITLE)).not.toBeVisible();
 
             await duplicatePage.fill(PLAYER_NAME_INPUT, 'Guest');
-            await duplicatePage.click('button:has-text("Join")');
+            await duplicatePage.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
             await expect(duplicatePage.locator(LOBBY_TITLE)).toBeVisible();
 
             await expect(hostPage.locator('text=Maker (You)')).toBeVisible();
@@ -309,7 +309,7 @@ test.describe('White Elephant Game Flow', () => {
             await guestPage.goto(`/?game=${gameId}`);
             await expect(guestPage.locator(PLAYER_NAME_INPUT)).toBeVisible();
             await guestPage.fill(PLAYER_NAME_INPUT, 'Guest');
-            await guestPage.click('button:has-text("Join")');
+            await guestPage.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
             await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
 
             await expect(hostPage.locator('text=Maker (You)')).toBeVisible();
@@ -615,7 +615,7 @@ test.describe('White Elephant Game Flow', () => {
 
             await guestPage.goto(`/?game=${gameId}`);
             await guestPage.fill(PLAYER_NAME_INPUT, 'Late Guest');
-            await guestPage.click('button:has-text("Join")');
+            await guestPage.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
             await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
 
             await expectGiftProgress(pages, 1, 2);

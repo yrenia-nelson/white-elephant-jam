@@ -21,7 +21,7 @@ test('the rules can be opened on the landing page and during the game', async ({
     await page.goto('/');
     await expectRules(page);
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
     await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
     await expectRules(page);
 });
@@ -58,7 +58,7 @@ test('host adds someone by name and their link drops them straight into the lobb
         const other = await otherCtx.newPage();
         await other.goto(host.url());
         await other.fill(PLAYER_NAME_INPUT, 'Nana');
-        await other.click('button:has-text("Join")');
+        await other.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(other.getByText(/saved that name/)).toBeVisible();
 
         const nanaCtx = await browser.newContext();
@@ -85,7 +85,7 @@ test('gift details set by the host show up for guests, in the rules, and on the 
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
         await guest.goto(host.url());
         await guest.fill(PLAYER_NAME_INPUT, 'Guest');
-        await guest.click('button:has-text("Join")');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
 
         await host.getByTestId('details-budget').fill('$25');
@@ -126,7 +126,7 @@ test('two hosts edit gift details live: no save button, and each sees who is typ
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
         await co.goto(host.url());
         await co.fill(PLAYER_NAME_INPUT, 'Cohost');
-        await co.click('button:has-text("Join")');
+        await co.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(co.locator(LOBBY_TITLE)).toBeVisible();
         await host.getByTestId('player-menu').first().click();
         await host.getByTestId('toggle-coadmin').click();
@@ -163,7 +163,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
         await guest.goto(host.url());
         await guest.fill(PLAYER_NAME_INPUT, 'Sam');
-        await guest.click('button:has-text("Join")');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
 
         // Our guess shows up as you type...
@@ -223,7 +223,7 @@ test('the giver wraps their gift; others see its size and shape on the pile and 
         const guest = await guestCtx.newPage();
         await guest.goto(host.url());
         await guest.fill(PLAYER_NAME_INPUT, 'Sam');
-        await guest.click('button:has-text("Join")');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
 
         // Our guess follows the description: socks come in a small, soft lump.

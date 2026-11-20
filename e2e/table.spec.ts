@@ -20,7 +20,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, gift] of [[a, 'fuzzy socks'], [b, 'a candle']] as const) {
             await p.fill(GIFT_INPUT, gift);
@@ -63,7 +63,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
 test('the demo needs no name, and dragging the table looks around without selecting anything', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 900 });
     await page.goto('/');
-    await page.click('button:has-text("Start Demo Mode")'); // no name needed
+    await page.getByTestId('demo-play').click(); // no name needed
     const canvas = page.getByTestId('table-canvas');
     await expect(canvas).toBeVisible();
     await canvas.scrollIntoViewIfNeeded();
@@ -96,7 +96,7 @@ test('grab a wrapped gift and wiggle it to shake it', async ({ browser }) => {
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -145,7 +145,7 @@ test('everyone sees where others point, and a gift someone picks up swings on th
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -196,7 +196,7 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -238,7 +238,7 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -294,7 +294,7 @@ test('hovering with a mouse shows what is known about a gift', async ({ browser 
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -356,7 +356,7 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -388,7 +388,7 @@ test('demo bots think out loud before they move', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
-    await page.click('button:has-text("Start Demo Mode")');
+    await page.getByTestId('demo-play').click();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     // A bubble over a bot's name ("Hmm…", "Ooh, that…", "Sorry, …!"), and its pointer on the gift.
     const thought = page.getByTestId('bot-thought');
@@ -419,7 +419,7 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
@@ -452,7 +452,7 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await b.goto(a.url());
         await b.fill(PLAYER_NAME_INPUT, 'Sam');
-        await b.click('button:has-text("Join")');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         for (const [p, g] of [[a, 'a tall bottle of wine'], [b, 'a board game']] as const) {
             await p.fill(GIFT_INPUT, g);

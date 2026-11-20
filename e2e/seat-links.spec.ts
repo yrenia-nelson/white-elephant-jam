@@ -18,7 +18,7 @@ async function lobbyWith(browser: Browser, names: string[]) {
         pages.push(page);
         await page.goto(i === 0 ? '/' : `/?game=${gameId}`);
         await page.fill(PLAYER_NAME_INPUT, name);
-        await page.click(i === 0 ? 'button:has-text("Create New Game")' : 'button:has-text("Join")');
+        await page.click(i === 0 ? 'button:has-text("Create New Game")' : 'button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(page.locator(LOBBY_TITLE)).toBeVisible();
         if (i === 0) gameId = (page.url().match(/game=([^&]+)/) || [])[1] ?? '';
     }
