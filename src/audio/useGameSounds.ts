@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { GameState } from '../../shared/protocol';
-import type { GiftMoment } from '../components/useGiftMoments';
+import type { GiftMomentInfo } from '../components/useGiftMoments';
 import * as sfx from './sfx';
 import { REVEAL_POP_MS } from '../components/giftLook';
 
@@ -8,28 +8,35 @@ import { REVEAL_POP_MS } from '../components/giftLook';
 export function useGameSounds(
     gameState: GameState | null,
     playerId: string | null,
-    moments: Map<string, { kind: GiftMoment; key: number }>,
+    moments: Map<string, GiftMomentInfo>,
 ) {
     // Unwrap / steal: each moment plays once, even though the map is re-created as it changes.
     const played = useRef(new Set<number>());
     const lastUnwrapAt = useRef(0);
     useEffect(() => {
-        let stolen = false;
+        let stolen: GiftMomentInfo | null = null;
         let unwrapped = false;
         for (const m of moments.values()) {
             if (played.current.has(m.key)) continue;
             played.current.add(m.key);
-            if (m.kind === 'stolen') stolen = true;
+            if (m.kind === 'stolen') stolen = m;
             else unwrapped = true;
         }
-        if (stolen) sfx.steal();
-        else if (unwrapped) {
-            // Matches the reveal: the box rattles, then the paper rips as the lid pops.
+        if (stolen) {
+            // A swap at the very end moves two gifts: one sound, and it's the swap's (below).
+            if (gameState?.status !== 'ENDED') {
+                sfx.steal();
+                if (stolen.from === playerId) sfx.robbed();
+                else if (stolen.to === playerId) sfx.gotIt();
+            }
+        } else if (unwrapped) {
+            // Matches the reveal: the box rattles, then the paper rips and the lid pops as it opens.
             sfx.rattle();
             lastUnwrapAt.current = Date.now();
-            window.setTimeout(sfx.unwrap, REVEAL_POP_MS);
+            window.setTimeout(sfx.unwrap, REVEAL_POP_MS - 500);
         }
-    }, [moments]);
+        // (Each moment plays once, whatever else re-runs this.)
+    }, [moments, playerId, gameState?.status]);
 
     // Your turn starts.
     const isMyTurn = !!gameState && !!playerId && gameState.activePlayerId === playerId && gameState.status !== 'ENDED';

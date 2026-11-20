@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 // The table (3D): the pile in the middle, everyone around it, opened gifts in front of their holders.
 
@@ -394,4 +395,46 @@ test('demo bots think out loud before they move', async ({ page }) => {
     await expect(page.locator('[data-testid="remote-cursor"]')).not.toHaveCount(0);
     await page.screenshot({ path: 'test-results/bot-thinking.png' });
     expect(bot).toBeTruthy();
+});
+
+test('unwrapping and stealing make their sounds (and the one robbed hears it)', async ({ browser }) => {
+    test.setTimeout(60000);
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        for (const p of [a, b]) {
+            await p.addInitScript(() => {
+                const w = window as unknown as { heard: string[] };
+                w.heard = [];
+                window.addEventListener('sfx', e => w.heard.push((e as CustomEvent<string>).detail));
+            });
+        }
+        const heard = (p: Page) => p.evaluate(() => (window as unknown as { heard: string[] }).heard);
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
+        const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
+
+        await unwrapFromTable(first);
+        for (const p of [first, second]) await expect.poll(() => heard(p), { timeout: 8000 }).toEqual(expect.arrayContaining(['rattle', 'unwrap']));
+
+        await expect.poll(() => myTurn(second), { timeout: 10000 }).toBe(true);
+        await expect.poll(() => tryStealFromTable(second), { timeout: 10000 }).toBe(true);
+        await expect.poll(() => heard(second), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'gotIt']));
+        await expect.poll(() => heard(first), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'robbed']));
+        expect(await heard(second)).not.toContain('robbed');
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
 });

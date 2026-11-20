@@ -65,15 +65,29 @@ function audio(): AudioContext | null {
     return ctx.state === 'running' ? ctx : null;
 }
 
-// Unlock audio on the first interaction so the first game sound isn't lost.
+/** Each sound announces itself as it plays (window "sfx" event): tests listen, and captions could. */
+function played(name: string) {
+    try { window.dispatchEvent(new CustomEvent('sfx', { detail: name })); } catch { /* no window */ }
+}
+
+// Browsers only let sound start from inside a tap, click or key press, and which events count differs:
+// on phones (Safari above all) a finger going down doesn't, lifting it does. So try on all of them, and
+// keep trying until sound really runs (and again after the phone pauses it: another app, a call).
 if (typeof window !== 'undefined') {
     const unlock = () => {
-        if (!muted) audio();
-        window.removeEventListener('pointerdown', unlock);
-        window.removeEventListener('keydown', unlock);
+        if (muted || ctx?.state === 'running') return;
+        audio();
+        // Safari also wants a sound started inside the gesture: a silent blip does it.
+        if (ctx && master) {
+            const src = ctx.createBufferSource();
+            src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+            src.connect(master);
+            src.start();
+        }
     };
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const) {
+        window.addEventListener(type, unlock, { capture: true, passive: true });
+    }
 }
 
 type ToneOptions = {
@@ -124,27 +138,91 @@ function noise(ac: AudioContext, { start = 0, duration, from, to, volume = 0.4, 
 
 const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G4 = 392, B4 = 493.88, D5 = 587.33;
 
-/** Paper rip + sparkly arpeggio. */
+/**
+ * Paper tearing: crackly noise that stutters like real paper (bursts and gaps), sweeping as the rip
+ * runs across the box.
+ */
+function tear(ac: AudioContext, { start = 0, duration, from, to, volume }: { start?: number; duration: number; from: number; to: number; volume: number }) {
+    const t0 = ac.currentTime + start;
+    const length = Math.max(1, Math.floor(ac.sampleRate * duration));
+    const buffer = ac.createBuffer(1, length, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    let amp = 1, left = 0;
+    for (let i = 0; i < length; i++) {
+        if (left-- <= 0) {
+            // Each grain 4-18 ms: mostly loud, sometimes a near-gap (the paper catching).
+            left = Math.floor(ac.sampleRate * (0.004 + Math.random() * 0.014));
+            amp = Math.random() < 0.25 ? 0.15 : 0.6 + Math.random() * 0.4;
+        }
+        data[i] = (Math.random() * 2 - 1) * amp;
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buffer;
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 700;
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(from, t0);
+    bp.frequency.exponentialRampToValueAtTime(to, t0 + duration);
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.015);
+    gain.gain.setValueAtTime(volume, t0 + duration * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    src.connect(hp).connect(bp).connect(gain).connect(master!);
+    src.start(t0);
+    src.stop(t0 + duration + 0.05);
+}
+
+/** Ripping the paper off (two pulls), the lid popping, then a bright "ta-da". */
 export function unwrap() {
     const ac = audio();
     if (!ac) return;
-    noise(ac, { duration: 0.22, from: 2500, to: 900, volume: 0.35, q: 0.7 });
-    [C5, E5, G5, C6, E6].forEach((f, i) => tone(ac, { freq: f, start: 0.12 + i * 0.06, duration: 0.35, type: 'triangle', volume: 0.32 }));
+    played('unwrap');
+    tear(ac, { duration: 0.18, from: 1800, to: 3600, volume: 0.55 });
+    tear(ac, { start: 0.2, duration: 0.32, from: 2600, to: 5200, volume: 0.65 });
+    tone(ac, { freq: 220, endFreq: 520, start: 0.5, duration: 0.09, volume: 0.45 }); // pop!
+    [C5, E5, G5, C6, E6].forEach((f, i) => {
+        tone(ac, { freq: f, start: 0.58 + i * 0.065, duration: 0.45, type: 'triangle', volume: 0.36 });
+        tone(ac, { freq: f * 2, start: 0.58 + i * 0.065, duration: 0.2, type: 'sine', volume: 0.08 }); // sparkle
+    });
 }
 
-/** Whoosh, then a cheeky descending "boing". */
+/** Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". */
 export function steal() {
     const ac = audio();
     if (!ac) return;
-    noise(ac, { duration: 0.28, from: 300, to: 3000, volume: 0.3, q: 1.5 });
-    tone(ac, { freq: 600, endFreq: 140, start: 0.2, duration: 0.35, type: 'square', volume: 0.12 });
-    tone(ac, { freq: 300, endFreq: 70, start: 0.2, duration: 0.35, type: 'sine', volume: 0.3 });
+    played('steal');
+    [0, 0.13].forEach((start, i) => tone(ac, { freq: i ? 247 : 220, start, duration: 0.09, type: 'triangle', volume: 0.35 })); // pizzicato steps
+    noise(ac, { start: 0.28, duration: 0.2, from: 400, to: 5000, volume: 0.5, q: 1.2 }); // swipe
+    tone(ac, { freq: 900, endFreq: 1500, start: 0.3, duration: 0.12, type: 'square', volume: 0.08 });
+    [E5, C5].forEach((f, i) => tone(ac, { freq: f, endFreq: f * 0.97, start: 0.52 + i * 0.14, duration: 0.13, type: 'square', volume: 0.13 })); // hee-hee
+}
+
+/** Your gift was just stolen: a sad little "wah-wah-waaah". */
+export function robbed() {
+    const ac = audio();
+    if (!ac) return;
+    played('robbed');
+    [[392, 370], [370, 349], [349, 262]].forEach(([f, to], i) =>
+        tone(ac, { freq: f, endFreq: to, start: 0.75 + i * 0.32, duration: i === 2 ? 0.7 : 0.3, type: 'sawtooth', volume: 0.12 }));
+}
+
+/** You stole one: a sly triumphant flourish after the snatch. */
+export function gotIt() {
+    const ac = audio();
+    if (!ac) return;
+    played('gotIt');
+    [G4, C5, G5].forEach((f, i) => tone(ac, { freq: f, start: 0.8 + i * 0.08, duration: 0.3, type: 'triangle', volume: 0.3 }));
 }
 
 /** Two quick swoops: gifts trading places. */
 export function swap() {
     const ac = audio();
     if (!ac) return;
+    played('swap');
     tone(ac, { freq: 350, endFreq: 900, duration: 0.18, type: 'triangle', volume: 0.3 });
     tone(ac, { freq: 900, endFreq: 350, start: 0.18, duration: 0.18, type: 'triangle', volume: 0.3 });
     tone(ac, { freq: G5, start: 0.4, duration: 0.4, type: 'sine', volume: 0.25 });
@@ -154,6 +232,7 @@ export function swap() {
 export function yourTurn() {
     const ac = audio();
     if (!ac) return;
+    played('yourTurn');
     [G5, C6].forEach((f, i) => {
         tone(ac, { freq: f, start: i * 0.13, duration: 0.6, type: 'sine', volume: 0.35 });
         tone(ac, { freq: f * 2.01, start: i * 0.13, duration: 0.3, type: 'sine', volume: 0.08 });
@@ -164,6 +243,7 @@ export function yourTurn() {
 export function pop() {
     const ac = audio();
     if (!ac) return;
+    played('pop');
     tone(ac, { freq: 420, endFreq: 900, duration: 0.09, type: 'sine', volume: 0.3 });
 }
 
@@ -171,6 +251,7 @@ export function pop() {
 export function rattle() {
     const ac = audio();
     if (!ac) return;
+    played('rattle');
     [0, 0.14, 0.26, 0.42, 0.52, 0.68].forEach((start, i) =>
         noise(ac, { start, duration: 0.07, from: 900 + i * 120, to: 600, volume: 0.22, q: 3 }));
 }
@@ -179,6 +260,7 @@ export function rattle() {
 export function tick() {
     const ac = audio();
     if (!ac) return;
+    played('tick');
     tone(ac, { freq: 1800, duration: 0.05, type: 'square', volume: 0.06 });
 }
 
@@ -186,6 +268,7 @@ export function tick() {
 export function chime() {
     const ac = audio();
     if (!ac) return;
+    played('chime');
     tone(ac, { freq: E5, duration: 0.25, type: 'triangle', volume: 0.25 });
     tone(ac, { freq: G5, start: 0.08, duration: 0.3, type: 'triangle', volume: 0.25 });
 }
@@ -194,6 +277,7 @@ export function chime() {
 export function fanfare() {
     const ac = audio();
     if (!ac) return;
+    played('fanfare');
     const notes: Array<[number, number, number]> = [
         [G4, 0, 0.18], [B4, 0.16, 0.18], [D5, 0.32, 0.18], [G5, 0.48, 0.7],
         [D5, 0.48, 0.7], [B4, 0.48, 0.7],
@@ -215,6 +299,7 @@ let impactWindow = 0;
 export function pickUp(shape: Shape) {
     const ac = audio();
     if (!ac) return;
+    played('pickUp');
     noise(ac, { duration: 0.14, from: 380, to: 1100, volume: 0.1, q: 0.8 });
     if (shape === 'bag') [0.02, 0.07, 0.11].forEach(start => noise(ac, { start, duration: 0.035, from: 4200, to: 3200, volume: 0.07, q: 2 }));
 }
@@ -226,6 +311,7 @@ export function pickUp(shape: Shape) {
 export function impact(shape: Shape, size: number, speed: number, soft = false) {
     const ac = audio();
     if (!ac) return;
+    played('impact');
     // A tumbling pile is lots of little hits: a few is texture, dozens is noise.
     const now = ac.currentTime;
     if (now - impactWindow > 1) { impactWindow = now; impactsThisSecond = 0; }
@@ -247,7 +333,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
             tone(ac, { freq: 120 * low, endFreq: 90 * low, duration: 0.08, volume: 0.16 * v });
             break;
         default: // box, lumpy: a cardboard thump (lumpy is softer)
-            tone(ac, { freq: (shape === 'lumpy' ? 120 : 150) * low, endFreq: 85 * low, duration: soft ? 0.09 : 0.13, volume: (shape === 'lumpy' ? 0.26 : 0.4) * v });
+            tone(ac, { freq: (shape === 'lumpy' ? 120 : 150) * low, endFreq: 85 * low, duration: soft ? 0.09 : 0.13, volume: (shape === 'lumpy' ? 0.22 : 0.32) * v });
             noise(ac, { duration: 0.06, from: soft ? 260 : 420, to: 160, volume: 0.2 * v, q: 0.9 });
     }
 }
@@ -256,6 +342,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
 export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape) {
     const ac = audio();
     if (!ac) return;
+    played('shakeInside');
     if (shape === 'bag') {
         // Tissue paper, a card sliding, then whatever's underneath.
         [0, 0.08, 0.15, 0.24].forEach((start, i) => noise(ac, { start, duration: 0.05, from: 4800 - i * 300, to: 3000, volume: 0.1, q: 1.4 }));
