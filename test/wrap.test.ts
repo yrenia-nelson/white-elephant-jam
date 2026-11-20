@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { GameLogic } from '../worker/gameLogic';
 import { AiBudget } from '../worker/aiBudget';
-import { guessWrap, parseAiWrap, sanitizeWrap, shakeLine } from '../shared/wrap';
+import { guessWrap, parseAiWrap, sanitizeWrap, shakeLine, weightOfShakeLine } from '../shared/wrap';
 
 describe('gift wrapping (rules)', () => {
     it('guesses a wrapping from the description, and only accepts real values from players', () => {
@@ -107,5 +107,14 @@ describe('gift wrapping (server)', () => {
             await state.storage.put('usage', { day: '2000-01-01', used: limit + 5 });
         });
         expect(await stub.take()).toBe(true);
+    });
+
+    it('tells which weight a shake line describes (for the shaker\'s own sound)', () => {
+        for (const w of ['light', 'medium', 'heavy'] as const) {
+            for (const shape of ['box', 'bag'] as const) {
+                expect(weightOfShakeLine(shakeLine(w, 'some-gift-id', shape))).toBe(w);
+            }
+        }
+        expect(weightOfShakeLine('Something else entirely.')).toBeUndefined();
     });
 });

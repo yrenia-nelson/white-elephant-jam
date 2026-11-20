@@ -35,6 +35,8 @@ export type Handlers = {
     onView?: (moved: boolean) => void;
     /** What your pointer is doing, for the other players to see (world coordinates). */
     onPresence?: (msg: PresenceMsg) => void;
+    /** A wrapped gift hit something hard enough to hear (soft: it landed on the rug). */
+    onImpact?: (e: { giftId: string; shape: WrapShape; k: number; speed: number; soft: boolean }) => void;
 };
 export type PresenceMsg = { kind: PresenceKind; pointer: 'mouse' | 'touch'; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] };
 
@@ -241,6 +243,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     world.defaultContactMaterial.restitution = 0.12;
     const GIFT_GROUP = 1, STATIC_GROUP = 4;
     let tableBodies: CANNON.Body[] = [];
+    let floorBody: CANNON.Body | null = null;
+    // Sounds: each gift is heard at most every ~90 ms (a jittery contact isn't a drum roll).
+    const lastImpactAt = new Map<string, number>();
+    const heard = (giftId: string, speed: number, soft: boolean) => {
+        const w = wrapped.get(giftId);
+        const now = performance.now();
+        if (!w || speed < 0.8 || now - (lastImpactAt.get(giftId) ?? 0) < 90) return;
+        lastImpactAt.set(giftId, now);
+        handlers.onImpact?.({ giftId, shape: w.shape, k: w.k, speed, soft });
+    };
     const buildTableBodies = (R: number) => {
         for (const b of tableBodies) world.removeBody(b);
         // The octagonal top as two squares turned 45° to each other (their overlap is the octagon):
@@ -255,6 +267,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
         floor.position.set(0, FLOOR, 0);
         tableBodies = [top, floor];
+        floorBody = floor;
         for (const b of tableBodies) world.addBody(b);
     };
 
@@ -338,8 +351,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (rest) body.sleep();
         bodyIds.set(body, g.id);
         // Whatever a gift you're moving knocks into is yours to move too (until it settles).
-        body.addEventListener('collide', (e: { body: CANNON.Body }) => {
+        body.addEventListener('collide', (e: { body: CANNON.Body; contact: CANNON.ContactEquation }) => {
             const other = bodyIds.get(e.body);
+            // Heard once per pair of gifts (each gift gets this event), and against the table or rug.
+            if (!other || g.id < other) heard(g.id, Math.abs(e.contact.getImpactVelocityAlongNormal()), e.body === floorBody);
             if (!other || mine.has(other) || remoteOwned.has(other)) return;
             if (mine.has(g.id)) mine.add(other);
             else {
@@ -627,7 +642,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // its final place. Other screens don't simulate them meanwhile: they follow what you send.
     // ---------------------------------------------------------------------------------------------
     const mine = new Set<string>();
-    const remoteOwned = new Map<string, { playerId: string; p: CANNON.Vec3; q: CANNON.Quaternion; at: number }>();
+    const remoteOwned = new Map<string, { playerId: string; p: CANNON.Vec3; q: CANNON.Quaternion; at: number; vy?: number }>();
     const restPoses = new Map<string, GiftPose>();
     const bodyIds = new Map<CANNON.Body, string>();
     let lastPosesSent = 0;
@@ -955,8 +970,14 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const claim = (id: string) => (grab?.giftId === id ? null : holdForRemote(id, playerId));
             if (msg.kind === 'grab' && msg.giftId) claim(msg.giftId);
             for (const pose of msg.poses ?? []) {
+                const prevAt = remoteOwned.get(pose.id)?.at;
                 const r = claim(pose.id);
                 if (!r) continue;
+                // Their screen runs it, so it doesn't hit anything here: hear it land when it stops falling.
+                const dt = Math.max(0.02, (performance.now() - (prevAt ?? performance.now())) / 1000);
+                const vy = r.vy === undefined ? 0 : (pose.p[1] - r.p.y) / dt;
+                if ((r.vy ?? 0) < -1.5 && vy > -0.4) heard(pose.id, -(r.vy ?? 0) * 0.8, pose.p[1] < TABLE_TOP - 0.3);
+                r.vy = vy;
                 r.p.set(...pose.p);
                 r.q.set(...pose.q);
                 if (pose.rest) {

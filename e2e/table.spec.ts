@@ -279,3 +279,103 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('hovering with a mouse shows what is known about a gift', async ({ browser }) => {
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        const canvas = a.getByTestId('table-canvas');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await canvas.scrollIntoViewIfNeeded();
+        const box = (await canvas.boundingBox())!;
+        const card = a.getByTestId('hover-card');
+
+        // A wrapped gift: its wrapping, and a nudge to shake it (or a note that it's yours).
+        const target = a.getByTestId('table-wrapped-gift').nth(0);
+        const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        await a.mouse.move(box.x + gx, box.y + gy, { steps: 4 });
+        await expect(card).toBeVisible();
+        await expect(card).toContainText(/·/); // size · shape
+        await expect(card).toContainText(/shake it|You brought this one/);
+
+        // Shaken: the card remembers what you felt.
+        await target.dispatchEvent('click');
+        await a.getByTestId('table-shake').click();
+        await expect(a.getByTestId('table-feel')).not.toHaveText(/Shake/, { timeout: 5000 });
+        const line = await a.getByTestId('table-feel').textContent();
+        await a.mouse.move(box.x + 5, box.y + 5);
+        // (The shake made it hop: find where it landed.)
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        const [hx, hy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        await a.mouse.move(box.x + hx, box.y + hy, { steps: 4 });
+        await expect(card).toContainText(`You felt: ${line}`);
+
+        // Off the table: gone.
+        await a.mouse.move(box.x + box.width + 40, box.y + 10);
+        await expect(card).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('picking a gift up and setting it down make sounds', async ({ browser }) => {
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        // Count the sounds the page makes (every one is built from oscillators and noise buffers).
+        await a.addInitScript(() => {
+            const w = window as unknown as { sounds: number };
+            w.sounds = 0;
+            for (const m of ['createOscillator', 'createBufferSource'] as const) {
+                const orig = AudioContext.prototype[m];
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                (AudioContext.prototype as any)[m] = function (this: AudioContext) { w.sounds++; return (orig as any).call(this); };
+            }
+        });
+        const sounds = () => a.evaluate(() => (window as unknown as { sounds: number }).sounds);
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        const canvas = a.getByTestId('table-canvas');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await canvas.scrollIntoViewIfNeeded();
+        const box = (await canvas.boundingBox())!;
+        const target = a.getByTestId('table-wrapped-gift').first();
+        const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+
+        await a.mouse.move(box.x + gx, box.y + gy);
+        await a.mouse.down();
+        const before = await sounds();
+        await a.mouse.move(box.x + gx + 60, box.y + gy - 20, { steps: 6 }); // picked up
+        await expect.poll(sounds).toBeGreaterThan(before);
+        await a.waitForTimeout(600);
+        const held = await sounds();
+        await a.mouse.up(); // it drops onto the table
+        await expect.poll(sounds, { timeout: 5000 }).toBeGreaterThan(held);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

@@ -201,3 +201,78 @@ export function fanfare() {
     notes.forEach(([f, start, d]) => tone(ac, { freq: f, start, duration: d, type: 'triangle', volume: 0.28 }));
     noise(ac, { start: 0.48, duration: 0.6, from: 6000, to: 9000, volume: 0.12, q: 0.5 }); // cymbal shimmer
 }
+
+// -------------------------------------------------------------------------------------------------
+// Things on the table: picking up, setting down, knocking together, and what's inside when you shake.
+// Built from the gift's size and shape only (what everyone can see): a gift's weight stays secret, so
+// only the person shaking it hears its insides.
+// -------------------------------------------------------------------------------------------------
+type Shape = 'box' | 'flat' | 'tube' | 'bag' | 'lumpy';
+let impactsThisSecond = 0;
+let impactWindow = 0;
+
+/** Lifting a gift off the table: a soft whoosh (and the tissue in a bag rustles). */
+export function pickUp(shape: Shape) {
+    const ac = audio();
+    if (!ac) return;
+    noise(ac, { duration: 0.14, from: 380, to: 1100, volume: 0.1, q: 0.8 });
+    if (shape === 'bag') [0.02, 0.07, 0.11].forEach(start => noise(ac, { start, duration: 0.035, from: 4200, to: 3200, volume: 0.07, q: 2 }));
+}
+
+/**
+ * A gift hitting something: louder the harder it hits, lower the bigger it is, and it sounds like
+ * its wrapping (cardboard thump, hollow tube, crinkly bag, flat slap). On the rug it's muffled.
+ */
+export function impact(shape: Shape, size: number, speed: number, soft = false) {
+    const ac = audio();
+    if (!ac) return;
+    // A tumbling pile is lots of little hits: a few is texture, dozens is noise.
+    const now = ac.currentTime;
+    if (now - impactWindow > 1) { impactWindow = now; impactsThisSecond = 0; }
+    if (++impactsThisSecond > 14) return;
+    const v = Math.min(1, Math.max(0, (speed - 0.6) / 6)) ** 1.2 * (soft ? 0.45 : 1);
+    if (v < 0.02) return;
+    const low = 1 / Math.max(0.6, size); // bigger gifts sound lower
+    switch (shape) {
+        case 'tube':
+            tone(ac, { freq: 520 * low, endFreq: 470 * low, duration: 0.1, type: 'triangle', volume: 0.32 * v });
+            noise(ac, { duration: 0.03, from: 2400, to: 1800, volume: 0.12 * v, q: 5 });
+            break;
+        case 'flat':
+            noise(ac, { duration: 0.05, from: soft ? 600 : 1300, to: 500, volume: 0.32 * v, q: 0.7 });
+            tone(ac, { freq: 210 * low, endFreq: 160 * low, duration: 0.05, volume: 0.18 * v });
+            break;
+        case 'bag':
+            [0, 0.025, 0.06].forEach((start, i) => noise(ac, { start, duration: 0.03, from: 5200 - i * 600, to: 3000, volume: 0.13 * v, q: 1.6 }));
+            tone(ac, { freq: 120 * low, endFreq: 90 * low, duration: 0.08, volume: 0.16 * v });
+            break;
+        default: // box, lumpy: a cardboard thump (lumpy is softer)
+            tone(ac, { freq: (shape === 'lumpy' ? 120 : 150) * low, endFreq: 85 * low, duration: soft ? 0.09 : 0.13, volume: (shape === 'lumpy' ? 0.26 : 0.4) * v });
+            noise(ac, { duration: 0.06, from: soft ? 260 : 420, to: 160, volume: 0.2 * v, q: 0.9 });
+    }
+}
+
+/** What you hear inside a gift you shake (only you: it tells you what the weight does). */
+export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape) {
+    const ac = audio();
+    if (!ac) return;
+    if (shape === 'bag') {
+        // Tissue paper, a card sliding, then whatever's underneath.
+        [0, 0.08, 0.15, 0.24].forEach((start, i) => noise(ac, { start, duration: 0.05, from: 4800 - i * 300, to: 3000, volume: 0.1, q: 1.4 }));
+        if (weight !== 'light') tone(ac, { start: 0.3, freq: weight === 'heavy' ? 70 : 110, endFreq: 60, duration: 0.16, volume: weight === 'heavy' ? 0.4 : 0.22 });
+        return;
+    }
+    if (weight === 'light') {
+        // Something small skitters about.
+        [0, 0.1, 0.17, 0.29, 0.36].forEach((start, i) => noise(ac, { start, duration: 0.03, from: 2600 + i * 150, to: 1800, volume: 0.1, q: 4 }));
+    } else if (weight === 'heavy') {
+        // One solid shift, then a heavy thud against the side.
+        noise(ac, { duration: 0.18, from: 300, to: 120, volume: 0.22, q: 0.8 });
+        tone(ac, { start: 0.16, freq: 75, endFreq: 48, duration: 0.24, volume: 0.5 });
+    } else {
+        // Something slides and knocks.
+        noise(ac, { duration: 0.16, from: 900, to: 400, volume: 0.14, q: 1 });
+        tone(ac, { start: 0.14, freq: 140, endFreq: 95, duration: 0.11, volume: 0.3 });
+        tone(ac, { start: 0.32, freq: 130, endFreq: 90, duration: 0.09, volume: 0.18 });
+    }
+}

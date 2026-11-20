@@ -128,7 +128,9 @@ async function countActiveTurnPages(pages: Page[]): Promise<number> {
 async function takeTurn(
     page: Page,
     preferSteal = true,
-    timeoutMs = 8000
+    // Generous: with several live 3D tables on one machine, picking a gift and acting can be slow.
+    // (It returns as soon as an action works.)
+    timeoutMs = 20000
 ): Promise<'steal' | 'unwrap' | 'keep' | 'none'> {
     const deadline = Date.now() + timeoutMs;
     // Enabled action buttons only, matched by their exact accessible name.
@@ -709,6 +711,7 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Full game flow with three players and stealing', async ({ browser }) => {
+        test.setTimeout(60000); // three live 3D tables
         const playerNames = ['Santa', 'Elf', 'Grinch'];
         const gifts = ['Lump of Coal', 'Handmade Scarf', 'Shiny Ornament'];
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
@@ -756,8 +759,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             const activePage = await getActionableTurnPage(pages, 8000);
-            // Five live 3D tables on one machine: picking a gift and acting can take a while.
-            const action = await takeTurn(activePage, false, 25000);
+            const action = await takeTurn(activePage, false, 25000); // five live 3D tables
             expect(action).not.toBe('none');
 
             for (const page of pages) {

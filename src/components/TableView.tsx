@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Hand, Lock, MousePointer2 } from 'lucide-react';
 import type { GameState, Gift } from '../../shared/protocol';
-import { SHAPE_LABELS, SIZE_LABELS } from '../../shared/wrap';
+import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { giftEmoji, type GiftLook } from './giftLook';
@@ -10,6 +10,7 @@ import { BanditMask } from './BanditMask';
 import { layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import { useGame } from '../context/GameContext';
+import * as sfx from '../audio/sfx';
 
 export type StealCheck = { can: boolean; why: string };
 
@@ -43,6 +44,16 @@ type Overlay = {
  */
 export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    // A gift's shape, for its sounds (read from listeners that shouldn't re-subscribe on every update).
+    const shapeOf = useRef<(id: string) => NonNullable<Gift["wrap"]>["shape"]>(() => 'box');
+    useEffect(() => {
+        shapeOf.current = id => gameState.gifts.find(g => g.id === id)?.wrap?.shape ?? 'box';
+    }, [gameState.gifts]);
+    // Mouse hover: a small card with what's known about the gift or player under the pointer.
+    const [hover, setHover] = useState<{ giftId?: string; playerId?: string; x: number; y: number } | null>(null);
+    const hoverFrame = useRef(0);
+    // What you felt when you shook each gift (this visit only), so you can compare without re-shaking.
+    const [felt, setFelt] = useState<Record<string, string>>({});
     const isFinal = gameState.status === "FINAL_STEAL";
     const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
     const layout = useMemo(
@@ -194,7 +205,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (theirs) select(theirs.id);
                 } else setSelectedId(null);
             },
-            onGrab: giftId => setSelectedId(giftId),
+            onGrab: giftId => {
+                setSelectedId(giftId);
+                sfx.pickUp(gameState.gifts.find(g => g.id === giftId)?.wrap?.shape ?? 'box');
+            },
+            onImpact: e => sfx.impact(e.shape, e.k, e.speed, e.soft),
             onWiggle: giftId => {
                 setSelectedId(giftId);
                 if (!actionsDisabled) onShake(giftId);
@@ -212,6 +227,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!scene || msg.playerId === playerId) return;
         scene.remote(msg.playerId, msg);
+        if (msg.kind === 'grab' && msg.giftId) sfx.pickUp(shapeOf.current(msg.giftId));
         if (msg.kind === 'leave' || msg.kind === 'drop') {
             if (msg.kind === 'leave') cursorWorld.current.delete(msg.playerId);
             else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
@@ -273,6 +289,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     };
     const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
+    if (shakeFeel?.line && felt[shakeFeel.giftId] !== shakeFeel.line) setFelt({ ...felt, [shakeFeel.giftId]: shakeFeel.line });
+    // Your shake: you hear what's inside (only you: it's the weight you were just told).
+    const shakeKey = shakeFeel?.key;
+    useEffect(() => {
+        if (!shakeFeel) return;
+        sfx.shakeInside(weightOfShakeLine(shakeFeel.line), gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape ?? 'box');
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
+    }, [shakeKey]);
+
     // Your shake makes the gift hop on your table; everyone else sees that hop as it's shared (the
     // shaker's screen runs it), so it looks the same for all.
     const seenShakes = useRef<Record<string, number>>({});
@@ -317,6 +342,20 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         <div data-testid="table-view" className="space-y-3">
             <div
                 ref={boxRef}
+                // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.
+                onPointerMove={e => {
+                    if (e.pointerType !== 'mouse') return;
+                    if (e.buttons) { if (hover) setHover(null); return; }
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const x = e.clientX - r.left, y = e.clientY - r.top;
+                    cancelAnimationFrame(hoverFrame.current);
+                    hoverFrame.current = requestAnimationFrame(() => {
+                        const hit = sceneRef.current?.pick(x, y);
+                        setHover(hit ? { ...hit, x, y } : null);
+                    });
+                }}
+                onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
+                onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} select-none rounded-3xl overflow-hidden bg-[#efe6d6]`}
             >
                 <canvas
@@ -325,6 +364,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
                     aria-hidden
                 />
+                {hover && <HoverCard
+                    hover={hover}
+                    box={size}
+                    gameState={gameState}
+                    playerId={playerId}
+                    felt={felt}
+                    stealCheck={stealCheck}
+                    isMyTurn={isMyTurn}
+                />}
                 {viewMoved && (
                     <button
                         type="button"
@@ -545,3 +593,57 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
         </>
     );
 }
+
+/** What's known about the gift or player under the mouse: a small card beside the pointer. */
+const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn }: {
+    hover: { giftId?: string; playerId?: string; x: number; y: number };
+    box: { w: number; h: number };
+    gameState: GameState;
+    playerId: string | null;
+    felt: Record<string, string>;
+    stealCheck: (gift: Gift) => StealCheck;
+    isMyTurn: boolean;
+}) => {
+    const nameOf = (id: string | null) => (id === playerId ? "You" : gameState.players.find(p => p.id === id)?.name ?? "Someone");
+    let title = "";
+    const lines: string[] = [];
+    const gift = hover.giftId ? gameState.gifts.find(g => g.id === hover.giftId) : undefined;
+    if (gift && !gift.isUnwrapped) {
+        title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
+        if (gift.submittedById === playerId) lines.push("You brought this one.");
+        lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : "Pick it up and shake it to feel how heavy it is.");
+    } else if (gift) {
+        title = `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
+        lines.push(gift.ownerId === playerId ? "You have it." : `${nameOf(gift.ownerId)} has it.`);
+        lines.push(gift.stealsLeft <= 0 ? "Locked: nobody can steal it now." : `Can be stolen ${gift.stealsLeft} more time${gift.stealsLeft === 1 ? "" : "s"}.`);
+        if (isMyTurn && gift.ownerId !== playerId) {
+            const check = stealCheck(gift);
+            lines.push(check.can ? "Click it to steal it." : check.why);
+        }
+    } else if (hover.playerId) {
+        const p = gameState.players.find(x => x.id === hover.playerId);
+        if (!p) return null;
+        title = p.id === playerId ? `${p.name} (you)` : p.name;
+        const online = gameState.connectedPlayerIds?.includes(p.id) ?? true;
+        const status = p.id === gameState.activePlayerId ? "Their turn now." : p.isBot ? "A bot." : p.autoPlay ? "Away: the group votes for them." : !online ? "Offline." : "";
+        if (p.id === gameState.activePlayerId && p.id === playerId) lines.push("Your turn now.");
+        else if (status) lines.push(status);
+        const holding = gameState.gifts.find(g => g.isUnwrapped && g.ownerId === p.id);
+        lines.push(holding ? `Has: ${giftEmoji(holding)} ${displayGiftText(holding.description)}` : "No gift yet.");
+    } else return null;
+    // Beside the pointer, kept inside the table's frame.
+    const W = 240;
+    const left = hover.x + 16 + W > box.w ? Math.max(8, hover.x - 16 - W) : hover.x + 16;
+    const top = Math.min(Math.max(8, hover.y + 14), Math.max(8, box.h - 110));
+    return (
+        <div
+            data-testid="hover-card"
+            role="tooltip"
+            className="absolute z-50 pointer-events-none rounded-xl bg-white/95 shadow-lg ring-1 ring-black/5 px-3 py-2 text-left"
+            style={{ left, top, width: W }}
+        >
+            <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">{title}</p>
+            {lines.map(l => <p key={l} className="text-xs text-gray-500 mt-0.5 [overflow-wrap:anywhere]">{l}</p>)}
+        </div>
+    );
+};

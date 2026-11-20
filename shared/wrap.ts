@@ -43,6 +43,12 @@ export function shakeLine(weight: WrapWeight, giftId: string, shape?: WrapShape)
     return lines[h % lines.length];
 }
 
+/** Which weight a shake line describes (the line is what the shaker was told, so it's theirs to know). */
+export function weightOfShakeLine(line: string): WrapWeight | undefined {
+    for (const w of WRAP_WEIGHTS) if (SHAKE_LINES[w].includes(line) || BAG_LINES[w].includes(line)) return w;
+    return undefined;
+}
+
 export const DEFAULT_WRAP: Wrap = { size: "shoebox", shape: "box", weight: "medium" };
 
 const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
