@@ -81,6 +81,7 @@ test('Copy invite link success then failure clears prior success state', async (
     await expect(page.getByText('Disconnected from server', { exact: false })).toHaveCount(0);
     await expect(page.getByTestId('game-id-value')).toHaveText(/^[a-z0-9]{7}$/);
     await expect(page.getByTestId('invite-link-value')).not.toHaveValue('(missing)');
+    await expect(page.getByTestId('idle-notice')).toHaveText('If nobody uses this game for 3 weeks, it closes.');
 
     await page.getByTestId('copy-invite-link').click();
     await expect(page.getByTestId('copy-invite-link').locator('span')).toHaveText('Copied');

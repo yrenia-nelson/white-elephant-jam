@@ -17,6 +17,7 @@ import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, ty
 // explicit expiry so completed/abandoned games don't accumulate forever.
 // Hosts often set a room up days or weeks before the party, so a real room lasts four weeks
 // without activity. A demo is throwaway, so it keeps a short window.
+// The lobby tells players 3 weeks (src/components/Lobby.tsx), so nobody cuts it close.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_GAME_IDLE_TTL_MS = 28 * DAY_MS;
 const DEMO_GAME_IDLE_TTL_MS = DAY_MS;

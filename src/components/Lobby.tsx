@@ -275,6 +275,12 @@ export const Lobby = () => {
                                     </button>
                                 </div>
                             </div>
+                            {!gameState.demoMode && (
+                                // The server keeps an idle game for 28 days; we say 3 weeks so people don't leave it late.
+                                <p data-testid="idle-notice" className="text-xs text-center text-gray-500">
+                                    If nobody uses this game for 3 weeks, it closes.
+                                </p>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => playerId && requestSeatLink(playerId)}
