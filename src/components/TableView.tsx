@@ -57,6 +57,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // What you felt when you shook each gift (this visit only), so you can compare without re-shaking.
     const [felt, setFelt] = useState<Record<string, string>>({});
     const isFinal = gameState.status === "FINAL_STEAL";
+    // Off your turn the table is look-only: tap and look around, but no picking up or shaking gifts.
+    const canHandle = isMyTurn && !actionsDisabled;
     const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
     const layout = useMemo(
         () => layoutTable(gameState.players, gameState.turnOrder, gameState.gifts, playerId),
@@ -216,7 +218,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             onImpact: e => sfx.impact(e.shape, e.k, e.speed, e.soft),
             onWiggle: giftId => {
                 setSelectedId(giftId);
-                if (!actionsDisabled) onShake(giftId);
+                if (canHandle) onShake(giftId);
             },
             onView: moved => {
                 setViewMoved(moved);
@@ -226,6 +228,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             onPresence: msg => sharePresence(msg),
         });
     });
+
+    useEffect(() => {
+        if (ready) sceneRef.current?.setCanHandle(canHandle);
+    }, [ready, canHandle]);
 
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
@@ -263,7 +269,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
     const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
         && typeof (DeviceMotionEvent as unknown as { requestPermission?: unknown }).requestPermission !== 'function');
-    const shakeTarget = selected && !selected.isUnwrapped && !actionsDisabled ? selected.id : null;
+    const shakeTarget = selected && !selected.isUnwrapped && canHandle ? selected.id : null;
     const onShakeRef = useRef(onShake);
     useEffect(() => {
         onShakeRef.current = onShake;
@@ -390,7 +396,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 <canvas
                     ref={canvasRef}
                     data-testid="table-canvas"
-                    className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
+                    className={`absolute inset-0 w-full h-full ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
                     aria-hidden
                 />
                 {hover && <HoverCard
@@ -590,11 +596,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {shakeFeel?.giftId === selected.id ? shakeFeel.line : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is."}
+                                            {felt[selected.id] ?? (!isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     <div className="flex gap-2">
-                                        <button type="button" data-testid="table-shake" disabled={actionsDisabled} onClick={() => pressShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
+                                        <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => pressShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
                                             Shake
                                         </button>
                                         <button
@@ -614,7 +620,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
-                                : "Tap any gift for a closer look. Shake the wrapped ones."}
+                                : "Not your turn: tap any gift for a closer look."}
                         </motion.p>
                     )}
                 </AnimatePresence>
@@ -662,7 +668,7 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
     if (gift && !gift.isUnwrapped) {
         title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
         if (gift.submittedById === playerId) lines.push("You brought this one.");
-        lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : "Pick it up and shake it to feel how heavy it is.");
+        lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : isMyTurn ? "Pick it up and shake it to feel how heavy it is." : "On your turn, you can shake it to feel how heavy it is.");
     } else if (gift) {
         title = `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
         lines.push(gift.ownerId === playerId ? "You have it." : `${nameOf(gift.ownerId)} has it.`);

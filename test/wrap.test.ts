@@ -30,17 +30,20 @@ describe('gift wrapping (rules)', () => {
         // Lobby: the wrapping would tie each gift to its "added a gift" event, so others don't see it.
         expect(g.getState('b').gifts.find(x => x.submittedById !== 'b')!.wrap).toBeUndefined();
         expect(g.getState('a').gifts.find(x => x.submittedById === 'a')!.wrap).toEqual({ size: 'huge', shape: 'box', weight: 'light' });
-        expect(() => g.shakeGift(g.gifts[0].id)).toThrow(/once the game starts/);
+        expect(() => g.shakeGift('a', g.gifts[0].id)).toThrow(/once the game starts/);
 
         g.startGame(['a', 'b'], 'a');
         const aGift = g.gifts.find(x => x.submittedById === 'a')!;
         const seenByB = g.getState('b').gifts.find(x => x.id === aGift.id)!;
         expect(seenByB.wrap).toEqual({ size: 'huge', shape: 'box' });
         expect('weight' in seenByB.wrap!).toBe(false);
-        expect(g.shakeGift(aGift.id)).toBe('light');
+        expect(g.activePlayerId).toBe('a');
+        expect(g.shakeGift('a', aGift.id)).toBe('light');
+        // Not your turn: look, don't touch.
+        expect(() => g.shakeGift('b', aGift.id)).toThrow(/only on your turn/);
 
         g.unwrapGift('a', g.gifts.find(x => x.submittedById === 'b')!.id);
-        expect(() => g.shakeGift(g.gifts.find(x => x.submittedById === 'b')!.id)).toThrow(/wrapped gifts/);
+        expect(() => g.shakeGift(g.activePlayerId!, g.gifts.find(x => x.submittedById === 'b')!.id)).toThrow(/wrapped gifts/);
     });
 
     it('a shake reads the same every time for the same gift', () => {
@@ -72,7 +75,8 @@ describe('gift wrapping (server)', () => {
         host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy' } }));
         bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a candle' }));
         await wait(80);
-        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        // Bob goes first: only the player whose turn it is can shake.
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, host.id] }));
         await wait(80);
         const skillet = latest(bob.msgs).gifts.find((g: any) => g.wrap?.size === 'big');
         expect(skillet.wrap).toEqual({ size: 'big', shape: 'lumpy' });

@@ -39,9 +39,16 @@ export class GameLogic {
     turnStartedAt: number | null = null;
     private readonly maxEvents = 250;
 
+    /**
+     * Whose turn just ended, and when. Gifts they were still holding get a moment to land (their screen
+     * runs that gift's physics), so everyone sees it come to rest in the same place. Memory only.
+     */
+    turnEnded: { playerId: string; at: number } | null = null;
+
     private setActive(playerId: string | null) {
         if (playerId !== this.activePlayerId || playerId === null) {
             this.turnStartedAt = playerId ? Date.now() : null;
+            if (this.activePlayerId && playerId !== this.activePlayerId) this.turnEnded = { playerId: this.activePlayerId, at: Date.now() };
         }
         this.activePlayerId = playerId;
     }
@@ -543,9 +550,13 @@ export class GameLogic {
         this.recordEvent("PASSED_FINAL", `${playerName} kept their gift and ended the game.`, playerId);
     }
 
-    /** Shaking a wrapped gift on the pile: anyone can, any time during play. Returns what it weighs. */
-    shakeGift(giftId: string): WrapWeight {
+    /**
+     * Shaking a wrapped gift on the pile: only on your turn (everyone else can look, not touch).
+     * Returns what it weighs.
+     */
+    shakeGift(playerId: string, giftId: string): WrapWeight {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") throw new Error("Gifts can be shaken once the game starts.");
+        if (playerId !== this.activePlayerId) throw new Error("You can shake a gift only on your turn.");
         const gift = this.gifts.find(g => g.id === giftId);
         if (!gift || gift.isUnwrapped || gift.ownerId) throw new Error("You can shake only the wrapped gifts on the pile.");
         return (gift.wrap as Wrap | undefined)?.weight ?? guessWrap(gift.description).wrap.weight;

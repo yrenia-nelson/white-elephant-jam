@@ -211,7 +211,7 @@ test('when nothing else matches, the AI\'s best guess becomes the default icon, 
 });
 
 
-test('the giver wraps their gift; others see its size and shape on the pile and shake it to feel the weight', async ({ browser }) => {
+test('the giver wraps their gift; others see its size and shape on the pile; whoever is up can shake it', async ({ browser }) => {
     const hostCtx = await browser.newContext();
     const guestCtx = await browser.newContext();
     try {
@@ -241,14 +241,21 @@ test('the giver wraps their gift; others see its size and shape on the pile and 
         await host.getByTestId('start-game').click();
         await expect(guest.locator('h2:has-text("White Elephant")')).toBeVisible();
 
-        // The huge flat box is on the pile for everyone to see; shake it to feel how heavy it is.
-        const box = guest.getByRole('button', { name: 'Wrapped gift: huge, flat' });
-        await expect(box).toHaveCount(1);
-        await expect(box).toHaveAttribute('data-shape', 'flat');
-        await box.dispatchEvent('click'); // a flat gift is drawn low in its box
-        await guest.getByTestId('table-shake').click();
-        await expect(guest.getByTestId('table-feel')).toHaveText(/feather|Barely|Hardly/);
-        await expect(host.getByTestId('table-feel')).toHaveCount(0); // only the shaker feels it
+        // The huge flat box is on the pile for everyone to see; whoever's turn it is can shake it.
+        const hostIsUp = await host.getByText('Your Turn!', { exact: true }).isVisible();
+        const [up, waiting] = hostIsUp ? [host, guest] : [guest, host];
+        for (const page of [up, waiting]) {
+            const box = page.getByRole('button', { name: 'Wrapped gift: huge, flat' });
+            await expect(box).toHaveCount(1);
+            await expect(box).toHaveAttribute('data-shape', 'flat');
+            await box.dispatchEvent('click'); // a flat gift is drawn low in its box
+        }
+        // Waiting: you can look, not shake.
+        await expect(waiting.getByTestId('table-shake')).toBeDisabled();
+        await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.');
+        await up.getByTestId('table-shake').click();
+        await expect(up.getByTestId('table-feel')).toHaveText(/feather|Barely|Hardly/);
+        await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.'); // only the shaker feels it
     } finally {
         await hostCtx.close();
         await guestCtx.close();

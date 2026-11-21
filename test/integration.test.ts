@@ -866,6 +866,67 @@ describe('GameState Integration', () => {
         expect(giftAfter.ownerId).toBeNull();
     });
 
+    it('off turn, players can look at the table but not shake or pick up gifts', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-look-dont-touch'));
+        const connect = async (name: string) => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
+            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            await wait(80);
+            return { ws, msgs };
+        };
+        const p1 = await connect('P1');
+        const p2 = await connect('P2');
+        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
+        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
+        await wait(100);
+        const [p1Id, p2Id] = ['P1', 'P2'].map(n => latestState(p1.msgs).players.find((p: any) => p.name === n).id);
+        p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1Id, p2Id] }));
+        await wait(100);
+        const state = latestState(p1.msgs);
+        expect(state.activePlayerId).toBe(p1Id);
+        const [giftA, giftB] = state.gifts.filter((g: any) => !g.ownerId).map((g: any) => g.id);
+        const presence = (kind: string, extra: Record<string, unknown> = {}) =>
+            JSON.stringify({ type: 'PRESENCE', kind, pointer: 'mouse', p: [0, 1, 0], ...extra });
+        const pose = (id: string) => ({ id, p: [0.5, 0.2, 0.5], q: [0, 0, 0, 1], rest: true });
+        const relayed = (msgs: any[], kind: string) => msgs.filter(m => m.type === 'PRESENCE' && m.kind === kind);
+
+        // P2 is waiting: shaking is refused, and picking a gift up or moving it never reaches P1.
+        p2.ws.send(JSON.stringify({ type: 'SHAKE', giftId: giftA }));
+        p2.ws.send(presence('grab', { giftId: giftA }));
+        p2.ws.send(presence('hold', { giftId: giftA, poses: [pose(giftA)] }));
+        p2.ws.send(presence('drop', { giftId: giftA, poses: [pose(giftA)] }));
+        // Looking is fine: P2's pointer and taps still show.
+        p2.ws.send(presence('tap'));
+        await wait(100);
+        expect(p2.msgs.some(m => m.type === 'ERROR' && /only on your turn/.test(m.message))).toBe(true);
+        expect(p2.msgs.some(m => m.type === 'SHAKE_RESULT')).toBe(false);
+        expect(p1.msgs.some(m => m.type === 'GIFT_SHAKEN')).toBe(false);
+        for (const kind of ['grab', 'hold', 'drop']) expect(relayed(p1.msgs, kind)).toHaveLength(0);
+        expect(relayed(p1.msgs, 'tap')).toHaveLength(1);
+
+        // P1's turn: they can shake and handle gifts, and P2 sees it.
+        p1.ws.send(JSON.stringify({ type: 'SHAKE', giftId: giftA }));
+        p1.ws.send(presence('grab', { giftId: giftA }));
+        await wait(100);
+        expect(p1.msgs.some(m => m.type === 'SHAKE_RESULT' && m.giftId === giftA)).toBe(true);
+        expect(p2.msgs.some(m => m.type === 'GIFT_SHAKEN' && m.giftId === giftA)).toBe(true);
+        expect(relayed(p2.msgs, 'grab')).toHaveLength(1);
+
+        // P1 unwraps, so it's P2's turn. A gift still in P1's hand may land, but P1 can't pick up another.
+        p1.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: giftB }));
+        await wait(100);
+        expect(latestState(p1.msgs).activePlayerId).toBe(p2Id);
+        p1.ws.send(presence('drop', { giftId: giftA, poses: [pose(giftA)] }));
+        p1.ws.send(presence('grab', { giftId: giftA }));
+        await wait(100);
+        expect(relayed(p2.msgs, 'drop')).toHaveLength(1);
+        expect(relayed(p2.msgs, 'grab')).toHaveLength(1); // still only the one from P1's turn
+    });
+
     it('should reject admin-only force actions for non-admins', async () => {
         const id = env.GAME_STATE.idFromName('test-game-force-action-authz');
         const stub = env.GAME_STATE.get(id);

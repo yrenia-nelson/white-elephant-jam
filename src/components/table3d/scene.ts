@@ -59,6 +59,8 @@ export interface TableScene {
     worldOf(giftId: string): [number, number, number] | null;
     /** Back to the starting view. */
     resetView(): void;
+    /** Whether you may pick gifts up (only on your turn). Off: taps and looking around still work. */
+    setCanHandle(on: boolean): void;
     setHandlers(handlers: Handlers): void;
     dispose(): void;
 }
@@ -782,12 +784,14 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         grab = null;
         delete canvas.dataset.holdTilt;
     }
+    let canHandle = true;
     const onDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         const { x, y } = local(e);
         const hit = pickHit(x, y);
-        // A gift in someone else's hands can't be taken from them (dragging there moves the camera).
-        const giftId = hit?.giftId && wrapped.has(hit.giftId) && !remoteOwned.has(hit.giftId) ? hit.giftId : null;
+        // A gift in someone else's hands can't be taken from them, and off your turn you can only look
+        // (either way, dragging there moves the camera).
+        const giftId = canHandle && hit?.giftId && wrapped.has(hit.giftId) && !remoteOwned.has(hit.giftId) ? hit.giftId : null;
         lastTouch = performance.now();
         // On a wrapped gift, the drag is yours to pick it up, not the camera's.
         controls.enabled = !giftId;
@@ -1043,6 +1047,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         resetView() {
             frame(lastExtent, true);
+        },
+        setCanHandle(on) {
+            canHandle = on;
+            if (on) return;
+            // Your turn ended with a gift in hand: let it go (it lands, and everyone sees where).
+            if (grab) releaseGrab();
+            if (press?.giftId) press = { ...press, giftId: null, point: null };
         },
         setHandlers(h) {
             handlers = h;

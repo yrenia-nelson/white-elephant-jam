@@ -59,6 +59,10 @@ const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a secon
 /** Above this many players, plain cursor hovering isn't shared (taps and gift handling still are). */
 const PRESENCE_HOVER_MAX_PLAYERS = 16;
 const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses"]);
+// Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
+const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
+// After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
+const TURN_END_LANDING_MS = 5_000;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
@@ -328,6 +332,12 @@ export class GameState extends DurableObject<Env> {
         const kind = m.kind;
         if (typeof kind !== "string" || !PRESENCE_KINDS.has(kind)) return;
         if (kind === "move" && this.game.players.size > PRESENCE_HOVER_MAX_PLAYERS) return;
+        if (HANDLING_KINDS.has(kind) && playerId !== this.game.activePlayerId) {
+            // Not your turn: you can't pick a gift up. Only a gift already in the air from your turn may land.
+            const ended = this.game.turnEnded;
+            const landing = (kind === "drop" || kind === "poses") && ended?.playerId === playerId && now - ended.at < TURN_END_LANDING_MS;
+            if (!landing) return;
+        }
         const vec = (v: unknown, limit: number): [number, number, number] | null => {
             if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return null;
             return v.map(n => Math.round(Math.max(-limit, Math.min(limit, n as number)) * 1000) / 1000) as [number, number, number];
@@ -1345,7 +1355,7 @@ export class GameState extends DurableObject<Env> {
                         const now = this.now();
                         if (now - (this.lastShakeAt.get(playerId) ?? 0) < 900) return;
                         this.lastShakeAt.set(playerId, now);
-                        const weight = this.game.shakeGift(giftId);
+                        const weight = this.game.shakeGift(playerId, giftId);
                         const shape = this.game.gifts.find(g => g.id === giftId)?.wrap?.shape;
                         this.send(ws, { type: "SHAKE_RESULT", giftId, weight, line: shakeLine(weight, giftId, shape) });
                         // Everyone sees it wobble (like across the room), but only the shaker feels it.
