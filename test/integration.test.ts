@@ -1012,6 +1012,35 @@ describe('GameState Integration', () => {
         });
     });
 
+    it('keeps an idle room for four weeks, but a demo for only a day', async () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-idle-window'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Planner' }));
+        await wait(150);
+
+        await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
+            const left = (instance as any).expiresAt - Date.now();
+            expect(left).toBeGreaterThan(27.9 * DAY);
+            expect(left).toBeLessThanOrEqual(28 * DAY);
+            // Nothing else is due in a quiet lobby, so the alarm sits at the expiry.
+            const alarm = await state.storage.getAlarm();
+            expect(alarm).toBe((instance as any).expiresAt);
+        });
+
+        ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await wait(200);
+        await runInDurableObject(stub, async (instance: GameState) => {
+            expect(instance.demoMode).toBe(true);
+            const left = (instance as any).expiresAt - Date.now();
+            expect(left).toBeGreaterThan(0.9 * DAY);
+            expect(left).toBeLessThanOrEqual(DAY);
+        });
+        ws.close();
+    });
+
     it('rejects a malformed turn order without half-starting the game', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-bad-turn-order'));
         const connect = async (name: string) => {

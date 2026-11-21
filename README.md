@@ -17,8 +17,8 @@ e2e/        Browser tests (Playwright)
   (`worker/gameState.ts`). Game IDs are 7 lowercase letters/digits.
 - The Durable Object uses the WebSocket Hibernation API, so idle games cost nothing; heartbeats
   are answered by the runtime without waking it.
-- Game state is stored in the Durable Object's SQLite-backed storage and expires 24 hours after the
-  last activity (2 hours after a game ends).
+- Game state is stored in the Durable Object's SQLite-backed storage and expires 28 days after the
+  last activity (24 hours for a demo, 2 hours after a game ends).
 - Every other path is the React app (single-page-app fallback to `index.html`).
 
 ## Develop

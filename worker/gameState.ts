@@ -15,7 +15,11 @@ import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, ty
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
-const ACTIVE_GAME_IDLE_TTL_MS = 24 * 60 * 60 * 1000;
+// Hosts often set a room up days or weeks before the party, so a real room lasts four weeks
+// without activity. A demo is throwaway, so it keeps a short window.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_GAME_IDLE_TTL_MS = 28 * DAY_MS;
+const DEMO_GAME_IDLE_TTL_MS = DAY_MS;
 const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
 
 // Keep sessions recoverable through typical mobile/background timer throttling.
@@ -570,7 +574,8 @@ export class GameState extends DurableObject<Env> {
     }
 
     private currentTtlMs(): number {
-        return this.game.status === "ENDED" ? ENDED_GAME_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
+        if (this.game.status === "ENDED") return ENDED_GAME_TTL_MS;
+        return this.demoMode ? DEMO_GAME_IDLE_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
     }
 
     /** True when the game should move for the active player: a demo bot, or a player on auto-play. */
