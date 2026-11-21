@@ -29,6 +29,8 @@ type Props = {
 };
 
 const FLOOR = -0.9;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 type Overlay = {
     seats: Array<{ playerId: string; x: number; y: number; behind: boolean }>;
     bubbles: Array<{ giftId: string; x: number; y: number; behind: boolean }>;
@@ -136,7 +138,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
-        setOverlay({
+        const next: Overlay = {
             seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 1.9 * s.scale, s.z) })),
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
@@ -152,7 +154,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 const at = scene.screenOf(p.giftId);
                 return at ? [{ giftId: p.giftId, ...at }] : [];
             }),
-        });
+        };
+        // The camera moves every frame: re-render only when something on screen actually moved.
+        setOverlay(prev => (sameJson(prev, next) ? prev : next));
     }, []);
     const projectCursors = useCallback(() => {
         const scene = sceneRef.current;
@@ -164,7 +168,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const at = scene.project(...c.p);
             if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding });
         }
-        setCursors(list);
+        setCursors(prev => (sameJson(prev, list) ? prev : list));
     }, []);
     useEffect(() => {
         const scene = sceneRef.current;

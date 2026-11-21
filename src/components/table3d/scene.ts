@@ -881,8 +881,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             lastPhysics = t;
             return;
         }
-        // 30 frames a second is plenty for a settling pile; 60 while a gift is in your hand.
-        if (t - last < (grab ? 15 : 31)) return;
+        // At most 60 frames a second (a 120 Hz screen draws every other frame), to spare the battery.
+        if (t - last < 15) return;
         last = t;
         dirty = false;
         if (moving) {
