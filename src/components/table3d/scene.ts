@@ -93,12 +93,32 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const circle = new THREE.CircleGeometry(1, 16);
 
-    const mesh = (geo: THREE.BufferGeometry, color: string, outline = 1.06) => {
+    /**
+     * A shape with its outline: a slightly bigger copy drawn inside out behind it. `grounded`: the shape
+     * stands on the table or floor, so its outline grows outward and upward only. Grown evenly, its
+     * bottom would sink below the surface, and the surface would hide the outline's bottom edge.
+     */
+    const mesh = (geo: THREE.BufferGeometry, color: string, outline = 1.06, grounded = false) => {
         const m = new THREE.Mesh(geo, mat(color));
         if (outline) {
             const o = new THREE.Mesh(geo, outlineMat);
-            o.scale.setScalar(outline);
+            if (grounded) geo.computeBoundingBox();
+            /** Sizes the outline (selecting a gift thickens it). */
+            const fit = (scale: number) => {
+                o.scale.setScalar(scale);
+                if (!grounded) return;
+                const { min, max } = geo.boundingBox!;
+                const h = max.y - min.y;
+                const lift = 0.004; // just above the surface, so the two never flicker
+                // Same top as when grown evenly; the bottom stays on the surface (a thin rim around the base).
+                const sy = (h - lift + ((scale - 1) * h) / 2) / h;
+                o.scale.y = sy;
+                o.position.y = min.y + lift - sy * min.y;
+            };
+            fit(outline);
             o.userData.outline = true;
+            o.userData.baseScale = outline;
+            o.userData.fit = fit;
             m.add(o);
         }
         return m;
@@ -160,7 +180,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         let top = 0;
         if (g.shape === 'box' || g.shape === 'flat') {
             const [w, h, d] = g.shape === 'flat' ? [1.3, 0.3, 0.95] : [0.9, 0.75, 0.9];
-            const body = mesh(new THREE.BoxGeometry(w, h, d), paper, 1.05);
+            const body = mesh(new THREE.BoxGeometry(w, h, d), paper, 1.05, true);
             body.position.y = h / 2;
             const b1 = mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.16), ribbon, 0);
             b1.position.y = h / 2;
@@ -169,7 +189,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             grp.add(body, b1, b2);
             top = h;
         } else if (g.shape === 'tube') {
-            const body = mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 6), paper);
+            const body = mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 6), paper, 1.06, true);
             body.position.y = 0.5;
             const neck = mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.32, 6), paper, 1.08);
             neck.position.y = 1.16;
@@ -179,7 +199,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             top = 1.32;
         } else if (g.shape === 'bag') {
             // A gift bag: tissue paper puffing out, a card tucked in the front, rope handles.
-            const body = mesh(new THREE.BoxGeometry(0.85, 0.95, 0.5), paper, 1.05);
+            const body = mesh(new THREE.BoxGeometry(0.85, 0.95, 0.5), paper, 1.05, true);
             body.position.y = 0.475;
             const fold = mesh(new THREE.BoxGeometry(0.87, 0.12, 0.52), ribbon, 0);
             fold.position.y = 0.9;
@@ -212,7 +232,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             grp.add(hit);
             top = -1;
         } else {
-            const body = mesh(new THREE.IcosahedronGeometry(0.55, 0), paper);
+            const body = mesh(new THREE.IcosahedronGeometry(0.55, 0), paper, 1.06, true);
             body.scale.set(1.1, 0.8, 1);
             body.position.y = 0.45;
             grp.add(body);
@@ -225,7 +245,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     /** An opened gift: an open box in its paper, in front of whoever holds it (the item floats above, in HTML). */
     const buildOpened = (g: SceneGift) => {
         const grp = new THREE.Group();
-        const box = mesh(new THREE.BoxGeometry(0.66, 0.3, 0.66), g.paper, 1.06);
+        const box = mesh(new THREE.BoxGeometry(0.66, 0.3, 0.66), g.paper, 1.06, true);
         box.position.y = 0.15;
         const inside = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), mat('#3b2a20'));
         inside.rotation.x = -Math.PI / 2;
@@ -314,9 +334,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const setOutline = (group: THREE.Object3D, selected: boolean) => {
         group.traverse(c => {
             if (!c.userData.outline) return;
-            if (c.userData.baseScale === undefined) c.userData.baseScale = c.scale.x;
             (c as THREE.Mesh).material = selected ? selectedMat : outlineMat;
-            c.scale.setScalar(selected ? c.userData.baseScale + 0.1 : c.userData.baseScale);
+            (c.userData.fit as (scale: number) => void)(selected ? c.userData.baseScale + 0.1 : c.userData.baseScale);
         });
         dirty = true;
     };
@@ -463,7 +482,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!p || p.key !== key) {
                 if (p) scene.remove(p.group);
                 const group = new THREE.Group();
-                const body = mesh(new THREE.CylinderGeometry(0.28, 0.48, 1.0, 6), s.color);
+                const body = mesh(new THREE.CylinderGeometry(0.28, 0.48, 1.0, 6), s.color, 1.06, true);
                 body.position.y = 0.5;
                 const head = mesh(new THREE.IcosahedronGeometry(0.33, 0), s.color, 1.08);
                 head.position.y = 1.32;
