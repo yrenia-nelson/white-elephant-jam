@@ -59,6 +59,11 @@ export interface TableScene {
     worldOf(giftId: string): [number, number, number] | null;
     /** Back to the starting view. */
     resetView(): void;
+    /**
+     * Look closer at a gift: the camera glides in, from the angle you were looking at it. null: glide
+     * back to where you were before.
+     */
+    focus(giftId: string | null): void;
     /** Whether you may pick gifts up (only on your turn). Off: taps and looking around still work. */
     setCanHandle(on: boolean): void;
     setHandlers(handlers: Handlers): void;
@@ -527,13 +532,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     controls.screenSpacePanning = false;
     controls.rotateSpeed = 0.7;
     controls.zoomSpeed = 0.9;
-    controls.addEventListener('start', () => { userMoved = true; });
+    // You've moved the view once it turns under your hand (a click on its own doesn't count).
+    let steering = false;
+    controls.addEventListener('start', () => { steering = true; glide = null; });
+    controls.addEventListener('end', () => { steering = false; });
     controls.addEventListener('change', () => {
+        if (steering) userMoved = true;
         // Keep the view on the table: the point we orbit around stays over it.
         const t = controls.target;
         const r = Math.hypot(t.x, t.z), max = lastR * 0.9;
         if (r > max) { t.x *= max / r; t.z *= max / r; }
-        t.y = 0;
+        t.y = Math.min(2, Math.max(0, t.y)); // on the table top, or up to a gift you're looking at
         dirty = true;
         viewChanged = true;
     });
@@ -873,6 +882,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // ---------------------------------------------------------------------------------------------
     // The loop: physics while anything's awake, drawing only when something changed (an idle table
     // costs nothing, which matters on phones and when several players share a slow machine).
+    // Looking closer at a gift: the camera glides there, and back to where it was when you let go.
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let glide: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; start: number } | null = null;
+    let beforeFocus: { t: THREE.Vector3; p: THREE.Vector3; moved: boolean } | null = null;
+    const GLIDE_MS = 450;
+    const glideTo = (toT: THREE.Vector3, toP: THREE.Vector3) => {
+        glide = { fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP, start: performance.now() };
+        dirty = true;
+    };
+
     // ---------------------------------------------------------------------------------------------
     let dirty = true;
     let viewChanged = true;
@@ -881,8 +900,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let lastPhysics = 0;
     let lastTouch = 0;
     const tick = (t: number) => {
+        if (glide) {
+            const p = reducedMotion ? 1 : Math.min(1, (t - glide.start) / GLIDE_MS);
+            const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2; // ease in and out
+            controls.target.lerpVectors(glide.fromT, glide.toT, e);
+            camera.position.lerpVectors(glide.fromP, glide.toP, e);
+            if (p >= 1) glide = null;
+            dirty = true;
+            viewChanged = true;
+        }
         if (controls.update()) dirty = true;
-        const moving = !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
+        const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         const animating = [...opened.values()].some(o => o.anim);
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
@@ -1065,7 +1093,37 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             dirty = true;
         },
         resetView() {
+            glide = null;
+            beforeFocus = null;
             frame(lastExtent, true);
+        },
+        focus(giftId) {
+            if (!giftId) {
+                if (!beforeFocus) return;
+                glideTo(beforeFocus.t, beforeFocus.p);
+                userMoved = beforeFocus.moved;
+                beforeFocus = null;
+                return;
+            }
+            const at = api.worldOf(giftId);
+            if (!at) return;
+            if (!beforeFocus) beforeFocus = { t: controls.target.clone(), p: camera.position.clone(), moved: userMoved };
+            // Over the gift (kept over the table), at the angle you were looking from but no flatter
+            // than the starting view, close enough that it fills a good part of the screen.
+            const r = Math.hypot(at[0], at[2]), max = lastR * 0.9;
+            const w = wrapped.get(giftId);
+            // Aimed at its middle (bow included); an opened gift's item floats above its box.
+            const toT = new THREE.Vector3(at[0], w ? w.body.position.y + 0.15 * w.k : 0.5, at[2]);
+            if (r > max) { toT.x *= max / r; toT.z *= max / r; }
+            const dir = camera.position.clone().sub(controls.target);
+            const flat = Math.hypot(dir.x, dir.z) || 1;
+            const angle = Math.max(Math.atan2(dir.y, flat), ELEVATION);
+            // Its size (bow included) fills about a third of the view's height.
+            const span = w ? 2 * Math.max(...BODY[w.shape].half) * w.k + 0.4 * w.k : 1.4;
+            const dist = Math.max(controls.minDistance, span / (0.35 * 2 * Math.tan((camera.fov * Math.PI) / 360)));
+            const toP = toT.clone().add(new THREE.Vector3((dir.x / flat) * Math.cos(angle) * dist, Math.sin(angle) * dist, (dir.z / flat) * Math.cos(angle) * dist));
+            userMoved = true;
+            glideTo(toT, toP);
         },
         setCanHandle(on) {
             canHandle = on;

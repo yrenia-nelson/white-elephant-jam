@@ -514,3 +514,53 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('clicking a gift looks closer at it, even off your turn; letting go goes back', async ({ browser }) => {
+    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        const waiting = (await myTurn(a)) ? b : a;
+        const canvas = waiting.getByTestId('table-canvas');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await canvas.scrollIntoViewIfNeeded();
+        const box = (await canvas.boundingBox())!;
+        const gift = waiting.getByTestId('table-wrapped-gift').last();
+        await expect(gift).toHaveAttribute('data-bow', /\d+,\d+/);
+        const [bx, by] = (await gift.getAttribute('data-bow'))!.split(',').map(Number);
+        const fromMiddle = async () => {
+            const [x, y] = (await gift.getAttribute('data-screen'))!.split(',').map(Number);
+            return Math.hypot(x - box.width / 2, y - box.height / 2);
+        };
+        const before = await fromMiddle();
+
+        // Click it: selected, and the camera glides in so it sits in the middle of the view.
+        await canvas.click({ position: { x: bx, y: by } });
+        await expect(gift).toHaveAttribute('aria-pressed', 'true');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await expect(waiting.getByTestId('reset-view')).toBeVisible();
+        await expect.poll(fromMiddle).toBeLessThan(Math.min(before, box.height * 0.1));
+
+        // Let go of it (click it again): back to the table as it was.
+        await gift.dispatchEvent('click');
+        await expect(gift).toHaveAttribute('aria-pressed', 'false');
+        await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        await expect(waiting.getByTestId('reset-view')).toHaveCount(0);
+        await expect.poll(fromMiddle).toBeGreaterThan(before - 5);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

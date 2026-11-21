@@ -59,7 +59,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const isFinal = gameState.status === "FINAL_STEAL";
     // Off your turn the table is look-only: tap and look around, but no picking up or shaking gifts.
     const canHandle = isMyTurn && !actionsDisabled;
-    const select = (id: string) => setSelectedId(cur => (cur === id ? null : id));
+    // Clicking (or tapping, or choosing with the keyboard) a gift selects it and looks closer at it.
+    // Picking one up selects it too, but leaves the camera where it is.
+    const lookCloser = useRef(false);
+    const select = (id: string) => {
+        lookCloser.current = true;
+        setSelectedId(cur => (cur === id ? null : id));
+    };
     const layout = useMemo(
         () => layoutTable(gameState.players, gameState.turnOrder, gameState.gifts, playerId),
         [gameState.players, gameState.turnOrder, gameState.gifts, playerId],
@@ -232,6 +238,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     useEffect(() => {
         if (ready) sceneRef.current?.setCanHandle(canHandle);
     }, [ready, canHandle]);
+    // Nothing selected (deselected, unwrapped, stolen): back to the view you had.
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!ready || !scene) return;
+        if (!selectedId) scene.focus(null);
+        else if (lookCloser.current) scene.focus(selectedId);
+        lookCloser.current = false;
+    }, [ready, selectedId]);
 
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
