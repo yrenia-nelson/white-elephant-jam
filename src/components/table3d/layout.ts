@@ -20,19 +20,25 @@ export const SHAPE_DIMS: Record<WrapShape, { r: number; h: number; stackable: bo
 export type PileSpot = { giftId: string; shape: WrapShape; k: number; x: number; y: number; z: number; rotY: number };
 export type SeatSpot = { playerId: string; x: number; z: number; angle: number; scale: number; ring: 0 | 1 };
 export type TableLayout = {
-    /** Table radius (it grows a little for big parties). */
-    R: number;
+    /** Half the table's width (x, left to right) and depth (z, toward you). It grows for big parties. */
+    hw: number;
+    hd: number;
     /** 13+ players: opened gifts ride on their holder's seat instead of sitting in front of it. */
     dense: boolean;
     seats: SeatSpot[];
     pile: PileSpot[];
     /** Where each player's opened gift sits (in front of them), by player id. */
     spots: Map<string, { x: number; z: number; angle: number }>;
-    /** How far out the outermost seat is, for framing the camera. */
-    extent: number;
+    /** How far out the outermost seats are, left/right and front/back, for framing the camera. */
+    extentX: number;
+    extentZ: number;
 };
 
 const GOLDEN = 2.39996;
+/** Seats stand this far out from the table's edge. */
+const SEAT_OUT = 0.85;
+/** Opened gifts sit this far in from the edge, in front of their holder. */
+const SPOT_IN = 0.6;
 
 /** Seed from an id, so the same gift always lands the same way. */
 const hash = (s: string) => {
@@ -41,31 +47,75 @@ const hash = (s: string) => {
     return (h >>> 0) / 4294967296;
 };
 
+/** The table's size for a party of n: a 6-foot folding table for a few, longer (and a bit deeper) for more. */
+export function tableSize(n: number) {
+    const hd = Math.max(2.3, 1.9 + n * 0.03);
+    // Room along the seats' path around it (one seat every ~1.2), with a long table's proportions.
+    const hw = Math.max(5, 0.3 * n - (hd + SEAT_OUT) - SEAT_OUT, hd * 2);
+    return { hw, hd };
+}
+
+/**
+ * A point on the path the seats stand along: everywhere SEAT_OUT out from the table's edge (straight
+ * along the sides, round at the corners). `s` runs from the middle of the front side toward the left
+ * (-x), around the back and the right, and back to the front. Returns the point and which way is out.
+ */
+function aroundTable(hw: number, hd: number, s: number) {
+    const r = SEAT_OUT;
+    const corner = (Math.PI / 2) * r;
+    // Segments, from the middle of the front: front-left, corner, left, corner, back, corner, right,
+    // corner, front-right.
+    const segs: Array<{ len: number; at: (t: number) => { x: number; z: number; nx: number; nz: number } }> = [
+        { len: hw, at: t => ({ x: -t, z: hd + r, nx: 0, nz: 1 }) },
+        { len: corner, at: t => { const a = Math.PI / 2 + t / r; return { x: -hw + Math.cos(a) * r, z: hd + Math.sin(a) * r, nx: Math.cos(a), nz: Math.sin(a) }; } },
+        { len: 2 * hd, at: t => ({ x: -hw - r, z: hd - t, nx: -1, nz: 0 }) },
+        { len: corner, at: t => { const a = Math.PI + t / r; return { x: -hw + Math.cos(a) * r, z: -hd + Math.sin(a) * r, nx: Math.cos(a), nz: Math.sin(a) }; } },
+        { len: 2 * hw, at: t => ({ x: -hw + t, z: -hd - r, nx: 0, nz: -1 }) },
+        { len: corner, at: t => { const a = (3 * Math.PI) / 2 + t / r; return { x: hw + Math.cos(a) * r, z: -hd + Math.sin(a) * r, nx: Math.cos(a), nz: Math.sin(a) }; } },
+        { len: 2 * hd, at: t => ({ x: hw + r, z: -hd + t, nx: 1, nz: 0 }) },
+        { len: corner, at: t => { const a = t / r; return { x: hw + Math.cos(a) * r, z: hd + Math.sin(a) * r, nx: Math.cos(a), nz: Math.sin(a) }; } },
+        { len: hw, at: t => ({ x: hw - t, z: hd + r, nx: 0, nz: 1 }) },
+    ];
+    const total = segs.reduce((sum, g) => sum + g.len, 0);
+    let rest = ((s % total) + total) % total;
+    for (const g of segs) {
+        if (rest <= g.len) return g.at(rest);
+        rest -= g.len;
+    }
+    return segs[0].at(0);
+}
+
+/** How far it is all the way around the seats' path. */
+const pathLength = (hw: number, hd: number) => 4 * hw + 4 * hd + 2 * Math.PI * SEAT_OUT;
+
 export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], gifts: Gift[], meId: string | null): TableLayout {
     const order = turnOrder.length ? turnOrder : players.map(p => p.id);
     const n = Math.max(1, order.length);
     const dense = n > 12;
     const twoRings = n > 20;
-    const R = Math.max(4.2, 2.4 + n * 0.1);
+    const { hw, hd } = tableSize(n);
     const me = Math.max(0, order.indexOf(meId ?? ""));
 
-    const seatR = R + 0.85;
-    const spacing = (2 * Math.PI * seatR) / n * (twoRings ? 2 : 1);
+    const around = pathLength(hw, hd);
+    const spacing = (around / n) * (twoRings ? 2 : 1);
     const scale = Math.max(0.5, Math.min(1, spacing / 1.15));
     const seats: SeatSpot[] = order.map((playerId, i) => {
-        // You sit at the front (toward the camera), everyone else around the table in turn order.
-        const angle = Math.PI / 2 + ((i - me) / n) * Math.PI * 2;
+        // You sit in the middle of the front side (toward the camera), everyone else around the table
+        // in turn order.
+        const p = aroundTable(hw, hd, (((i - me + n) % n) / n) * around);
         const ring: 0 | 1 = twoRings && (i - me + n) % 2 === 1 ? 1 : 0;
-        const r = seatR + ring * 0.9 * scale;
-        return { playerId, x: Math.cos(angle) * r, z: Math.sin(angle) * r, angle, scale, ring };
+        const out = ring * 0.9 * scale;
+        return { playerId, x: p.x + p.nx * out, z: p.z + p.nz * out, angle: Math.atan2(p.nz, p.nx), scale, ring };
     });
     const spots = new Map<string, { x: number; z: number; angle: number }>();
     for (const s of seats) {
-        const r = dense ? R + 0.85 + s.ring * 0.9 * s.scale : R - 0.6;
-        spots.set(s.playerId, { x: Math.cos(s.angle) * r, z: Math.sin(s.angle) * r, angle: s.angle });
+        // In front of them, just in from the edge (or, at a big party, riding on their seat).
+        const nx = Math.cos(s.angle), nz = Math.sin(s.angle);
+        const back = dense ? 0 : SEAT_OUT + SPOT_IN + s.ring * 0.9 * s.scale;
+        spots.set(s.playerId, { x: s.x - nx * back, z: s.z - nz * back, angle: s.angle });
     }
 
-    // The pile: biggest first at the middle, spiralling out; a gift lands on top of the boxes it overlaps
+    // The pile: biggest first in the middle, spiralling out; a gift lands on top of the boxes it overlaps
     // (soft or round things can't hold anything, so it slides off to the side instead).
     const wrapped = gifts.filter(g => !g.isUnwrapped && !g.ownerId);
     const pileScale = Math.max(0.45, Math.min(1, Math.sqrt(10 / Math.max(1, wrapped.length))));
@@ -73,17 +123,23 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
         .map(g => ({ g, shape: (g.wrap?.shape ?? "box") as WrapShape, k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
         .sort((a, b) => b.k - a.k || a.g.id.localeCompare(b.g.id));
     const placed: Array<PileSpot & { r: number; top: number; stackable: boolean }> = [];
-    // Keeps clear of the opened gifts around the edge (they sit at R - 0.6).
-    const pileR = R * 0.46;
+    // Keeps clear of the opened gifts along the edges (in SPOT_IN from it, ~0.33 across their half),
+    // and spreads only as far as the pile needs: a few gifts stay together in the middle.
+    const roomX = hw - SPOT_IN - 0.4, roomZ = hd - SPOT_IN - 0.4;
+    const spread = 0.9 + 0.5 * Math.sqrt(sized.length);
+    const pileX = Math.min(roomX, spread * 1.4), pileZ = Math.min(roomZ, spread);
     sized.forEach(({ g, shape, k }, i) => {
         const dims = SHAPE_DIMS[shape];
         const r = dims.r * k;
         const jitter = hash(g.id);
+        // Inside the pile's area, with room for the gift's own size.
+        const fits = (x: number, z: number) => Math.abs(x) + r <= roomX && Math.abs(z) + r <= roomZ;
         let best: { x: number; z: number; y: number } | null = null;
         for (let tryN = 0; tryN < 14 && !best; tryN++) {
-            const t = Math.sqrt((i + 0.5 + tryN * 0.7) / Math.max(1, sized.length)) * pileR;
+            const t = Math.sqrt((i + 0.5 + tryN * 0.7) / Math.max(1, sized.length));
             const a = (i + tryN * 0.37) * GOLDEN + jitter * 0.6;
-            const x = Math.cos(a) * t, z = Math.sin(a) * t * 0.9;
+            const x = Math.cos(a) * t * pileX, z = Math.sin(a) * t * pileZ;
+            if (!fits(x, z)) continue;
             let y = 0, blocked = false;
             for (const p of placed) {
                 const d = Math.hypot(p.x - x, p.z - z);
@@ -97,11 +153,16 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
         if (!best) {
             // Room at the edge of the pile, on the table.
             const a = i * GOLDEN;
-            best = { x: Math.cos(a) * pileR * 1.15, z: Math.sin(a) * pileR, y: 0 };
+            best = {
+                x: Math.max(-roomX + r, Math.min(roomX - r, Math.cos(a) * pileX)),
+                z: Math.max(-roomZ + r, Math.min(roomZ - r, Math.sin(a) * pileZ)),
+                y: 0,
+            };
         }
         placed.push({ giftId: g.id, shape, k, ...best, rotY: (jitter - 0.5) * 1.2, r, top: best.y + dims.h * k, stackable: dims.stackable });
     });
 
-    const extent = Math.max(...seats.map(s => Math.hypot(s.x, s.z)), R) + 0.9;
-    return { R, dense, seats, pile: placed.map(({ giftId, shape, k, x, y, z, rotY }) => ({ giftId, shape, k, x, y, z, rotY })), spots, extent };
+    const extentX = Math.max(...seats.map(s => Math.abs(s.x)), hw) + 0.9;
+    const extentZ = Math.max(...seats.map(s => Math.abs(s.z)), hd) + 0.9;
+    return { hw, hd, dense, seats, pile: placed.map(({ giftId, shape, k, x, y, z, rotY }) => ({ giftId, shape, k, x, y, z, rotY })), spots, extentX, extentZ };
 }

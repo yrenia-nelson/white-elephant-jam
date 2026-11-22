@@ -125,7 +125,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
         }));
-        return { R: layout.R, extent: layout.extent, gifts, seats, selectedId };
+        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId };
     }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.

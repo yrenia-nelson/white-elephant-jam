@@ -23,6 +23,26 @@ describe('3D table layout', () => {
         for (const s of l.seats) expect(l.spots.get(s.playerId)).toBeDefined();
     });
 
+    it('the table is a long rectangle: seats stand around its edge, opened gifts just inside it', () => {
+        for (const n of [2, 4, 8, 12]) {
+            const ps = players(n);
+            const l = layoutTable(ps, ps.map(p => p.id), [], 'p0');
+            expect(l.hw).toBeGreaterThan(l.hd * 1.9); // a folding table's proportions
+            for (const s of l.seats) {
+                // Outside the table, about the same distance out from its nearest edge.
+                const out = Math.hypot(Math.max(0, Math.abs(s.x) - l.hw), Math.max(0, Math.abs(s.z) - l.hd));
+                expect(out).toBeCloseTo(0.85, 5);
+                const spot = l.spots.get(s.playerId)!;
+                expect(Math.abs(spot.x)).toBeLessThan(l.hw - 0.3);
+                expect(Math.abs(spot.z)).toBeLessThan(l.hd - 0.3);
+            }
+        }
+        // Two players face each other across the middle.
+        const two = layoutTable(players(2), ['p0', 'p1'], [], 'p0');
+        expect(two.seats[1].x).toBeCloseTo(0, 5);
+        expect(two.seats[1].z).toBeLessThan(0);
+    });
+
     it('a 40-person party fits: seats in two rings, none overlapping, opened gifts ride on seats', () => {
         const ps = players(40);
         const l = layoutTable(ps, ps.map(p => p.id), gifts(40), 'p0');
@@ -42,7 +62,8 @@ describe('3D table layout', () => {
             const l = layoutTable(ps, ps.map(p => p.id), gifts(n), 'p0');
             expect(l.pile).toHaveLength(n);
             for (const p of l.pile) {
-                expect(Math.hypot(p.x, p.z) + SHAPE_DIMS[p.shape].r * p.k).toBeLessThan(l.R);
+                expect(Math.abs(p.x) + SHAPE_DIMS[p.shape].r * p.k).toBeLessThan(l.hw);
+                expect(Math.abs(p.z) + SHAPE_DIMS[p.shape].r * p.k).toBeLessThan(l.hd);
             }
             for (const top of l.pile.filter(p => p.y > 0)) {
                 const under = l.pile.filter(p => p !== top && p.y < top.y

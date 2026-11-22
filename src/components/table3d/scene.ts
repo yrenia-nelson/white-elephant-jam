@@ -22,7 +22,7 @@ export type SceneGift = {
     hidden?: boolean;
 };
 export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean };
-export type SceneModel = { R: number; extent: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null };
+export type SceneModel = { hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null };
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
     /** A tap (not a drag): what's under it, or null for empty table. */
@@ -136,26 +136,86 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return b;
     };
 
-    // The room: a rug, and an octagonal table with a cloth over it.
+    // The room: a rug, and a plastic folding table (the kind you borrow from the church hall): an
+    // off-white speckled top with rounded corners and a moulded edge, a grey steel frame under it, and
+    // folding legs at each end.
     let staticGroup = new THREE.Group();
     scene.add(staticGroup);
-    let builtR = 0;
-    const buildRoom = (R: number) => {
-        if (R === builtR) return;
-        builtR = R;
+    let builtTable = '';
+    const steelMat = new THREE.MeshLambertMaterial({ color: '#7f848b', flatShading: true });
+    const underMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.1, depthWrite: false });
+    const buildRoom = (hw: number, hd: number) => {
+        const key = `${hw.toFixed(3)}|${hd.toFixed(3)}`;
+        if (key === builtTable) return;
+        builtTable = key;
         scene.remove(staticGroup);
         staticGroup = new THREE.Group();
-        const rug = new THREE.Mesh(new THREE.CircleGeometry(R + 3.4, 8), mat('#cfe0c3'));
-        rug.rotation.x = -Math.PI / 2;
-        rug.rotation.z = Math.PI / 8;
-        rug.position.y = FLOOR;
-        const cloth = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 0.15, 0.9, 8), mat('#fbf6ec'));
-        cloth.position.y = TABLE_TOP - 0.45;
-        cloth.rotation.y = Math.PI / 8;
-        const hem = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.16, R + 0.16, 0.12, 8), mat('#e35d4f'));
-        hem.position.y = FLOOR + 0.06;
-        hem.rotation.y = Math.PI / 8;
-        staticGroup.add(rug, cloth, hem);
+        const flat = (w: number, d: number, color: string | THREE.Material, y: number) => {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), typeof color === 'string' ? mat(color) : color);
+            m.rotation.x = -Math.PI / 2;
+            m.position.y = y;
+            return m;
+        };
+        // A rug with a border, and the table's shadow on it.
+        const border = flat(2 * hw + 7, 2 * hd + 6, '#b4cda6', FLOOR);
+        const rug = flat(2 * hw + 6.4, 2 * hd + 5.4, '#cfe0c3', FLOOR + 0.002);
+        const under = flat(2 * hw - 0.4, 2 * hd - 0.4, underMat, FLOOR + 0.006);
+
+        // The top: rounded corners, bevelled edges; its upper face is the table top (y = 0).
+        const THICK = 0.1, BEVEL = 0.05, CORNER = 0.3;
+        const outline = new THREE.Shape();
+        const x0 = -hw + BEVEL, x1 = hw - BEVEL, z0 = -hd + BEVEL, z1 = hd - BEVEL, c = CORNER - BEVEL;
+        outline.moveTo(x0 + c, z0);
+        outline.lineTo(x1 - c, z0);
+        outline.quadraticCurveTo(x1, z0, x1, z0 + c);
+        outline.lineTo(x1, z1 - c);
+        outline.quadraticCurveTo(x1, z1, x1 - c, z1);
+        outline.lineTo(x0 + c, z1);
+        outline.quadraticCurveTo(x0, z1, x0, z1 - c);
+        outline.lineTo(x0, z0 + c);
+        outline.quadraticCurveTo(x0, z0, x0 + c, z0);
+        const slab = new THREE.ExtrudeGeometry(outline, { depth: THICK, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2, curveSegments: 4 });
+        slab.rotateX(Math.PI / 2); // the shape lies flat; the extrusion goes down from the top face
+        const top = new THREE.Mesh(slab, mat('#f2f0ea'));
+        top.position.y = TABLE_TOP - BEVEL;
+        // The speckle moulded into the plastic (one draw call for all of it).
+        const dots = Math.round(hw * hd * 16);
+        const speckle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), new THREE.MeshBasicMaterial({ color: '#c8c4b8' }), dots);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), v = new THREE.Vector3(), sc = new THREE.Vector3();
+        let seed = 7;
+        const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        for (let i = 0; i < dots; i++) {
+            const size = 0.015 + rand() * 0.025;
+            v.set((rand() * 2 - 1) * (hw - 0.15), TABLE_TOP + 0.002, (rand() * 2 - 1) * (hd - 0.15));
+            speckle.setMatrixAt(i, m4.compose(v, q, sc.set(size, size, size)));
+        }
+
+        // Underneath: a steel frame just in from the edge, and a folding leg frame near each end
+        // (two legs, a foot bar, and a brace up to the middle of the frame).
+        const frameY = TABLE_TOP - THICK - BEVEL * 2 - 0.04;
+        const rail = (len: number, alongX: boolean, x: number, z: number) => {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? len : 0.06, 0.08, alongX ? 0.06 : len), steelMat);
+            b.position.set(x, frameY, z);
+            return b;
+        };
+        const fx = hw - 0.35, fz = hd - 0.35;
+        const frame = [rail(2 * fx, true, 0, fz), rail(2 * fx, true, 0, -fz), rail(2 * fz, false, fx, 0), rail(2 * fz, false, -fx, 0)];
+        const tube = (from: THREE.Vector3, to: THREE.Vector3, r = 0.045) => {
+            const len = from.distanceTo(to);
+            const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 6), steelMat);
+            t.position.copy(from).add(to).multiplyScalar(0.5);
+            t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+            return t;
+        };
+        const legs: THREE.Mesh[] = [];
+        for (const side of [-1, 1]) {
+            const lx = side * (hw - 0.75);
+            const foot = FLOOR + 0.03;
+            for (const zs of [-1, 1]) legs.push(tube(new THREE.Vector3(lx, frameY, zs * (fz - 0.1)), new THREE.Vector3(lx + side * 0.12, foot, zs * (fz - 0.05))));
+            legs.push(tube(new THREE.Vector3(lx + side * 0.12, foot, -(fz - 0.05)), new THREE.Vector3(lx + side * 0.12, foot, fz - 0.05), 0.05));
+            legs.push(tube(new THREE.Vector3(lx + side * 0.1, FLOOR + 0.25, 0), new THREE.Vector3(side * (hw * 0.25), frameY, 0), 0.03));
+        }
+        staticGroup.add(border, rug, under, top, speckle, ...frame, ...legs);
         scene.add(staticGroup);
     };
 
@@ -282,15 +342,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         lastImpactAt.set(giftId, now);
         handlers.onImpact?.({ giftId, shape: w.shape, k: w.k, speed, soft });
     };
-    const buildTableBodies = (R: number) => {
+    const buildTableBodies = (hw: number, hd: number) => {
         for (const b of tableBodies) world.removeBody(b);
-        // The octagonal top as two squares turned 45° to each other (their overlap is the octagon):
-        // flat box contacts settle cleanly, where a convex cylinder jitters forever.
+        // The top as one flat box (flat box contacts settle cleanly).
         const top = new CANNON.Body({ mass: 0, collisionFilterGroup: STATIC_GROUP });
-        const half = R * Math.cos(Math.PI / 8);
-        for (const turn of [Math.PI / 8 + Math.PI / 8, Math.PI / 8 + Math.PI / 8 + Math.PI / 4]) {
-            top.addShape(new CANNON.Box(new CANNON.Vec3(half, 0.45, half)), new CANNON.Vec3(0, -0.45, 0), new CANNON.Quaternion().setFromEuler(0, turn, 0));
-        }
+        top.addShape(new CANNON.Box(new CANNON.Vec3(hw, 0.45, hd)), new CANNON.Vec3(0, -0.45, 0));
         const floor = new CANNON.Body({ mass: 0, collisionFilterGroup: STATIC_GROUP });
         floor.addShape(new CANNON.Plane());
         floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -420,7 +476,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         w.outer.position.set(w.body.position.x, w.body.position.y, w.body.position.z);
         w.outer.quaternion.set(w.body.quaternion.x, w.body.quaternion.y, w.body.quaternion.z, w.body.quaternion.w);
         // A soft shadow on whatever's below: fainter and smaller the higher it's held.
-        const ground = w.body.position.x ** 2 + w.body.position.z ** 2 < lastR * lastR ? TABLE_TOP : FLOOR;
+        const ground = Math.abs(w.body.position.x) < tableHW && Math.abs(w.body.position.z) < tableHD ? TABLE_TOP : FLOOR;
         const height = Math.max(0, w.body.position.y - ground - (BODY[w.shape].h * w.k) / 2);
         w.shadow.position.set(w.body.position.x, ground + 0.012, w.body.position.z);
         const fade = 1 / (1 + height * 0.8);
@@ -429,8 +485,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
 
     const update = (model: SceneModel) => {
-        if (lastR !== model.R || first) buildTableBodies(model.R);
-        buildRoom(model.R);
+        const resized = tableHW !== model.hw || tableHD !== model.hd;
+        if (resized || first) buildTableBodies(model.hw, model.hd);
+        buildRoom(model.hw, model.hd);
         const now = performance.now();
         const seen = new Set<string>();
         for (const g of model.gifts) {
@@ -510,9 +567,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         selectedId = model.selectedId;
         if (selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, true); }
 
-        if (first || Math.abs(lastExtent - model.extent) > 0.01 || lastR !== model.R) {
-            lastR = model.R;
-            frame(model.extent, first || !userMoved);
+        if (first || resized || Math.abs(extentX - model.extentX) > 0.01 || Math.abs(extentZ - model.extentZ) > 0.01) {
+            tableHW = model.hw;
+            tableHD = model.hd;
+            extentX = model.extentX;
+            extentZ = model.extentZ;
+            frame(first || !userMoved);
             first = false;
         }
         dirty = true;
@@ -521,7 +581,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // The camera starts close on the table top (the pile and opened gifts are what you read); you can
     // orbit, zoom (wheel or pinch) and pan (right-drag or two fingers) to look around, within limits:
     // never under the table, never far off it.
-    let width = 1, height = 1, lastExtent = 6, lastR = 4.2;
+    let width = 1, height = 1, extentX = 7, extentZ = 4.5, tableHW = 5, tableHD = 2.3;
     let userMoved = false;
     const ELEVATION = (55 * Math.PI) / 180;
     const controls = new OrbitControls(camera, canvas);
@@ -540,29 +600,28 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (steering) userMoved = true;
         // Keep the view on the table: the point we orbit around stays over it.
         const t = controls.target;
-        const r = Math.hypot(t.x, t.z), max = lastR * 0.9;
-        if (r > max) { t.x *= max / r; t.z *= max / r; }
+        t.x = Math.max(-tableHW * 0.9, Math.min(tableHW * 0.9, t.x));
+        t.z = Math.max(-tableHD * 0.9, Math.min(tableHD * 0.9, t.z));
         t.y = Math.min(2, Math.max(0, t.y)); // on the table top, or up to a gift you're looking at
         dirty = true;
         viewChanged = true;
     });
-    /** Distance that fits a circle of this radius on screen, looking down at ELEVATION. */
-    const fitDistance = (radius: number) => {
+    /** Distance that fits this much (half width, half depth) on screen, looking down at ELEVATION. */
+    const fitDistance = (halfW: number, halfD: number) => {
         const v = (camera.fov * Math.PI) / 180;
         const h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
-        const dh = (radius + 0.3) / Math.tan(h / 2);
-        const dv = (radius * Math.sin(ELEVATION) + 1.2) / Math.tan(v / 2);
+        const dh = (halfW + 0.3) / Math.tan(h / 2);
+        const dv = (halfD * Math.sin(ELEVATION) + 1.2) / Math.tan(v / 2);
         return Math.max(dh, dv) * 1.02;
     };
-    const frame = (extent: number, moveCamera: boolean) => {
-        lastExtent = extent;
+    const frame = (moveCamera: boolean) => {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
-        controls.maxDistance = fitDistance(extent) * 1.25;
+        controls.maxDistance = fitDistance(extentX, extentZ) * 1.25;
         controls.minDistance = 3.2;
         if (moveCamera) {
-            // Framed on the table top (seats around the edge may be half in view; zoom out to see everyone).
-            const d = fitDistance(lastR * 0.92);
+            // Framed on the whole table top, end to end (seats along the sides may be half in view).
+            const d = fitDistance(tableHW + 0.5, tableHD * 0.92);
             controls.target.set(0, 0, 0.3);
             camera.position.set(0, d * Math.sin(ELEVATION), 0.3 + d * Math.cos(ELEVATION));
             camera.lookAt(controls.target);
@@ -594,14 +653,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return Math.atan2(-v.z, v.x);
     };
     /**
-     * Keeps a carried gift over the tabletop (the octagon's inner circle, less the gift's own size):
+     * Keeps a carried gift over the tabletop (less the gift's own size):
      * you can carry a gift anywhere on the table, not out over the floor.
      */
     const overTable = (v: CANNON.Vec3, w: Wrapped) => {
         const spec = BODY[w.shape];
-        const max = Math.max(0, lastR * Math.cos(Math.PI / 8) - Math.max(spec.half[0], spec.half[2]) * w.k - 0.15);
-        const r = Math.hypot(v.x, v.z);
-        if (r > max) { v.x *= max / r; v.z *= max / r; }
+        const half = Math.max(spec.half[0], spec.half[2]) * w.k + 0.15;
+        const mx = Math.max(0, tableHW - half), mz = Math.max(0, tableHD - half);
+        v.x = Math.max(-mx, Math.min(mx, v.x));
+        v.z = Math.max(-mz, Math.min(mz, v.z));
         return v;
     };
     /** The same heading, standing upright (any tilt removed). */
@@ -687,7 +747,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         raycaster.setFromCamera(ndc(x, y), camera);
         const p = new THREE.Vector3();
         if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
-        return Math.hypot(p.x, p.z) < lastR + 2 ? p : null;
+        return Math.abs(p.x) < tableHW + 2 && Math.abs(p.z) < tableHD + 2 ? p : null;
     };
     // ---------------------------------------------------------------------------------------------
     // Sharing the table: whoever moves gifts runs their physics, and everyone else sees exactly that.
@@ -779,8 +839,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -handY);
         const p = new THREE.Vector3();
         if (!raycaster.ray.intersectPlane(plane, p)) return null;
-        const r = Math.hypot(p.x, p.z), max = lastR + 0.6;
-        if (r > max) { p.x *= max / r; p.z *= max / r; }
+        p.x = Math.max(-tableHW - 0.6, Math.min(tableHW + 0.6, p.x));
+        p.z = Math.max(-tableHD - 0.6, Math.min(tableHD + 0.6, p.z));
         return new CANNON.Vec3(p.x, handY, p.z);
     };
     /** Where the held gift's middle goes for a pointer at (x, y). */
@@ -1011,7 +1071,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             width = Math.max(1, w);
             height = Math.max(1, h);
             renderer.setSize(width, height, false);
-            frame(lastExtent, !userMoved);
+            frame(!userMoved);
         },
         pick(x, y) {
             const hit = pickHit(x, y);
@@ -1095,7 +1155,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         resetView() {
             glide = null;
             beforeFocus = null;
-            frame(lastExtent, true);
+            frame(true);
         },
         focus(giftId) {
             if (!giftId) {
@@ -1110,11 +1170,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!beforeFocus) beforeFocus = { t: controls.target.clone(), p: camera.position.clone(), moved: userMoved };
             // Over the gift (kept over the table), at the angle you were looking from but no flatter
             // than the starting view, close enough that it fills a good part of the screen.
-            const r = Math.hypot(at[0], at[2]), max = lastR * 0.9;
+
             const w = wrapped.get(giftId);
             // Aimed at its middle (bow included); an opened gift's item floats above its box.
             const toT = new THREE.Vector3(at[0], w ? w.body.position.y + 0.15 * w.k : 0.5, at[2]);
-            if (r > max) { toT.x *= max / r; toT.z *= max / r; }
+            toT.x = Math.max(-tableHW * 0.9, Math.min(tableHW * 0.9, toT.x));
+            toT.z = Math.max(-tableHD * 0.9, Math.min(tableHD * 0.9, toT.z));
             const dir = camera.position.clone().sub(controls.target);
             const flat = Math.hypot(dir.x, dir.z) || 1;
             const angle = Math.max(Math.atan2(dir.y, flat), ELEVATION);
