@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Gift } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
@@ -205,56 +206,59 @@ export const Lobby = () => {
 
     return (
         <div className="relative min-h-screen p-4 md:p-8 flex flex-col items-center">
-            <FloatingDecor count={10} />
+            <FloatingDecor className="max-xl:hidden" count={10} gutter={0.1} />
             <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 200, damping: 24 }}
-                className="relative z-10 w-full max-w-5xl grid md:grid-cols-5 gap-6 items-start"
+                className="relative z-10 w-full max-w-5xl grid md:grid-cols-5 gap-y-8 md:gap-y-0 items-start"
             >
+                {/* One row on top: the game, how many are in, and a few quiet controls. */}
+                <header className="md:col-span-5 order-0 md:mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4 border-b-2 border-festive-red/15">
+                    <div className="flex items-baseline gap-3">
+                        <h2 className="text-3xl font-extrabold text-festive-red">Game Lobby</h2>
+                        <span className="text-sm font-bold text-gray-500">
+                            {gameState.players.length} {gameState.players.length === 1 ? "player" : "players"}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <SoundToggle quiet />
+                        <button
+                            type="button"
+                            onClick={handleLeaveLobby}
+                            className="text-sm font-bold px-3 py-2 rounded-xl text-gray-600 hover:bg-gray-100"
+                            aria-label="Leave game"
+                        >
+                            Leave
+                        </button>
+                    </div>
+                </header>
+
                 {/* Left Column: Info & Start */}
-                <div className="md:col-span-2 space-y-6 order-1 min-w-0">
+                <div className="md:col-span-2 space-y-8 order-1 min-w-0 md:border-r md:border-gray-200 md:pr-10 md:pb-8">
                     {!isConnected && (
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
                         </p>
                     )}
-                    <div className="card-festive">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-2xl font-bold text-festive-red">Game Lobby</h2>
-                            <div className="text-sm font-bold text-gray-500">
-                                {gameState.players.length} {gameState.players.length === 1 ? "player" : "players"}
-                            </div>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
-                            <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} />
-                            <SoundToggle />
-                            <button
-                                type="button"
-                                onClick={handleLeaveLobby}
-                                className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
-                                aria-label="Leave game"
-                            >
-                                Leave
-                            </button>
-                        </div>
-
+                    <section>
                         <div className="space-y-4">
-                            <div className="p-4 bg-gray-50 rounded-xl relative group">
-                                <p className="text-xs font-bold text-gray-400 uppercase mb-1">Invite Link</p>
-                                <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Invite Link</p>
+                                <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
                                     <div className="flex-1 min-w-0">
                                         <input
                                             data-testid="invite-link-value"
                                             ref={inviteInputRef}
-                                            className="w-full bg-transparent font-mono text-xs text-gray-700 truncate outline-none"
+                                            className="w-full bg-transparent font-mono text-sm text-gray-800 truncate outline-none"
                                             value={inviteUrl || "(missing)"}
                                             readOnly
                                             aria-label="Invite link"
                                             onFocus={(e) => e.currentTarget.select()}
                                             onClick={(e) => e.currentTarget.select()}
                                         />
-                                        <p className="text-[10px] font-bold text-gray-400 uppercase mt-1">
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase mt-0.5">
                                             Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
                                         </p>
                                     </div>
@@ -265,7 +269,7 @@ export const Lobby = () => {
                                         title="Copy invite link"
                                         data-testid="copy-invite-link"
                                         className={`shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 transition ${inviteUrl
-                                            ? "text-festive-gold hover:bg-white hover:shadow-sm"
+                                            ? "text-festive-gold hover:bg-festive-gold/10"
                                             : "text-gray-400 cursor-not-allowed"
                                             }`}
                                     >
@@ -277,7 +281,7 @@ export const Lobby = () => {
                             </div>
                             {!gameState.demoMode && (
                                 // The server keeps an idle game for 28 days; we say 3 weeks so people don't leave it late.
-                                <p data-testid="idle-notice" className="text-xs text-center text-gray-500">
+                                <p data-testid="idle-notice" className="text-xs text-gray-500">
                                     If nobody uses this game for 3 weeks, it closes.
                                 </p>
                             )}
@@ -286,7 +290,7 @@ export const Lobby = () => {
                                 onClick={() => playerId && requestSeatLink(playerId)}
                                 disabled={!playerId || actionsDisabled}
                                 data-testid="my-seat-link"
-                                className="w-full text-xs font-bold text-gray-600 hover:text-festive-red flex items-center justify-center gap-1.5 py-1"
+                                className="text-xs font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
                             >
                                 Your personal link (play from another device)
                             </button>
@@ -329,18 +333,16 @@ export const Lobby = () => {
                             )}
 
                             {hasHostTools && (
-                                <div className="pt-2">
+                                <div className="text-center">
                                     <button
                                         type="button"
                                         onClick={() => setHostToolsOpen(v => !v)}
                                         disabled={actionsDisabled}
                                         aria-expanded={hostToolsOpen}
-                                        className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
-                                            ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                            : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
-                                            }`}
+                                        className="inline-flex items-center gap-1 text-sm font-bold text-gray-600 hover:text-gray-900 disabled:text-gray-400 disabled:cursor-not-allowed"
                                     >
                                         Host tools
+                                        <ChevronDown className={`w-4 h-4 transition-transform ${hostToolsOpen ? "rotate-180" : ""}`} aria-hidden />
                                     </button>
                                     {hostToolsOpen && (
                                         <div className="mt-2 space-y-2">
@@ -376,7 +378,7 @@ export const Lobby = () => {
                                 </div>
                             )}
                             {gameState.demoMode && (
-                                <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                                <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-800 font-semibold">
                                     {canManage
                                         ? "Demo mode is active. Bots will take turns automatically."
                                         : demoStartsIn !== null
@@ -385,15 +387,16 @@ export const Lobby = () => {
                                 </p>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (
-                                <p className="text-xs text-center text-amber-900 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                                <p className="text-xs text-center text-amber-800 font-semibold">
                                     {gameState.demoStopReason}
                                 </p>
                             )}
                         </div>
-                    </div>
+                    </section>
 
-                    <div className="card-festive border-t-4 border-festive-gold">
-                        <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
+                    <section className="section-flat">
+                        <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
+                            <Gift className="w-5 h-5 text-festive-red" aria-hidden />
                             Add Your Gift
                         </h3>
                         {gameState.details?.budget && (
@@ -427,7 +430,7 @@ export const Lobby = () => {
                                 </p>
                             )}
                             {giftNameFromLink(giftDesc) && (
-                                <div data-testid="link-hint" className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900 space-y-1.5">
+                                <div data-testid="link-hint" className="border-l-2 border-sky-300 pl-3 py-0.5 text-xs text-sky-900 space-y-1.5">
                                     <p>That's a link. Everyone will see it as <span className="font-bold">“{giftNameFromLink(giftDesc)}”</span>. Want to describe it yourself instead?</p>
                                     <button
                                         type="button"
@@ -479,16 +482,16 @@ export const Lobby = () => {
                                 </motion.p>
                             </div>
                         </div>
-                    </div>
+                    </section>
                 </div>
 
                 {/* Right Column: Player List */}
-                <div className="md:col-span-3 self-start card-festive overflow-hidden order-2 min-w-0">
-                    <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                <section className="md:col-span-3 md:row-span-2 self-start order-2 min-w-0 max-md:section-flat md:pl-10" data-testid="lobby-players">
+                    <h3 className="text-xl font-bold mb-2 flex items-center gap-2">
                         Players
                     </h3>
 
-                    <div className="space-y-2 overflow-y-auto max-h-[400px] pr-2">
+                    <div className="divide-y divide-gray-100 overflow-y-auto max-h-[480px] pr-2">
                         <AnimatePresence initial={false} mode="popLayout">
                             {gameState.players.map((p, idx) => (
                                 <motion.div
@@ -500,9 +503,9 @@ export const Lobby = () => {
                                     transition={{ type: "spring", stiffness: 320, damping: 24 }}
                                     data-testid="player-row"
                                     data-player-name={p.name}
-                                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors ${p.id === playerId
-                                        ? "bg-festive-gold/10 border-festive-gold shadow-sm"
-                                        : "bg-white border-gray-100"
+                                    className={`flex items-center justify-between gap-2 px-3 py-3 transition-colors ${p.id === playerId
+                                        ? "bg-festive-gold/10 rounded-lg"
+                                        : ""
                                         }`}
                                 >
                                     <div className="flex items-center gap-3 min-w-0">
@@ -543,7 +546,7 @@ export const Lobby = () => {
                                                         initial={{ opacity: 0, y: -4, scale: 0.95 }}
                                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                                         exit={{ opacity: 0 }}
-                                                        className="mt-1 inline-block max-w-full rounded-2xl rounded-tl-sm bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900 break-words"
+                                                        className="mt-1 inline-block max-w-full rounded-2xl rounded-tl-sm bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 break-words"
                                                     >
                                                         “{botThought.line}”
                                                     </motion.p>
@@ -571,7 +574,7 @@ export const Lobby = () => {
                                     animate={{ opacity: 1 }}
                                     exit={{ opacity: 0, scale: 0.9 }}
                                     data-testid="waiting-seat"
-                                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-dashed border-gray-300"
+                                    className="flex items-center gap-3 px-3 py-3"
                                 >
                                     <PersonAvatar color={playerColor(gameState.players.length + i)} className="w-10 h-10 rounded-full opacity-25 grayscale" />
                                     <span className="text-sm font-semibold text-gray-400">Not here yet</span>
@@ -580,9 +583,9 @@ export const Lobby = () => {
                         </AnimatePresence>
                     </div>
                     {canManage && !gameState.demoMode && <AddSeatForm disabled={actionsDisabled} sendAction={sendAction} />}
-                </div>
+                </section>
 
-                <div className="md:col-span-2 order-3 space-y-6 min-w-0">
+                <div className="md:col-span-2 order-3 space-y-8 min-w-0 md:border-r md:border-gray-200 md:pr-10">
                     <GiftDetailsCard
                         gameState={gameState}
                         playerId={playerId}

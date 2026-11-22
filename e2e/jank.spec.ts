@@ -588,10 +588,7 @@ test('Desktop lobby participants card stays compact for a solo host', async ({ p
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 
-    const playersCard = page
-        .getByRole('heading', { name: 'Players' })
-        .locator('xpath=ancestor::div[contains(@class,"card-festive")]')
-        .first();
+    const playersCard = page.getByTestId('lobby-players');
 
     const box = await playersCard.boundingBox();
     expect(box).toBeTruthy();
@@ -605,10 +602,7 @@ test('Desktop lobby activity stays in the left column (not full-width)', async (
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 
-    const activityCard = page
-        .getByRole('heading', { name: 'Lobby Activity' })
-        .locator('xpath=ancestor::div[contains(@class,"card-festive")]')
-        .first();
+    const activityCard = page.getByTestId('activity-log');
 
     const box = await activityCard.boundingBox();
     expect(box).toBeTruthy();

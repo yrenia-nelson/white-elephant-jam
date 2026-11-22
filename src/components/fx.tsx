@@ -91,18 +91,28 @@ export const ConfettiRain = ({ count = 90 }: { count?: number }) => {
 const DECOR_ICONS = [GiftIcon, Snowflake, Star, Sparkles];
 
 /** Slowly drifting festive icons behind the page content. CSS-only animation (cheap). */
-export const FloatingDecor = ({ count = 14 }: { count?: number }) => (
-    <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden -z-0">
+/**
+ * Drifting snowflakes, stars and gifts behind a screen. Screens without cards should keep the
+ * icons off their text: `gutter` puts them only in the outer strips (that share of the width on
+ * each side), and `band` puts them only in the top strip (that share of the height).
+ */
+export const FloatingDecor = ({ count = 14, gutter, band, className = "" }: { count?: number; gutter?: number; band?: number; className?: string }) => (
+    <div aria-hidden className={`pointer-events-none fixed inset-0 overflow-hidden -z-0 ${className}`}>
         {Array.from({ length: count }, (_, i) => {
             const Icon = DECOR_ICONS[i % DECOR_ICONS.length];
             const size = 18 + rand(i * 2) * 26;
+            const x = rand(i);
+            const left = gutter === undefined
+                ? x * 100
+                : (i % 2 ? 100 - gutter * 100 * x - 4 : gutter * 100 * x);
+            const top = rand(i * 9) * (band ?? 1) * 100;
             return (
                 <span
                     key={i}
                     className="absolute animate-drift text-festive-red/10 odd:text-festive-green/10"
                     style={{
-                        left: `${rand(i) * 100}%`,
-                        top: `${rand(i * 9) * 100}%`,
+                        left: `${left}%`,
+                        top: `${top}%`,
                         animationDelay: `${-rand(i * 5) * 20}s`,
                         animationDuration: `${16 + rand(i * 7) * 14}s`,
                     }}

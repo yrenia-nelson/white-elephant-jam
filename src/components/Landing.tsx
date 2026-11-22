@@ -173,7 +173,9 @@ export const Landing = () => {
 
     return (
         <div className="relative min-h-screen flex items-center justify-center p-4">
-            <FloatingDecor />
+            {/* No card behind the form, so the decor stays off it: the top on phones, the sides on wider screens. */}
+            <FloatingDecor className="md:hidden" count={8} band={0.22} />
+            <FloatingDecor className="max-md:hidden" gutter={0.28} />
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -221,17 +223,17 @@ export const Landing = () => {
                     initial={{ opacity: 0, y: 24, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ delay: 0.35, type: "spring", stiffness: 200, damping: 22 }}
-                    className="glass p-8 rounded-3xl space-y-6"
+                    className="space-y-6"
                 >
                     <div>
-                        <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2 ml-1">Your Name</label>
+                        <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2">Your Name</label>
                         <input
                             id="player-name"
                             name="player-name"
                             autoComplete="name"
                             autoFocus
                             maxLength={24}
-                            className="input-field"
+                            className="input-field bg-white"
                             value={name}
                             onChange={e => {
                                 clearConnectionError();
@@ -249,7 +251,7 @@ export const Landing = () => {
                             placeholder="e.g. Jolly Nick"
                         />
                         {inviteLooksValid && (
-                            <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2 px-1">
+                            <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2">
                                 Invite detected. Enter your name and press Enter to join.
                             </p>
                         )}
@@ -275,7 +277,7 @@ export const Landing = () => {
                                 {isConnecting ? "Connecting..." : "Create New Game"}
                             </button>
                         )}
-                        <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed px-1">
+                        <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed">
                             {inviteDetected
                                 ? "Invite ready. Enter your name to join this game."
                                 : "Create a game and send the invite link. Start when every player adds a gift. You need 2 or more players."}
@@ -305,12 +307,13 @@ export const Landing = () => {
                                 {" "}It opens in a new tab.
                             </p>
                         ) : (
-                            <section aria-labelledby="try-it" className="space-y-2">
-                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">Try the game first</h3>
-                                <div className="grid grid-cols-2 gap-2">
+                            <section aria-labelledby="try-it" className="pt-2">
+                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">Try the game first</h3>
+                                {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
+                                <div className="divide-y divide-gray-200 border-y border-gray-200">
                                     {([
-                                        { as: "host", testId: "demo-play", icon: Play, title: "Play a round", lines: ["Play now with bots.", "Unwrap, steal, and shake gifts."] },
-                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", lines: ["A bot is the host. It invites you.", "Add a gift. The game starts 10 seconds after."] },
+                                        { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Play now with bots. Unwrap, steal, and shake gifts." },
+                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "A bot is the host. It invites you. Add a gift. The game starts 10 seconds after." },
                                     ] as const).map(d => (
                                         <button
                                             key={d.as}
@@ -318,37 +321,31 @@ export const Landing = () => {
                                             data-testid={d.testId}
                                             onClick={() => handleDemo(d.as)}
                                             disabled={isConnecting}
-                                            className="text-left rounded-2xl border border-gray-200 bg-white/70 hover:border-festive-gold hover:bg-white px-3 py-2.5 transition-colors disabled:opacity-50"
+                                            className="group w-full text-left flex items-start gap-3 py-3 transition-colors disabled:opacity-50"
                                         >
-                                            <span className="flex items-center gap-1.5 font-bold text-gray-800 text-sm">
-                                                <d.icon className="w-4 h-4 text-festive-red shrink-0" aria-hidden />
-                                                {d.title}
+                                            <d.icon className="w-5 h-5 mt-0.5 text-festive-red shrink-0" aria-hidden />
+                                            <span className="flex-1 min-w-0">
+                                                <span className="block font-bold text-gray-800 group-hover:text-festive-red">{d.title}</span>
+                                                <span className="block text-xs text-gray-500 leading-snug mt-0.5">{d.text}</span>
                                             </span>
-                                            <ul className="mt-1 space-y-0.5 text-xs text-gray-500 leading-snug list-disc pl-4">
-                                                {d.lines.map(l => <li key={l}>{l}</li>)}
-                                            </ul>
+                                            <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                         </button>
                                     ))}
                                 </div>
-                                <p className="text-xs text-gray-400 px-1">You can start without a name.</p>
+                                <p className="text-xs text-gray-400 mt-2">You can start without a name.</p>
                             </section>
                         )}
 
-                        <div className="relative py-4">
-                            <div className="absolute inset-0 flex items-center">
-                                <div className="w-full border-t border-gray-200"></div>
-                            </div>
-                            <div className="relative flex justify-center text-sm uppercase">
-                                <span className="bg-white/50 px-3 text-gray-400 font-bold backdrop-blur-sm">{inviteDetected ? "Or join a different game" : "Or Join Existing"}</span>
-                            </div>
-                        </div>
+                        <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                            {inviteDetected ? "Or join a different game" : "Or Join Existing"}
+                        </h3>
 
                         <div className="flex gap-2">
                             <label htmlFor="game-id" className="sr-only">Game ID</label>
                             <input
                                 id="game-id"
                                 name="game-id"
-                                className="input-field flex-1 min-w-0"
+                                className="input-field bg-white flex-1 min-w-0"
                                 value={joinId}
                                 onChange={e => {
                                     clearConnectionError();

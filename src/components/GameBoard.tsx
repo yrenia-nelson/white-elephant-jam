@@ -177,7 +177,7 @@ export const GameBoard = () => {
                     initial={{ opacity: 0, scale: 0.85, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
-                    className="relative z-10 max-w-4xl w-full card-festive p-6 sm:p-10 text-center"
+                    className="relative z-10 max-w-3xl w-full py-6 sm:py-10 text-center"
                 >
                     <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><SoundToggle /></div>
                     <motion.div
@@ -210,12 +210,13 @@ export const GameBoard = () => {
                         </motion.div>
                     )}
                     {gameState.details?.notes && (
-                        <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl rounded-xl bg-white border border-gray-200 px-4 py-3 text-left text-sm text-gray-700">
+                        <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl text-sm text-gray-700">
                             <span className="font-bold text-gray-900">What happens next:</span> {gameState.details.notes}
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Who took home what: a plain two-column list with rules between the rows, not a box per gift. */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 border-t border-gray-200">
                         {gameState.gifts.map((g, idx) => {
                             const owner = gameState.players.find(p => p.id === g.ownerId);
                             return (
@@ -224,7 +225,7 @@ export const GameBoard = () => {
                                     initial={{ opacity: 0, y: 24, rotateX: -60 }}
                                     animate={{ opacity: 1, y: 0, rotateX: 0 }}
                                     transition={{ delay: 0.5 + idx * 0.12, type: "spring", stiffness: 260, damping: 20 }}
-                                    className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4 text-left"
+                                    className="py-3 border-b border-gray-200 flex items-center gap-4 text-left"
                                 >
                                     <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-2xl shrink-0" aria-hidden>
                                         {giftEmoji(g)}

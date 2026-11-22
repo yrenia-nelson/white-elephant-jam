@@ -131,5 +131,5 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
     );
 
     if (variant === "bare") return content;
-    return <div className={`card-festive ${fill ? "flex flex-col min-h-0" : ""}`}>{content}</div>;
+    return <div data-testid="activity-log" className={`section-flat ${fill ? "flex flex-col min-h-0" : ""}`}>{content}</div>;
 };
