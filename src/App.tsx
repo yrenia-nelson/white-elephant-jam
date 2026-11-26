@@ -5,6 +5,7 @@ import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
 import { SeatLinkDialog } from './components/SeatLinkDialog';
 import { UpdateBanner } from './components/UpdateBanner';
+import { AboutPage, HowToPlayPage, INFO_PATHS } from './components/InfoPages';
 
 const GameContainer = () => {
     const { gameState } = useGame();
@@ -29,6 +30,15 @@ const GameContainer = () => {
 };
 
 function App() {
+    // The info pages are plain pages: no game connection, so opening them never joins or changes a game.
+    const path = window.location.pathname.replace(/\/+$/, '');
+    if (path === INFO_PATHS.howToPlay || path === INFO_PATHS.about) {
+        return (
+            <MotionConfig reducedMotion="user">
+                {path === INFO_PATHS.about ? <AboutPage /> : <HowToPlayPage />}
+            </MotionConfig>
+        );
+    }
     return (
         // Honour the OS "reduce motion" setting for every Framer Motion animation in the app.
         <MotionConfig reducedMotion="user">

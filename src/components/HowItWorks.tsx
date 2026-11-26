@@ -1,17 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HelpCircle, X } from 'lucide-react';
-import { ANYONE_CAN_NUDGE_MS, STEALS_PER_GIFT, VOTE_MS, type GameDetails } from '../../shared/protocol';
+import { ANYONE_CAN_NUDGE_MS, VOTE_MS, type GameDetails } from '../../shared/protocol';
+import { RULES } from './rules';
 
 const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(ms / 60_000) === 1 ? "" : "s"}`;
 
-const RULES: Array<[string, string]> = [
-    ["Bring a gift", "Everyone adds one gift to the pile. What's inside stays secret until someone opens it."],
-    ["Take turns", "Turns go in a random order. On your turn, open a wrapped gift or steal one that's already open."],
-    ["Robbed? You go next", "If someone steals your gift, you play again right away. Open a new gift, or steal a different gift. You cannot steal your gift straight back."],
-    ["Locked gifts", `After ${STEALS_PER_GIFT} steals, a gift locks. It stays with the player who has it.`],
-    ["Last word", "After every player plays once, the first player can swap their gift for any unlocked gift, or keep it. Then the game ends."],
-];
 
 /** The rules, in a dialog anyone can open from any screen. */
 export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; compact?: boolean; quiet?: boolean }) => {

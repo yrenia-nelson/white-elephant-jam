@@ -17,9 +17,24 @@ async function expectRules(page: import('@playwright/test').Page) {
     await expect(dialog).toHaveCount(0);
 }
 
-test('the rules can be opened on the landing page and during the game', async ({ page }) => {
+test('the start page links to How to Play and About pages', async ({ page }) => {
     await page.goto('/');
-    await expectRules(page);
+    await page.getByTestId('link-how-to-play').click();
+    await expect(page).toHaveURL(/\/how-to-play$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('How to Play');
+    await expect(page.getByTestId('how-to-play-rules')).toContainText('Locked gifts');
+    await expect(page.getByTestId('how-to-play-rules')).toContainText('Last word');
+    await page.getByRole('link', { name: 'Back to start' }).click();
+    await page.getByTestId('link-about').click();
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('About');
+    await expect(page.getByRole('link', { name: /github\.com\/yrenia-nelson\/white-elephant-jam/ })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to start' }).click();
+    await expect(page.locator(PLAYER_NAME_INPUT)).toBeVisible();
+});
+
+test('the rules can be opened during the game', async ({ page }) => {
+    await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Alex');
     await page.getByTestId('demo-play').click();
     await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
