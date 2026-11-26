@@ -138,61 +138,96 @@ export const EventTicker = ({ events }: { events: GameEvent[] }) => {
 };
 
 /*
- * One tile of the party pattern: soft diagonal candy stripes with a gift box, a bow, a candy
- * cane and a snowflake on top. Our own motifs, drawn as plain shapes. The tile repeats with no
- * seams: each stripe is a line x + y = c, so a shift of one tile lands on another stripe.
+ * The party pattern behind a screen: our own motifs (gift box, bow, candy cane, snowflake, dots),
+ * drawn as plain shapes. To hide the step and repeat, each tile scatters many motifs at random
+ * spots, sizes and turns, and two layers with different tile sizes slide at different speeds on
+ * top of each other, so the combined pattern almost never lines up the same way twice.
  */
-const PATTERN_TILE = 240;
-const patternSvg = (() => {
-    const T = PATTERN_TILE;
-    const step = T / 6;
-    const stripes = Array.from({ length: 13 }, (_, i) => {
-        const c = i * step;
-        return `<path d="M${c + 40} -40 L-40 ${c + 40}" stroke="${i % 2 ? '#165b33' : '#d42426'}" stroke-opacity="0.035" stroke-width="${step / 2}"/>`;
-    }).join('');
-    const gift = `<g transform="translate(60 62) rotate(-10)">
-        <rect x="-20" y="-16" width="40" height="34" rx="5" fill="#d42426"/>
+type Motif = 'gift' | 'bow' | 'cane' | 'flake' | 'dot';
+
+const MOTIF_SVG: Record<Motif, string> = {
+    gift: `<rect x="-20" y="-16" width="40" height="34" rx="5" fill="#d42426"/>
         <rect x="-23" y="-22" width="46" height="10" rx="3" fill="#b81d20"/>
         <rect x="-4" y="-22" width="8" height="40" fill="#f8b229"/>
-        <path d="M0 -22 C-12 -36 -22 -26 -10 -22 Z M0 -22 C12 -36 22 -26 10 -22 Z" fill="#f8b229"/>
-    </g>`;
-    const bow = `<g transform="translate(182 72) rotate(12)" fill="#165b33">
-        <path d="M0 0 C-10 -18 -30 -18 -26 -2 C-24 8 -10 6 0 0 Z"/>
+        <path d="M0 -22 C-12 -36 -22 -26 -10 -22 Z M0 -22 C12 -36 22 -26 10 -22 Z" fill="#f8b229"/>`,
+    bow: `<g fill="#165b33"><path d="M0 0 C-10 -18 -30 -18 -26 -2 C-24 8 -10 6 0 0 Z"/>
         <path d="M0 0 C10 -18 30 -18 26 -2 C24 8 10 6 0 0 Z"/>
-        <path d="M-3 2 L-12 22 L-6 20 L-3 26 Z M3 2 L12 22 L6 20 L3 26 Z"/>
-        <circle r="5"/>
-    </g>`;
-    const cane = `<g transform="translate(70 182) rotate(20)" fill="none" stroke-linecap="round">
+        <path d="M-3 2 L-12 22 L-6 20 L-3 26 Z M3 2 L12 22 L6 20 L3 26 Z"/><circle r="5"/></g>`,
+    cane: `<g fill="none" stroke-linecap="round" transform="translate(-10 -6)">
         <path d="M0 24 L0 -10 A10 10 0 0 1 20 -10" stroke="#f8b229" stroke-width="9"/>
-        <path d="M0 24 L0 -10 A10 10 0 0 1 20 -10" stroke="#d42426" stroke-width="9" stroke-dasharray="6 6"/>
-    </g>`;
-    const arm = `<path d="M0 0 L0 -20 M0 -12 L-6 -18 M0 -12 L6 -18"/>`;
-    const flake = `<g transform="translate(184 184)" stroke="#2f7fbf" stroke-width="3.5" stroke-linecap="round" fill="none">
-        ${[0, 60, 120, 180, 240, 300].map(a => `<g transform="rotate(${a})">${arm}</g>`).join('')}
-    </g>`;
-    const dots = `<g fill="#f8b229"><circle cx="122" cy="122" r="4"/><circle cx="8" cy="122" r="3"/><circle cx="122" cy="8" r="3"/></g>`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${T}" height="${T}" viewBox="0 0 ${T} ${T}">${stripes}<g opacity="0.11">${gift}${bow}${cane}${flake}${dots}</g></svg>`;
-    return `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/\s+/g, ' '))}")`;
+        <path d="M0 24 L0 -10 A10 10 0 0 1 20 -10" stroke="#d42426" stroke-width="9" stroke-dasharray="6 6"/></g>`,
+    flake: `<g stroke="#2f7fbf" stroke-width="3.5" stroke-linecap="round" fill="none">${
+        [0, 60, 120, 180, 240, 300].map(a => `<path transform="rotate(${a})" d="M0 0 L0 -20 M0 -12 L-6 -18 M0 -12 L6 -18"/>`).join('')}</g>`,
+    dot: `<circle r="5" fill="#f8b229"/>`,
+};
+
+/** Scatter `kinds` over a T×T tile that wraps: spots keep a minimum distance, measured across the seams too. */
+function scatterTile(T: number, kinds: Motif[], seed: number, minGap: number, scale: [number, number]): string {
+    const placed: { x: number; y: number }[] = [];
+    const parts: string[] = [];
+    let k = 0;
+    for (let tries = 0; k < kinds.length && tries < 4000; tries++) {
+        const x = rand(seed + tries * 3.1) * T;
+        const y = rand(seed + tries * 7.7 + 1) * T;
+        const clear = placed.every(p => {
+            const dx = Math.min(Math.abs(p.x - x), T - Math.abs(p.x - x));
+            const dy = Math.min(Math.abs(p.y - y), T - Math.abs(p.y - y));
+            return dx * dx + dy * dy >= minGap * minGap;
+        });
+        if (!clear) continue;
+        placed.push({ x, y });
+        const s = scale[0] + rand(seed + k * 13.3) * (scale[1] - scale[0]);
+        const r = Math.round(rand(seed + k * 5.9) * 70 - 35);
+        // Draw a copy past each seam the motif touches, so nothing is cut at the tile edge.
+        const reach = 34 * s;
+        for (const ox of [0, -T, T]) for (const oy of [0, -T, T]) {
+            const cx = x + ox, cy = y + oy;
+            if (cx < -reach || cx > T + reach || cy < -reach || cy > T + reach) continue;
+            parts.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${r}) scale(${s.toFixed(2)})">${MOTIF_SVG[kinds[k]]}</g>`);
+        }
+        k++;
+    }
+    return parts.join('');
+}
+
+const svgUrl = (T: number, body: string) =>
+    `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${T}" height="${T}" viewBox="0 0 ${T} ${T}">${body}</svg>`.replace(/\s+/g, ' '))}")`;
+
+// Big layer: stripes plus most of the motifs. Small layer: fewer, smaller motifs on a tile size
+// that doesn't divide into the big one (600 vs 344), so their repeats don't line up.
+const TILE_BIG = 600;
+const TILE_SMALL = 344;
+const PATTERN_BIG = (() => {
+    const T = TILE_BIG;
+    const step = T / 12;
+    const stripes = Array.from({ length: 26 }, (_, i) => {
+        const c = i * step;
+        return `<path d="M${c + 40} -40 L-40 ${c + 40}" stroke="${i % 2 ? '#165b33' : '#d42426'}" stroke-opacity="0.03" stroke-width="${step / 2}"/>`;
+    }).join('');
+    const kinds: Motif[] = ['gift', 'bow', 'cane', 'flake', 'gift', 'dot', 'bow', 'flake', 'cane', 'dot', 'gift', 'flake', 'dot', 'bow', 'cane', 'gift', 'dot', 'flake', 'dot', 'bow'];
+    return svgUrl(T, `${stripes}<g opacity="0.11">${scatterTile(T, kinds, 11, 105, [0.75, 1.25])}</g>`);
+})();
+const PATTERN_SMALL = (() => {
+    const kinds: Motif[] = ['flake', 'dot', 'gift', 'dot', 'bow', 'dot'];
+    return svgUrl(TILE_SMALL, `<g opacity="0.08">${scatterTile(TILE_SMALL, kinds, 47, 110, [0.45, 0.7])}</g>`);
 })();
 
+const PatternLayer = ({ tile, image, anim }: { tile: number; image: string; anim: string }) => (
+    <div
+        className={`absolute ${anim} motion-reduce:animate-none will-change-transform`}
+        style={{ top: -tile, left: -tile, right: 0, bottom: 0, backgroundImage: image, backgroundSize: `${tile}px ${tile}px` }}
+    />
+);
+
 /**
- * A playful pattern behind a whole screen that slides slowly on a diagonal. It is one oversized
- * layer moved with a transform, so the browser never repaints it: the GPU only shifts it. With
- * "reduce motion" on, it stays still. A soft wash in the middle keeps text easy to read.
+ * A playful pattern behind a whole screen that slides slowly on a diagonal. Each layer is one
+ * oversized element moved with a transform, so the browser never repaints it: the GPU only
+ * shifts it. With "reduce motion" on, it stays still. A soft wash in the middle keeps text easy to read.
  */
 export const PatternBackdrop = ({ className = "" }: { className?: string }) => (
     <div aria-hidden className={`pointer-events-none fixed inset-0 overflow-hidden z-0 ${className}`}>
-        <div
-            className="absolute animate-pattern-slide motion-reduce:animate-none will-change-transform"
-            style={{
-                top: -PATTERN_TILE,
-                left: -PATTERN_TILE,
-                right: 0,
-                bottom: 0,
-                backgroundImage: patternSvg,
-                backgroundSize: `${PATTERN_TILE}px ${PATTERN_TILE}px`,
-            }}
-        />
+        <PatternLayer tile={TILE_BIG} image={PATTERN_BIG} anim="animate-pattern-slide" />
+        <PatternLayer tile={TILE_SMALL} image={PATTERN_SMALL} anim="animate-pattern-slide-small" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(255_255_255/0.85)_0%,rgb(255_255_255/0.55)_35%,transparent_75%)]" />
     </div>
 );
