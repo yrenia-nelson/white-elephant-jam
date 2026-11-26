@@ -211,7 +211,7 @@ export const Lobby = () => {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 200, damping: 24 }}
-                className="relative z-10 w-full max-w-5xl grid md:grid-cols-5 gap-y-8 md:gap-y-0 items-start"
+                className="relative z-10 w-full max-w-5xl panel-solid grid md:grid-cols-5 gap-y-8 md:gap-y-0 items-start"
             >
                 {/* One row on top: the game, how many are in, and a few quiet controls. */}
                 <header className="md:col-span-5 order-0 md:mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4 border-b-2 border-festive-red/15">
@@ -245,7 +245,7 @@ export const Lobby = () => {
                     <section>
                         <div className="space-y-4">
                             <div>
-                                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Invite Link</p>
+                                <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                 <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
                                     <div className="flex-1 min-w-0">
                                         <input
@@ -258,7 +258,7 @@ export const Lobby = () => {
                                             onFocus={(e) => e.currentTarget.select()}
                                             onClick={(e) => e.currentTarget.select()}
                                         />
-                                        <p className="text-[10px] font-bold text-gray-400 uppercase mt-0.5">
+                                        <p className="text-[10px] font-bold text-gray-500 uppercase mt-0.5">
                                             Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
                                         </p>
                                     </div>
@@ -273,7 +273,7 @@ export const Lobby = () => {
                                             : "text-gray-400 cursor-not-allowed"
                                             }`}
                                     >
-                                        <span className={`text-xs font-bold ${copied ? "text-green-600" : (inviteUrl ? "text-festive-gold" : "text-gray-400")}`}>
+                                        <span className={`text-xs font-bold ${copied ? "text-green-600" : (inviteUrl ? "text-amber-700" : "text-gray-500")}`}>
                                             {copied ? "Copied" : "Copy"}
                                         </span>
                                     </button>
@@ -476,7 +476,7 @@ export const Lobby = () => {
                                     key={`${gameState.gifts.length}/${gameState.players.length}`}
                                     initial={{ scale: 1.15, opacity: 0.6 }}
                                     animate={{ scale: 1, opacity: 1 }}
-                                    className="text-xs text-center text-gray-400"
+                                    className="text-xs text-center text-gray-500"
                                 >
                                     {gameState.gifts.length} / {gameState.players.length} gifts ready
                                 </motion.p>
@@ -520,7 +520,7 @@ export const Lobby = () => {
                                                 <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                     {p.name} {p.id === playerId && "(You)"}
                                                 </span>
-                                                {p.isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red font-bold uppercase">Host</span>}
+                                                {p.isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
                                                 {p.isCoAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Co-host</span>}
                                                 {p.isBot && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>}
                                             </div>
@@ -577,7 +577,7 @@ export const Lobby = () => {
                                     className="flex items-center gap-3 px-3 py-3"
                                 >
                                     <PersonAvatar color={playerColor(gameState.players.length + i)} className="w-10 h-10 rounded-full opacity-25 grayscale" />
-                                    <span className="text-sm font-semibold text-gray-400">Not here yet</span>
+                                    <span className="text-sm font-semibold text-gray-500">Not here yet</span>
                                 </motion.div>
                             ))}
                         </AnimatePresence>

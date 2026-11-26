@@ -178,7 +178,7 @@ export const GameBoard = () => {
                     initial={{ opacity: 0, scale: 0.85, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
-                    className="relative z-10 max-w-3xl w-full py-6 sm:py-10 text-center"
+                    className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
                     <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><SoundToggle /></div>
                     <motion.div
@@ -193,8 +193,7 @@ export const GameBoard = () => {
                     >
                         <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
                     </motion.div>
-                    <h1 className="text-4xl sm:text-5xl font-black mb-4 text-shimmer">The Exchange is Complete!</h1>
-                    <p className="text-xl text-festive-green font-medium mb-8">Look at these jolly new owners!</p>
+                    <h1 className="text-4xl sm:text-5xl font-black mb-8 text-shimmer">The Exchange is Complete!</h1>
 
                     {myEndGift && (
                         <motion.div
@@ -232,7 +231,7 @@ export const GameBoard = () => {
                                         {giftEmoji(g)}
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-xs font-bold text-gray-400 uppercase">{owner?.name || "Not taken"}</p>
+                                        <p className="text-xs font-bold text-gray-500 uppercase">{owner?.name || "Not taken"}</p>
                                         <p className="font-bold text-gray-800 [overflow-wrap:anywhere]">{displayGiftText(g.description)}</p>
                                     </div>
                                 </motion.div>
@@ -496,13 +495,13 @@ export const GameBoard = () => {
                     {/* No cards: quiet headings over the players and the log, straight on the page. */}
                     <div className="shrink-0 max-h-[50%] flex flex-col min-h-0" data-testid="rail-players">
                         <div className="flex items-center justify-between gap-2 mb-2">
-                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Players</h4>
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Players</h4>
                             {gameState.turnOrder.length > upNext.length && (
                                 <button
                                     type="button"
                                     data-testid="rail-players-toggle"
                                     onClick={() => setShowAllPlayers(v => !v)}
-                                    className="text-[11px] font-semibold text-gray-400 hover:text-gray-700"
+                                    className="text-[11px] font-semibold text-gray-500 hover:text-gray-700"
                                 >
                                     {showAllPlayers ? "Show fewer" : `Show all ${gameState.turnOrder.length}`}
                                 </button>

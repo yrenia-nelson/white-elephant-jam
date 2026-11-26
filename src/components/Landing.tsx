@@ -178,7 +178,7 @@ export const Landing = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, ease: "easeOut" }}
-                className="relative z-10 w-full max-w-md"
+                className="relative z-10 w-full max-w-md panel-solid"
             >
                 <div className="text-center mb-10">
                     <motion.div
@@ -200,18 +200,10 @@ export const Landing = () => {
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.3, duration: 0.5 }}
-                        className="text-5xl font-extrabold text-festive-red-dark mb-2"
+                        className="text-4xl font-extrabold text-festive-red-dark mb-2"
                     >
                         White Elephant <span className="text-shimmer">Jam</span>
                     </motion.h1>
-                    <motion.p
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.5, duration: 0.5 }}
-                        className="text-festive-green font-medium"
-                    >
-                        The ultimate festive gift exchange
-                    </motion.p>
                     <div className="flex justify-center mt-4">
                         <HowItWorksButton />
                     </div>
@@ -306,7 +298,7 @@ export const Landing = () => {
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="pt-2">
-                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">Try the game first</h3>
+                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Try the game first</h3>
                                 {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
                                 <div className="divide-y divide-gray-200 border-y border-gray-200">
                                     {([
@@ -330,11 +322,10 @@ export const Landing = () => {
                                         </button>
                                     ))}
                                 </div>
-                                <p className="text-xs text-gray-400 mt-2">You can start without a name.</p>
                             </section>
                         )}
 
-                        <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                        <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-500">
                             {inviteDetected ? "Or join a different game" : "Or Join Existing"}
                         </h3>
 
@@ -389,10 +380,6 @@ export const Landing = () => {
                         </AnimatePresence>
                     </div>
                 </motion.div>
-
-                <p className="text-center mt-8 text-gray-400 text-sm">
-                    Crafted for the Jam
-                </p>
             </motion.div>
         </div>
     );

@@ -28,10 +28,10 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
             data-player-name={player.name}
             className={`flex items-center rounded-xl transition-all ${dense ? "gap-2 px-2 py-1.5" : "gap-3 p-3"} ${isActive
                 ? "bg-festive-gold/10"
-                : "text-gray-400"
+                : "text-gray-500"
                 }`}
         >
-            <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-400 ring-transparent"
+            <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ${isActive ? "bg-festive-gold text-white ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-500 ring-transparent"
                 }`}>
                 {position}
             </div>
@@ -44,7 +44,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                     <p className="text-[10px] font-bold uppercase">
                         {player.isBot ? <span className="text-amber-900">Bot</span>
                             : player.autoPlay ? <span className="text-sky-700">Away</span>
-                            : <span className="text-gray-400">{player.invited ? "Not joined yet" : "Offline"}</span>}
+                            : <span className="text-gray-500">{player.invited ? "Not joined yet" : "Offline"}</span>}
                     </p>
                 )}
             </div>

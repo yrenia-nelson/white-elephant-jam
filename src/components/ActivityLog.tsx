@@ -53,9 +53,9 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
         <div className={fill ? "flex flex-col h-full min-h-0" : ""}>
             {(!hideTitle || showFilter) && (
                 <div className="flex items-center justify-between gap-2 mb-2">
-                    {!hideTitle ? <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{title}</h4> : <span />}
+                    {!hideTitle ? <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">{title}</h4> : <span />}
                     {showFilter && (
-                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-400 hover:text-gray-600 cursor-pointer select-none">
+                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-500 hover:text-gray-600 cursor-pointer select-none">
                             <input
                                 type="checkbox"
                                 data-testid="log-moves-only"
@@ -69,7 +69,7 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                 </div>
             )}
             {shown.length === 0 ? (
-                <p className="text-sm text-gray-400">{movesOnly ? "No moves yet." : "No activity yet."}</p>
+                <p className="text-sm text-gray-500">{movesOnly ? "No moves yet." : "No activity yet."}</p>
             ) : (
                 <div className={`relative ${fill ? "flex-1 min-h-0" : ""}`}>
                     <AnimatePresence>
@@ -116,7 +116,7 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                                             <span className={`flex-1 min-w-0 text-sm leading-snug ${kind.move ? "text-gray-800 font-medium" : "text-gray-500"}`}>
                                                 {event.message}
                                             </span>
-                                            <time className="shrink-0 text-[11px] text-gray-400 tabular-nums mt-0.5">
+                                            <time className="shrink-0 text-[11px] text-gray-500 tabular-nums mt-0.5">
                                                 {new Date(event.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                                             </time>
                                         </motion.li>

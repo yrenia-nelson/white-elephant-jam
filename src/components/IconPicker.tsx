@@ -136,7 +136,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                     >
                         <div className="flex items-center gap-2">
                             <label className="flex-1 min-w-0 flex items-center gap-2 rounded-xl bg-gray-50 px-2.5">
-                                <Search className="w-4 h-4 text-gray-400 shrink-0" />
+                                <Search className="w-4 h-4 text-gray-500 shrink-0" />
                                 <input
                                     ref={searchRef}
                                     data-testid="icon-search"
@@ -147,7 +147,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                                     aria-label="Search icons"
                                 />
                             </label>
-                            <button type="button" onClick={() => { setOpen(false); setQuery(""); }} aria-label="Close" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100">
+                            <button type="button" onClick={() => { setOpen(false); setQuery(""); }} aria-label="Close" className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -162,20 +162,20 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                                 <div role="radiogroup" aria-label="Matching emoji" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                     {results.length
                                         ? results.map(e => iconButton(e))
-                                        : <p className="col-span-full text-xs text-gray-400 py-1">No match. Try another word, or paste any emoji.</p>}
+                                        : <p className="col-span-full text-xs text-gray-500 py-1">No match. Try another word, or paste any emoji.</p>}
                                 </div>
                             ) : (
                                 <>
                                     {suggestions.length > 0 && (
                                         <div>
-                                            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 px-1 mb-0.5">Suggested</p>
+                                            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Suggested</p>
                                             <div role="radiogroup" aria-label="Suggested icons" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                                 {[...suggestions, ...(selected === MYSTERY_ICON ? [] : [MYSTERY_ICON])].map(e => iconButton(e))}
                                             </div>
                                         </div>
                                     )}
                                     <div>
-                                        <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 px-1 mb-0.5">Quick picks</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Quick picks</p>
                                         <div role="radiogroup" aria-label="Quick picks" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                             {GIFT_ICONS.map(([emoji]) => iconButton(emoji))}
                                         </div>

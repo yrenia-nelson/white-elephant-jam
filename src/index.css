@@ -114,7 +114,7 @@
     }
 
     .input-field {
-        @apply w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-festive-gold transition-all;
+        @apply w-full bg-white/50 border border-gray-500 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-festive-gold transition-all;
     }
 
     .card-festive {
@@ -122,8 +122,9 @@
     }
 
     /* Animated gradient text for headings. */
+    /* The light stop is amber-700, not the festive gold: gold on white is under 2:1, too faint for any text. */
     .text-shimmer {
-        background-image: linear-gradient(90deg, var(--color-festive-red-dark), var(--color-festive-red), var(--color-festive-gold), var(--color-festive-red), var(--color-festive-red-dark));
+        background-image: linear-gradient(90deg, var(--color-festive-red-dark), var(--color-festive-red), var(--color-amber-700), var(--color-festive-red), var(--color-festive-red-dark));
         background-size: 200% auto;
         -webkit-background-clip: text;
         background-clip: text;
@@ -137,6 +138,17 @@
 @utility section-flat {
     border-top: 1px solid var(--color-gray-200);
     padding-top: 2rem;
+}
+
+/* The one solid panel on a screen: white so text reads cleanly over the background pattern.
+   Flat on purpose: no border and no shadow, and nothing boxed inside it (use section-flat). */
+@utility panel-solid {
+    background-color: var(--color-white);
+    border-radius: 1.5rem;
+    padding: 1.5rem;
+    @media (width >= 40rem) {
+        padding: 2.5rem;
+    }
 }
 
 /* Custom scrollbar */
