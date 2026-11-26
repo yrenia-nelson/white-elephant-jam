@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FloatingDecor } from './fx';
+import { PatternBackdrop } from './fx';
 import { HowItWorksButton } from './HowItWorks';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Gift, Plus, ChevronRight, Play, Mail } from 'lucide-react';
@@ -173,9 +173,7 @@ export const Landing = () => {
 
     return (
         <div className="relative min-h-screen flex items-center justify-center p-4">
-            {/* No card behind the form, so the decor stays off it: the top on phones, the sides on wider screens. */}
-            <FloatingDecor className="md:hidden" count={8} band={0.22} />
-            <FloatingDecor className="max-md:hidden" gutter={0.28} />
+            <PatternBackdrop />
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}

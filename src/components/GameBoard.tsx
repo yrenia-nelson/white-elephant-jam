@@ -8,7 +8,7 @@ import { UnwrapReveal } from './UnwrapReveal';
 import { giftEmoji, giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
-import { ConfettiRain, EventTicker } from './fx';
+import { ConfettiRain, EventTicker, PatternBackdrop } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
@@ -172,6 +172,7 @@ export const GameBoard = () => {
     if (gameState.status === "ENDED") {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
+                <PatternBackdrop />
                 <ConfettiRain />
                 <motion.div
                     initial={{ opacity: 0, scale: 0.85, y: 30 }}

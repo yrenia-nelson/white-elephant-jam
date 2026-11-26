@@ -3,7 +3,7 @@ import { ChevronDown, Gift } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
-import { FloatingDecor } from './fx';
+import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { TurnTimerSelect } from './TurnTimer';
@@ -206,7 +206,7 @@ export const Lobby = () => {
 
     return (
         <div className="relative min-h-screen p-4 md:p-8 flex flex-col items-center">
-            <FloatingDecor className="max-xl:hidden" count={10} gutter={0.1} />
+            <PatternBackdrop />
             <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
