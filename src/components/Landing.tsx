@@ -3,6 +3,10 @@ import { useGame } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS } from './InfoPages';
+import { LOGO_VARIANTS, LogoConcept, type LogoVariant } from './LogoConcepts';
+
+const logoParam = new URLSearchParams(window.location.search).get('logo');
+const logoVariant = (LOGO_VARIANTS as readonly string[]).includes(logoParam ?? '') ? logoParam as LogoVariant : null;
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Gift, Plus, ChevronRight, Play, Mail } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
@@ -181,6 +185,7 @@ export const Landing = () => {
                 className="relative z-10 w-full max-w-md panel-solid"
             >
                 <div className="text-center mb-10">
+                    {logoVariant ? <div className="mb-4"><LogoConcept variant={logoVariant} /></div> : (<>
                     <motion.div
                         initial={{ scale: 0, rotate: -40 }}
                         animate={{ scale: 1, rotate: -6 }}
@@ -204,6 +209,7 @@ export const Landing = () => {
                     >
                         White Elephant <span className="text-shimmer">Jam</span>
                     </motion.h1>
+                    </>)}
                     <div className="flex justify-center mt-4">
                         <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
                             <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
