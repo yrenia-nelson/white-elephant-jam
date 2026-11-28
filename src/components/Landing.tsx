@@ -4,8 +4,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Gift, Plus, ChevronRight, Play, Mail } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
+import { ElephantMascot } from './ElephantMascot';
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -182,18 +183,19 @@ export const Landing = () => {
             >
                 <div className="text-center mb-10">
                     <motion.div
-                        initial={{ scale: 0, rotate: -40 }}
-                        animate={{ scale: 1, rotate: -6 }}
+                        initial={{ scale: 0, rotate: -30 }}
+                        animate={{ scale: 1, rotate: -4 }}
                         transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.15 }}
-                        whileHover={{ rotate: [-6, 6, -10, 4, -6], transition: { duration: 0.6 } }}
-                        className="inline-flex items-center justify-center w-24 h-24 bg-festive-red rounded-3xl shadow-2xl mb-6"
+                        whileHover={{ rotate: [-4, 6, -8, 4, -4], transition: { duration: 0.6 } }}
+                        className="inline-flex items-center justify-center mb-4"
+                        data-testid="mascot"
                     >
                         <motion.span
                             className="inline-flex"
-                            animate={{ y: [0, -5, 0], rotate: [0, -4, 4, 0] }}
+                            animate={{ y: [0, -5, 0], rotate: [0, -3, 3, 0] }}
                             transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
                         >
-                            <Gift className="w-12 h-12 text-white" />
+                            <ElephantMascot className="w-32 h-auto drop-shadow-md" />
                         </motion.span>
                     </motion.div>
                     <motion.h1
