@@ -8,7 +8,7 @@
   // fall back to index.html, except the Worker routes, which always reach the Worker.
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/ws/*", "/health", "/version"]
+    "run_worker_first": ["/ws/*", "/health", "/version", "/img"]
   },
   // Workers Logs: console output from the Worker and Durable Objects, searchable in the dashboard.
   // Workers AI: suggests a gift icon when our own rules can't (see worker/iconSuggest.ts).

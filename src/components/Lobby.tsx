@@ -16,9 +16,12 @@ import { playerColor } from './playerColor';
 import { sameWrap, sanitizeWrap, type Wrap } from '../../shared/wrap';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
+import { findLink, sanitizeProductLink } from '../../shared/product';
+import { ProductLinkField } from './ProductLink';
+import { DeliveryEditor } from './EndDelivery';
 
 export const Lobby = () => {
-    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought } = useGame();
+    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
@@ -32,20 +35,53 @@ export const Lobby = () => {
     const myGiftIcon = mySubmittedGift?.icon ?? "";
     const myGiftWrap = sanitizeWrap(mySubmittedGift?.wrap) ?? null;
     const myGiftWrapKey = myGiftWrap ? `${myGiftWrap.size}/${myGiftWrap.shape}/${myGiftWrap.weight}` : "";
+    const myGiftLink = mySubmittedGift?.link ?? "";
+    const myGiftPhoto = mySubmittedGift?.photo ?? "";
 
     // Keep the input in sync with the saved gift: start from it, and reset whenever the saved
     // gift changes (saved, retracted, or restored after a reconnect).
-    const savedGiftKey = myGiftId ? `${myGiftId}:${myGiftDescription ?? ""}:${myGiftIcon}:${myGiftWrapKey}` : "";
+    const savedGiftKey = myGiftId ? `${myGiftId}:${myGiftDescription ?? ""}:${myGiftIcon}:${myGiftWrapKey}:${myGiftLink}:${myGiftPhoto}` : "";
     const [giftDesc, setGiftDesc] = useState(myGiftDescription ?? "");
     const [giftIcon, setGiftIcon] = useState(myGiftIcon);
     const [giftWrap, setGiftWrap] = useState<Wrap | null>(myGiftWrap);
+    const [giftLink, setGiftLink] = useState(myGiftLink);
     const [syncedGiftKey, setSyncedGiftKey] = useState(savedGiftKey);
     if (syncedGiftKey !== savedGiftKey) {
         setSyncedGiftKey(savedGiftKey);
         setGiftDesc(myGiftDescription ?? "");
         setGiftIcon(myGiftIcon);
         setGiftWrap(myGiftWrap);
+        setGiftLink(myGiftLink);
     }
+
+    // A shop link: ask the server what the shop's page says (its name and photo for the product).
+    const safeLink = sanitizeProductLink(giftLink.trim());
+    const preview = safeLink ? linkPreviews[safeLink] : undefined;
+    useEffect(() => {
+        if (safeLink && safeLink !== myGiftLink) requestLinkPreview(safeLink);
+    }, [safeLink, myGiftLink, requestLinkPreview]);
+    // The photo goes with the link it came from: the saved one, or the shop's answer for a new link.
+    const giftPhoto = !safeLink ? "" : preview ? preview.photo ?? "" : safeLink === myGiftLink ? myGiftPhoto : "";
+    const linkStatus: 'none' | 'looking' | 'found' | 'nothing' = !safeLink ? 'none'
+        : giftPhoto ? 'found' : (preview || safeLink === myGiftLink) ? 'nothing' : 'looking';
+    // When the shop names the product, use that name (unless the giver has typed their own).
+    const [namedFrom, setNamedFrom] = useState("");
+    if (preview?.title && namedFrom !== safeLink) {
+        setNamedFrom(safeLink);
+        const current = sanitizeGiftDescription(giftDesc);
+        if (!current || current === giftNameFromLink(safeLink)) setGiftDesc(preview.title);
+    }
+    /** Typing or pasting the gift's name; a pasted shop link moves to the link field. */
+    const changeGiftDesc = (value: string) => {
+        const link = findLink(value);
+        if (link && !giftLink.trim()) {
+            setGiftLink(link);
+            const rest = sanitizeGiftDescription(value.replace(/https?:\/\/\S+|www\.\S+|\b[a-z0-9-]+\.(?:com|co|net|org|shop|store|ca|co\.uk|io)\/\S*/i, ""));
+            setGiftDesc(rest || (giftNameFromLink(link) ?? ""));
+            return;
+        }
+        setGiftDesc(value);
+    };
 
     useEffect(() => {
         return () => {
@@ -66,16 +102,18 @@ export const Lobby = () => {
     const safeGiftDesc = sanitizeGiftDescription(giftDesc);
     const savedGiftDesc = sanitizeGiftDescription(mySubmittedGift?.description || "");
     const hasGiftChanges = !myHasSubmittedGift || safeGiftDesc !== savedGiftDesc || giftIcon !== (mySubmittedGift?.icon ?? "")
-        || (!!giftWrap && !sameWrap(giftWrap, myGiftWrap ?? undefined));
+        || (!!giftWrap && !sameWrap(giftWrap, myGiftWrap ?? undefined))
+        || safeLink !== myGiftLink || giftPhoto !== myGiftPhoto;
+    const product = { link: safeLink, photo: giftPhoto };
 
     const handleSaveGift = () => {
         if (!safeGiftDesc || !hasGiftChanges) return;
         clearActionError();
         if (!mySubmittedGift) {
-            sendAction({ type: "ADD_GIFT", description: safeGiftDesc, icon: giftIcon, wrap: giftWrap });
+            sendAction({ type: "ADD_GIFT", description: safeGiftDesc, icon: giftIcon, wrap: giftWrap, product });
             return;
         }
-        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc, icon: giftIcon, wrap: giftWrap });
+        sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc, icon: giftIcon, wrap: giftWrap, product });
     };
 
     const handleRetractGift = () => {
@@ -412,7 +450,7 @@ export const Lobby = () => {
                                     value={giftDesc}
                                     // Tells an app update to wait: a reload now would lose this text.
                                     data-unsaved={safeGiftDesc && safeGiftDesc !== sanitizeGiftDescription(mySubmittedGift?.description || "") ? "true" : undefined}
-                                    onChange={e => setGiftDesc(e.target.value)}
+                                    onChange={e => changeGiftDesc(e.target.value)}
                                     maxLength={120}
                                     disabled={giftDisabled}
                                     placeholder="e.g. A mystery cactus"
@@ -430,19 +468,7 @@ export const Lobby = () => {
                                     Reconnecting. You can play again when the connection is back.
                                 </p>
                             )}
-                            {giftNameFromLink(giftDesc) && (
-                                <div data-testid="link-hint" className="border-l-2 border-sky-300 pl-3 py-0.5 text-xs text-sky-900 space-y-1.5">
-                                    <p>That's a link. Everyone will see it as <span className="font-bold">“{giftNameFromLink(giftDesc)}”</span>. Want to describe it yourself instead?</p>
-                                    <button
-                                        type="button"
-                                        data-testid="link-hint-use"
-                                        className="font-bold underline underline-offset-2"
-                                        onClick={() => setGiftDesc(giftNameFromLink(giftDesc) ?? giftDesc)}
-                                    >
-                                        Use “{giftNameFromLink(giftDesc)}”
-                                    </button>
-                                </div>
-                            )}
+                            <ProductLinkField link={giftLink} onChange={setGiftLink} photo={giftPhoto} status={linkStatus} disabled={giftDisabled} />
                             <button
                                 onClick={handleSaveGift}
                                 disabled={giftDisabled || !safeGiftDesc || !hasGiftChanges}
@@ -450,6 +476,20 @@ export const Lobby = () => {
                             >
                                 {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                             </button>
+                            {myHasSubmittedGift && gameState.delivery && (
+                                <details data-testid="lobby-delivery" className="rounded-xl border border-gray-200 bg-white px-3 py-2" open={!!gameState.delivery.mine || undefined}>
+                                    <summary className="cursor-pointer text-sm font-bold text-gray-700">Where should the gift you win be sent? <span className="font-normal text-gray-500">(optional)</span></summary>
+                                    <div className="pt-2">
+                                        <DeliveryEditor
+                                            saved={gameState.delivery.mine}
+                                            label="Your address, or how you'd like to get it"
+                                            hint="Only the person who brought the gift you win sees it, after the game."
+                                            sendAction={sendAction}
+                                            disabled={actionsDisabled}
+                                        />
+                                    </div>
+                                </details>
+                            )}
                             {myHasSubmittedGift && (
                                 <p className="text-xs text-center">
                                     <span className="text-festive-green font-semibold">{giftsLocked ? "Gift submitted." : "Gift submitted. You can edit or retract it until the game starts."}</span>{" "}

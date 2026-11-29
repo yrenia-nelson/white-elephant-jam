@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { GameState } from './gameState'
+import { servePhoto } from './linkPreview'
 import { BUILD_ID, MIN_CLIENT_PROTOCOL, PROTOCOL, type VersionInfo } from '../shared/version'
 
 // Game IDs are 7 lowercase letters/digits (see frontend generateGameId). Rejecting anything else
@@ -15,6 +16,9 @@ app.get('/version', (c) => {
   c.header('Cache-Control', 'no-store')
   return c.json({ build: BUILD_ID, protocol: PROTOCOL, minProtocol: MIN_CLIENT_PROTOCOL } satisfies VersionInfo)
 })
+
+// A gift's product photo, passed through from the shop (see shared/product.ts photoSrc).
+app.get('/img', (c) => servePhoto(c.req.raw))
 
 app.get('/ws/game/:id', async (c) => {
   if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {

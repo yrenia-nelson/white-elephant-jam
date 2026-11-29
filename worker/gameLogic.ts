@@ -3,6 +3,7 @@ import { STEALS_PER_GIFT } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { guessWrap, sameWrap, sanitizeWrap, type Wrap, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
+import { sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
 export { sanitizePlayerName };
@@ -17,6 +18,19 @@ function shuffled<T>(items: T[]): T[] {
         [out[i], out[j]] = [out[j], out[i]];
     }
     return out;
+}
+
+/** A gift's shop link and photo, cleaned (either may be empty). */
+function sanitizeProduct(raw: unknown): { link: string; photo: string } {
+    const p = raw && typeof raw === "object" ? raw as { link?: unknown; photo?: unknown } : {};
+    const link = sanitizeProductLink(p.link);
+    // A photo only comes with a link: it's the shop's picture of that product.
+    return { link, photo: link ? sanitizePhotoUrl(p.photo) : "" };
+}
+
+function setProduct(gift: Gift, product: { link: string; photo: string }) {
+    if (product.link) gift.link = product.link; else delete gift.link;
+    if (product.photo) gift.photo = product.photo; else delete gift.photo;
 }
 
 export class GameLogic {
@@ -37,6 +51,10 @@ export class GameLogic {
     firstMoverId: string | null = null;
     /** When the current turn began; drives the host's "this turn is stuck" tools. */
     turnStartedAt: number | null = null;
+    /** For the end-of-game awards: steals (final swaps included) made by and suffered by each player. */
+    tally: { steals: Record<string, number>; robbed: Record<string, number> } = { steals: {}, robbed: {} };
+    /** When play began, for "the game took 14 minutes". */
+    startedAt: number | null = null;
     private readonly maxEvents = 250;
 
     /**
@@ -67,7 +85,7 @@ export class GameLogic {
         }
     }
 
-    addGift(description: string, submittedById?: string, icon?: unknown, wrap?: unknown): Gift {
+    addGift(description: string, submittedById?: string, icon?: unknown, wrap?: unknown, product?: unknown): Gift {
         if (this.status !== "LOBBY") throw new Error("Cannot add gift after game started");
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
@@ -88,6 +106,7 @@ export class GameLogic {
         const safeIcon = sanitizeGiftIcon(icon);
         if (safeIcon) gift.icon = safeIcon;
         gift.wrap = sanitizeWrap(wrap) ?? guessWrap(safeDescription).wrap;
+        setProduct(gift, sanitizeProduct(product));
         this.gifts.push(gift);
         if (submittedById) {
             const playerName = this.players.get(submittedById)?.name ?? "A player";
@@ -96,7 +115,7 @@ export class GameLogic {
         return gift;
     }
 
-    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown, wrap?: unknown) {
+    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown, wrap?: unknown, product?: unknown) {
         if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
         const safeDescription = sanitizeGiftDescription(description);
         if (!safeDescription) {
@@ -112,7 +131,10 @@ export class GameLogic {
         // No wrap sent (an older client): keep the current one unless the gift itself changed.
         const safeWrap = sanitizeWrap(wrap)
             ?? (gift.description === safeDescription && gift.wrap ? gift.wrap as Wrap : guessWrap(safeDescription).wrap);
-        if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon && sameWrap(gift.wrap as Wrap | undefined, safeWrap)) {
+        // No product sent (an older client): keep the link and photo it has.
+        const safeProduct = product === undefined ? { link: gift.link ?? "", photo: gift.photo ?? "" } : sanitizeProduct(product);
+        if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon && sameWrap(gift.wrap as Wrap | undefined, safeWrap)
+            && (gift.link ?? "") === safeProduct.link && (gift.photo ?? "") === safeProduct.photo) {
             return;
         }
 
@@ -120,6 +142,7 @@ export class GameLogic {
         if (safeIcon) gift.icon = safeIcon;
         else delete gift.icon;
         gift.wrap = safeWrap;
+        setProduct(gift, safeProduct);
         const playerName = this.players.get(submittedById)?.name ?? "A player";
         this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
     }
@@ -227,6 +250,8 @@ export class GameLogic {
         this.currentPlayerIndex = 0;
         this.lastSteal = null;
         this.firstMoverId = null;
+        this.tally = { steals: {}, robbed: {} };
+        this.startedAt = Date.now();
         // Picks the first player who can actually move (with no gifts at all, the game just ends).
         this.advanceTurn();
         if (requesterId) {
@@ -346,6 +371,7 @@ export class GameLogic {
             activePlayerId: this.activePlayerId,
             lastSteal: this.lastSteal,
             firstMoverId: this.firstMoverId,
+            tally: this.tally,
         });
     }
 
@@ -357,6 +383,7 @@ export class GameLogic {
         this.currentPlayerIndex = snapshot.currentPlayerIndex;
         this.lastSteal = snapshot.lastSteal ? { ...snapshot.lastSteal } : null;
         this.firstMoverId = snapshot.firstMoverId ?? null;
+        this.tally = structuredClone(snapshot.tally ?? { steals: {}, robbed: {} });
         const active = snapshot.activePlayerId && this.players.has(snapshot.activePlayerId) ? snapshot.activePlayerId : null;
         this.setActive(null); // restart the turn clock
         this.setActive(active);
@@ -459,6 +486,11 @@ export class GameLogic {
         return true;
     }
 
+    private countSteal(thiefId: string, victimId: string) {
+        this.tally.steals[thiefId] = (this.tally.steals[thiefId] ?? 0) + 1;
+        this.tally.robbed[victimId] = (this.tally.robbed[victimId] ?? 0) + 1;
+    }
+
     stealGift(thiefId: string, giftId: string) {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
         if (thiefId !== this.activePlayerId) return;
@@ -480,6 +512,7 @@ export class GameLogic {
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
+            this.countSteal(thiefId, victimId);
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
             this.status = "ENDED";
@@ -490,6 +523,7 @@ export class GameLogic {
 
         gift.ownerId = thiefId;
         gift.stealsLeft--;
+        this.countSteal(thiefId, victimId);
         this.lastSteal = { giftId: gift.id, victimId };
         this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
 
@@ -584,6 +618,9 @@ export class GameLogic {
                 description: revealAll || g.isUnwrapped || isMine ? g.description : "",
                 // The icon gives the gift away too, so it's hidden the same way.
                 icon: revealAll || g.isUnwrapped || isMine ? g.icon : undefined,
+                // So would the shop's link and photo.
+                link: revealAll || g.isUnwrapped || isMine ? g.link : undefined,
+                photo: revealAll || g.isUnwrapped || isMine ? g.photo : undefined,
                 // The wrapping is on view once the game starts (in the lobby it would tie each gift to the
                 // "<name> added a gift" event). Its weight is felt by shaking it, so only the giver has it.
                 wrap: !g.wrap ? undefined
@@ -612,6 +649,14 @@ export class GameLogic {
             coAdminIds: Array.from(this.coAdminIds),
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
+            ...(revealAll ? {
+                endStats: {
+                    steals: { ...this.tally.steals },
+                    robbed: { ...this.tally.robbed },
+                    startedAt: this.startedAt,
+                    endedAt: this.events.at(-1)?.timestamp ?? null,
+                },
+            } : {}),
         };
     }
 
@@ -631,6 +676,8 @@ export class GameLogic {
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
             firstMoverId: this.firstMoverId,
+            tally: this.tally,
+            startedAt: this.startedAt,
         };
     }
 
@@ -674,6 +721,10 @@ export class GameLogic {
             : (this.players.size > 0 ? Array.from(this.players.keys())[0] : null);
         this.firstMoverId = typeof source.firstMoverId === "string" && this.players.has(source.firstMoverId) ? source.firstMoverId : null;
         this.turnStartedAt = typeof source.turnStartedAt === "number" && this.activePlayerId ? source.turnStartedAt : (this.activePlayerId ? Date.now() : null);
+        const counts = (raw: unknown): Record<string, number> => Object.fromEntries(
+            Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Record<string, number>;
+        this.tally = { steals: counts(source.tally?.steals), robbed: counts(source.tally?.robbed) };
+        this.startedAt = typeof source.startedAt === "number" ? source.startedAt : null;
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
             ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }

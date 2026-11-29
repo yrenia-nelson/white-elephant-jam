@@ -42,6 +42,9 @@ interface GameContextType {
     /** AI wrapping guesses by description key (null: no answer). */
     aiWraps: Record<string, Wrap | null>;
     requestAiWrap: (description: string) => void;
+    /** What a shop's page says about a product link (missing while it's being read). */
+    linkPreviews: Record<string, { title: string | null; photo: string | null }>;
+    requestLinkPreview: (url: string) => void;
     /** Shake a wrapped gift on the pile. */
     shakeGift: (giftId: string) => void;
     /** The latest shake of each gift, by anyone (for the wobble). */
@@ -149,6 +152,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const aiIconAskedRef = useRef(new Set<string>());
     const [aiWraps, setAiWraps] = useState<Record<string, Wrap | null>>({});
     const aiWrapAskedRef = useRef(new Set<string>());
+    const [linkPreviews, setLinkPreviews] = useState<Record<string, { title: string | null; photo: string | null }>>({});
+    const linkAskedRef = useRef(new Set<string>());
     // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
     const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
     // A demo bot thinking out loud on its turn (shown for a moment).
@@ -378,6 +383,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setRestPoses(data.poses as GiftPose[]);
                 } else if (data.type === "PRESENCE") {
                     for (const listener of presenceListeners.current) listener(data as PresenceIn);
+                } else if (data.type === "LINK_PREVIEW" && typeof data.url === "string") {
+                    setLinkPreviews(prev => ({ ...prev, [data.url]: { title: typeof data.title === "string" ? data.title : null, photo: typeof data.photo === "string" ? data.photo : null } }));
                 } else if (data.type === "WRAP_SUGGESTION") {
                     setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
@@ -615,6 +622,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         aiWrapAskedRef.current.add(key);
         sendAction({ type: "SUGGEST_WRAP", description });
     };
+    const requestLinkPreview = (url: string) => {
+        if (!url || linkAskedRef.current.has(url)) return;
+        linkAskedRef.current.add(url);
+        sendAction({ type: "PREVIEW_LINK", url });
+    };
     const shakeGift = (giftId: string) => sendAction({ type: "SHAKE", giftId });
     const onPresence = (listener: (msg: PresenceIn) => void) => {
         presenceListeners.current.add(listener);
@@ -632,7 +644,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
             {children}
         </GameContext.Provider>
     );

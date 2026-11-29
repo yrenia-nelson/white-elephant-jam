@@ -66,6 +66,8 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     // Swiping the sheet down closes it too.
     await fab.click();
     await expect(drawer).toBeVisible();
+    // Wait for it to finish sliding up (on a busy machine it's still near the bottom for a while).
+    await expect.poll(async () => (await drawer.boundingBox())?.y ?? 999, { timeout: 5000 }).toBeLessThan(400);
     const handle = (await drawer.boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 10);
     await page.mouse.down();

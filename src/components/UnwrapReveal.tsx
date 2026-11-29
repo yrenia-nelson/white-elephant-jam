@@ -4,6 +4,8 @@ import type { Gift } from '../../shared/protocol';
 import { WrappedGiftArt } from './GiftArt';
 import { REVEAL_STAGES, REVEAL_TOTAL_MS, SIZE_SCALE, giftEmoji, type GiftLook } from './giftLook';
 import { ConfettiBurst } from './fx';
+import { ProductPhoto } from './ProductLink';
+import { photoSrc } from '../../shared/product';
 import { displayGiftText } from '../../shared/text';
 import * as sfx from '../audio/sfx';
 
@@ -97,6 +99,11 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
             stop();
         };
     }, [gift.id, reduced, onDone]);
+
+    // Fetch the shop's photo while the paper comes off, so it's there the moment the lid flies.
+    useEffect(() => {
+        if (gift.photo) new Image().src = photoSrc(gift.photo);
+    }, [gift.photo]);
 
     const past = (s: Stage) => ORDER.indexOf(stage) >= ORDER.indexOf(s);
     const opened = stage === 'open';
@@ -221,7 +228,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                                 initial={reduced ? { opacity: 0 } : 'hidden'}
                                 animate={reduced ? { opacity: 1 } : 'shown'}
                             >
-                                {giftEmoji(gift)}
+                                {gift.photo
+                                    ? <span className="block w-44 h-44 sm:w-52 sm:h-52 rounded-3xl bg-white p-3 shadow-2xl">
+                                        <ProductPhoto photo={gift.photo} alt={displayGiftText(gift.description)} className="w-full h-full object-contain"
+                                            fallback={<span className="flex w-full h-full items-center justify-center">{giftEmoji(gift)}</span>} />
+                                    </span>
+                                    : giftEmoji(gift)}
                             </motion.div>
                         </motion.div>
                     )}

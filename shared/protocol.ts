@@ -28,6 +28,10 @@ export type Gift = {
     stealsLeft: number;
     /** Icon the giver picked (see shared/giftIcons.ts). Hidden until opened, like the description. */
     icon?: string;
+    /** The gift in a shop (see shared/product.ts). Hidden until opened, like the description. */
+    link?: string;
+    /** The shop's photo of it (shown through /img). Hidden until opened, like the description. */
+    photo?: string;
     /**
      * How it's wrapped (see shared/wrap.ts). Size and shape are on view once the game starts; the
      * weight only for its giver (everyone else feels it by shaking the gift).
@@ -97,6 +101,22 @@ export type GameState = {
     lastSteal?: LastSteal | null;
     /** When the current turn began (server clock). */
     turnStartedAt?: number | null;
+    /**
+     * Once the game has ended: who stole most and who was stolen from most (final swaps count), and
+     * when play started and finished. Each gift's steal count is STEALS_PER_GIFT - stealsLeft.
+     */
+    endStats?: { steals: Record<string, number>; robbed: Record<string, number>; startedAt: number | null; endedAt: number | null };
+    /**
+     * Getting the real gifts to their winners (this viewer's view only). `mine` is where they asked
+     * for their winnings to go. Once the game has ended, `send` lists the gifts they brought that
+     * went to someone else, with that person's delivery details; `receive` is the gift they took
+     * home and whether its giver has sent it. Nobody else ever sees a player's delivery details.
+     */
+    delivery?: {
+        mine: string;
+        send: { giftId: string; toPlayerId: string | null; to: string | null; sent: boolean }[];
+        receive: { giftId: string; sent: boolean } | null;
+    };
     /** Server clock when this update was sent, so clients can correct for clock skew. */
     serverNow?: number;
     /** While an away player is up, the other players vote on their move. */
@@ -206,6 +226,8 @@ export type ServerMessage =
     | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
+    /** Answers PREVIEW_LINK: the product's name and photo from the shop's page (null when it wouldn't say). */
+    | { type: "LINK_PREVIEW"; url: string; title: string | null; photo: string | null }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
     | { type: "ERROR"; message: string; code?: ErrorCode }
     | { type: "PONG" };

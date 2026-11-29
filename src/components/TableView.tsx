@@ -5,6 +5,7 @@ import type { GameState, Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
+import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { Burglar } from './Burglar';
 import { layoutTable } from './table3d/layout';
@@ -706,9 +707,15 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
     return (
         <>
             <div className="min-w-0 flex items-center gap-2">
-                <span className="text-2xl" aria-hidden>{giftEmoji(gift)}</span>
+                {gift.photo
+                    ? <ProductPhoto photo={gift.photo} alt="" className="w-11 h-11 shrink-0 rounded-lg object-contain bg-white border border-gray-200"
+                        fallback={<span className="text-2xl" aria-hidden>{giftEmoji(gift)}</span>} />
+                    : <span className="text-2xl" aria-hidden>{giftEmoji(gift)}</span>}
                 <div className="min-w-0">
-                    <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">{displayGiftText(gift.description)}</p>
+                    <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">
+                        {displayGiftText(gift.description)}
+                        {gift.link && <> <a href={gift.link} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-700 underline underline-offset-2 whitespace-nowrap">in the shop</a></>}
+                    </p>
                     <p className="text-xs text-gray-500">
                         {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}
                     </p>

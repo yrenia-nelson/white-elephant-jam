@@ -7,9 +7,11 @@ import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
 import { takeAiBudget } from "./aiBudget";
 import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
+import { fetchLinkPreview, type LinkPreview } from "./linkPreview";
+import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { planBotTurn, type BotDecision } from "./demoBot";
-import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
+import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 
@@ -22,6 +24,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_GAME_IDLE_TTL_MS = 28 * DAY_MS;
 const DEMO_GAME_IDLE_TTL_MS = DAY_MS;
 const ENDED_GAME_TTL_MS = 2 * 60 * 60 * 1000;
+/**
+ * A real game that has ended stays this long after its last activity: the gifts still have to be
+ * bought and sent, and players come back to see where theirs goes. Delivery details go with it.
+ */
+const ENDED_REAL_GAME_TTL_MS = 30 * DAY_MS;
 
 // Keep sessions recoverable through typical mobile/background timer throttling.
 // Short values cause false "already connected" conflicts during normal idle banter.
@@ -156,9 +163,16 @@ export class GameState extends DurableObject<Env> {
     aiIconCache = new Map<string, string[]>();
     aiIconAsks = new Map<string, number>();
     aiWrapCache = new Map<string, Wrap | null>();
+    /** Product pages already read (by link), and how many each player has asked for. Memory only. */
+    linkPreviews = new Map<string, LinkPreview>();
+    linkPreviewAsks = new Map<string, number>();
     lastShakeAt = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
+    /** Where each player wants their winnings sent (private: see deliveryFor). */
+    deliveries: Record<string, string> = {};
+    /** Gifts their giver has marked as sent. */
+    sentGiftIds = new Set<string>();
     /** Host setting (on unless a host turns it off): say who brought each gift as soon as it's opened, not only at the end. */
     giversOnOpen = true;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
@@ -219,6 +233,9 @@ export class GameState extends DurableObject<Env> {
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
                     this.giversOnOpen = stored.giversOnOpen !== false;
+                    this.deliveries = Object.fromEntries(Object.entries(stored.deliveries ?? {})
+                        .map(([id, text]) => [id, sanitizeDelivery(text)] as const).filter(([, text]) => text));
+                    this.sentGiftIds = new Set(Array.isArray(stored.sentGiftIds) ? stored.sentGiftIds.filter((id: unknown) => typeof id === "string") : []);
                     this.timer = stored.timer ?? null;
                     this.undo = stored.undo ?? null;
                     const meta = stored.meta as PersistedMeta | undefined;
@@ -605,7 +622,7 @@ export class GameState extends DurableObject<Env> {
     }
 
     private currentTtlMs(): number {
-        if (this.game.status === "ENDED") return ENDED_GAME_TTL_MS;
+        if (this.game.status === "ENDED") return this.demoMode ? ENDED_GAME_TTL_MS : ENDED_REAL_GAME_TTL_MS;
         return this.demoMode ? DEMO_GAME_IDLE_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
     }
 
@@ -675,6 +692,8 @@ export class GameState extends DurableObject<Env> {
         this.undo = null;
         this.turnTimerMs = 0;
         this.giversOnOpen = true;
+        this.deliveries = {};
+        this.sentGiftIds.clear();
         this.timer = null;
         this.lastStatus = "LOBBY";
         this.lastActivePlayerId = null;
@@ -977,6 +996,8 @@ export class GameState extends DurableObject<Env> {
             undo: this.undo,
             turnTimerMs: this.turnTimerMs,
             giversOnOpen: this.giversOnOpen,
+            deliveries: this.deliveries,
+            sentGiftIds: Array.from(this.sentGiftIds),
             timer: this.timer,
             meta: {
                 lastActivityAt: this.lastActivityAt,
@@ -1114,11 +1135,14 @@ export class GameState extends DurableObject<Env> {
                 "LEAVE_LOBBY",
                 "SUGGEST_ICON",
                 "SUGGEST_WRAP",
+                "PREVIEW_LINK",
                 "SHAKE",
                 "SET_DETAILS",
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
+                "SET_DELIVERY",
+                "MARK_SENT",
                 "TIMER_ADD",
                 "TIMER_PAUSE",
                 "PICK_NOW",
@@ -1379,6 +1403,25 @@ export class GameState extends DurableObject<Env> {
                         this.send(ws, { type: "WRAP_SUGGESTION", description, wrap });
                     }
                     return;
+                case "PREVIEW_LINK":
+                    if (playerId) {
+                        // Like the suggestions: only while gifts are being added, capped per player, and the
+                        // answer goes to the asker alone (nothing about it is saved in the game).
+                        if (this.game.status !== "LOBBY") return;
+                        const url = sanitizeProductLink(action.url);
+                        if (!url) return;
+                        let preview = this.linkPreviews.get(url);
+                        if (!preview) {
+                            const asks = this.linkPreviewAsks.get(playerId) ?? 0;
+                            if (asks >= 30) return;
+                            this.linkPreviewAsks.set(playerId, asks + 1);
+                            preview = await fetchLinkPreview(url);
+                            if (this.linkPreviews.size > 200) this.linkPreviews.clear();
+                            this.linkPreviews.set(url, preview);
+                        }
+                        this.send(ws, { type: "LINK_PREVIEW", url, title: preview.title, photo: preview.photo });
+                    }
+                    return;
                 case "SHAKE":
                     if (playerId) {
                         const giftId = typeof action.giftId === "string" ? action.giftId : "";
@@ -1403,6 +1446,7 @@ export class GameState extends DurableObject<Env> {
                 case "LEAVE_LOBBY":
                     if (playerId && this.game.status === "LOBBY" && playerId !== this.game.adminId) {
                         this.game.leaveLobby(playerId);
+                        delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
                         this.reservedSeatIds.delete(playerId);
                         // Their socket closes right after; nothing more to send it.
@@ -1485,6 +1529,24 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("TIMER_CHANGED", limitMs
                             ? `${actorName} set turns to ${limitMs / 60_000} minute${limitMs === 60_000 ? "" : "s"}.`
                             : `${actorName} turned the turn timer off.`, playerId);
+                    }
+                    break;
+                case "SET_DELIVERY":
+                    if (playerId) {
+                        // Private: it's never logged or shown to anyone but the giver who needs it.
+                        const text = sanitizeDelivery(action.text);
+                        if (text === (this.deliveries[playerId] ?? "")) return;
+                        if (text) this.deliveries[playerId] = text;
+                        else delete this.deliveries[playerId];
+                    }
+                    break;
+                case "MARK_SENT":
+                    if (playerId) {
+                        if (this.game.status !== "ENDED") throw new Error("Gifts are sent once the game is over.");
+                        const gift = this.game.gifts.find(g => g.id === action.giftId);
+                        if (!gift || gift.submittedById !== playerId) throw new Error("You can only mark a gift you brought as sent.");
+                        if (action.sent === false) this.sentGiftIds.delete(gift.id);
+                        else this.sentGiftIds.add(gift.id);
                     }
                     break;
                 case "SET_GIVERS_ON_OPEN":
@@ -1621,6 +1683,7 @@ export class GameState extends DurableObject<Env> {
                             throw new Error("You cannot remove a bot.");
                         }
                         this.game.removePlayer(playerId, targetPlayerId);
+                        if (!this.game.players.has(targetPlayerId)) delete this.deliveries[targetPlayerId];
                         this.reservedSeatIds.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
                         this.releasedSeatIds.delete(targetPlayerId);
@@ -1640,7 +1703,7 @@ export class GameState extends DurableObject<Env> {
                 case "ADD_GIFT":
                     if (playerId) {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
-                        this.game.addGift(action.description, playerId, action.icon, action.wrap);
+                        this.game.addGift(action.description, playerId, action.icon, action.wrap, action.product);
                         // A guest demo: your gift starts the countdown to the game.
                         if (this.botHostsLobby() && this.demoStartsAt === null && this.everyHumanHasGift()) this.planDemoCountdown(this.now());
                     }
@@ -1648,7 +1711,7 @@ export class GameState extends DurableObject<Env> {
                 case "UPDATE_GIFT":
                     if (playerId) {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
-                        this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap);
+                        this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap, action.product);
                     }
                     break;
                 case "REMOVE_GIFT":
@@ -1800,11 +1863,33 @@ export class GameState extends DurableObject<Env> {
             detailsEditors: this.publicDetailsEditors(),
             turnTimer: { limitMs: this.turnTimerMs, current: this.timer ? { ...this.timer } : null },
             giversOnOpen: this.giversOnOpen,
+            delivery: this.deliveryFor(viewerId),
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
             demoLobby: this.botHostsLobby() ? { waitingSeats: this.demoArrivals.length + this.demoScript.filter(b => b.kind === "arrive").length, startsAt: this.demoStartsAt } : null,
+        };
+    }
+
+    /**
+     * What `viewerId` may know about getting the gifts delivered: their own details, and once the
+     * game is over, the details of whoever took home a gift they brought. Nobody else's, ever.
+     */
+    private deliveryFor(viewerId: string | null): PublicGameState["delivery"] {
+        if (!viewerId || !this.game.players.has(viewerId)) return undefined;
+        const ended = this.game.status === "ENDED";
+        const send = !ended ? [] : this.game.gifts
+            .filter(g => g.submittedById === viewerId && g.ownerId !== viewerId)
+            .map(g => {
+                const to = g.ownerId && this.game.players.has(g.ownerId) ? g.ownerId : null;
+                return { giftId: g.id, toPlayerId: to, to: to ? this.deliveries[to] ?? null : null, sent: this.sentGiftIds.has(g.id) };
+            });
+        const won = ended ? this.game.gifts.find(g => g.ownerId === viewerId) : undefined;
+        return {
+            mine: this.deliveries[viewerId] ?? "",
+            send,
+            receive: won ? { giftId: won.id, sent: this.sentGiftIds.has(won.id) } : null,
         };
     }
 

@@ -5,7 +5,7 @@ import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { UnwrapReveal } from './UnwrapReveal';
-import { giftEmoji, giftLookAt, giftLookIndex } from './giftLook';
+import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
 import { ConfettiRain, EventTicker, PatternBackdrop } from './fx';
@@ -15,6 +15,8 @@ import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
+import { EndAwards } from './EndAwards';
+import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Trophy } from 'lucide-react';
@@ -165,7 +167,6 @@ export const GameBoard = () => {
         return { can, why };
     };
 
-    const myEndGift = gameState.gifts.find(g => g.ownerId === playerId);
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
     const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
@@ -202,22 +203,10 @@ export const GameBoard = () => {
                     >
                         <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
                     </motion.div>
-                    <h1 className="text-4xl sm:text-5xl font-black mb-8 text-shimmer">The Exchange is Complete!</h1>
+                    <h1 className="text-4xl sm:text-5xl font-black mb-6 text-shimmer">The Exchange is Complete!</h1>
+                    <EndAwards gameState={gameState} playerId={playerId} />
 
-                    {myEndGift && (
-                        <motion.div
-                            data-testid="my-end-gift"
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.3, type: "spring", stiffness: 260, damping: 18 }}
-                            className="mb-6 mx-auto max-w-xl rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-5 py-4"
-                        >
-                            <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
-                            <p className="font-display font-black text-2xl text-gray-900 mt-1 break-words [overflow-wrap:anywhere]">
-                                <span aria-hidden className="mr-2">{giftEmoji(myEndGift)}</span>{displayGiftText(myEndGift.description)}
-                            </p>
-                        </motion.div>
-                    )}
+                    <EndDelivery gameState={gameState} playerId={playerId} sendAction={sendAction} disabled={actionsDisabled} />
                     {gameState.details?.notes && (
                         <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl text-sm text-gray-700">
                             <span className="font-bold text-gray-900">What happens next:</span> {gameState.details.notes}
@@ -237,13 +226,12 @@ export const GameBoard = () => {
                                     transition={{ delay: 0.5 + idx * 0.12, type: "spring", stiffness: 260, damping: 20 }}
                                     className="py-3 border-b border-gray-200 flex items-center gap-4 text-left"
                                 >
-                                    <div className="w-12 h-12 bg-festive-green/10 rounded-full flex items-center justify-center text-2xl shrink-0" aria-hidden>
-                                        {giftEmoji(g)}
-                                    </div>
+                                    <GiftThumb gift={g} />
                                     <div className="min-w-0">
                                         <p className="text-xs font-bold text-gray-500 uppercase">{owner?.name || "Not taken"}</p>
                                         <p className="font-bold text-gray-800 [overflow-wrap:anywhere]">{displayGiftText(g.description)}</p>
                                         {from && <p data-testid="end-gift-giver" className="text-sm text-gray-600 [overflow-wrap:anywhere]">from {from}</p>}
+                                        <ShopLink gift={g} />
                                     </div>
                                 </motion.div>
                             );
