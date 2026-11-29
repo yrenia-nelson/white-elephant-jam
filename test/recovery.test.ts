@@ -551,6 +551,32 @@ describe('drop-out recovery (server)', () => {
         expect(latest(guest.msgs).details.notes).toBe('Bring it');
     });
 
+    it('names each gift\'s giver once it\'s opened, unless a host turns that off', async () => {
+        const { stub, host, bob, cat } = await startThree('givers-on-open');
+        expect(latest(cat.msgs).giversOnOpen).toBe(true);
+        // Still wrapped: nobody else learns who brought what.
+        expect(latest(cat.msgs).gifts.filter((g: any) => g.submittedById !== null)).toHaveLength(1);
+
+        const first = latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped && g.submittedById !== bob.id).id;
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: first }));
+        await until(() => latest(cat.msgs)?.gifts.find((g: any) => g.id === first)?.isUnwrapped);
+        expect([host.id, cat.id]).toContain(latest(cat.msgs).gifts.find((g: any) => g.id === first).submittedById);
+
+        const seen = cat.msgs.length;
+        cat.ws.send(JSON.stringify({ type: 'SET_GIVERS_ON_OPEN', on: false }));
+        await until(() => cat.msgs.length > seen && cat.msgs.some(m => m.type === 'ERROR'));
+        expect(cat.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/Only a host or co-host/);
+
+        host.ws.send(JSON.stringify({ type: 'SET_GIVERS_ON_OPEN', on: false }));
+        await until(() => latest(cat.msgs)?.giversOnOpen === false);
+        // Off: back to secret until the end, opened gifts included.
+        expect(latest(bob.msgs).gifts.filter((g: any) => g.submittedById !== null).every((g: any) => g.submittedById === bob.id)).toBe(true);
+        // The setting is saved with the game, so it survives a restart.
+        await runInDurableObject(stub, async (instance: GameState) => {
+            expect(((await (instance as any).ctx.storage.get('game_state')) as any).giversOnOpen).toBe(false);
+        });
+    });
+
     describe('turn timer', () => {
         const timerOf = (m: any[]) => latest(m).turnTimer;
         const errorOf = (m: any[]) => m.filter(x => x.type === 'ERROR').at(-1)?.message;

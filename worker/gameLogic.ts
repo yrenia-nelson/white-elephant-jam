@@ -567,7 +567,11 @@ export class GameLogic {
      * gifts are hidden from everyone except the person who brought that gift, and nobody
      * is told who brought anyone else's gift.
      */
-    getState(viewerId: string | null = null): Omit<PublicGameState, "connectedPlayerIds" | "demoMode" | "demoStopReason"> {
+    /**
+     * What `viewerId` may see. Who brought which gift stays private (each player sees only their own)
+     * until the game ends, or, with `giversOnOpen`, until that gift is opened.
+     */
+    getState(viewerId: string | null = null, opts: { giversOnOpen?: boolean } = {}): Omit<PublicGameState, "connectedPlayerIds" | "demoMode" | "demoStopReason"> {
         const revealAll = this.status === "ENDED";
         const inLobby = this.status === "LOBBY";
         const gifts = this.gifts.map((g, index) => {
@@ -586,8 +590,7 @@ export class GameLogic {
                     : isMine || revealAll || g.isUnwrapped ? g.wrap
                     : inLobby ? undefined
                     : { size: g.wrap.size, shape: g.wrap.shape },
-                // Who brought which gift stays private; players only see their own.
-                submittedById: isMine ? g.submittedById : null,
+                submittedById: isMine || revealAll || (opts.giversOnOpen && g.isUnwrapped) ? g.submittedById : null,
             };
         });
         return {

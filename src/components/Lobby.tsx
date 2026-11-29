@@ -6,7 +6,7 @@ import { ActivityLog } from './ActivityLog';
 import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
-import { TurnTimerSelect } from './TurnTimer';
+import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
@@ -346,8 +346,9 @@ export const Lobby = () => {
                                     </button>
                                     {hostToolsOpen && (
                                         <div className="mt-2 space-y-2">
-                                            <div className="flex justify-center py-1">
+                                            <div className="flex flex-col items-center gap-2 py-1">
                                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                                <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                             </div>
                                             {canForceStart && (
                                                 <button

@@ -15,7 +15,7 @@ import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
 import { HowItWorksButton } from './HowItWorks';
-import { HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
+import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Trophy } from 'lucide-react';
 
@@ -169,6 +169,15 @@ export const GameBoard = () => {
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
     const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
+    // Who brought a gift, once the server says (at the end, or on opening when the host turns that on).
+    const giverName = (id: string | null) => !id ? null : id === playerId ? "you" : gameState.players.find(p => p.id === id)?.name ?? null;
+    const giverLine = (gift: Gift) => {
+        const name = giverName(gift.submittedById);
+        if (!name) return null;
+        // Opening the gift you brought yourself happens; say so instead of "From <the opener>".
+        if (gift.submittedById === gift.ownerId) return name === "you" ? "Your own gift!" : `${name}'s own gift!`;
+        return name === "you" ? "You brought this one!" : `From ${name}`;
+    };
     if (gameState.status === "ENDED") {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
@@ -219,6 +228,7 @@ export const GameBoard = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 border-t border-gray-200">
                         {gameState.gifts.map((g, idx) => {
                             const owner = gameState.players.find(p => p.id === g.ownerId);
+                            const from = giverName(g.submittedById);
                             return (
                                 <motion.div
                                     key={g.id}
@@ -233,6 +243,7 @@ export const GameBoard = () => {
                                     <div className="min-w-0">
                                         <p className="text-xs font-bold text-gray-500 uppercase">{owner?.name || "Not taken"}</p>
                                         <p className="font-bold text-gray-800 [overflow-wrap:anywhere]">{displayGiftText(g.description)}</p>
+                                        {from && <p data-testid="end-gift-giver" className="text-sm text-gray-600 [overflow-wrap:anywhere]">from {from}</p>}
                                     </div>
                                 </motion.div>
                             );
@@ -370,6 +381,7 @@ export const GameBoard = () => {
                                     >
                                         <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 {gameState.status === "PLAYING" && !gameState.demoMode && (
                                     <div className="w-full sm:w-80"><AddSeatForm late disabled={actionsDisabled} sendAction={sendAction} /></div>
                                 )}
@@ -525,6 +537,7 @@ export const GameBoard = () => {
                         look={lookOf(revealGift.id)}
                         ownerName={gameState.players.find(p => p.id === revealGift.ownerId)?.name ?? "Someone"}
                         isMine={revealGift.ownerId === playerId}
+                        giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
                     />
                 )}

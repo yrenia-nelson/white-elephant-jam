@@ -68,11 +68,13 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
     isMine: boolean;
+    /** "From Priya" (or "You brought this one!"), shown after the item when the host names givers on opening. */
+    giverLine?: string | null;
     onDone: () => void;
 }) => {
     const reduced = !!useReducedMotion();
@@ -80,7 +82,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
     // Reduced motion: no stages, straight to what's inside.
     const stage: Stage = reduced ? 'open' : timed;
     // Who opened it, as of the start: a steal mid-reveal doesn't rename the moment.
-    const [who] = useState({ ownerName, isMine });
+    const [who] = useState({ ownerName, isMine, giverLine });
     const { paper } = look;
     // The plain box inside is about the size of the wrapped gift.
     const boxScale = 0.8 * SIZE_SCALE[gift.wrap?.size ?? 'shoebox'];
@@ -242,6 +244,17 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, onDone }: {
                 >
                     {opened ? displayGiftText(gift.description) : ' '}
                 </motion.p>
+                {who.giverLine && (
+                    <motion.p
+                        data-testid="unwrap-reveal-giver"
+                        className="mt-2 max-w-md text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={opened ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
+                        transition={{ duration: 0.5, delay: opened ? 1.3 : 0, ease: 'easeOut' }}
+                    >
+                        {opened ? who.giverLine : ' '}
+                    </motion.p>
+                )}
                 <button
                     type="button"
                     data-testid="unwrap-reveal-skip"

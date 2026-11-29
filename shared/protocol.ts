@@ -105,6 +105,8 @@ export type GameState = {
     details?: GameDetails;
     /** The per-turn time limit, and the clock for the current turn. */
     turnTimer?: TurnTimerState;
+    /** Host setting: each gift's giver (submittedById) is shown once it's opened, not only at the end. */
+    giversOnOpen?: boolean;
     /** Which host is typing in which gift-details field right now (shown as "Ann is editing…"). */
     detailsEditors?: Partial<Record<DetailsField, DetailsEditor>>;
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */

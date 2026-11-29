@@ -74,6 +74,21 @@ export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState
     </label>
 );
 
+/** Hosts choose when players learn who brought each gift: when it's opened, or only at the end. */
+export const GiversOnOpenToggle = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => (
+    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+        <input
+            type="checkbox"
+            data-testid="givers-on-open"
+            className="h-4 w-4 accent-festive-red"
+            checked={!!gameState.giversOnOpen}
+            disabled={disabled}
+            onChange={e => sendAction({ type: "SET_GIVERS_ON_OPEN", on: e.target.checked })}
+        />
+        Say who brought each gift when it's opened
+    </label>
+);
+
 const hostButton = (disabled: boolean) =>
     `inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border ${disabled
         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"

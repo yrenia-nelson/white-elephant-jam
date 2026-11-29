@@ -159,6 +159,8 @@ export class GameState extends DurableObject<Env> {
     lastShakeAt = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
+    /** Host setting (on unless a host turns it off): say who brought each gift as soon as it's opened, not only at the end. */
+    giversOnOpen = true;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
     undo: UndoState | null = null;
     /** Where wrapped gifts came to rest (kept apart from the game: it changes often and matters little). */
@@ -216,6 +218,7 @@ export class GameState extends DurableObject<Env> {
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
+                    this.giversOnOpen = stored.giversOnOpen !== false;
                     this.timer = stored.timer ?? null;
                     this.undo = stored.undo ?? null;
                     const meta = stored.meta as PersistedMeta | undefined;
@@ -671,6 +674,7 @@ export class GameState extends DurableObject<Env> {
         this.vote = null;
         this.undo = null;
         this.turnTimerMs = 0;
+        this.giversOnOpen = true;
         this.timer = null;
         this.lastStatus = "LOBBY";
         this.lastActivePlayerId = null;
@@ -972,6 +976,7 @@ export class GameState extends DurableObject<Env> {
             vote: this.vote,
             undo: this.undo,
             turnTimerMs: this.turnTimerMs,
+            giversOnOpen: this.giversOnOpen,
             timer: this.timer,
             meta: {
                 lastActivityAt: this.lastActivityAt,
@@ -1113,6 +1118,7 @@ export class GameState extends DurableObject<Env> {
                 "SET_DETAILS",
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
+                "SET_GIVERS_ON_OPEN",
                 "TIMER_ADD",
                 "TIMER_PAUSE",
                 "PICK_NOW",
@@ -1481,6 +1487,18 @@ export class GameState extends DurableObject<Env> {
                             : `${actorName} turned the turn timer off.`, playerId);
                     }
                     break;
+                case "SET_GIVERS_ON_OPEN":
+                    if (playerId) {
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change when givers are named.");
+                        const on = action.on === true;
+                        if (on === this.giversOnOpen) return;
+                        this.giversOnOpen = on;
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("GIFT_UPDATED", on
+                            ? `${actorName} set it to say who brought each gift when it's opened.`
+                            : `${actorName} set it to keep who brought each gift secret until the end.`, playerId);
+                    }
+                    break;
                 case "TIMER_ADD":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can add time.");
@@ -1770,7 +1788,7 @@ export class GameState extends DurableObject<Env> {
 
     /** State as seen by one player (wrapped gift contents are hidden from everyone but their giver). */
     stateFor(viewerId: string | null): PublicGameState {
-        const base = this.game.getState(viewerId);
+        const base = this.game.getState(viewerId, { giversOnOpen: this.giversOnOpen });
         return {
             ...base,
             players: this.reservedSeatIds.size === 0
@@ -1781,6 +1799,7 @@ export class GameState extends DurableObject<Env> {
             details: this.details,
             detailsEditors: this.publicDetailsEditors(),
             turnTimer: { limitMs: this.turnTimerMs, current: this.timer ? { ...this.timer } : null },
+            giversOnOpen: this.giversOnOpen,
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,

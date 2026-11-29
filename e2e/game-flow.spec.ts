@@ -549,10 +549,36 @@ test.describe('White Elephant Game Flow', () => {
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
             }
+            // The end is when everyone learns who brought what.
+            const givers = guestPage.getByTestId('end-gift-giver');
+            await expect(givers).toHaveCount(2);
+            await expect(givers.filter({ hasText: /^from Maker$/ })).toHaveCount(1);
+            await expect(givers.filter({ hasText: /^from you$/ })).toHaveCount(1);
 
             await hostPage.getByRole('button', { name: 'Play Again' }).click();
             await expect(hostPage.locator(PLAYER_NAME_INPUT)).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
+    test('the reveal says who brought the gift (a host setting, on by default)', async ({ browser }) => {
+        const { contexts, pages } = await createMultiplayerGame(browser, ['Maker', 'Guest']);
+        const [hostPage, guestPage] = pages;
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            // On by default.
+            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await expect(hostPage.getByTestId('givers-on-open')).toBeChecked();
+            await startAdventure(hostPage, pages);
+
+            const opener = await getActionableTurnPage(pages);
+            const watcher = opener === hostPage ? guestPage : hostPage;
+            expect(await takeTurn(opener, false, 6000)).not.toBe('none');
+            await expect(watcher.getByTestId('unwrap-reveal-giver')).toHaveText(/^(From (Maker|Guest)|You brought this one!|Your own gift!|(Maker|Guest)'s own gift!)$/, { timeout: 10_000 });
+            await expect(opener.getByTestId('unwrap-reveal-giver')).toHaveText(/^(From (Maker|Guest)|You brought this one!|Your own gift!|(Maker|Guest)'s own gift!)$/, { timeout: 10_000 });
         } finally {
             await closeContexts(contexts);
         }

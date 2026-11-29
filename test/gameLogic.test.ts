@@ -491,6 +491,29 @@ describe('GameLogic', () => {
             expect(view.gifts.filter(g => g.submittedById !== null).map(g => g.id)).toEqual([mine.id]);
             expect(view.players.every(p => p.hasGift)).toBe(true);
         });
+
+        it('names who brought each gift at the end, or once it is opened when the host turns that on', () => {
+            game.addPlayer('p1', 'P1');
+            game.addPlayer('p2', 'P2');
+            game.addGift('Lamp', 'p1');
+            game.addGift('Fish', 'p2');
+            game.startGame(['p1', 'p2']);
+            const first = game.activePlayerId!;
+            const target = game.gifts.find(g => g.submittedById !== first)!;
+            game.unwrapGift(first, target.id);
+            const other = first === 'p1' ? 'p2' : 'p1';
+            const giverOf = (viewer: string, opts = {}) => game.getState(viewer, opts).gifts.find(g => g.id === target.id)!.submittedById;
+            // By default the opened gift's giver stays secret from everyone else.
+            expect(giverOf(first)).toBeNull();
+            // With the host setting on, it's named once opened, but wrapped gifts still aren't.
+            expect(giverOf(first, { giversOnOpen: true })).toBe(other);
+            const wrapped = game.getState(other, { giversOnOpen: true }).gifts.find(g => !g.isUnwrapped)!;
+            expect(wrapped.submittedById).toBeNull();
+            // At the end, everyone sees every giver.
+            game.forceEndGame('p1');
+            expect(game.getState(other).gifts.map(g => g.submittedById).sort()).toEqual(['p1', 'p2']);
+            expect(game.getState(null).gifts.map(g => g.submittedById).sort()).toEqual(['p1', 'p2']);
+        });
     });
     describe('text cleaning', () => {
         it('strips invisible and direction-changing characters from names', () => {
