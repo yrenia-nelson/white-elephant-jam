@@ -483,6 +483,7 @@ export const GameBoard = () => {
                             onShake={shakeGift}
                             shakes={shakes}
                             shakeFeel={shakeFeel}
+                            revealing={!!revealGift}
                         />
                 </div>
 

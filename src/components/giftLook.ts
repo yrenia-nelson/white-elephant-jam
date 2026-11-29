@@ -1,3 +1,4 @@
+import { UNWRAP_REVEAL_MS } from '../../shared/protocol';
 import { guessGiftIcon } from '../../shared/giftIcons';
 import type { WrapSize } from '../../shared/wrap';
 
@@ -5,10 +6,15 @@ import type { WrapSize } from '../../shared/wrap';
 export const SIZE_SCALE: Record<WrapSize, number> = { pocket: 0.55, shoebox: 0.78, big: 1, huge: 1.18 };
 import { displayGiftText } from '../../shared/text';
 
-/** When the lid pops in the unwrap reveal (the shake builds suspense before it). */
-export const REVEAL_POP_MS = 1000;
+/**
+ * The unwrap reveal's stages, in ms from its start: the gift rises into the light, the ribbon comes
+ * off, the paper parts, the lid strains, and it opens. The picture and the sound both run off these.
+ */
+export const REVEAL_STAGES = { untie: 1100, paper: 2000, lid: 3000, open: 4300 } as const;
+/** When what's inside shows. */
+export const REVEAL_POP_MS = REVEAL_STAGES.open;
 /** How long the reveal stays up before getting out of the way. */
-export const REVEAL_TOTAL_MS = 3400;
+export const REVEAL_TOTAL_MS = UNWRAP_REVEAL_MS;
 
 /** Wrapping papers: background, pattern and ribbon colors. */
 const PAPERS = [

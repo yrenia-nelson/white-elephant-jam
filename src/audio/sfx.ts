@@ -6,6 +6,8 @@
  * silently skipped. Muting is remembered per browser (localStorage).
  */
 
+import { REVEAL_STAGES } from '../components/giftLook';
+
 const STORAGE_KEY = 'white_elephant_muted';
 const MASTER_VOLUME = 0.35;
 
@@ -136,58 +138,51 @@ function noise(ac: AudioContext, { start = 0, duration, from, to, volume = 0.4, 
     src.stop(t0 + duration + 0.05);
 }
 
-const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G4 = 392, B4 = 493.88, D5 = 587.33;
+const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, G4 = 392, B4 = 493.88, D5 = 587.33;
+
+/** The ceremony is built soft (it has room to swell); this brings it level with the other sounds. */
+const CEREMONY_GAIN = 2.2;
 
 /**
- * Paper tearing: crackly noise that stutters like real paper (bursts and gaps), sweeping as the rip
- * runs across the box.
+ * The unwrap reveal's sound, start to finish (see scoreCeremony). Returns a stop that fades it out,
+ * for Skip or a newer reveal. `short`: reduced motion, just the opening chord.
  */
-function tear(ac: AudioContext, { start = 0, duration, from, to, volume }: { start?: number; duration: number; from: number; to: number; volume: number }) {
-    const t0 = ac.currentTime + start;
-    const length = Math.max(1, Math.floor(ac.sampleRate * duration));
-    const buffer = ac.createBuffer(1, length, ac.sampleRate);
-    const data = buffer.getChannelData(0);
-    let amp = 1, left = 0;
-    for (let i = 0; i < length; i++) {
-        if (left-- <= 0) {
-            // Each grain 4-18 ms: mostly loud, sometimes a near-gap (the paper catching).
-            left = Math.floor(ac.sampleRate * (0.004 + Math.random() * 0.014));
-            amp = Math.random() < 0.25 ? 0.15 : 0.6 + Math.random() * 0.4;
-        }
-        data[i] = (Math.random() * 2 - 1) * amp;
-    }
-    const src = ac.createBufferSource();
-    src.buffer = buffer;
-    const hp = ac.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 700;
-    const bp = ac.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 0.6;
-    bp.frequency.setValueAtTime(from, t0);
-    bp.frequency.exponentialRampToValueAtTime(to, t0 + duration);
-    const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.015);
-    gain.gain.setValueAtTime(volume, t0 + duration * 0.7);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    src.connect(hp).connect(bp).connect(gain).connect(master!);
-    src.start(t0);
-    src.stop(t0 + duration + 0.05);
+export function unwrapCeremony(short = false): () => void {
+    const ac = audio();
+    if (!ac || !master) return () => undefined;
+    played('unwrap');
+    const bus = ac.createGain();
+    bus.gain.value = CEREMONY_GAIN;
+    bus.connect(master);
+    const ms = REVEAL_STAGES;
+    scoreCeremony(ac, bus, ac.currentTime + 0.02, { untie: ms.untie / 1000, paper: ms.paper / 1000, lid: ms.lid / 1000, open: ms.open / 1000 }, short);
+    return () => {
+        bus.gain.setTargetAtTime(0, ac.currentTime, 0.08);
+        window.setTimeout(() => bus.disconnect(), 800);
+    };
 }
 
-/** Ripping the paper off (two pulls), the lid popping, then a bright "ta-da". */
-export function unwrap() {
-    const ac = audio();
-    if (!ac) return;
-    played('unwrap');
-    tear(ac, { duration: 0.18, from: 1800, to: 3600, volume: 0.55 });
-    tear(ac, { start: 0.2, duration: 0.32, from: 2600, to: 5200, volume: 0.65 });
-    tone(ac, { freq: 220, endFreq: 520, start: 0.5, duration: 0.09, volume: 0.45 }); // pop!
-    [C5, E5, G5, C6, E6].forEach((f, i) => {
-        tone(ac, { freq: f, start: 0.58 + i * 0.065, duration: 0.45, type: 'triangle', volume: 0.36 });
-        tone(ac, { freq: f * 2, start: 0.58 + i * 0.065, duration: 0.2, type: 'sine', volume: 0.08 }); // sparkle
-    });
+/** Dev only: render the ceremony offline to WAV bytes (to listen to it outside the game). */
+export async function renderCeremonyWav(seconds = 8): Promise<Uint8Array> {
+    const rate = 44100;
+    const off = new OfflineAudioContext(2, rate * seconds, rate);
+    const g = off.createGain();
+    g.gain.value = MASTER_VOLUME * CEREMONY_GAIN;
+    g.connect(off.destination);
+    const ms = REVEAL_STAGES;
+    scoreCeremony(off, g, 0.02, { untie: ms.untie / 1000, paper: ms.paper / 1000, lid: ms.lid / 1000, open: ms.open / 1000 });
+    const buf = await off.startRendering();
+    const n = buf.length, out = new DataView(new ArrayBuffer(44 + n * 4));
+    const w = (o: number, str: string) => [...str].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
+    w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); out.setUint32(16, 16, true);
+    out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, rate, true); out.setUint32(28, rate * 4, true);
+    out.setUint16(32, 4, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 4, true);
+    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    for (let i = 0; i < n; i++) {
+        out.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true);
+        out.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true);
+    }
+    return new Uint8Array(out.buffer);
 }
 
 /** Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". */
@@ -245,15 +240,6 @@ export function pop() {
     if (!ac) return;
     played('pop');
     tone(ac, { freq: 420, endFreq: 900, duration: 0.09, type: 'sine', volume: 0.3 });
-}
-
-/** A box being shaken: little rattles while the suspense builds before an unwrap. */
-export function rattle() {
-    const ac = audio();
-    if (!ac) return;
-    played('rattle');
-    [0, 0.14, 0.26, 0.42, 0.52, 0.68].forEach((start, i) =>
-        noise(ac, { start, duration: 0.07, from: 900 + i * 120, to: 600, volume: 0.22, q: 3 }));
 }
 
 /** A soft clock tick: the last few seconds of your turn. */
@@ -362,4 +348,174 @@ export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, sh
         tone(ac, { start: 0.14, freq: 140, endFreq: 95, duration: 0.11, volume: 0.3 });
         tone(ac, { start: 0.32, freq: 130, endFreq: 90, duration: 0.09, volume: 0.18 });
     }
+}
+
+// -------------------------------------------------------------------------------------------------
+// The unwrap ceremony: one score, timed to the reveal's stages (REVEAL_STAGES), on its own bus so
+// Skip (or a newer reveal) can fade it out mid-way. Soft and warm on purpose: a satin ribbon sliding
+// off, paper crinkling (not ripping), a quiet roll while the lid strains, then a chord that rings.
+// -------------------------------------------------------------------------------------------------
+
+/** A room to play in: a short synthetic reverb (decaying noise), made once per audio context. */
+const rooms = new WeakMap<BaseAudioContext, ConvolverNode>();
+function room(ac: BaseAudioContext, out: AudioNode): AudioNode {
+    let conv = rooms.get(ac);
+    if (!conv) {
+        conv = ac.createConvolver();
+        const len = Math.floor(ac.sampleRate * 2.4);
+        const ir = ac.createBuffer(2, len, ac.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+            const d = ir.getChannelData(ch);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2;
+        }
+        conv.buffer = ir;
+        rooms.set(ac, conv);
+    }
+    const send = ac.createGain();
+    send.gain.value = 0.32;
+    send.connect(conv);
+    conv.connect(out);
+    return send;
+}
+
+type Voice = { freq: number; endFreq?: number; at: number; dur: number; vol: number; type?: OscillatorType; attack?: number; wet?: boolean };
+
+function voice(ac: BaseAudioContext, dry: AudioNode, wet: AudioNode, t0: number, v: Voice) {
+    const t = t0 + v.at, attack = v.attack ?? 0.01;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = v.type ?? 'sine';
+    osc.frequency.setValueAtTime(v.freq, t);
+    if (v.endFreq) osc.frequency.exponentialRampToValueAtTime(v.endFreq, t + v.dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v.vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + v.dur);
+    osc.connect(g).connect(dry);
+    if (v.wet) g.connect(wet);
+    osc.start(t);
+    osc.stop(t + v.dur + 0.05);
+}
+
+/** Filtered noise with a shaped swell (attack, hold, release), optionally sparse (crinkle). */
+function hiss(ac: BaseAudioContext, dry: AudioNode, wet: AudioNode | null, t0: number, o: {
+    at: number; dur: number; vol: number; from: number; to: number; q?: number; attack?: number; type?: BiquadFilterType; crinkle?: number;
+}) {
+    const t = t0 + o.at;
+    const len = Math.max(1, Math.floor(ac.sampleRate * o.dur));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    if (o.crinkle) {
+        // Paper: little crackles at random, each a few ms, louder and quieter.
+        let left = 0, amp = 0;
+        for (let i = 0; i < len; i++) {
+            if (left <= 0 && Math.random() < o.crinkle / ac.sampleRate) {
+                left = Math.floor(ac.sampleRate * (0.001 + Math.random() * 0.005));
+                amp = 0.25 + Math.random() * 0.75;
+            }
+            d[i] = left-- > 0 ? (Math.random() * 2 - 1) * amp : (Math.random() * 2 - 1) * 0.03;
+        }
+    } else for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const f = ac.createBiquadFilter();
+    f.type = o.type ?? 'bandpass';
+    f.Q.value = o.q ?? 0.8;
+    f.frequency.setValueAtTime(o.from, t);
+    f.frequency.exponentialRampToValueAtTime(o.to, t + o.dur);
+    const g = ac.createGain();
+    const attack = o.attack ?? 0.02;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(o.vol, t + attack);
+    g.gain.setValueAtTime(o.vol, t + Math.max(attack, o.dur * 0.6));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+    src.connect(f).connect(g).connect(dry);
+    if (wet) g.connect(wet);
+    src.start(t);
+    src.stop(t + o.dur + 0.05);
+}
+
+/** A brass-ish note: two slightly detuned saws through a filter that opens on the attack ("bwah"). */
+function brass(ac: BaseAudioContext, dry: AudioNode, wet: AudioNode, t0: number, freq: number, at: number, dur: number, vol: number) {
+    const t = t0 + at;
+    const f = ac.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 1.5;
+    f.frequency.setValueAtTime(400, t);
+    f.frequency.exponentialRampToValueAtTime(freq * 7, t + 0.06);
+    f.frequency.exponentialRampToValueAtTime(freq * 3, t + Math.min(0.4, dur));
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
+    g.gain.setValueAtTime(vol * 0.8, t + dur * 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const cents of [-7, 7]) {
+        const o = ac.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = freq;
+        o.detune.value = cents;
+        o.connect(f);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+    }
+    f.connect(g).connect(dry);
+    g.connect(wet);
+}
+
+const B4n = 493.88, D5n = 587.33;
+const A3 = 220, C4 = 261.63, E4 = 329.63, G4b = 392, C5b = 523.25, E5b = 659.25, G5b = 783.99, C6b = 1046.5, E6b = 1318.5, G6 = 1567.98, C7 = 2093;
+
+/** Schedules the whole ceremony on `ac` from `t0`, into `out`. Times in seconds come from REVEAL_STAGES. */
+export function scoreCeremony(ac: BaseAudioContext, out: AudioNode, t0: number, s: { untie: number; paper: number; lid: number; open: number }, short = false) {
+    const wet = room(ac, out);
+    const open = short ? 0 : s.open;
+    if (!short) {
+        // The gift rises into the light: a soft held swell.
+        voice(ac, out, wet, t0, { freq: C4 / 2, at: 0.05, dur: 1.5, vol: 0.07, type: 'triangle', attack: 0.5 });
+        voice(ac, out, wet, t0, { freq: G5b, at: 0.15, dur: 1.4, vol: 0.025, attack: 0.6, wet: true });
+        voice(ac, out, wet, t0, { freq: C6b * 1.003, at: 0.25, dur: 1.3, vol: 0.018, attack: 0.6, wet: true });
+        hiss(ac, out, wet, t0, { at: 0, dur: 1.1, vol: 0.04, from: 300, to: 1400, type: 'lowpass', q: 0.5, attack: 0.5 });
+
+        // The ribbon slides off (satin), and the bow lets go with a little pluck.
+        hiss(ac, out, wet, t0, { at: s.untie, dur: 0.5, vol: 0.11, from: 1400, to: 3000, q: 0.9, attack: 0.18 });
+        hiss(ac, out, wet, t0, { at: s.untie + 0.45, dur: 0.35, vol: 0.07, from: 2600, to: 1800, q: 0.9, attack: 0.08 });
+        voice(ac, out, wet, t0, { freq: E6b, at: s.untie + 0.42, dur: 0.6, vol: 0.05, wet: true });
+        voice(ac, out, wet, t0, { freq: E6b * 2, at: s.untie + 0.42, dur: 0.25, vol: 0.012, wet: true });
+
+        // The paper tears (a quick, dense crackle that rises as the rip runs), the halves crinkle as
+        // they peel away, and land with a soft flop.
+        hiss(ac, out, wet, t0, { at: s.paper, dur: 0.42, vol: 0.5, from: 1500, to: 4200, q: 0.9, attack: 0.03, crinkle: 2400 });
+        hiss(ac, out, null, t0, { at: s.paper + 0.02, dur: 0.38, vol: 0.12, from: 500, to: 900, q: 0.8, attack: 0.03 }); // body of the rip
+        hiss(ac, out, wet, t0, { at: s.paper + 0.4, dur: 0.6, vol: 0.22, from: 3800, to: 2600, q: 0.7, attack: 0.05, crinkle: 320 });
+        hiss(ac, out, null, t0, { at: s.paper + 0.95, dur: 0.28, vol: 0.1, from: 700, to: 220, type: 'lowpass', q: 0.6, attack: 0.03 });
+
+        // The lid strains: a quiet mallet roll, quickening and growing, under a rising tone. It stops
+        // just short of the open, for a breath of silence, while a whoosh swells into it.
+        const span = s.open - s.lid;
+        const hush = 0.22;
+        for (let x = 0; x < span - hush;) {
+            const p = x / (span - hush);
+            voice(ac, out, wet, t0, { freq: 150, endFreq: 105, at: s.lid + x, dur: 0.09, vol: 0.03 + 0.17 * p * p });
+            hiss(ac, out, null, t0, { at: s.lid + x, dur: 0.04, vol: 0.02 + 0.08 * p * p, from: 420, to: 260, q: 1.2, attack: 0.004 });
+            x += 0.15 - 0.115 * p;
+        }
+        voice(ac, out, wet, t0, { freq: A3, endFreq: A3 * 2, at: s.lid, dur: span - 0.02, vol: 0.035, type: 'triangle', attack: span * 0.8, wet: true });
+        hiss(ac, out, null, t0, { at: s.open - 1.1, dur: 1.08, vol: 0.13, from: 600, to: 7000, type: 'bandpass', q: 0.7, attack: 1.05 }); // the whoosh in
+        // The lid knocking as it lifts.
+        [0.28, 0.6, 0.95].forEach((k, i) => hiss(ac, out, null, t0, { at: s.lid + span * k, dur: 0.05, vol: 0.06 + i * 0.03, from: 1700, to: 1500, q: 6, attack: 0.003 }));
+    }
+
+    // It opens: a punchy hit (a kick and a burst of air), a brassy "ta-daa", a run of bells going
+    // up, and a warm chord underneath that rings out.
+    voice(ac, out, wet, t0, { freq: 160, endFreq: 42, at: open, dur: 0.38, vol: 0.55, attack: 0.004 });
+    hiss(ac, out, wet, t0, { at: open, dur: 0.3, vol: 0.28, from: 3000, to: 300, type: 'lowpass', q: 0.7, attack: 0.004 });
+    [G4b, B4n, D5n].forEach(f => brass(ac, out, wet, t0, f, open + 0.02, 0.13, 0.03)); // ta-
+    [C4, E4, G4b, C5b].forEach(f => brass(ac, out, wet, t0, f, open + 0.17, 1.5, 0.032)); // -daa
+    [C6b, E6b, G6, C7, E6b * 2].forEach((f, i) => {
+        voice(ac, out, wet, t0, { freq: f, at: open + 0.32 + i * 0.075, dur: 1.1, vol: 0.045, wet: true });
+        voice(ac, out, wet, t0, { freq: f * 2.76, at: open + 0.32 + i * 0.075, dur: 0.35, vol: 0.007, wet: true }); // the bell's ring
+    });
+    [C4, E4, G4b, C5b, E5b, G5b].forEach((f, i) => {
+        voice(ac, out, wet, t0, { freq: f, at: open + 0.17 + i * 0.012, dur: 3.6, vol: 0.035, type: 'triangle', attack: 0.15, wet: true });
+    });
+    hiss(ac, out, wet, t0, { at: open + 0.05, dur: 1.8, vol: 0.05, from: 6000, to: 9000, type: 'highpass', q: 0.5, attack: 0.15 });
 }

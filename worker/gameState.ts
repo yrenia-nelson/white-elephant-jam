@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -541,7 +541,8 @@ export class GameState extends DurableObject<Env> {
         }
         const turnKey = `${active.id}:${this.game.turnStartedAt ?? 0}`;
         if (this.timer?.turnKey === turnKey) return;
-        this.timer = { turnKey, deadline: this.now() + this.turnTimerMs, pausedRemaining: null };
+        // The clock starts once the last gift has finished opening on everyone's screen.
+        this.timer = { turnKey, deadline: Math.max(this.now(), this.revealEndsAt()) + this.turnTimerMs, pausedRemaining: null };
     }
 
     /** Host actions that only make sense for the turn they were looking at. */
@@ -584,6 +585,22 @@ export class GameState extends DurableObject<Env> {
         return Date.now();
     }
 
+    /** The newest unwrap we've seen, and when its reveal ends on everyone's screen. */
+    private seenUnwrapId: string | null = null;
+    private revealUntil = 0;
+    /** When the newest unwrap's reveal is over: bots and auto-play wait for it, so nobody's moment is cut off. */
+    private revealEndsAt(): number {
+        let last: (typeof this.game.events)[number] | undefined;
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) if (this.game.events[i].type === "UNWRAPPED") last = this.game.events[i];
+        if (last && last.id !== this.seenUnwrapId) {
+            // However late we notice it, it ends when it would have (an old one, or one an undo
+            // brought back to the top, is already over).
+            this.seenUnwrapId = last.id;
+            this.revealUntil = this.now() + Math.max(0, UNWRAP_REVEAL_MS - (Date.now() - last.timestamp));
+        }
+        return this.revealUntil;
+    }
+
     private currentTtlMs(): number {
         if (this.game.status === "ENDED") return ENDED_GAME_TTL_MS;
         return this.demoMode ? DEMO_GAME_IDLE_TTL_MS : ACTIVE_GAME_IDLE_TTL_MS;
@@ -605,12 +622,15 @@ export class GameState extends DurableObject<Env> {
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
         const candidates = [expiryAt];
         if (this.shouldDriveAutoTurn()) {
+            let at: number;
             if (this.isBotPlayer(this.game.activePlayerId)) {
                 const plan = this.botPlan?.turnKey === this.botTurnKey() ? this.botPlan : null;
-                candidates.push(plan ? plan.at : now + DEMO_STEP_DELAY_MS);
+                at = plan ? plan.at : now + DEMO_STEP_DELAY_MS;
             }
             // Nobody around to vote: just a short pause so people can follow along.
-            else candidates.push(this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS);
+            else at = this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS;
+            // Not while everyone is still watching a gift being opened.
+            candidates.push(Math.max(at, this.revealEndsAt()));
         }
         // A guest demo's lobby: check for your gift, or the countdown's next beat.
         if (this.botHostsLobby() && this.hasConnectedHumanSession()) candidates.push(this.nextDemoLobbyBeat(now));
@@ -979,6 +999,11 @@ export class GameState extends DurableObject<Env> {
         const activePlayerId = this.game.activePlayerId;
         if (!this.shouldDriveAutoTurn() || !activePlayerId) {
             // Paused (nobody is watching) or nothing to do: resumes when someone rejoins or acts.
+            await this.scheduleAlarm();
+            return;
+        }
+        if (this.now() < this.revealEndsAt() - 50) {
+            // Everyone is still watching the last gift open.
             await this.scheduleAlarm();
             return;
         }

@@ -140,10 +140,13 @@
     padding-top: 2rem;
 }
 
-/* The one solid panel on a screen: white so text reads cleanly over the background pattern.
-   Flat on purpose: no border and no shadow, and nothing boxed inside it (use section-flat). */
+/* The one solid panel on a screen: white so text reads cleanly over the background pattern, with
+   a dark outline (the table's outline colour) and a solid drop so its edge holds against the light
+   pattern. Nothing boxed inside it (use section-flat). */
 @utility panel-solid {
     background-color: var(--color-white);
+    border: 2px solid #2b2118;
+    box-shadow: 0 5px 0 #2b2118;
     border-radius: 1.5rem;
     padding: 1.5rem;
     @media (width >= 40rem) {

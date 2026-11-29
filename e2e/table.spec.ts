@@ -35,6 +35,8 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         }
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
+        // Nobody hops or cheers just because the page opened.
+        for (const p of [a, b]) await expect(p.getByTestId('table-canvas')).not.toHaveAttribute('data-reactions', /./);
 
         // Tap a gift in the 3D pile (by its bow: bows count as part of the gift), shake it, then unwrap it.
         const target = first.getByTestId('table-wrapped-gift').first();
@@ -48,13 +50,20 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await expect(second.getByTestId('table-opened-gift')).toHaveCount(1);
         await expect(second.getByTestId('table-wrapped-gift')).toHaveCount(1);
 
-        // The other player steals it from across the table.
+        // The other player skips the big reveal.
         await second.getByRole('button', { name: 'Skip' }).click().catch(() => undefined);
+        // Everyone sees it acted out once the reveal is gone (not under it): the one who opened it
+        // cheers and the other looks over and claps.
+        for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:cheer\b.*:clap\b/, { timeout: 10_000 });
+
+        // Then steals it from across the table.
         await expect.poll(() => myTurn(second)).toBe(true);
         await second.getByTestId('table-opened-gift').click();
         await second.getByTestId('table-steal').click();
         await expect(first.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^(Sam|Robin)'s gift/);
         await expect(second.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^Your gift/);
+        // The one robbed is knocked over; the thief sneaks off.
+        for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:robbed\b.*:sneak\b/);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }
@@ -467,7 +476,7 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
         const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
 
         await unwrapFromTable(first);
-        for (const p of [first, second]) await expect.poll(() => heard(p), { timeout: 8000 }).toEqual(expect.arrayContaining(['rattle', 'unwrap']));
+        for (const p of [first, second]) await expect.poll(() => heard(p), { timeout: 8000 }).toEqual(expect.arrayContaining(['unwrap']));
 
         await expect.poll(() => myTurn(second), { timeout: 10000 }).toBe(true);
         await expect.poll(() => tryStealFromTable(second), { timeout: 10000 }).toBe(true);

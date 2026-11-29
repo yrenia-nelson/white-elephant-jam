@@ -207,6 +207,11 @@ export type ServerMessage =
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
     | { type: "ERROR"; message: string; code?: ErrorCode }
     | { type: "PONG" };
+/**
+ * How long the unwrap reveal runs on everyone's screen (the client's stages fit inside it). The server
+ * waits this long after an unwrap before an auto-played or bot turn moves, so nobody's moment is cut off.
+ */
+export const UNWRAP_REVEAL_MS = 7_800;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 

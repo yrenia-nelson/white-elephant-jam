@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// E2E_PORT runs the tests on their own dev server, beside one you're using (5173 by default).
+const port = Number(process.env.E2E_PORT) || 5173;
+
 export default defineConfig({
     testDir: './e2e',
     fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
     workers: process.env.CI ? 1 : undefined,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
-        baseURL: 'http://localhost:5173',
+        baseURL: `http://localhost:${port}`,
         trace: 'on-first-retry',
     },
     projects: [
@@ -19,8 +22,8 @@ export default defineConfig({
     ],
     // One dev server runs both the React app and the Worker (Cloudflare Vite plugin).
     webServer: {
-        command: 'npm run dev -- --port 5173 --strictPort',
-        url: 'http://localhost:5173/health',
+        command: `npm run dev -- --port ${port} --strictPort`,
+        url: `http://localhost:${port}/health`,
         reuseExistingServer: !process.env.CI,
         // Some environments set NODE_OPTIONS=--inspect, which makes Vite try to bind 9229 and crash/flake.
         env: { ...process.env, NODE_OPTIONS: '' },

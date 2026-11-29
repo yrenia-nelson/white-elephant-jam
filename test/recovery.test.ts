@@ -228,9 +228,10 @@ describe('drop-out recovery (server)', () => {
         expect(latest(host.msgs).vote.options.map((o: any) => o.id)).toEqual(['unwrap', steal]);
         bob.ws.send(JSON.stringify({ type: 'VOTE', voteId: latest(bob.msgs).vote.id, optionId: steal }));
         await until(() => latest(host.msgs)?.vote?.tally?.[steal] === 1);
-        // Only one of two voters voted: the clock decides.
+        // Only one of two voters voted: the clock decides (and Bob's unwrap has finished showing).
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).vote.endsAt = Date.now() - 1;
+            (instance as any).revealUntil = 0;
         });
         await runDurableObjectAlarm(stub);
         await until(() => latest(host.msgs)?.gifts.find((g: any) => g.id === bobGift.id)?.ownerId === cat.id);

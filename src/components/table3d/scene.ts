@@ -8,6 +8,7 @@ import { MAX_POSES_PER_MESSAGE, type GiftPose, type PresenceKind } from '../../.
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
+import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 
 export type SceneGift = {
     id: string;
@@ -22,7 +23,11 @@ export type SceneGift = {
     hidden?: boolean;
 };
 export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean };
-export type SceneModel = { hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null };
+export type SceneModel = {
+    hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null;
+    /** 'room': frame everyone round the table too (the film), not just the table top. */
+    framing?: 'table' | 'room';
+};
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
     /** A tap (not a drag): what's under it, or null for empty table. */
@@ -57,6 +62,18 @@ export interface TableScene {
     setRestPoses(poses: GiftPose[]): void;
     /** Where a gift is on the table (wrapped or opened), in table coordinates. */
     worldOf(giftId: string): [number, number, number] | null;
+    /**
+     * A player acts something out (see emotes.ts): a hop when their turn starts, a topple when robbed.
+     * `toward`: whom they turn to look at (the thief, say), for the emotes that look at someone.
+     */
+    emote(playerId: string, kind: EmoteKind, toward?: string): void;
+    /**
+     * Hold reactions while something covers the table (the big unwrap reveal): emotes started now
+     * wait, and play when the hold is let go. Idle fidgets are skipped meanwhile.
+     */
+    holdReactions(on: boolean): void;
+    /** Whether the players have eyes (on by default). */
+    setFaces(on: boolean): void;
     /** Back to the starting view. */
     resetView(): void;
     /**
@@ -386,8 +403,67 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
     const wrapped = new Map<string, Wrapped>();
     const opened = new Map<string, Opened>();
-    const pawns = new Map<string, { group: THREE.Group; ring: THREE.Mesh; key: string }>();
+    /**
+     * A player: a soft capsule body and a round head, in their colour. `group` stands at the seat (with
+     * the gold ring and the shadow, which stay on the floor); `facing` turns to the table; `rig` hops,
+     * squashes and leans about the feet; `neck` turns and tilts the head.
+     */
+    type Pawn = {
+        group: THREE.Group; facing: THREE.Group; rig: THREE.Group; neck: THREE.Group; eyes: THREE.Group[];
+        /** Blinking: when the next blink starts, and when the current one started. */
+        blinkAt: number; blinkT0: number;
+        /** Glancing at whoever's up: the head's turn now, and where it's heading. */
+        gaze: number; gazeTo: number;
+        /** Still settling (an emote, a blink or a glance just ended): set the rest pose once more. */
+        live: boolean;
+        ring: THREE.Mesh; shadow: THREE.Mesh; key: string; yaw: number; active: boolean;
+        emote: { kind: EmoteKind; t0: number; toward?: string } | null;
+        /** Up next, once this one's done (robbed, and then it's your turn). */
+        queued: EmoteKind | null;
+    };
+    const pawns = new Map<string, Pawn>();
+    let faces = true;
+    const eyeWhite = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const eyeDark = new THREE.MeshBasicMaterial({ color: OUTLINE });
+    const eyeGeo = new THREE.SphereGeometry(1, 10, 8);
+    const faceMat = new THREE.MeshLambertMaterial({ color: '#fff3df', flatShading: true });
+    const HEAD_R = 0.37;
+    /** A point on the head's surface: `yaw` right of the middle, `pitch` up, `out` times the radius. */
+    const onHead = (yaw: number, pitch: number, out: number) =>
+        new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(HEAD_R * out);
+    /**
+     * The face window: a rounded-corner panel (a superellipse, `a` wide and `b` high, in radians)
+     * that follows the curve of the head, in rings, so it never cuts into it.
+     */
+    const facePanel = (a: number, b: number, pitch: number, out: number) => {
+        const RINGS = 4, SEGS = 28, pos: number[] = [], idx: number[] = [];
+        const c0 = onHead(0, pitch, out);
+        pos.push(c0.x, c0.y, c0.z);
+        for (let k = 1; k <= RINGS; k++) {
+            for (let j = 0; j < SEGS; j++) {
+                const th = (j / SEGS) * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+                const x = Math.sign(c) * Math.abs(c) ** 0.5 * a * (k / RINGS);
+                const y = Math.sign(sn) * Math.abs(sn) ** 0.5 * b * (k / RINGS);
+                const v = onHead(x, pitch + y, out);
+                pos.push(v.x, v.y, v.z);
+            }
+        }
+        const at = (k: number, j: number) => (k === 0 ? 0 : 1 + (k - 1) * SEGS + (j % SEGS));
+        for (let j = 0; j < SEGS; j++) idx.push(0, at(1, j), at(1, j + 1));
+        for (let k = 1; k < RINGS; k++) for (let j = 0; j < SEGS; j++) idx.push(at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j), at(k + 1, j + 1), at(k, j + 1));
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+    };
+    const FACE = { a: 0.66, b: 0.42, pitch: 0.06 };
+    const faceGeo = facePanel(FACE.a, FACE.b, FACE.pitch, 1.03);
+    const rimGeo = facePanel(FACE.a + 0.08, FACE.b + 0.08, FACE.pitch, 1.015);
+    /** The eyes sit this far either side of the middle of the face, and this far up. */
+    const EYE = { yaw: 0.22, pitch: 0.12 };
     let first = true;
+    let framing: SceneModel['framing'] = 'table';
     let selectedId: string | null = null;
 
     const tagHits = (group: THREE.Object3D, giftId: string) => group.traverse(o => { if (!o.userData.giftId) o.userData.giftId = giftId; });
@@ -484,8 +560,99 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         w.shadow.visible = fade > 0.15;
     };
 
+    let held: Array<[string, EmoteKind, string | undefined]> | null = null;
+    const startEmote = (playerId: string, kind: EmoteKind, toward?: string) => {
+        const p = pawns.get(playerId);
+        if (!p) return;
+        if (held) {
+            if (!FIDGETS.includes(kind) && kind !== 'think') held.push([playerId, kind, toward]);
+            return;
+        }
+        // A reaction cuts in on your turn's hop; the hop comes after it.
+        if (p.emote?.kind === 'turn' && kind !== 'turn') p.queued = 'turn';
+        p.emote = { kind, t0: performance.now(), toward };
+        // The reactions to what happened (not idle fidgets), newest last, for tests to read.
+        if (!FIDGETS.includes(kind) && kind !== 'think') {
+            reactions = [...reactions, `${playerId}:${kind}`].slice(-12);
+            canvas.dataset.reactions = reactions.join(' ');
+        }
+        dirty = true;
+    };
+    let reactions: string[] = [];
+    /** Shortest turn from angle a to b. */
+    const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const applyPose = (p: Pawn, pose: Pose, toward?: string) => {
+        let yaw = p.yaw + pose.spin;
+        const other = toward ? pawns.get(toward) : undefined;
+        if (other && pose.look) {
+            const d = other.group.position.clone().sub(p.group.position);
+            yaw += turnTo(p.yaw, Math.atan2(d.x, d.z)) * pose.look;
+        }
+        p.facing.rotation.y = yaw;
+        p.rig.position.y = pose.y;
+        const w = 1 / Math.sqrt(pose.squash);
+        p.rig.scale.set(w, pose.squash, w);
+        p.rig.rotation.set(pose.lean, 0, pose.tilt);
+        p.neck.rotation.set(pose.nod, pose.headTurn + p.gaze * 0.6, pose.headTilt);
+        placeEyes(p, p.gaze * 0.25, pose.eyes * blinkOf(p, performance.now()));
+        // Up in the air, the shadow shrinks.
+        p.shadow.scale.setScalar(0.6 / (1 + pose.y * 0.6));
+    };
+    /** Eyes on the face: shifted `look` (radians) toward where they're looking, `open` 1 open, 0 shut. */
+    const placeEyes = (p: Pawn, look: number, open: number) => {
+        for (const e of p.eyes) {
+            const yaw = e.userData.side * EYE.yaw + look;
+            e.position.copy(onHead(yaw, FACE.pitch + EYE.pitch, 1.045));
+            e.rotation.set(-(FACE.pitch + EYE.pitch), yaw, 0, 'YXZ');
+            e.scale.y = Math.max(0.1, open);
+        }
+    };
+    const BLINK_MS = 150;
+    /** How open the eyes are for blinking: 1, closing to 0 and opening again over a blink. */
+    const blinkOf = (p: Pawn, t: number) => {
+        const u = (t - p.blinkT0) / BLINK_MS;
+        return u >= 0 && u < 1 ? 1 - Math.sin(Math.PI * u) : 1;
+    };
+    /** Moves everyone who's acting something out, blinking or glancing; true while anyone is. */
+    const animatePawns = (t: number) => {
+        let any = false;
+        for (const p of pawns.values()) {
+            // Everyone blinks on their own clock, now and then twice in a row.
+            if (t >= p.blinkAt) {
+                p.blinkT0 = t;
+                p.blinkAt = t + (Math.random() < 0.2 ? 260 : 2200 + Math.random() * 3800);
+            }
+            const blinking = t - p.blinkT0 < BLINK_MS;
+            const glancing = Math.abs(p.gazeTo - p.gaze) > 0.002;
+            if (glancing) p.gaze = reducedMotion ? p.gazeTo : p.gaze + (p.gazeTo - p.gaze) * 0.18;
+            if (p.emote && (t - p.emote.t0) / EMOTES[p.emote.kind].ms >= 1) {
+                p.emote = null;
+                if (p.queued) {
+                    p.emote = { kind: p.queued, t0: t };
+                    p.queued = null;
+                }
+            }
+            if (p.emote) applyPose(p, poseAt(p.emote.kind, Math.max(0, (t - p.emote.t0) / EMOTES[p.emote.kind].ms), reducedMotion), p.emote.toward);
+            else if (blinking || glancing || p.live) applyPose(p, REST);
+            p.live = !!p.emote || blinking || glancing;
+            if (p.live) any = true;
+        }
+        return any;
+    };
+    // Now and then somebody fidgets (looks around, blinks, stretches); whoever's up thinks it over.
+    let nextFidget = performance.now() + 2500;
+    const fidget = (t: number) => {
+        if (t < nextFidget || reducedMotion || document.hidden) return;
+        nextFidget = t + 1800 + Math.random() * 3200;
+        const idle = [...pawns.entries()].filter(([, p]) => !p.emote);
+        if (!idle.length) return;
+        const [id, p] = idle[Math.floor(Math.random() * idle.length)];
+        startEmote(id, p.active && Math.random() < 0.5 ? 'think' : FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
+    };
+
     const update = (model: SceneModel) => {
-        const resized = tableHW !== model.hw || tableHD !== model.hd;
+        const resized = tableHW !== model.hw || tableHD !== model.hd || framing !== (model.framing ?? 'table');
+        framing = model.framing ?? 'table';
         if (resized || first) buildTableBodies(model.hw, model.hd);
         buildRoom(model.hw, model.hd);
         const now = performance.now();
@@ -544,24 +711,79 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!p || p.key !== key) {
                 if (p) scene.remove(p.group);
                 const group = new THREE.Group();
-                const body = mesh(new THREE.CylinderGeometry(0.28, 0.48, 1.0, 6), s.color, 1.06, true);
-                body.position.y = 0.5;
-                const head = mesh(new THREE.IcosahedronGeometry(0.33, 0), s.color, 1.08);
-                head.position.y = 1.32;
+                const facing = new THREE.Group();
+                const rig = new THREE.Group();
+                // A squat capsule, standing on its base (its outline stays above the floor).
+                const body = mesh(new THREE.CapsuleGeometry(0.4, 0.34, 3, 9), s.color, 1.06, true);
+                body.position.y = 0.57;
+                const neck = new THREE.Group();
+                neck.position.y = 1.08;
+                const head = mesh(new THREE.IcosahedronGeometry(0.37, 1), s.color, 1.07);
+                head.position.y = 0.3;
+                // The face: a cream window with a dark rim, set into the front of the head, and two
+                // calm dark pill eyes with a glint. They blink, glance at whoever's up, and squash
+                // and stretch with the emotes (wide when shocked, a line when happy or shut).
+                const rim = new THREE.Mesh(rimGeo, eyeDark);
+                const face = new THREE.Mesh(faceGeo, faceMat);
+                const eyes = [-1, 1].map(side => {
+                    const eye = new THREE.Group();
+                    eye.userData.side = side;
+                    const dark = new THREE.Mesh(eyeGeo, eyeDark);
+                    dark.scale.set(0.045, 0.078, 0.02);
+                    const glint = new THREE.Mesh(eyeGeo, eyeWhite);
+                    glint.scale.setScalar(0.016);
+                    glint.position.set(0.014, 0.034, 0.016);
+                    eye.add(dark, glint);
+                    return eye;
+                });
+                const faceParts = new THREE.Group();
+                faceParts.position.y = 0.3;
+                faceParts.add(rim, face, ...eyes);
+                faceParts.visible = faces;
+                faceParts.userData.face = true;
+                neck.add(head, faceParts);
+                rig.add(body, neck);
+                facing.add(rig);
                 const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 16), new THREE.MeshBasicMaterial({ color: SELECTED }));
                 ring.rotation.x = -Math.PI / 2;
                 ring.position.y = 0.015;
-                group.add(body, head, ring, blob(0.6, 0.01));
+                const shadow = blob(0.6, 0.01);
+                group.add(facing, ring, shadow);
                 group.traverse(c => { c.userData.playerId = s.playerId; });
                 group.scale.setScalar(s.scale);
                 scene.add(group);
-                p = { group, ring, key };
+                // A rebuilt pawn carries on with whatever it was acting out.
+                p = {
+                    group, facing, rig, neck, eyes, ring, shadow, key, yaw: 0, active: s.active,
+                    emote: p?.emote ?? null, queued: p?.queued ?? null,
+                    blinkAt: performance.now() + 800 + Math.random() * 4000, blinkT0: -1e9,
+                    gaze: p?.gaze ?? 0, gazeTo: p?.gazeTo ?? 0, live: true,
+                };
+                placeEyes(p, 0, 1);
                 pawns.set(s.playerId, p);
             }
             p.group.position.set(s.x, FLOOR, s.z);
+            // Facing the nearest stretch of table (along the sides, straight across; at the ends, inward).
+            const tx = Math.max(-tableHW + 1, Math.min(tableHW - 1, s.x));
+            p.yaw = Math.atan2(tx - s.x, 0 - s.z);
+            if (!p.emote) p.facing.rotation.y = p.yaw;
             p.ring.visible = s.active;
+            // Your turn starts: a jump and a spin (not on arrival, or everyone would hop as the page opens).
+            if (s.active && !p.active && !first) startEmote(s.playerId, 'turn');
+            p.active = s.active;
         }
         for (const [id, p] of pawns) if (!seatSeen.has(id)) { scene.remove(p.group); pawns.delete(id); }
+        // Everyone glances at whoever's up (who looks at the pile); a turn changing turns heads.
+        const up = model.seats.find(s => s.active);
+        for (const s of model.seats) {
+            const p = pawns.get(s.playerId)!;
+            let to = 0;
+            if (up && up.playerId !== s.playerId) {
+                to = turnTo(p.yaw, Math.atan2(up.x - s.x, up.z - s.z));
+                to = Math.max(-0.9, Math.min(0.9, to));
+            }
+            if (Math.abs(to - p.gazeTo) > 0.002) { p.gazeTo = to; p.live = true; dirty = true; }
+        }
 
         if (selectedId && selectedId !== model.selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, false); }
         selectedId = model.selectedId;
@@ -621,7 +843,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         controls.minDistance = 3.2;
         if (moveCamera) {
             // Framed on the whole table top, end to end (seats along the sides may be half in view).
-            const d = fitDistance(tableHW + 0.5, tableHD * 0.92);
+            const d = framing === 'room' ? fitDistance(tableHW + 1.6, tableHD + 0.6) : fitDistance(tableHW + 0.5, tableHD * 0.92);
             controls.target.set(0, 0, 0.3);
             camera.position.set(0, d * Math.sin(ELEVATION), 0.3 + d * Math.cos(ELEVATION));
             camera.lookAt(controls.target);
@@ -971,7 +1193,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         if (controls.update()) dirty = true;
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
-        const animating = [...opened.values()].some(o => o.anim);
+        fidget(t);
+        const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
+        const animating = acting || [...opened.values()].some(o => o.anim);
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
             canvas.dataset.settled = moving ? 'false' : 'true';
@@ -992,8 +1216,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             lastPhysics = t;
             return;
         }
-        // At most 60 frames a second (a 120 Hz screen draws every other frame), to spare the battery.
-        if (t - last < 15) return;
+        // At most 60 frames a second (a 120 Hz screen draws every other frame), to spare the battery;
+        // 30 when all that's moving is the players acting something out.
+        if (t - last < (moving || dirty || !acting || [...opened.values()].some(o => o.anim) ? 15 : 32)) return;
         last = t;
         dirty = false;
         if (moving) {
@@ -1057,6 +1282,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 viewChanged = true;
             }
         }
+        animatePawns(t);
         renderer.render(scene, camera);
         if (viewChanged) {
             viewChanged = false;
@@ -1067,6 +1293,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
     const api: TableScene = {
         update,
+        emote: startEmote,
+        holdReactions(on) {
+            if (on && !held) held = [];
+            else if (!on && held) {
+                const waiting = held;
+                held = null;
+                for (const [id, kind, toward] of waiting) startEmote(id, kind, toward);
+            }
+        },
+        setFaces(on) {
+            faces = on;
+            for (const p of pawns.values()) p.neck.traverse(c => { if (c.userData.face) c.visible = on; });
+            dirty = true;
+            dirty = true;
+        },
         resize(w, h) {
             width = Math.max(1, w);
             height = Math.max(1, h);

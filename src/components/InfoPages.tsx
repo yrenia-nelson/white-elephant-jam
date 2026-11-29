@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS } from '../../shared/protocol';
 import { PatternBackdrop } from './fx';
 import { RULES } from './rules';
+import { OrientationFilm } from './film/OrientationFilm';
 
 export const INFO_PATHS = { howToPlay: '/how-to-play', about: '/about' } as const;
 
@@ -43,6 +44,7 @@ export const HowToPlayPage = () => (
             White Elephant is a gift exchange game. Each player brings one wrapped gift. Players take turns.
             On your turn, you open a new gift or steal a gift that someone opened before.
         </p>
+        <OrientationFilm />
         <Section title="Set up a game">
             <ol className="list-decimal pl-5 space-y-2">
                 <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>.</li>

@@ -30,10 +30,8 @@ export function useGameSounds(
                 else if (stolen.to === playerId) sfx.gotIt();
             }
         } else if (unwrapped) {
-            // Matches the reveal: the box rattles, then the paper rips and the lid pops as it opens.
-            sfx.rattle();
+            // The reveal plays its own sound, stage by stage (so Skip can stop it).
             lastUnwrapAt.current = Date.now();
-            window.setTimeout(sfx.unwrap, REVEAL_POP_MS - 500);
         }
         // (Each moment plays once, whatever else re-runs this.)
     }, [moments, playerId, gameState?.status]);
@@ -44,8 +42,8 @@ export function useGameSounds(
     useEffect(() => {
         // A short delay lets the unwrap/steal sound that caused the turn change land first.
         let t: number | undefined;
-        // After an unwrap, wait for its reveal to finish.
-        const afterReveal = Date.now() - lastUnwrapAt.current < 1000 ? REVEAL_POP_MS + 700 : 450;
+        // After an unwrap, let its reveal open and ring out first.
+        const afterReveal = Date.now() - lastUnwrapAt.current < 1000 ? REVEAL_POP_MS + 2600 : 450;
         if (isMyTurn && !wasMyTurn.current) t = window.setTimeout(sfx.yourTurn, afterReveal);
         wasMyTurn.current = isMyTurn;
         return () => window.clearTimeout(t);

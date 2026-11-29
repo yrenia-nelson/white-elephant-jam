@@ -200,7 +200,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         const other = first === host ? guest : host;
         await unwrapFromTable(first);
         const desc = await other.getByTestId('unwrap-reveal-description').last();
-        await expect(desc).not.toHaveText(/^\s*$/);
+        await expect(desc).not.toHaveText(/^\s*$/, { timeout: 10_000 }); // after the ribbon, paper and lid
         const expected = (await desc.textContent())?.includes('a thing') ? '🦥' : '🧦';
         await expect(other.getByTestId('unwrap-reveal-emoji').last()).toHaveText(expected);
     } finally {

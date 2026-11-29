@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, Pause, Play, RotateCcw } from 'lucide-react';
+import { layoutTable } from '../table3d/layout';
+import type { SceneModel, TableScene } from '../table3d/scene';
+import { giftLookAt } from '../giftLook';
+import { playerColor } from '../playerColor';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, tableAt } from './script';
+
+const FLOOR = -0.9;
+const ORDER = CAST.map(c => c.id);
+/** The camera sits behind C, so A (the star) faces it from across the table. */
+const VIEWER = 'c';
+
+type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Array<{ id: string; x: number; y: number }> };
+
+/**
+ * The orientation film: the real table and players acting out a whole game, with deadpan captions.
+ * No sound (captions carry it). It starts paused on its title card; chapters can be picked.
+ */
+export const OrientationFilm = () => {
+    const boxRef = useRef<HTMLDivElement>(null);
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const sceneRef = useRef<TableScene | null>(null);
+    const [ready, setReady] = useState(false);
+    const [noGl, setNoGl] = useState(false);
+    const [size, setSize] = useState({ w: 0, h: 0 });
+    const [ms, setMs] = useState(0);
+    const [playing, setPlaying] = useState(false);
+    const [overlay, setOverlay] = useState<Overlay>({ seats: [], items: [] });
+    // Emotes fire as the clock passes their beat (not when you jump to a chapter).
+    const lastMs = useRef(0);
+
+    // The 3D table loads on first Play (the page doesn't pay for it until then).
+    const [started, setStarted] = useState(false);
+    useEffect(() => {
+        if (!started) return;
+        let alive = true;
+        import('../table3d/scene').then(({ createTableScene }) => {
+            if (!alive || !canvasRef.current) return;
+            try {
+                const scene = createTableScene(canvasRef.current);
+                scene.setCanHandle(false);
+                sceneRef.current = scene;
+                setReady(true);
+            } catch {
+                setNoGl(true);
+            }
+        }).catch(() => alive && setNoGl(true));
+        return () => {
+            alive = false;
+            sceneRef.current?.dispose();
+            sceneRef.current = null;
+        };
+    }, [started]);
+
+    useEffect(() => {
+        const el = boxRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([e]) => setSize({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    // The clock.
+    useEffect(() => {
+        if (!playing) return;
+        let raf = 0;
+        let prev = performance.now();
+        const tick = (now: number) => {
+            const dt = Math.min(100, now - prev);
+            prev = now;
+            setMs(m => {
+                const next = Math.min(FILM_MS, m + dt);
+                if (next >= FILM_MS) setPlaying(false);
+                return next;
+            });
+            raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [playing]);
+
+    // The table: rebuilt only when a move happens (which moves have happened is all that matters).
+    const movesDone = BEATS.filter(b => b.move && b.t <= ms).length;
+    const table = useMemo(() => tableAt(BEATS.filter(b => b.move)[movesDone - 1]?.t ?? -1), [movesDone]);
+    const layout = useMemo(() => layoutTable(CAST.map(c => ({ id: c.id })), ORDER, table.gifts, VIEWER), [table]);
+    const model = useMemo<SceneModel>(() => {
+        const pile = new Map(layout.pile.map(p => [p.giftId, p]));
+        const gifts: SceneModel['gifts'] = [];
+        table.gifts.forEach((g, i) => {
+            const paper = giftLookAt(i).paper;
+            if (!g.isUnwrapped) {
+                const p = pile.get(g.id);
+                if (p && table.onTable) gifts.push({ id: g.id, state: 'wrapped', shape: p.shape, k: p.k, paper: paper.bg, ribbon: paper.ribbon, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
+            } else if (g.ownerId) {
+                const spot = layout.spots.get(g.ownerId);
+                if (spot) gifts.push({ id: g.id, state: 'opened', shape: g.wrap?.shape ?? 'box', k: 1, paper: paper.bg, ribbon: paper.ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
+            }
+        });
+        const seats = layout.seats.map(s => ({ playerId: s.playerId, x: s.x, z: s.z, scale: s.scale, color: playerColor(ORDER.indexOf(s.playerId as never)), active: s.playerId === table.activeId }));
+        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId: null, framing: 'room' };
+    }, [layout, table]);
+
+    const reproject = useCallback(() => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        setOverlay({
+            seats: layout.seats.map(s => ({ id: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
+            items: table.gifts.filter(g => g.isUnwrapped && g.ownerId).flatMap(g => {
+                const at = scene.worldOf(g.id);
+                return at ? [{ id: g.id, ...scene.project(at[0], at[1] + 1.1, at[2]) }] : [];
+            }),
+        });
+    }, [layout, table]);
+
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!ready || !scene || !size.w) return;
+        scene.resize(size.w, size.h);
+        scene.update(model);
+        scene.setHandlers({ onView: () => reproject() });
+        const raf = requestAnimationFrame(reproject);
+        return () => cancelAnimationFrame(raf);
+    }, [ready, model, size, reproject]);
+
+    // Emotes whose beat the clock just passed.
+    useEffect(() => {
+        const scene = sceneRef.current;
+        const from = lastMs.current;
+        lastMs.current = ms;
+        if (!scene || !ready || ms <= from) return;
+        for (const b of BEATS) {
+            if (!b.emote || b.t <= from || b.t > ms) continue;
+            const e = b.emote;
+            const who = e.who === 'others' ? ORDER.filter(id => !(e.except ?? []).includes(id)) : [e.who];
+            for (const id of who) scene.emote(id, e.kind, e.toward);
+        }
+        // Opened gifts glide to their holder: keep their emoji with them for a moment.
+        const t = window.setTimeout(reproject, 900);
+        return () => window.clearTimeout(t);
+    }, [ms, ready, reproject]);
+
+    const chapter = chapterAt(ms);
+    const card = CHAPTERS[chapter].card;
+    const caption = captionAt(ms);
+    const ended = ms >= FILM_MS;
+    const seek = (i: number) => {
+        setStarted(true);
+        lastMs.current = CHAPTER_STARTS[i];
+        setMs(CHAPTER_STARTS[i]);
+    };
+    const toggle = () => {
+        setStarted(true);
+        if (ended) { seek(0); setPlaying(true); return; }
+        setPlaying(p => !p);
+    };
+
+    return (
+        <figure className="space-y-3" data-testid="orientation-film" data-chapter={chapter} data-playing={playing}>
+            <div
+                ref={boxRef}
+                className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-[#2b2118] bg-[#dfe9d6] select-none"
+                onClick={toggle}
+            >
+                {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
+                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
+                {noGl && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">This film needs 3D graphics, which this browser has turned off.</p>}
+
+                {!card && overlay.seats.map(s => (
+                    <span
+                        key={s.id}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${s.id === table.activeId ? 'bg-festive-gold text-gray-900' : 'bg-[#3d342c] text-white'}`}
+                        style={{ left: s.x, top: s.y }}
+                    >
+                        <span className="sm:hidden">{s.id.toUpperCase()}</span>
+                        <span className="hidden sm:inline">{CAST.find(c => c.id === s.id)!.name}</span>
+                    </span>
+                ))}
+                {!card && overlay.items.map(it => {
+                    const g = table.gifts.find(x => x.id === it.id)!;
+                    return (
+                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 text-2xl drop-shadow" style={{ left: it.x, top: it.y }} title={g.description}>
+                            {PROPS.find(p => p.id === it.id)!.emoji}
+                            {g.stealsLeft === 0 && (
+                                <span className="absolute left-1/2 top-full -translate-x-1/2 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#2b2118] bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-900" data-testid="film-locked">
+                                    <Lock className="w-3 h-3" aria-hidden /> Locked
+                                </span>
+                            )}
+                        </span>
+                    );
+                })}
+
+                {/* The chapter, like a training film's lower-third. */}
+                {!card && (
+                    <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-white/90 border border-[#2b2118] px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
+                        Section {chapter} · {CHAPTERS[chapter].title}
+                    </div>
+                )}
+                {!card && caption && (
+                    <div className="absolute inset-x-3 bottom-3 flex justify-center pointer-events-none">
+                        <p className="max-w-xl rounded-lg bg-[#1f1813]/85 px-3 py-2 text-center text-sm sm:text-base font-medium text-white" aria-live="polite">
+                            {caption}
+                        </p>
+                    </div>
+                )}
+
+                {card && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#f6f1e7] p-6 text-center">
+                        <div className="max-w-md space-y-3">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>
+                            <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
+                            <p className="text-sm text-gray-600">{card.body}</p>
+                            {ended && (
+                                <div className="flex flex-wrap justify-center gap-2 pt-1" onClick={e => e.stopPropagation()}>
+                                    <a href="/" className="inline-flex items-center rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white hover:bg-festive-red-dark">Start a game</a>
+                                    <button type="button" onClick={toggle} className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2b2118] bg-white px-4 py-2 text-sm font-bold text-gray-900">
+                                        <RotateCcw className="w-4 h-4" aria-hidden /> Watch again
+                                    </button>
+                                </div>
+                            )}
+                            {!playing && ms === 0 && (
+                                <span className="inline-flex items-center gap-2 rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white">
+                                    <Play className="w-4 h-4" aria-hidden /> Play the film
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <div className="flex items-center gap-2">
+                <button
+                    type="button"
+                    onClick={toggle}
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-[#2b2118] bg-white hover:bg-gray-50"
+                    aria-label={ended ? 'Watch again' : playing ? 'Pause' : 'Play'}
+                    data-testid="film-play"
+                >
+                    {ended ? <RotateCcw className="w-4 h-4" /> : playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                </button>
+                <ol className="flex flex-1 gap-1" aria-label="Sections">
+                    {CHAPTERS.map((c, i) => {
+                        const start = CHAPTER_STARTS[i];
+                        const fill = Math.max(0, Math.min(1, (ms - start) / c.ms));
+                        return (
+                            <li key={c.title} className="flex-1" style={{ flexGrow: c.ms }}>
+                                <button
+                                    type="button"
+                                    onClick={() => seek(i)}
+                                    className="block w-full py-2"
+                                    aria-label={`Section ${i}: ${c.title}`}
+                                    aria-current={i === chapter ? 'step' : undefined}
+                                    title={c.title}
+                                >
+                                    <span className="block h-1.5 rounded-full bg-gray-200 overflow-hidden">
+                                        <span className="block h-full bg-festive-red" style={{ width: `${fill * 100}%` }} />
+                                    </span>
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ol>
+            </div>
+            <figcaption className="sr-only">A short silent film with captions that shows how a round is played.</figcaption>
+        </figure>
+    );
+};

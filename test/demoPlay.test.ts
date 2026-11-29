@@ -76,6 +76,47 @@ describe('demo bots at the table', () => {
         expect(botFromBot).toBeGreaterThan(0);
     }, 60_000);
 
+    it('wait for an unwrap to finish showing before the next bot moves', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('demo-reveal-pace'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
+        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        await until(() => msgs.some(m => m.type === 'JOINED'));
+        const me = msgs.find(m => m.type === 'JOINED').playerId as string;
+        ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await until(() => latest(msgs)?.status === 'PLAYING');
+        let clock = Date.now();
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock; });
+        // Play until a gift has just been opened and a bot is up next.
+        const unwraps = () => latest(msgs).events.filter((e: any) => e.type === 'UNWRAPPED').length;
+        const lastMove = () => latest(msgs).events.filter((e: any) => MOVES.has(e.type)).at(-1)?.type;
+        for (let step = 0; step < 60 && (lastMove() !== 'UNWRAPPED' || latest(msgs).activePlayerId === me); step++) {
+            const s = latest(msgs);
+            const n = msgs.length;
+            if (s.activePlayerId === me) ws.send(JSON.stringify({ type: 'UNWRAP', giftId: s.gifts.find((g: any) => !g.isUnwrapped).id }));
+            else { clock += 2500; await runDurableObjectAlarm(stub); }
+            await until(() => msgs.length > n, 1000);
+        }
+        expect(unwraps()).toBeGreaterThan(0);
+        const next = latest(msgs).activePlayerId;
+        expect(next).not.toBe(me);
+        // Everyone is watching the gift open: the next bot neither thinks out loud nor moves.
+        const n = msgs.length;
+        clock += 5000;
+        await runDurableObjectAlarm(stub);
+        await wait(150);
+        expect(msgs.length).toBe(n);
+        // Once it's over, it carries on.
+        clock += 3000;
+        await runDurableObjectAlarm(stub);
+        await until(() => msgs.length > n);
+        expect(msgs.slice(n).some(m => m.type === 'BOT_THINKING' && m.playerId === next)).toBe(true);
+        ws.close();
+    });
+
     it('as a guest: a bot hosts; your gift starts a 10-second countdown while the other bots arrive and talk', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('demo-guest'));
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });

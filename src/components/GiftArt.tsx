@@ -96,13 +96,16 @@ function geometry(shape: WrapShape, variant: number): { base: Pt[]; rings: Ring[
  * A wrapped present, drawn chunky and flat-shaded at an angle: its own paper and ribbon, in the shape
  * and size the giver wrapped it in. Without a wrap (nobody's said), a shoebox.
  */
-export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = false }: {
+export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = false, layer = "all" }: {
     look: GiftLook;
     wrap?: VisibleWrap;
     className?: string;
     /** Fill the box whatever the size (the caller sizes the box instead, e.g. on the table). */
     fit?: boolean;
+    /** Just the paper, or just the ribbon and bow (drawn to line up, so the reveal can take them off one at a time). */
+    layer?: "all" | "paper" | "ribbon";
 }) => {
+    const paperOn = layer !== "ribbon", ribbonOn = layer !== "paper";
     const uid = useId().replace(/:/g, '');
     const { paper, pattern, variant } = look;
     const shape = wrap?.shape ?? "box";
@@ -178,7 +181,6 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
                     if (Math.cos(m) + Math.sin(m) <= 0.02) return null;
                     return band(`${P(a[0], a[1], bandLo)} ${P(b[0], b[1], bandLo)} ${P(b[0], b[1], bandHi)} ${P(a[0], a[1], bandHi)}`, `tb${i}`, Math.max(0, 0.3 * Math.cos(m)));
                 })}
-                {stack(geo.neck.base.map(([x, y]): Pt => [x * k, y * k]), [{ z: 0, s: 1 }, { z: geo.neck.z1, s: 1 }], "neck", topZ)}
             </>
         );
         bowAt = [0, 0, topZ + 2 * k];
@@ -206,15 +208,19 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
                 <PatternDef id={`p${uid}`} kind={pattern} fg={paper.fg} />
             </defs>
             {/* shadow on the floor */}
-            <polygon points={ring(base.map(([x, y]): Pt => [x / k, y / k]), k * 1.12 * Math.max(...geo.rings.map(r => r.s)), 0)} fill="black" opacity="0.12" />
-            {stack(base, geo.rings, "body")}
-            {decorations}
+            {paperOn && <polygon points={ring(base.map(([x, y]): Pt => [x / k, y / k]), k * 1.12 * Math.max(...geo.rings.map(r => r.s)), 0)} fill="black" opacity="0.12" />}
+            {paperOn && stack(base, geo.rings, "body")}
+            {/* a tube's cap is part of the paper, not the ribbon */}
+            {paperOn && shape === "tube" && geo.neck && stack(geo.neck.base.map(([x, y]): Pt => [x * k, y * k]), [{ z: 0, s: 1 }, { z: geo.neck.z1, s: 1 }], "neck", topZ)}
+            {ribbonOn && decorations}
             {/* a chunky bow */}
+            {ribbonOn && <>
             <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 1.1},${by + b * 0.15}`} fill={ribbon} />
             <polygon points={`${bx},${by} ${bx + b},${by - b * 0.85} ${bx + b * 1.1},${by + b * 0.15}`} fill={ribbon} />
             <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 0.55},${by - b * 0.3}`} fill="black" opacity="0.15" />
             <polygon points={`${bx},${by} ${bx + b * 1.1},${by + b * 0.15} ${bx + b * 0.5},${by + b * 0.05}`} fill="black" opacity="0.2" />
             <rect x={bx - 2.6} y={by - 2.6} width="5.2" height="5.2" fill={ribbon} stroke="black" strokeOpacity="0.2" strokeWidth="0.6" />
+            </>}
         </svg>
     );
 };

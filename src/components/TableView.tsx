@@ -9,6 +9,7 @@ import { giftEmoji, type GiftLook } from './giftLook';
 import { Burglar } from './Burglar';
 import { layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
+import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
 import * as sfx from '../audio/sfx';
 
@@ -26,6 +27,8 @@ type Props = {
     onShake: (giftId: string) => void;
     shakes: Record<string, { at: number; mine: boolean }>;
     shakeFeel: { giftId: string; line: string; key: number } | null;
+    /** The big unwrap reveal is covering the table: the players' reactions wait until it's gone. */
+    revealing?: boolean;
 };
 
 const FLOOR = -0.9;
@@ -44,7 +47,7 @@ type Overlay = {
  * counts) to see what you can do with it. Name tags and opened items are HTML over the scene, so they
  * stay crisp; wrapped gifts also have (visually hidden) buttons for keyboards and screen readers.
  */
-export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel }: Props) => {
+export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel, revealing = false }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     // A gift's shape, for its sounds (read from listeners that shouldn't re-subscribe on every update).
     const shapeOf = useRef<(id: string) => NonNullable<Gift["wrap"]>["shape"]>(() => 'box');
@@ -147,7 +150,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
         const next: Overlay = {
-            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 1.9 * s.scale, s.z) })),
+            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
                 const seat = l.seats.find(s => s.playerId === g.ownerId);
@@ -183,10 +186,59 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!ready || !scene || !size.w) return;
         scene.resize(size.w, size.h);
         scene.setRestPoses(restPoses);
+        // Before the update, so the next player's hop (started by it) waits for the reveal too.
+        scene.holdReactions(revealing);
         scene.update(model);
         const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
-    }, [ready, model, size, reproject, restPoses]);
+    }, [ready, model, size, reproject, restPoses, revealing]);
+
+    // Everyone acts out what just happened: whoever opened a gift cheers and the others look over;
+    // whoever was robbed is knocked flat, the thief sneaks off smug, and everyone else gasps at them.
+    const prevGifts = useRef<Gift[] | null>(null);
+    const prevActive = useRef<string | null>(null);
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!ready || !scene) return;
+        const before = prevGifts.current;
+        const wasActive = prevActive.current;
+        prevGifts.current = gameState.gifts;
+        prevActive.current = gameState.activePlayerId ?? null;
+        if (!before) return; // just arrived: nothing happened yet
+        const old = new Map(before.map(g => [g.id, g]));
+        const others = (...not: string[]) => layout.seats.map(s => s.playerId).filter(id => !not.includes(id));
+        const moved: Array<{ from: string; to: string }> = [];
+        for (const g of gameState.gifts) {
+            const was = old.get(g.id);
+            if (!was || !g.ownerId) continue;
+            if (!was.isUnwrapped && g.isUnwrapped) {
+                scene.emote(g.ownerId, 'cheer');
+                for (const id of others(g.ownerId)) scene.emote(id, 'clap', g.ownerId);
+            } else if (was.ownerId && was.ownerId !== g.ownerId) moved.push({ from: was.ownerId, to: g.ownerId });
+        }
+        // A steal; or the last word's swap, where two gifts trade places: whoever was up is the thief.
+        const swap = moved.length === 2 && moved[0].from === moved[1].to && moved[0].to === moved[1].from;
+        const steals = swap ? [moved.find(m => m.to === wasActive) ?? moved[0]] : moved;
+        for (const { from, to } of steals) {
+            scene.emote(from, 'robbed');
+            scene.emote(to, 'sneak');
+            for (const id of others(to, from)) scene.emote(id, 'gasp', to);
+        }
+    }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
+    // ?faces=0 shows the players without eyes; and in development, window.__emote(kind, playerId?)
+    // acts one out on demand (yours by default), to try them without playing a whole game.
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!ready || !scene) return;
+        scene.setFaces(new URLSearchParams(location.search).get('faces') !== '0');
+        if (!import.meta.env.DEV) return;
+        // `who` and `toward`: a player id, or a seat number (0 is you, then around the table).
+        const seatIds = layout.seats.map(s => s.playerId);
+        const id = (x?: string | number) => (typeof x === 'number' ? seatIds[x] : x);
+        const w = window as unknown as { __emote?: (kind: string, who?: string | number, toward?: string | number) => void };
+        w.__emote = (kind, who, toward) => scene.emote(id(who) ?? playerId ?? '', kind as EmoteKind, id(toward));
+        return () => { delete w.__emote; };
+    }, [ready, playerId, layout]);
 
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
@@ -368,7 +420,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const bubblePos = new Map(overlay.bubbles.map(b => [b.giftId, b]));
     const pilePos = new Map(overlay.piles.map(p => [p.giftId, p]));
     // A bot's thought bubble needs ~40px above its name tag; near the top edge it goes below instead.
-    const thoughtBelow = !!botThought && (seatPos.get(botThought.playerId)?.y ?? 99) - 28 < 40;
+    // Near the top edge there's no room above, and below would cover the player: it goes beside the tag.
+    const thoughtBeside = !!botThought && (seatPos.get(botThought.playerId)?.y ?? 99) - 28 < 40;
+    const thoughtLeft = thoughtBeside && (seatPos.get(botThought!.playerId)?.x ?? 0) > size.w / 2;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
     // name tag sits. Nudge the gift just below the tag so both stay readable.
@@ -444,13 +498,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: -4 }}
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                            // Above the name tag; below it when the tag is near the top edge (no room above).
-                            className={`absolute z-40 -translate-x-1/2 ${thoughtBelow ? "" : "-translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
-                            style={{ left: clampX(seatPos.get(botThought.playerId)!.x), top: thoughtBelow ? seatPos.get(botThought.playerId)!.y + 8 : seatPos.get(botThought.playerId)!.y - 28 }}
+                            // Above the name tag; beside it when the tag is near the top edge (no room above).
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            style={thoughtBeside
+                                ? { left: seatPos.get(botThought.playerId)!.x + (thoughtLeft ? -52 : 52), top: seatPos.get(botThought.playerId)!.y }
+                                : { left: clampX(seatPos.get(botThought.playerId)!.x), top: seatPos.get(botThought.playerId)!.y - 28 }}
                         >
                             {botThought.line}
                             {/* the bubble's tail, pointing at the name */}
-                            <span aria-hidden className={`absolute left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-white ${thoughtBelow ? "-top-1" : "-bottom-1"}`} />
+                            <span aria-hidden className={`absolute h-2 w-2 rotate-45 bg-white ${thoughtBeside ? `top-1/2 -translate-y-1/2 ${thoughtLeft ? "-right-1" : "-left-1"}` : "left-1/2 -translate-x-1/2 -bottom-1"}`} />
                         </motion.div>
                     )}
                 </AnimatePresence>
