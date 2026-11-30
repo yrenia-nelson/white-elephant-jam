@@ -1,5 +1,5 @@
 import type { ErrorCode } from "./errors";
-import type { VisibleWrap, Wrap, WrapWeight } from "./wrap";
+import type { VisibleWrap, Wrap, WrapHint, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
  * (worker/gameLogic.ts, worker/gameState.ts) and the React app consumes them.
@@ -227,7 +227,7 @@ export type ServerMessage =
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** Answers PREVIEW_LINK: the product's name and photo from the shop's page (null when it wouldn't say). */
-    | { type: "LINK_PREVIEW"; url: string; title: string | null; photo: string | null }
+    | { type: "LINK_PREVIEW"; url: string; title: string | null; photo: string | null; wrap?: WrapHint }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
     | { type: "ERROR"; message: string; code?: ErrorCode }
     | { type: "PONG" };

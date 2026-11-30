@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanProductTitle, findLink, photoSrc, sanitizePhotoUrl, sanitizeProductLink } from '../shared/product';
-import { fetchLinkPreview, parseProductPage, servePhoto } from '../worker/linkPreview';
+import { fetchLinkPreview, parseProductPage, readMeasurements, servePhoto } from '../worker/linkPreview';
+import { sanitizeWrapHint, wrapHintFrom } from '../shared/wrap';
 import { sanitizeDelivery } from '../shared/text';
 
 const page = (head: string) => `<!doctype html><html><head>${head}</head><body><h1>hi</h1></body></html>`;
@@ -44,6 +45,23 @@ describe('product links', () => {
         expect(insecure.photo).toBeNull();
     });
 
+    it("finds Amazon's main photo, which it sends without any preview tags", async () => {
+        // Trimmed from a real product page: no og: or twitter: tags, the name only in <title>.
+        const amazon = (img: string) => page(`<title>Amazon.com: STANLEY Quencher H2.0 Flow State Tumbler, 30 oz, Lilac : Home &amp; Kitchen</title>
+            <meta name="description" content="Buy it now"></head><body><div id="imgTagWrapperId">${img}</div>`);
+        const hires = await parseProductPage(amazon(`<img alt="STANLEY" src="https://m.media-amazon.com/images/I/51zaCVh6SIL._AC_SY300_SX300_QL70_ML2_.jpg"
+            data-old-hires="https://m.media-amazon.com/images/I/51zaCVh6SIL._AC_SL1500_.jpg" class="a-dynamic-image" id="landingImage">`), 'https://www.amazon.com/dp/B0CJZMP7L1');
+        expect(hires).toEqual({ title: 'STANLEY Quencher H2.0 Flow State Tumbler, 30 oz, Lilac', photo: 'https://m.media-amazon.com/images/I/51zaCVh6SIL._AC_SL1500_.jpg' });
+        // No big version: the shown one will do. A book's cover uses another id.
+        const small = await parseProductPage(amazon('<img id="landingImage" data-old-hires="" src="https://m.media-amazon.com/images/I/a.jpg">'), 'https://www.amazon.com/dp/X');
+        expect(small.photo).toBe('https://m.media-amazon.com/images/I/a.jpg');
+        const book = await parseProductPage(amazon('<img id="imgBlkFront" src="https://m.media-amazon.com/images/I/book.jpg">'), 'https://www.amazon.com/dp/Y');
+        expect(book.photo).toBe('https://m.media-amazon.com/images/I/book.jpg');
+        // Other pictures on the page are not the product.
+        const none = await parseProductPage(amazon('<img id="sponsored" src="https://m.media-amazon.com/images/I/ad.jpg">'), 'https://www.amazon.com/dp/Z');
+        expect(none.photo).toBeNull();
+    });
+
     it('fetches a page with a timeout and gives up quietly when the shop says no', async () => {
         const seen: string[] = [];
         const ok = (async (url: string) => {
@@ -62,6 +80,50 @@ describe('product links', () => {
         // Never fetched at all: a link that points inward.
         expect(await fetchLinkPreview('http://127.0.0.1/admin', ok)).toEqual({ title: null, photo: null });
         expect(seen).toHaveLength(1);
+    });
+});
+
+describe("a product's real size and weight", () => {
+    // Amazon's two layouts of the details: a table (the Stanley page) and a bulleted list.
+    const row = (k: string, v: string) => `<tr><th class="a-color-secondary prodDetSectionEntry">    ${k}   </th>  <td class="prodDetAttrValue">    ${v}   </td></tr>`;
+    const bullet = (k: string, v: string) => `<li><span class="a-list-item"><span class="a-text-bold">${k} &rlm; : &lrm; </span> <span>${v}</span></span></li>`;
+
+    it('reads them from either layout, in any unit, preferring the item over its shipping box', () => {
+        expect(readMeasurements(row('Item Weight', '1.2 pounds') + row('Item Dimensions W x H', '5.43&#34;W x 11.02&#34;H')))
+            .toEqual({ weightLb: 1.2, dimsIn: [5.43, 11.02] });
+        expect(readMeasurements(bullet('Package Dimensions', '14 x 6 x 6 inches; 3.4 Pounds') + bullet('Product Dimensions', '10 x 5 x 3 inches; 12 Ounces')))
+            .toEqual({ weightLb: 0.75, dimsIn: [10, 5, 3] });
+        const metric = readMeasurements(row('Product Dimensions', '30 x 20 x 2.5 cm') + row('Item Weight', '1.5 Kilograms'));
+        expect(metric.dimsIn!.map(d => +d.toFixed(2))).toEqual([11.81, 7.87, 0.98]);
+        expect(metric.weightLb).toBeCloseTo(3.31, 2);
+        // Only the box is listed: that'll do.
+        expect(readMeasurements(bullet('Package Dimensions', '8 x 4 x 4 inches; 2 Pounds'))).toEqual({ weightLb: 2, dimsIn: [8, 4, 4] });
+        // The words alone, in a script or a menu, aren't a details row.
+        expect(readMeasurements('<script>{"dims":"Item Weight","x":"1 pound"}</script><a>Product Dimensions guide</a>')).toEqual({});
+    });
+
+    it('turns them into rough wrapping, never the numbers', () => {
+        expect(wrapHintFrom({ weightLb: 1.2, dimsIn: [5.43, 11.02] })).toEqual({ weight: 'medium', size: 'shoebox', shape: 'tube' }); // a tumbler
+        expect(wrapHintFrom({ weightLb: 5.8, dimsIn: [17.75, 10.13, 2] })).toEqual({ weight: 'heavy', size: 'big', shape: 'flat' }); // a baking sheet
+        expect(wrapHintFrom({ weightLb: 0.2, dimsIn: [4, 3, 1.5] })).toEqual({ weight: 'light', size: 'pocket' }); // a box: shape left to the name
+        expect(wrapHintFrom({ weightLb: 12, dimsIn: [13, 12, 12.5] })).toEqual({ weight: 'heavy', size: 'shoebox' });
+        expect(wrapHintFrom({ dimsIn: [40, 30, 20] })).toEqual({ size: 'huge' });
+        expect(wrapHintFrom({ weightLb: 2 })).toEqual({ weight: 'medium' });
+        expect(wrapHintFrom({})).toEqual({});
+        expect(sanitizeWrapHint({ size: 'big', shape: 'blob', weight: 9 })).toEqual({ size: 'big' });
+        expect(sanitizeWrapHint({ shape: 'blob' })).toBeUndefined();
+    });
+
+    it("comes with the name and photo when the page has them", async () => {
+        const amazon = page(`<title>Amazon.com: STANLEY Quencher : Home &amp; Kitchen</title></head><body>
+            <img id="landingImage" data-old-hires="https://m.media-amazon.com/images/I/s.jpg">
+            ${'<div>filler</div>'.repeat(80_000)}
+            <table>${row('Item Weight', '1.2 pounds')}${row('Item Dimensions W x H', '5.43&#34;W x 11.02&#34;H')}</table>`);
+        expect(amazon.length).toBeGreaterThan(1024 * 1024); // the details are past where we look for tags
+        const ok = (async () => html(amazon)) as unknown as typeof fetch;
+        expect(await fetchLinkPreview('https://www.amazon.com/dp/B0CJZMP7L1', ok)).toEqual({
+            title: 'STANLEY Quencher', photo: 'https://m.media-amazon.com/images/I/s.jpg', wrap: { weight: 'medium', size: 'shoebox', shape: 'tube' },
+        });
     });
 });
 

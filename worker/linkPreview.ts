@@ -1,10 +1,15 @@
 import { cleanProductTitle, sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
 import { sanitizeGiftDescription } from "../shared/text";
+import { wrapHintFrom, type Measurements, type WrapHint } from "../shared/wrap";
 
-export type LinkPreview = { title: string | null; photo: string | null };
+export type LinkPreview = { title: string | null; photo: string | null; wrap?: WrapHint };
 
-/** How much of a shop's page we read: the name and photo tags are near the top. */
-const MAX_PAGE_BYTES = 768 * 1024;
+/**
+ * How much of a shop's page we read. The name and photo are near the top; Amazon's size and weight
+ * are in a details table a few megabytes down, so we read that far but only search it for those.
+ */
+const MAX_PAGE_BYTES = 4 * 1024 * 1024;
+const MAX_TAG_SCAN_CHARS = 1024 * 1024;
 const FETCH_TIMEOUT_MS = 6000;
 
 /** Reads up to `limit` bytes of a page as text (a huge page can't tie the Worker up). */
@@ -12,12 +17,69 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, limit: number
     return new TextDecoder().decode((await readCappedBytes(body, limit)).subarray(0, limit));
 }
 
+const DETAIL_ROW = />\s*(Item Weight|Package Weight|Product Dimensions|Item Dimensions|Package Dimensions|Item Package Dimensions)\b[^<]{0,40}<\/(?:th|td|span|dt)>([\s\S]{0,500}?)<\/(?:td|span|dd)>/g;
+
+const plainText = (html: string) => html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#34;|&quot;|″/g, '"').replace(/&#x200[ef];|&lrm;|&rlm;|[\u200e\u200f]/gi, "").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim();
+
+/** "1.2 pounds", "12 ounces", "1.5 Kilograms", in pounds. */
+function readWeight(text: string): number | undefined {
+    const m = text.match(/(\d+(?:\.\d+)?)\s*(pounds?|lbs?|ounces?|oz|kilograms?|kg|grams?|g)\b/i);
+    if (!m) return undefined;
+    const n = Number(m[1]);
+    const unit = m[2].toLowerCase();
+    const lb = unit.startsWith("o") ? n / 16 : unit.startsWith("k") ? n * 2.2046 : unit.startsWith("g") ? n / 453.6 : n;
+    return lb > 0 && lb < 2000 ? lb : undefined;
+}
+
+/** '10"L x 5"W x 3"H', "10 x 5 x 3 inches", "25 x 12 x 8 cm", in inches. */
+function readDimensions(text: string): number[] | undefined {
+    const part = text.split(";")[0];
+    const nums = [...part.matchAll(/(\d+(?:\.\d+)?)/g)].map(m => Number(m[1])).slice(0, 3);
+    if (nums.length < 2) return undefined;
+    const scale = /\bmm\b|millimet/i.test(part) ? 1 / 25.4 : /\bcm\b|centimet/i.test(part) ? 1 / 2.54 : 1;
+    const dims = nums.map(n => n * scale);
+    return dims.every(d => d > 0 && d < 500) ? dims : undefined;
+}
+
+/**
+ * The product's size and weight from a shop's details table (Amazon's "Item Weight" and "Product
+ * Dimensions" rows, in either of its layouts). The item's own numbers win over its shipping box's.
+ */
+export function readMeasurements(html: string): Measurements {
+    const found: Record<string, string> = {};
+    for (const m of html.matchAll(DETAIL_ROW)) {
+        const label = m[1].toLowerCase();
+        if (!(label in found)) found[label] = plainText(m[2]).replace(/^[:\s]+/, "");
+    }
+    const productDims = found["product dimensions"] ?? found["item dimensions"];
+    const packageDims = found["package dimensions"] ?? found["item package dimensions"];
+    // Amazon often writes "10 x 5 x 3 inches; 1.2 Pounds" in the dimensions row.
+    const afterSemi = (t?: string) => t?.includes(";") ? t.slice(t.indexOf(";") + 1) : undefined;
+    const weightLb = readWeight(found["item weight"] ?? "") ?? readWeight(afterSemi(productDims) ?? "")
+        ?? readWeight(found["package weight"] ?? "") ?? readWeight(afterSemi(packageDims) ?? "");
+    const dimsIn = (productDims && readDimensions(productDims)) || (packageDims && readDimensions(packageDims)) || undefined;
+    const out: Measurements = {};
+    if (weightLb !== undefined) out.weightLb = weightLb;
+    if (dimsIn) out.dimsIn = dimsIn;
+    return out;
+}
+
 /** The product's name and photo from a shop page's HTML (Open Graph and Twitter tags, then <title>). */
 export async function parseProductPage(html: string, pageUrl: string): Promise<LinkPreview> {
     const meta: Record<string, string> = {};
     let title = "";
     let inTitle = false;
+    // Amazon sends no preview tags; its main product photo is this element (books use the other two).
+    let mainImage = "";
     const rewritten = new HTMLRewriter()
+        .on("img#landingImage, img#imgBlkFront, img#ebooksImgBlkFront", {
+            element(el) {
+                if (!mainImage) mainImage = el.getAttribute("data-old-hires") || el.getAttribute("src") || "";
+            },
+        })
         .on("meta", {
             element(el) {
                 const key = (el.getAttribute("property") ?? el.getAttribute("name") ?? "").toLowerCase();
@@ -32,13 +94,13 @@ export async function parseProductPage(html: string, pageUrl: string): Promise<L
                 if (t.lastInTextNode) inTitle = false;
             },
         })
-        .transform(new Response(html, { headers: { "content-type": "text/html" } }));
+        .transform(new Response(html.slice(0, MAX_TAG_SCAN_CHARS), { headers: { "content-type": "text/html" } }));
     await rewritten.text();
 
     const host = new URL(pageUrl).hostname;
     const rawTitle = meta["og:title"] ?? meta["twitter:title"] ?? title;
     const cleaned = sanitizeGiftDescription(cleanProductTitle(rawTitle, host));
-    const rawPhoto = (meta["og:image:secure_url"] ?? meta["og:image"] ?? meta["twitter:image"] ?? meta["twitter:image:src"] ?? "").replace(/&amp;/g, "&");
+    const rawPhoto = (meta["og:image:secure_url"] ?? meta["og:image"] ?? meta["twitter:image"] ?? meta["twitter:image:src"] ?? mainImage).replace(/&amp;/g, "&");
     let photo: string | null = null;
     if (rawPhoto) {
         try {
@@ -47,7 +109,8 @@ export async function parseProductPage(html: string, pageUrl: string): Promise<L
             photo = null;
         }
     }
-    return { title: cleaned || null, photo };
+    const wrap = wrapHintFrom(readMeasurements(html));
+    return Object.keys(wrap).length ? { title: cleaned || null, photo, wrap } : { title: cleaned || null, photo };
 }
 
 /**

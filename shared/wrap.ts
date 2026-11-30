@@ -49,6 +49,42 @@ export function weightOfShakeLine(line: string): WrapWeight | undefined {
     return undefined;
 }
 
+/** What a shop's listing says about the product's size (inches) and weight (pounds). */
+export type Measurements = { weightLb?: number; dimsIn?: number[] };
+/** The parts of the wrapping a shop's listing can tell us. The giver can still change any of it. */
+export type WrapHint = Partial<Wrap>;
+
+/**
+ * The wrapping a product's real size and weight suggest: weight and box size from the numbers, and
+ * the shape only when the numbers are clear about it (long and thin is a tube, wide and thin is flat).
+ * Only these rough choices go into the game, never the numbers, which could give the gift away.
+ */
+export function wrapHintFrom(m: Measurements): WrapHint {
+    const hint: WrapHint = {};
+    const lb = m.weightLb;
+    if (lb !== undefined && lb > 0) hint.weight = lb < 0.8 ? "light" : lb < 3 ? "medium" : "heavy";
+    const dims = (m.dimsIn ?? []).filter(d => d > 0).sort((a, b) => b - a);
+    if (dims.length >= 2) {
+        const [a, b, c] = dims;
+        hint.size = a <= 6 ? "pocket" : a <= 14 ? "shoebox" : a <= 28 ? "big" : "huge";
+        if (c !== undefined && c <= 2 && c <= b * 0.2) hint.shape = "flat";
+        // Shops give a round thing two numbers (width and height), or two short sides that match.
+        else if (a >= b * 1.8 && (c === undefined || b <= c * 1.4)) hint.shape = "tube";
+    }
+    return hint;
+}
+
+/** A valid hint from untrusted input (only known words survive). */
+export function sanitizeWrapHint(raw: unknown): WrapHint | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const r = raw as Record<string, unknown>;
+    const hint: WrapHint = {};
+    if (isOneOf(WRAP_SIZES, r.size)) hint.size = r.size;
+    if (isOneOf(WRAP_SHAPES, r.shape)) hint.shape = r.shape;
+    if (isOneOf(WRAP_WEIGHTS, r.weight)) hint.weight = r.weight;
+    return Object.keys(hint).length ? hint : undefined;
+}
+
 export const DEFAULT_WRAP: Wrap = { size: "shoebox", shape: "box", weight: "medium" };
 
 const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);

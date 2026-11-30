@@ -1419,7 +1419,7 @@ export class GameState extends DurableObject<Env> {
                             if (this.linkPreviews.size > 200) this.linkPreviews.clear();
                             this.linkPreviews.set(url, preview);
                         }
-                        this.send(ws, { type: "LINK_PREVIEW", url, title: preview.title, photo: preview.photo });
+                        this.send(ws, { type: "LINK_PREVIEW", url, title: preview.title, photo: preview.photo, ...(preview.wrap ? { wrap: preview.wrap } : {}) });
                     }
                     return;
                 case "SHAKE":

@@ -1,29 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { aiIconKey } from '../../shared/aiIcon';
 import {
     DEFAULT_WRAP, SHAPE_LABELS, SIZE_LABELS, WEIGHT_LABELS, WRAP_SHAPES, WRAP_SIZES, WRAP_WEIGHTS,
-    guessWrap, sameWrap, type Wrap,
+    guessWrap, sameWrap, type Wrap, type WrapHint,
 } from '../../shared/wrap';
 
 /**
  * How the giver wraps their gift: size and shape (everyone sees them on the pile) and weight (felt by
  * shaking it). Our guess is filled in and follows the description until the giver changes something;
- * a tiny gift in a huge box is fair game.
+ * a tiny gift in a huge box is fair game. With a shop link, the product's real size and weight (from
+ * the shop's listing) beat our guess from the name.
  */
 const WEIGHT_WORDS = { light: "light", medium: "medium-weight", heavy: "heavy" } as const;
 
-export const WrapPicker = ({ description, value, onChange, disabled = false }: {
+export const WrapPicker = ({ description, value, onChange, disabled = false, shopHint }: {
     description: string;
+    /** What the shop's listing says (size, shape, weight), when the gift has a link. */
+    shopHint?: WrapHint;
     value: Wrap | null;
     onChange: (wrap: Wrap) => void;
     disabled?: boolean;
 }) => {
     const { aiWraps, requestAiWrap } = useGame();
     const rule = guessWrap(description);
-    const needsAi = !rule.known && description.trim().length >= 4;
+    const fromShop = !!shopHint?.size && !!shopHint.shape && !!shopHint.weight;
+    const needsAi = !rule.known && !fromShop && description.trim().length >= 4;
     const ai = needsAi ? aiWraps[aiIconKey(description)] ?? undefined : undefined;
-    const guess = rule.known ? rule.wrap : ai ?? DEFAULT_WRAP;
+    const base = rule.known ? rule.wrap : ai ?? DEFAULT_WRAP;
+    const { size, shape, weight } = { ...base, ...shopHint };
+    const guess = useMemo<Wrap>(() => ({ size, shape, weight }), [size, shape, weight]);
 
     const requestRef = useRef(requestAiWrap);
     useEffect(() => {
@@ -61,6 +67,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false }: {
             {!editing ? (
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
                     <span>Wrapped as <span className="font-semibold text-gray-700" data-testid="wrap-summary">{summary}</span></span>
+                    {shopHint && sameWrap(current, guess) && <span data-testid="wrap-from-shop">(sized from the shop's listing)</span>}
                     <button
                         type="button"
                         data-testid="wrap-change"

@@ -2,7 +2,10 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
-import type { Wrap } from '../../shared/wrap';
+import { sanitizeWrapHint, type Wrap, type WrapHint } from '../../shared/wrap';
+
+/** What a shop's page said about a gift link (for the giver only). */
+export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap?: WrapHint };
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
@@ -43,7 +46,7 @@ interface GameContextType {
     aiWraps: Record<string, Wrap | null>;
     requestAiWrap: (description: string) => void;
     /** What a shop's page says about a product link (missing while it's being read). */
-    linkPreviews: Record<string, { title: string | null; photo: string | null }>;
+    linkPreviews: Record<string, LinkPreviewInfo>;
     requestLinkPreview: (url: string) => void;
     /** Shake a wrapped gift on the pile. */
     shakeGift: (giftId: string) => void;
@@ -152,7 +155,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const aiIconAskedRef = useRef(new Set<string>());
     const [aiWraps, setAiWraps] = useState<Record<string, Wrap | null>>({});
     const aiWrapAskedRef = useRef(new Set<string>());
-    const [linkPreviews, setLinkPreviews] = useState<Record<string, { title: string | null; photo: string | null }>>({});
+    const [linkPreviews, setLinkPreviews] = useState<Record<string, LinkPreviewInfo>>({});
     const linkAskedRef = useRef(new Set<string>());
     // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
     const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
@@ -384,7 +387,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 } else if (data.type === "PRESENCE") {
                     for (const listener of presenceListeners.current) listener(data as PresenceIn);
                 } else if (data.type === "LINK_PREVIEW" && typeof data.url === "string") {
-                    setLinkPreviews(prev => ({ ...prev, [data.url]: { title: typeof data.title === "string" ? data.title : null, photo: typeof data.photo === "string" ? data.photo : null } }));
+                    setLinkPreviews(prev => ({ ...prev, [data.url]: { title: typeof data.title === "string" ? data.title : null, photo: typeof data.photo === "string" ? data.photo : null, wrap: sanitizeWrapHint(data.wrap) } }));
                 } else if (data.type === "WRAP_SUGGESTION") {
                     setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {

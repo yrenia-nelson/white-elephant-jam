@@ -21,7 +21,7 @@ async function player(browser: Browser, name: string, gameId?: string): Promise<
         ws.onMessage(message => {
             const data = JSON.parse(String(message));
             if (data.type === 'PREVIEW_LINK') {
-                ws.send(JSON.stringify({ type: 'LINK_PREVIEW', url: data.url, title: 'Glowing Lava Lamp', photo: PHOTO }));
+                ws.send(JSON.stringify({ type: 'LINK_PREVIEW', url: data.url, title: 'Glowing Lava Lamp', photo: PHOTO, wrap: { size: 'big', shape: 'tube', weight: 'heavy' } }));
                 return;
             }
             server.send(message);
@@ -46,6 +46,12 @@ test('a pasted shop link brings the product name and photo, and the end screen s
         await expect(maker.page.getByTestId('gift-link')).toHaveValue(LINK);
         await expect(maker.page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
         await expect(maker.page.getByTestId('gift-link-preview').locator('img')).toHaveAttribute('src', `/img?u=${encodeURIComponent(PHOTO)}`);
+        // The shop's listing says how big and heavy it really is: that's how it's wrapped, unless Maker changes it.
+        await expect(maker.page.getByTestId('wrap-summary')).toHaveText('heavy big box · tube or bottle');
+        await expect(maker.page.getByTestId('wrap-from-shop')).toBeVisible();
+        await maker.page.getByTestId('wrap-change').click();
+        await maker.page.getByTestId('wrap-size').selectOption('huge');
+        await expect(maker.page.getByTestId('wrap-from-shop')).toHaveCount(0);
         await maker.page.click('button:has-text("Add to Pile")');
         await expect(maker.page.getByText(/Gift submitted/)).toBeVisible();
 

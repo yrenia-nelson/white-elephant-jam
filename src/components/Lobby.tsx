@@ -462,7 +462,7 @@ export const Lobby = () => {
                                     }}
                                 />
                             </IconPicker>
-                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} />}
+                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting. You can play again when the connection is back.
