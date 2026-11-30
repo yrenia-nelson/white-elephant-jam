@@ -1,0 +1,12 @@
+{
+  // Redirects www.whiteelephantjam.com to whiteelephantjam.com (see worker/wwwRedirect.ts).
+  // Deploy with `npm run deploy:www`; the game itself is wrangler.jsonc.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "white-elephant-jam-www",
+  "main": "worker/wwwRedirect.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "www.whiteelephantjam.com", "custom_domain": true }
+  ]
+}
