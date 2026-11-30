@@ -134,6 +134,22 @@ type PersistedMeta = {
     expiresAt: number;
 };
 
+
+/**
+ * The activity line for a host changing the gift details, saying what it changed to (everyone in
+ * the game can already see the budget and notes, so nothing here is private).
+ */
+export function detailsChangeLine(actor: string, field: DetailsField, from: string, to: string): string {
+    if (field === "budget") {
+        if (!to) return `${actor} removed the gift budget.`;
+        if (!from) return `${actor} set the gift budget to ${to}.`;
+        return `${actor} changed the gift budget from ${from} to ${to}.`;
+    }
+    if (!to) return `${actor} removed the gift notes.`;
+    const short = to.length > 80 ? `${to.slice(0, 79).trimEnd()}…` : to;
+    return `${actor} ${from ? "changed" : "added"} the gift notes: "${short}"`;
+}
+
 export class GameState extends DurableObject<Env> {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
@@ -1484,9 +1500,12 @@ export class GameState extends DurableObject<Env> {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the gift details.");
                         const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
                         if (next.budget === this.details.budget && next.notes === this.details.notes) return;
+                        const before = this.details;
                         this.details = next;
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
-                        this.game.recordEvent("GIFT_UPDATED", `${actorName} updated the gift details.`, playerId);
+                        for (const field of ["budget", "notes"] as const) {
+                            if (before[field] !== next[field]) this.game.recordEvent("GIFT_UPDATED", detailsChangeLine(actorName, field, before[field], next[field]), playerId);
+                        }
                     }
                     break;
                 case "EDIT_DETAILS":
@@ -1512,7 +1531,7 @@ export class GameState extends DurableObject<Env> {
                             const startValue = current?.playerId === playerId ? current.startValue : null;
                             if (startValue !== null && startValue !== this.details[field]) {
                                 const actorName = this.game.players.get(playerId)?.name ?? "The host";
-                                this.game.recordEvent("GIFT_UPDATED", `${actorName} updated the gift ${field === "budget" ? "budget" : "notes"}.`, playerId);
+                                this.game.recordEvent("GIFT_UPDATED", detailsChangeLine(actorName, field, startValue, this.details[field]), playerId);
                             }
                         }
                     }

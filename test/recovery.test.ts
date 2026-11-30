@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameLogic } from '../worker/gameLogic';
-import { GameState } from '../worker/gameState';
+import { GameState, detailsChangeLine } from '../worker/gameState';
 import { ANYONE_CAN_NUDGE_MS, STAND_IN_HOST_AFTER_MS } from '../shared/protocol';
 
 /** A started 3-player game: a goes first, then b, then c. Each brought one gift. */
@@ -469,6 +469,19 @@ describe('drop-out recovery (server)', () => {
         expect(d.budget).toBe('$25');
         expect(d.notes.startsWith('Bring it wrapped.')).toBe(true);
         expect(Array.from(d.notes).length).toBe(280);
+        // The activity says what changed, with long notes cut short.
+        const lines = latest(guest.msgs).events.map((e: any) => e.message);
+        expect(lines).toContain('Host set the gift budget to $25.');
+        expect(lines.find((l: string) => l.startsWith('Host added the gift notes: "Bring it wrapped. xxx'))).toMatch(/…"$/);
+    });
+
+    it('activity lines say what the gift details changed to', () => {
+        expect(detailsChangeLine('Ann', 'budget', '', '$25')).toBe('Ann set the gift budget to $25.');
+        expect(detailsChangeLine('Ann', 'budget', '$25', '$30')).toBe('Ann changed the gift budget from $25 to $30.');
+        expect(detailsChangeLine('Ann', 'budget', '$25', '')).toBe('Ann removed the gift budget.');
+        expect(detailsChangeLine('Ann', 'notes', '', 'Wrap it.')).toBe('Ann added the gift notes: "Wrap it."');
+        expect(detailsChangeLine('Ann', 'notes', 'Wrap it.', 'Bring it wrapped.')).toBe('Ann changed the gift notes: "Bring it wrapped."');
+        expect(detailsChangeLine('Ann', 'notes', 'Wrap it.', '')).toBe('Ann removed the gift notes.');
     });
 
     it('undo and "go last" refuse to act on a move or turn other than the one the host saw', async () => {
@@ -543,7 +556,8 @@ describe('drop-out recovery (server)', () => {
         await until(() => !latest(guest.msgs)?.detailsEditors?.budget);
         s = latest(guest.msgs);
         expect(s.detailsEditors.budget).toBeUndefined();
-        expect(s.events.filter((e: any) => e.message === 'Host updated the gift budget.')).toHaveLength(1);
+        // One line for the whole edit, saying what it's now.
+        expect(s.events.filter((e: any) => e.message === 'Host set the gift budget to $25.')).toHaveLength(1);
 
         co.ws.close(); // leaving mid-edit clears their indicator
         await until(() => !latest(guest.msgs)?.detailsEditors?.notes);
