@@ -2,34 +2,51 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { GameLogic } from '../worker/gameLogic';
 import { AiBudget } from '../worker/aiBudget';
-import { guessWrap, parseAiWrap, sanitizeWrap, shakeLine, weightOfShakeLine } from '../shared/wrap';
+import { aiWrapMessages, guessWrap, parseAiWrap, sameWrap, sanitizeWrap, shakeLine, soundOf, weightOfShakeLine } from '../shared/wrap';
 
 describe('gift wrapping (rules)', () => {
     it('guesses a wrapping from the description, and only accepts real values from players', () => {
-        expect(guessWrap('fuzzy socks')).toEqual({ wrap: { size: 'pocket', shape: 'lumpy', weight: 'light' }, known: true });
-        expect(guessWrap('a bottle of red wine')).toEqual({ wrap: { size: 'shoebox', shape: 'tube', weight: 'heavy' }, known: true });
+        expect(guessWrap('fuzzy socks')).toEqual({ wrap: { size: 'pocket', shape: 'lumpy', weight: 'light', sound: 'rustle' }, known: true });
+        expect(guessWrap('a bottle of red wine')).toEqual({ wrap: { size: 'shoebox', shape: 'tube', weight: 'heavy', sound: 'slosh' }, known: true });
+        expect(guessWrap('box of dice').wrap.sound).toBe('rattle');
+        expect(guessWrap('a movie poster').wrap.sound).toBe('rustle');
         expect(guessWrap('bottle of olive oil').wrap).toMatchObject({ shape: 'tube', weight: 'heavy' });
         expect(guessWrap('qwzx flarb').known).toBe(false);
         expect(sanitizeWrap({ size: 'huge', shape: 'bag', weight: 'light' })).toEqual({ size: 'huge', shape: 'bag', weight: 'light' });
         expect(sanitizeWrap({ size: 'enormous', shape: 'bag', weight: 'light' })).toBeUndefined();
+        expect(sanitizeWrap({ size: 'big', shape: 'box', weight: 'light', sound: 'slosh' })).toEqual({ size: 'big', shape: 'box', weight: 'light', sound: 'slosh' });
+        // A made-up sound is dropped, not the whole wrapping (and older pages send none).
+        expect(sanitizeWrap({ size: 'big', shape: 'box', weight: 'light', sound: 'boom' })).toEqual({ size: 'big', shape: 'box', weight: 'light' });
         expect(sanitizeWrap('huge')).toBeUndefined();
     });
 
     it('reads a model reply however it is punctuated', () => {
+        expect(parseAiWrap('big lumpy light thud')).toEqual({ size: 'big', shape: 'lumpy', weight: 'light', sound: 'thud' });
+        expect(parseAiWrap('Size: shoebox, shape: tube, weight: heavy, sound: slosh.')).toEqual({ size: 'shoebox', shape: 'tube', weight: 'heavy', sound: 'slosh' });
+        // No sound in the reply: the rest still counts, and the shape decides the sound.
         expect(parseAiWrap('big lumpy light')).toEqual({ size: 'big', shape: 'lumpy', weight: 'light' });
-        expect(parseAiWrap('Size: shoebox, shape: tube, weight: heavy.')).toEqual({ size: 'shoebox', shape: 'tube', weight: 'heavy' });
         expect(parseAiWrap('a box')).toBeNull();
+        expect(aiWrapMessages('jar of marbles')[0].content).toMatch(/four words[\s\S]*rattle, slosh, thud, rustle/);
     });
 
-    it('size and shape are on view once play starts; the weight only for the giver, until it is opened', () => {
+    it('older wrappings without a sound go by their shape, and count as the same wrapping', () => {
+        expect(soundOf({ shape: 'bag' })).toBe('rustle');
+        expect(soundOf({ shape: 'lumpy' })).toBe('rustle');
+        expect(soundOf({ shape: 'box' })).toBe('thud');
+        expect(soundOf({ shape: 'box', sound: 'rattle' })).toBe('rattle');
+        expect(sameWrap({ size: 'big', shape: 'box', weight: 'light' }, { size: 'big', shape: 'box', weight: 'light', sound: 'thud' })).toBe(true);
+        expect(sameWrap({ size: 'big', shape: 'box', weight: 'light' }, { size: 'big', shape: 'box', weight: 'light', sound: 'rattle' })).toBe(false);
+    });
+
+    it('size and shape are on view once play starts; the weight and sound only for the giver, until it is opened', () => {
         const g = new GameLogic();
         g.addPlayer('a', 'A');
         g.addPlayer('b', 'B');
-        g.addGift('mystery thing', 'a', '', { size: 'huge', shape: 'box', weight: 'light' }); // a tiny gift in a huge box
+        g.addGift('mystery thing', 'a', '', { size: 'huge', shape: 'box', weight: 'light', sound: 'rattle' }); // a tiny gift in a huge box, with coins for a decoy
         g.addGift('fuzzy socks', 'b');
         // Lobby: the wrapping would tie each gift to its "added a gift" event, so others don't see it.
         expect(g.getState('b').gifts.find(x => x.submittedById !== 'b')!.wrap).toBeUndefined();
-        expect(g.getState('a').gifts.find(x => x.submittedById === 'a')!.wrap).toEqual({ size: 'huge', shape: 'box', weight: 'light' });
+        expect(g.getState('a').gifts.find(x => x.submittedById === 'a')!.wrap).toEqual({ size: 'huge', shape: 'box', weight: 'light', sound: 'rattle' });
         expect(() => g.shakeGift('a', g.gifts[0].id)).toThrow(/once the game starts/);
 
         g.startGame(['a', 'b'], 'a');
@@ -37,8 +54,9 @@ describe('gift wrapping (rules)', () => {
         const seenByB = g.getState('b').gifts.find(x => x.id === aGift.id)!;
         expect(seenByB.wrap).toEqual({ size: 'huge', shape: 'box' });
         expect('weight' in seenByB.wrap!).toBe(false);
+        expect(JSON.stringify(g.getState('b'))).not.toContain('rattle');
         expect(g.activePlayerId).toBe('a');
-        expect(g.shakeGift('a', aGift.id)).toBe('light');
+        expect(g.shakeGift('a', aGift.id)).toEqual({ weight: 'light', sound: 'rattle' });
         // Not your turn: look, don't touch.
         expect(() => g.shakeGift('b', aGift.id)).toThrow(/only on your turn/);
 
@@ -51,6 +69,13 @@ describe('gift wrapping (rules)', () => {
         // Gift bags rustle instead of thudding.
         expect(shakeLine('light', 'gift-1', 'bag')).toMatch(/tissue|card|soft/i);
         expect(shakeLine('light', 'gift-1', 'box')).not.toMatch(/tissue/i);
+        // And you hear what's in there.
+        expect(shakeLine('medium', 'gift-1', 'box', 'rattle')).toMatch(/rattle|clack/i);
+        expect(shakeLine('heavy', 'gift-1', 'tube', 'slosh')).toMatch(/slosh|liquid|glug/i);
+        expect(shakeLine('light', 'gift-1', 'bag', 'slosh')).toMatch(/slosh|liquid|glug/i);
+        // A thud in a box, or something soft, is what the weight line already says.
+        expect(shakeLine('heavy', 'gift-1', 'box', 'thud')).toBe(shakeLine('heavy', 'gift-1', 'box'));
+        expect(shakeLine('light', 'gift-1', 'box', 'rustle')).toBe(shakeLine('light', 'gift-1', 'box'));
     });
 });
 
@@ -72,7 +97,7 @@ describe('gift wrapping (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('wrap-shake'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy' } }));
+        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy', sound: 'thud' } }));
         bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a candle' }));
         await wait(80);
         // Bob goes first: only the player whose turn it is can shake.
@@ -85,7 +110,7 @@ describe('gift wrapping (server)', () => {
         await wait(80);
         const felt = bob.msgs.filter(m => m.type === 'SHAKE_RESULT');
         expect(felt).toHaveLength(1);
-        expect(felt[0]).toMatchObject({ giftId: skillet.id, weight: 'heavy' });
+        expect(felt[0]).toMatchObject({ giftId: skillet.id, weight: 'heavy', sound: 'thud' });
         expect(felt[0].line.length).toBeGreaterThan(0);
         expect(host.msgs.filter(m => m.type === 'GIFT_SHAKEN')).toEqual([{ type: 'GIFT_SHAKEN', giftId: skillet.id, playerId: bob.id }]);
         expect(host.msgs.some(m => m.type === 'SHAKE_RESULT')).toBe(false);
@@ -117,6 +142,7 @@ describe('gift wrapping (server)', () => {
         for (const w of ['light', 'medium', 'heavy'] as const) {
             for (const shape of ['box', 'bag'] as const) {
                 expect(weightOfShakeLine(shakeLine(w, 'some-gift-id', shape))).toBe(w);
+                for (const sound of ['rattle', 'slosh', 'thud', 'rustle'] as const) expect(weightOfShakeLine(shakeLine(w, 'some-gift-id', shape, sound))).toBe(w);
             }
         }
         expect(weightOfShakeLine('Something else entirely.')).toBeUndefined();

@@ -44,7 +44,7 @@ export async function suggestWrapWithAi(env: { AI?: Ai }, description: string, t
     try {
         const result = await env.AI.run(ICON_MODEL, {
             messages: aiWrapMessages(description),
-            max_tokens: 12,
+            max_tokens: 16,
             temperature: 0,
         }) as { response?: string };
         return typeof result?.response === "string" ? parseAiWrap(result.response) : null;

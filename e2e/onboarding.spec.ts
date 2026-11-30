@@ -243,13 +243,15 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
 
         // Our guess follows the description: socks come in a small, soft lump.
         await host.fill(GIFT_INPUT, 'fuzzy socks');
-        await expect(host.getByTestId('wrap-summary')).toHaveText('light pocket-sized · lumpy');
+        await expect(host.getByTestId('wrap-summary')).toHaveText('light pocket-sized · lumpy · hardly a sound');
         await host.getByTestId('wrap-change').click();
         await expect(host.getByTestId('wrap-size')).toHaveValue('pocket');
         await expect(host.getByTestId('wrap-shape')).toHaveValue('lumpy');
-        // ...but it's the giver's call: a tiny gift in a huge flat box.
+        await expect(host.getByTestId('wrap-sound')).toHaveValue('rustle');
+        // ...but it's the giver's call: a tiny gift in a huge flat box, with a few coins for a decoy rattle.
         await host.getByTestId('wrap-size').selectOption('huge');
         await host.getByTestId('wrap-shape').selectOption('flat');
+        await host.getByTestId('wrap-sound').selectOption('rattle');
         await host.click('button:has-text("Add to Pile")');
         await guest.fill(GIFT_INPUT, 'a candle');
         await guest.click('button:has-text("Add to Pile")');
@@ -269,7 +271,7 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
         await expect(waiting.getByTestId('table-shake')).toBeDisabled();
         await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.');
         await up.getByTestId('table-shake').click();
-        await expect(up.getByTestId('table-feel')).toHaveText(/feather|Barely|Hardly/);
+        await expect(up.getByTestId('table-feel')).toHaveText(/(feather|Barely|Hardly).*(rattle|Clack)/);
         await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.'); // only the shaker feels it
     } finally {
         await hostCtx.close();

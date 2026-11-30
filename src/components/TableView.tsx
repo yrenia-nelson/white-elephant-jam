@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Hand, Lock, MousePointer2 } from 'lucide-react';
 import type { GameState, Gift } from '../../shared/protocol';
-import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine } from '../../shared/wrap';
+import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { ProductPhoto } from './ProductLink';
@@ -27,7 +27,7 @@ type Props = {
     onSteal: (giftId: string) => void;
     onShake: (giftId: string) => void;
     shakes: Record<string, { at: number; mine: boolean }>;
-    shakeFeel: { giftId: string; line: string; key: number } | null;
+    shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** The big unwrap reveal is covering the table: the players' reactions wait until it's gone. */
     revealing?: boolean;
 };
@@ -379,7 +379,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const shakeKey = shakeFeel?.key;
     useEffect(() => {
         if (!shakeFeel) return;
-        sfx.shakeInside(weightOfShakeLine(shakeFeel.line), gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape ?? 'box');
+        sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape ?? 'box', shakeFeel.sound);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
     }, [shakeKey]);
 

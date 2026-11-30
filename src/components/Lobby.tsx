@@ -34,7 +34,7 @@ export const Lobby = () => {
     const myGiftDescription = mySubmittedGift?.description;
     const myGiftIcon = mySubmittedGift?.icon ?? "";
     const myGiftWrap = sanitizeWrap(mySubmittedGift?.wrap) ?? null;
-    const myGiftWrapKey = myGiftWrap ? `${myGiftWrap.size}/${myGiftWrap.shape}/${myGiftWrap.weight}` : "";
+    const myGiftWrapKey = myGiftWrap ? `${myGiftWrap.size}/${myGiftWrap.shape}/${myGiftWrap.weight}/${myGiftWrap.sound ?? ""}` : "";
     const myGiftLink = mySubmittedGift?.link ?? "";
     const myGiftPhoto = mySubmittedGift?.photo ?? "";
 

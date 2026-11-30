@@ -1,5 +1,5 @@
 import type { ErrorCode } from "./errors";
-import type { VisibleWrap, Wrap, WrapHint, WrapWeight } from "./wrap";
+import type { VisibleWrap, Wrap, WrapHint, WrapSound, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
  * (worker/gameLogic.ts, worker/gameState.ts) and the React app consumes them.
@@ -34,7 +34,7 @@ export type Gift = {
     photo?: string;
     /**
      * How it's wrapped (see shared/wrap.ts). Size and shape are on view once the game starts; the
-     * weight only for its giver (everyone else feels it by shaking the gift).
+     * weight and sound only for its giver (everyone else finds out by shaking the gift).
      */
     wrap?: VisibleWrap;
 };
@@ -214,7 +214,7 @@ export type ServerMessage =
     /** Someone shook a wrapped gift: everyone sees it wobble. */
     | { type: "GIFT_SHAKEN"; giftId: string; playerId: string }
     /** What the shaker felt. Sent only to them. */
-    | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; line: string }
+    | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; sound?: WrapSound; line: string }
     /**
      * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
      * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
-import { sanitizeWrapHint, type Wrap, type WrapHint } from '../../shared/wrap';
+import { WRAP_SOUNDS, WRAP_WEIGHTS, sanitizeWrapHint, type Wrap, type WrapHint, type WrapSound, type WrapWeight } from '../../shared/wrap';
 
 /** What a shop's page said about a gift link (for the giver only). */
 export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap?: WrapHint };
@@ -55,7 +55,7 @@ interface GameContextType {
     restPoses: GiftPose[];
     botThought: { playerId: string; giftId: string | null; line: string; key: number } | null;
     /** What I felt when I last shook a gift. */
-    shakeFeel: { giftId: string; line: string; key: number } | null;
+    shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
     onPresence: (listener: (msg: PresenceIn) => void) => () => void;
     /** Share where your pointer is / what you're doing (dropped if not connected; never queued or retried). */
@@ -163,7 +163,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [botThought, setBotThought] = useState<{ playerId: string; giftId: string | null; line: string; key: number } | null>(null);
     // Where wrapped gifts came to rest on the table (sent when joining).
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
-    const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number } | null>(null);
+    const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
     const pendingStartDemoRef = useRef<false | "host" | "guest">(false);
     const reconnectTimerRef = useRef<number | null>(null);
@@ -395,7 +395,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 } else if (data.type === "SHAKE_RESULT" && typeof data.giftId === "string") {
                     const key = Date.now();
                     setShakes(prev => ({ ...prev, [data.giftId]: { at: key, mine: true } }));
-                    setShakeFeel({ giftId: data.giftId, line: String(data.line ?? ""), key });
+                    setShakeFeel({
+                        giftId: data.giftId, line: String(data.line ?? ""), key,
+                        weight: (WRAP_WEIGHTS as readonly string[]).includes(data.weight) ? data.weight as WrapWeight : undefined,
+                        sound: (WRAP_SOUNDS as readonly string[]).includes(data.sound as string) ? data.sound as WrapSound : undefined,
+                    });
                     window.setTimeout(() => setShakeFeel(f => f?.key === key ? null : f), 5000); // long enough to read
                 } else if (data.type === "ICON_SUGGESTION") {
                     setAiIcons(prev => ({ ...prev, [aiIconKey(data.description || "")]: Array.isArray(data.icons) ? data.icons : [] }));

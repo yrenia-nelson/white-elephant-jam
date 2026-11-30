@@ -47,7 +47,7 @@ test('a pasted shop link brings the product name and photo, and the end screen s
         await expect(maker.page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
         await expect(maker.page.getByTestId('gift-link-preview').locator('img')).toHaveAttribute('src', `/img?u=${encodeURIComponent(PHOTO)}`);
         // The shop's listing says how big and heavy it really is: that's how it's wrapped, unless Maker changes it.
-        await expect(maker.page.getByTestId('wrap-summary')).toHaveText('heavy big box · tube or bottle');
+        await expect(maker.page.getByTestId('wrap-summary')).toHaveText('heavy big box · tube or bottle · thuds');
         await expect(maker.page.getByTestId('wrap-from-shop')).toBeVisible();
         await maker.page.getByTestId('wrap-change').click();
         await maker.page.getByTestId('wrap-size').selectOption('huge');

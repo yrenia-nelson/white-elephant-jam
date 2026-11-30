@@ -1,7 +1,7 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
 import { STEALS_PER_GIFT } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
-import { guessWrap, sameWrap, sanitizeWrap, type Wrap, type WrapWeight } from "../shared/wrap";
+import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 import { sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
 
@@ -586,14 +586,15 @@ export class GameLogic {
 
     /**
      * Shaking a wrapped gift on the pile: only on your turn (everyone else can look, not touch).
-     * Returns what it weighs.
+     * Returns what it weighs and what you hear.
      */
-    shakeGift(playerId: string, giftId: string): WrapWeight {
+    shakeGift(playerId: string, giftId: string): { weight: WrapWeight; sound: WrapSound } {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") throw new Error("Gifts can be shaken once the game starts.");
         if (playerId !== this.activePlayerId) throw new Error("You can shake a gift only on your turn.");
         const gift = this.gifts.find(g => g.id === giftId);
         if (!gift || gift.isUnwrapped || gift.ownerId) throw new Error("You can shake only the wrapped gifts on the pile.");
-        return (gift.wrap as Wrap | undefined)?.weight ?? guessWrap(gift.description).wrap.weight;
+        const wrap = (gift.wrap as Wrap | undefined) ?? guessWrap(gift.description).wrap;
+        return { weight: wrap.weight, sound: soundOf(wrap) };
     }
 
     /**
@@ -622,7 +623,7 @@ export class GameLogic {
                 link: revealAll || g.isUnwrapped || isMine ? g.link : undefined,
                 photo: revealAll || g.isUnwrapped || isMine ? g.photo : undefined,
                 // The wrapping is on view once the game starts (in the lobby it would tie each gift to the
-                // "<name> added a gift" event). Its weight is felt by shaking it, so only the giver has it.
+                // "<name> added a gift" event). Its weight and sound come from shaking it, so only the giver has them.
                 wrap: !g.wrap ? undefined
                     : isMine || revealAll || g.isUnwrapped ? g.wrap
                     : inLobby ? undefined

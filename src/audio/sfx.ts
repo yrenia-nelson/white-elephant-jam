@@ -274,8 +274,8 @@ export function fanfare() {
 
 // -------------------------------------------------------------------------------------------------
 // Things on the table: picking up, setting down, knocking together, and what's inside when you shake.
-// Built from the gift's size and shape only (what everyone can see): a gift's weight stays secret, so
-// only the person shaking it hears its insides.
+// Built from the gift's size and shape only (what everyone can see): a gift's weight and sound stay
+// secret, so only the person shaking it hears its insides.
 // -------------------------------------------------------------------------------------------------
 type Shape = 'box' | 'flat' | 'tube' | 'bag' | 'lumpy';
 let impactsThisSecond = 0;
@@ -324,29 +324,67 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
     }
 }
 
-/** What you hear inside a gift you shake (only you: it tells you what the weight does). */
-export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape) {
+/**
+ * What you hear inside a gift you shake (only you: it tells you its weight and what's in there).
+ * `sound` comes from the giver's wrapping; without one (an older server) it goes by weight alone.
+ */
+export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape, sound?: 'rattle' | 'slosh' | 'thud' | 'rustle') {
     const ac = audio();
     if (!ac) return;
     played('shakeInside');
+    let at = 0;
     if (shape === 'bag') {
         // Tissue paper, a card sliding, then whatever's underneath.
         [0, 0.08, 0.15, 0.24].forEach((start, i) => noise(ac, { start, duration: 0.05, from: 4800 - i * 300, to: 3000, volume: 0.1, q: 1.4 }));
-        if (weight !== 'light') tone(ac, { start: 0.3, freq: weight === 'heavy' ? 70 : 110, endFreq: 60, duration: 0.16, volume: weight === 'heavy' ? 0.4 : 0.22 });
-        return;
+        if (!sound || sound === 'thud') {
+            if (weight !== 'light') tone(ac, { start: 0.3, freq: weight === 'heavy' ? 70 : 110, endFreq: 60, duration: 0.16, volume: weight === 'heavy' ? 0.4 : 0.22 });
+            return;
+        }
+        at = 0.3;
     }
+    const loud = weight === 'heavy' ? 1.3 : weight === 'light' ? 0.7 : 1;
+    const low = weight === 'heavy' ? 0.75 : weight === 'light' ? 1.25 : 1;
+    switch (sound) {
+        case 'rattle':
+            // Two shakes' worth of little hard pieces clattering.
+            for (const shake of [0, 0.32]) {
+                for (let i = 0; i < 9; i++) {
+                    const f = (2400 + Math.random() * 2200) * low;
+                    noise(ac, { start: at + shake + i * 0.022 + Math.random() * 0.02, duration: 0.018, from: f, to: f * 0.8, volume: 0.09 * loud, q: 6 });
+                }
+            }
+            return;
+        case 'slosh':
+            // Liquid rushing one way, then back, with a glug.
+            noise(ac, { start: at, duration: 0.26, from: 280 * low, to: 900 * low, volume: 0.22 * loud, q: 1.2 });
+            noise(ac, { start: at + 0.22, duration: 0.3, from: 900 * low, to: 260 * low, volume: 0.18 * loud, q: 1.2 });
+            tone(ac, { start: at + 0.12, freq: 230 * low, endFreq: 140 * low, duration: 0.09, type: 'triangle', volume: 0.1 * loud });
+            tone(ac, { start: at + 0.36, freq: 200 * low, endFreq: 120 * low, duration: 0.08, type: 'triangle', volume: 0.07 * loud });
+            return;
+        case 'rustle':
+            // Something soft shifts: barely there.
+            noise(ac, { start: at, duration: 0.22, from: 1800, to: 900, volume: 0.07, q: 0.5 });
+            noise(ac, { start: at + 0.26, duration: 0.18, from: 1500, to: 800, volume: 0.05, q: 0.5 });
+            return;
+    }
+    // A thud (or no sound given): one solid thing, how heavy it is in how it lands.
     if (weight === 'light') {
+        if (sound === 'thud') {
+            noise(ac, { start: at, duration: 0.1, from: 1200, to: 600, volume: 0.1, q: 1 });
+            tone(ac, { start: at + 0.1, freq: 220, endFreq: 160, duration: 0.06, volume: 0.16 });
+            return;
+        }
         // Something small skitters about.
         [0, 0.1, 0.17, 0.29, 0.36].forEach((start, i) => noise(ac, { start, duration: 0.03, from: 2600 + i * 150, to: 1800, volume: 0.1, q: 4 }));
     } else if (weight === 'heavy') {
         // One solid shift, then a heavy thud against the side.
-        noise(ac, { duration: 0.18, from: 300, to: 120, volume: 0.22, q: 0.8 });
-        tone(ac, { start: 0.16, freq: 75, endFreq: 48, duration: 0.24, volume: 0.5 });
+        noise(ac, { start: at, duration: 0.18, from: 300, to: 120, volume: 0.22, q: 0.8 });
+        tone(ac, { start: at + 0.16, freq: 75, endFreq: 48, duration: 0.24, volume: 0.5 });
     } else {
         // Something slides and knocks.
-        noise(ac, { duration: 0.16, from: 900, to: 400, volume: 0.14, q: 1 });
-        tone(ac, { start: 0.14, freq: 140, endFreq: 95, duration: 0.11, volume: 0.3 });
-        tone(ac, { start: 0.32, freq: 130, endFreq: 90, duration: 0.09, volume: 0.18 });
+        noise(ac, { start: at, duration: 0.16, from: 900, to: 400, volume: 0.14, q: 1 });
+        tone(ac, { start: at + 0.14, freq: 140, endFreq: 95, duration: 0.11, volume: 0.3 });
+        tone(ac, { start: at + 0.32, freq: 130, endFreq: 90, duration: 0.09, volume: 0.18 });
     }
 }
 
