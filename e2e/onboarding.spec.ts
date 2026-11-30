@@ -17,8 +17,9 @@ async function expectRules(page: import('@playwright/test').Page) {
     await expect(dialog).toHaveCount(0);
 }
 
-test('the start page links to How to Play and About pages', async ({ page }) => {
+test('the start page links to How to Play, About and the code on GitHub', async ({ page }) => {
     await page.goto('/');
+    await expect(page.getByTestId('link-github')).toHaveAttribute('href', 'https://github.com/yrenia-nelson/white-elephant-jam');
     await page.getByTestId('link-how-to-play').click();
     await expect(page).toHaveURL(/\/how-to-play$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('How to Play');

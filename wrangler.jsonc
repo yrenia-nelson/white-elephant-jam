@@ -2,6 +2,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "white-elephant-jam",
   "main": "worker/index.ts",
+  // The game's own address (Cloudflare makes the DNS record and certificate). The workers.dev
+  // address keeps working too, so links already sent out still open.
+  "routes": [
+    { "pattern": "whiteelephantjam.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
   // The React app (built by Vite) is served as static assets. Requests that don't match a file

@@ -7,7 +7,7 @@ import { OrientationFilm } from './film/OrientationFilm';
 
 export const INFO_PATHS = { howToPlay: '/how-to-play', about: '/about' } as const;
 
-const REPO_URL = 'https://github.com/yrenia-nelson/white-elephant-jam';
+export const REPO_URL = 'https://github.com/yrenia-nelson/white-elephant-jam';
 
 /*
  * CREDITS: who made the game. Left empty on purpose until the owner gives the names and words.

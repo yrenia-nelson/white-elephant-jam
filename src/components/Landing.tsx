@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
-import { INFO_PATHS } from './InfoPages';
+import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Plus, ChevronRight, Play, Mail } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
@@ -210,6 +210,7 @@ export const Landing = () => {
                         <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
                             <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
                             <a href={INFO_PATHS.about} data-testid="link-about" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
+                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub</a>
                         </nav>
                     </div>
                 </div>
