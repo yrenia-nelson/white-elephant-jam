@@ -3,7 +3,8 @@
   "name": "white-elephant-jam",
   "main": "worker/index.ts",
   // The game's own address (Cloudflare makes the DNS record and certificate). The workers.dev
-  // address keeps working too, so links already sent out still open.
+  // address stays on so links already sent out still open; its pages move themselves over to
+  // whiteelephantjam.com, carrying the player's seat (src/canonicalHost.ts).
   "routes": [
     { "pattern": "whiteelephantjam.com", "custom_domain": true }
   ],
