@@ -98,6 +98,17 @@ describe("a product's real size and weight", () => {
         expect(metric.weightLb).toBeCloseTo(3.31, 2);
         // Only the box is listed: that'll do.
         expect(readMeasurements(bullet('Package Dimensions', '8 x 4 x 4 inches; 2 Pounds'))).toEqual({ weightLb: 2, dimsIn: [8, 4, 4] });
+        // Amazon's overview table puts the label in its own cell, then the value in the next.
+        const overview = (k: string, v: string) => `<tr class="po-item"><td class="a-span3"><span class="a-text-bold">${k}</span></td><td class="a-span9"><span class="po-break-word">${v}</span></td></tr>`;
+        expect(readMeasurements(overview('Product Dimensions', '12.2&#34;D x 13.38&#34;W x 12.48&#34;H') + overview('Item Weight', '14.6 pounds')))
+            .toEqual({ weightLb: 14.6, dimsIn: [12.2, 13.38, 12.48] });
+        // A maker's spec sheet (Echo Dot): curly inch marks, and millimetres after them in brackets.
+        const spec = (k: string, v: string) => `<tr><td style="width:120px;"><p><strong>${k}</strong></p></td><td><p>${v}</p></td></tr>`;
+        const echo = readMeasurements(spec('Size', '3.9” x 3.9” x 1.7” (99 mm x 99 mm x 43 mm)') + spec('Weight', '10.6 oz. (300 grams)'));
+        expect(echo).toEqual({ weightLb: 0.6625, dimsIn: [3.9, 3.9, 1.7] });
+        // A spec sheet's "Size" that isn't a size, and an empty row, are passed over.
+        expect(readMeasurements(spec('Size', '30 oz') + row('Item Weight', '') + row('Item Weight', '2.3 kg')).weightLb).toBeCloseTo(5.07, 2);
+        expect(readMeasurements(row('Carrying Case Weight', '4.54 g'))).toEqual({});
         // The words alone, in a script or a menu, aren't a details row.
         expect(readMeasurements('<script>{"dims":"Item Weight","x":"1 pound"}</script><a>Product Dimensions guide</a>')).toEqual({});
     });
@@ -106,7 +117,9 @@ describe("a product's real size and weight", () => {
         expect(wrapHintFrom({ weightLb: 1.2, dimsIn: [5.43, 11.02] })).toEqual({ weight: 'medium', size: 'shoebox', shape: 'tube' }); // a tumbler
         expect(wrapHintFrom({ weightLb: 5.8, dimsIn: [17.75, 10.13, 2] })).toEqual({ weight: 'heavy', size: 'big', shape: 'flat' }); // a baking sheet
         expect(wrapHintFrom({ weightLb: 0.2, dimsIn: [4, 3, 1.5] })).toEqual({ weight: 'light', size: 'pocket' }); // a box: shape left to the name
-        expect(wrapHintFrom({ weightLb: 12, dimsIn: [13, 12, 12.5] })).toEqual({ weight: 'heavy', size: 'shoebox' });
+        expect(wrapHintFrom({ weightLb: 0.22, dimsIn: [0.65, 0.71, 1.59] })).toEqual({ weight: 'light', size: 'pocket' }); // earbuds: small things get no shape
+        expect(wrapHintFrom({ weightLb: 14.6, dimsIn: [12.2, 13.38, 12.48] })).toEqual({ weight: 'heavy', size: 'big' }); // a pressure cooker: bulky
+        expect(wrapHintFrom({ weightLb: 1, dimsIn: [13, 7.5, 4.5] })).toEqual({ weight: 'medium', size: 'shoebox' }); // an actual shoebox
         expect(wrapHintFrom({ dimsIn: [40, 30, 20] })).toEqual({ size: 'huge' });
         expect(wrapHintFrom({ weightLb: 2 })).toEqual({ weight: 'medium' });
         expect(wrapHintFrom({})).toEqual({});

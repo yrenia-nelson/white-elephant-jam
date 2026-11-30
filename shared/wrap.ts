@@ -67,6 +67,12 @@ export function wrapHintFrom(m: Measurements): WrapHint {
     if (dims.length >= 2) {
         const [a, b, c] = dims;
         hint.size = a <= 6 ? "pocket" : a <= 14 ? "shoebox" : a <= 28 ? "big" : "huge";
+        // Bulky things need a bigger box than their longest side says (a pressure cooker isn't a shoebox).
+        const volume = a * b * (c ?? b);
+        if (hint.size === "shoebox" && volume > 700) hint.size = "big";
+        else if (hint.size === "big" && volume > 6000) hint.size = "huge";
+        // Small things go in a little box whatever their shape, so leave those to the name.
+        if (hint.size === "pocket") return hint;
         if (c !== undefined && c <= 2 && c <= b * 0.2) hint.shape = "flat";
         // Shops give a round thing two numbers (width and height), or two short sides that match.
         else if (a >= b * 1.8 && (c === undefined || b <= c * 1.4)) hint.shape = "tube";

@@ -17,14 +17,19 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, limit: number
     return new TextDecoder().decode((await readCappedBytes(body, limit)).subarray(0, limit));
 }
 
-const DETAIL_ROW = />\s*(Item Weight|Package Weight|Product Dimensions|Item Dimensions|Package Dimensions|Item Package Dimensions)\b[^<]{0,40}<\/(?:th|td|span|dt)>([\s\S]{0,500}?)<\/(?:td|span|dd)>/g;
+/**
+ * A row of a shop's details: a label ("Item Weight", "Product Dimensions D x W x H", a spec sheet's
+ * "Size") closing its own cell, then the row's value up to the end of the row. Amazon has at least
+ * four layouts: the overview table, the details table, a bulleted list and a maker's spec sheet.
+ */
+const DETAIL_ROW = />\s*(Item Weight|Package Weight|Weight|Size|(?:Product|Item|Package|Item Package) Dimensions(?:\s+[LWDH](?:\s*x\s*[LWDH])*)?)(?:\s|:|&lrm;|&rlm;|[\u200e\u200f])*<\/[a-z]+>([\s\S]{0,600}?)<\/(?:tr|li|dl)>/g;
 
 const plainText = (html: string) => html
     .replace(/<[^>]*>/g, " ")
-    .replace(/&#34;|&quot;|″/g, '"').replace(/&#x200[ef];|&lrm;|&rlm;|[\u200e\u200f]/gi, "").replace(/&amp;/g, "&")
+    .replace(/&#34;|&quot;|″|”|“/g, '"').replace(/&#x200[ef];|&lrm;|&rlm;|[\u200e\u200f]/gi, "").replace(/&amp;/g, "&")
     .replace(/\s+/g, " ").trim();
 
-/** "1.2 pounds", "12 ounces", "1.5 Kilograms", in pounds. */
+/** "1.2 pounds", "12 ounces", "10.6 oz. (300 grams)", "2.3 kg", in pounds. */
 function readWeight(text: string): number | undefined {
     const m = text.match(/(\d+(?:\.\d+)?)\s*(pounds?|lbs?|ounces?|oz|kilograms?|kg|grams?|g)\b/i);
     if (!m) return undefined;
@@ -34,33 +39,46 @@ function readWeight(text: string): number | undefined {
     return lb > 0 && lb < 2000 ? lb : undefined;
 }
 
-/** '10"L x 5"W x 3"H', "10 x 5 x 3 inches", "25 x 12 x 8 cm", in inches. */
+/** '10"L x 5"W x 3"H', "10 x 5 x 3 inches", '3.9" x 3.9" x 1.7" (99 mm x ...)', "25 x 12 x 8 cm", in inches. */
 function readDimensions(text: string): number[] | undefined {
-    const part = text.split(";")[0];
+    const part = text.split(/[;(]/)[0];
     const nums = [...part.matchAll(/(\d+(?:\.\d+)?)/g)].map(m => Number(m[1])).slice(0, 3);
     if (nums.length < 2) return undefined;
-    const scale = /\bmm\b|millimet/i.test(part) ? 1 / 25.4 : /\bcm\b|centimet/i.test(part) ? 1 / 2.54 : 1;
+    // The first unit named is the one the numbers are in.
+    const unit = part.match(/"|\binch|\bin\b|\bcm\b|centimet|\bmm\b|millimet/i)?.[0].toLowerCase() ?? '"';
+    const scale = unit.startsWith("m") ? 1 / 25.4 : unit.startsWith("c") ? 1 / 2.54 : 1;
     const dims = nums.map(n => n * scale);
     return dims.every(d => d > 0 && d < 500) ? dims : undefined;
 }
 
 /**
- * The product's size and weight from a shop's details table (Amazon's "Item Weight" and "Product
- * Dimensions" rows, in either of its layouts). The item's own numbers win over its shipping box's.
+ * The product's size and weight from a shop's details. The item's own numbers win over a spec
+ * sheet's, and both over its shipping box's.
  */
 export function readMeasurements(html: string): Measurements {
-    const found: Record<string, string> = {};
+    const rows: Record<"itemWeight" | "packageWeight" | "weight" | "itemDims" | "packageDims" | "size", string[]> = {
+        itemWeight: [], packageWeight: [], weight: [], itemDims: [], packageDims: [], size: [],
+    };
     for (const m of html.matchAll(DETAIL_ROW)) {
         const label = m[1].toLowerCase();
-        if (!(label in found)) found[label] = plainText(m[2]).replace(/^[:\s]+/, "");
+        const value = plainText(m[2]).replace(/^[:\s]+/, "");
+        if (!value) continue;
+        const key = label === "item weight" ? "itemWeight" : label === "package weight" ? "packageWeight" : label === "weight" ? "weight"
+            : label === "size" ? "size" : label.includes("package") ? "packageDims" : "itemDims";
+        if (rows[key].length < 4) rows[key].push(value);
     }
-    const productDims = found["product dimensions"] ?? found["item dimensions"];
-    const packageDims = found["package dimensions"] ?? found["item package dimensions"];
-    // Amazon often writes "10 x 5 x 3 inches; 1.2 Pounds" in the dimensions row.
-    const afterSemi = (t?: string) => t?.includes(";") ? t.slice(t.indexOf(";") + 1) : undefined;
-    const weightLb = readWeight(found["item weight"] ?? "") ?? readWeight(afterSemi(productDims) ?? "")
-        ?? readWeight(found["package weight"] ?? "") ?? readWeight(afterSemi(packageDims) ?? "");
-    const dimsIn = (productDims && readDimensions(productDims)) || (packageDims && readDimensions(packageDims)) || undefined;
+    const first = <T>(values: string[], read: (v: string) => T | undefined) => {
+        for (const v of values) {
+            const x = read(v);
+            if (x !== undefined) return x;
+        }
+        return undefined;
+    };
+    // Amazon often writes "10 x 5 x 3 inches; 1.2 Pounds" in a dimensions row.
+    const afterSemi = (values: string[]) => values.filter(v => v.includes(";")).map(v => v.slice(v.indexOf(";") + 1));
+    const weightLb = first(rows.itemWeight, readWeight) ?? first(afterSemi(rows.itemDims), readWeight) ?? first(rows.weight, readWeight)
+        ?? first(rows.packageWeight, readWeight) ?? first(afterSemi(rows.packageDims), readWeight);
+    const dimsIn = first(rows.itemDims, readDimensions) ?? first(rows.size, readDimensions) ?? first(rows.packageDims, readDimensions);
     const out: Measurements = {};
     if (weightLb !== undefined) out.weightLb = weightLb;
     if (dimsIn) out.dimsIn = dimsIn;
