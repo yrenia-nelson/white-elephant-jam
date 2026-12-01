@@ -13,6 +13,8 @@ import { DEFAULT_WRAP, SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, WEIGHT_LABELS, s
 const MINE = PROPS.find(p => p.from === HOST)!;
 const SHOP_LINK = 'https://www.amazon.com/dp/B00006JSUA';
 const GIFT_NAME = 'Cast iron skillet';
+/** A made-up game ID in the real format (7 lowercase letters and digits). */
+const GAME_ID = 'k7m2qx9';
 const SHOP_WRAP: Wrap = { ...DEFAULT_WRAP, ...MINE.wrap };
 /** Read as the gift form reads it: "heavy shoebox · flat · thuds". */
 const WEIGHT_WORDS = { light: 'light', medium: 'medium-weight', heavy: 'heavy' } as const;
@@ -213,7 +215,11 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                 <div>
                                     <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                     <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
-                                        <span className="truncate font-mono text-sm text-gray-800">whiteelephantjam.com/?game=PICKLE</span>
+                                        {/* As the game shows it: the full link, and the game's ID (7 letters and digits) under it. */}
+                                        <span className="flex-1 min-w-0">
+                                            <span className="block truncate font-mono text-sm text-gray-800" data-testid="film-lobby-invite">https://whiteelephantjam.com/?game={GAME_ID}</span>
+                                            <span className="block text-[10px] font-bold text-gray-500 uppercase mt-0.5">Game ID: <span className="font-mono normal-case">{GAME_ID}</span></span>
+                                        </span>
                                         <span className={`shrink-0 text-xs font-bold ${copied ? 'text-green-600' : 'text-amber-700'}`} ref={el => { spots.current.copy = el; }}>{copied ? 'Copied' : 'Copy'}</span>
                                     </div>
                                 </div>

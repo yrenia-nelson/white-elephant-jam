@@ -128,7 +128,7 @@ export const CHAPTERS: Chapter[] = [
             { at: 26215, text: 'The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.', note: 'reassuring and clear' },
             { at: 35298, text: 'Nobody else can see your gift until it is opened.', note: 'clear, a little conspiratorial' },
             { at: 38914, text: 'Once your gift is in, press I\'m ready. The host too. When everyone is ready, the game starts by itself.', note: 'clear and friendly' },
-            { at: 47089, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
+            { at: 46130, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
         ],
         beats: [
             { at: 0, move: { kind: 'reset' } },
@@ -143,9 +143,9 @@ export const CHAPTERS: Chapter[] = [
             { at: 40514, move: { kind: 'ready', who: 'c' } },
             { at: 41814, move: { kind: 'ready', who: 'b' } },
             { at: 43214, move: { kind: 'ready', who: 'd' } },
-            { at: 50489, move: { kind: 'ready', who: 'a' } },
+            { at: 49530, move: { kind: 'ready', who: 'a' } },
         ],
-        ms: 55579,
+        ms: 54620,
     },
     {
         title: 'The pile',
