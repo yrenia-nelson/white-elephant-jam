@@ -218,8 +218,8 @@ export const OrientationFilm = () => {
                         Section {chapter} · {CHAPTERS[chapter].title}
                     </div>
                 )}
-                {caption && !ended && (
-                    <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
+                {!card && caption && (
+                    <div className="absolute inset-x-3 bottom-3 flex justify-center pointer-events-none">
                         <p className="max-w-xl rounded-lg bg-[#1f1813]/85 px-3 py-2 text-center text-sm sm:text-base font-medium text-white" aria-live="polite">
                             {caption}
                         </p>
@@ -231,7 +231,11 @@ export const OrientationFilm = () => {
                         <div className="max-w-md space-y-3">
                             <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>
                             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
-                            <p className="text-sm text-gray-600">{card.body}</p>
+                            {/* On a phone the narrator's line stands in for the body (it says as much). */}
+                            <p className={`text-sm text-gray-600 ${caption && !ended ? 'hidden sm:block' : ''}`}>{card.body}</p>
+                            {caption && !ended && (
+                                <p className="rounded-lg bg-[#1f1813]/85 px-3 py-2 text-sm sm:text-base font-medium text-white" aria-live="polite">{caption}</p>
+                            )}
                             {ended && (
                                 <div className="flex flex-wrap justify-center gap-2 pt-1" onClick={e => e.stopPropagation()}>
                                     <a href="/" className="inline-flex items-center rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white hover:bg-festive-red-dark">Start a game</a>
