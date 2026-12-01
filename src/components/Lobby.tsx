@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Gift } from 'lucide-react';
+import { Check, ChevronDown, Gift, Users } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
@@ -322,6 +322,27 @@ export const Lobby = () => {
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
                         </p>
+                    )}
+                    {/* In a practice lobby, say plainly that you can bring someone along to try it with you. */}
+                    {gameState.demoLobby && playerId && demoStartsIn === null && gameState.players.filter(p => !p.isBot).length === 1 && (
+                        <div data-testid="demo-invite-cta" className="rounded-2xl bg-festive-green/10 ring-1 ring-festive-green/40 p-4 space-y-2">
+                            <p className="font-bold text-gray-900 flex items-center gap-2">
+                                <Users className="w-5 h-5 text-festive-green" aria-hidden />
+                                Try it with someone
+                            </p>
+                            <p className="text-sm text-gray-700">
+                                Send a friend or coworker this game's link. They join as a real player alongside the bots, and the game waits for their gift too.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={copyInviteLink}
+                                data-testid="demo-invite-copy"
+                                disabled={!inviteUrl}
+                                className="w-full py-2.5 rounded-xl font-bold text-sm bg-festive-green text-white hover:bg-festive-green-dark disabled:opacity-50"
+                            >
+                                {copied ? "Link copied. Send it over!" : "Copy the invite link"}
+                            </button>
+                        </div>
                     )}
                     <section>
                         <div className="space-y-4">

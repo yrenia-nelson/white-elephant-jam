@@ -17,6 +17,13 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
     await expect(page.getByTestId('demo-lobby-note')).toContainText('you are a guest');
     await expect(page.getByTestId('idle-notice')).toHaveCount(0); // a demo doesn't wait weeks
+    // It says plainly you can bring someone along.
+    await expect(page.getByTestId('demo-invite-cta')).toContainText('Try it with someone');
+    await expect(page.getByTestId('demo-invite-copy')).toBeEnabled();
+    // The lobby's history reads like it happened: the host set it up, a guest came in, then you.
+    const story = await page.getByTestId('lobby-activity').getByTestId('log-entry').allInnerTexts();
+    expect(story[0]).toMatch(/joined the game/);
+    expect(story[story.length - 1]).toMatch(/set up the game/);
     // The guest's lobby: no host tools; bots arriving with their gifts.
     await expect(page.getByTestId('start-game')).toBeDisabled(); // guests see it, but only the host starts
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
@@ -88,6 +95,7 @@ test('practice with a friend: a bot hosts, a buddy joins by the link, it starts 
         await expect(a.getByTestId('start-game')).toHaveCount(0);
         await expect(a.getByTestId('demo-ready')).toBeDisabled(); // a gift first
         await expect(a.getByTestId('demo-start-now')).toHaveCount(0); // nobody to wait for yet
+        await expect(a.getByTestId('demo-invite-cta')).toBeVisible();
 
         // A buddy opens the same link on their own phone.
         await b.goto(a.url());
@@ -95,6 +103,7 @@ test('practice with a friend: a bot hosts, a buddy joins by the link, it starts 
         await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(b.locator(LOBBY_TITLE)).toBeVisible();
         await expect(a.locator('[data-testid="player-row"][data-player-name="Sam"]')).toBeVisible();
+        await expect(a.getByTestId('demo-invite-cta')).toHaveCount(0); // your friend is here: no need to ask
         await expect(b.getByTestId('demo-start-now')).toHaveCount(0); // only whoever set it up can skip the wait
         await expect(a.getByTestId('demo-start-now')).toBeVisible();
 

@@ -1,7 +1,7 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
 import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
-import type { GameState as PublicGameState, ServerMessage } from "../shared/protocol";
+import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
 import { takeAiBudget } from "./aiBudget";
@@ -927,28 +927,34 @@ export class GameState extends DurableObject<Env> {
         // The bot runs the game; you're a guest.
         this.game.adminId = hostId;
         this.game.coAdminIds.delete(requesterId);
-        this.addDemoBot(firstGuest);
+        const guestId = this.addDemoBot(firstGuest);
         this.demoArrivals = later;
         this.demoStartsAt = null;
         this.demoScript = [];
         this.demoWithFriends = withFriends;
         this.demoOwnerId = withFriends ? requesterId : null;
         this.demoReady = new Set();
+        // The lobby's history, as if it really happened: the host set it up a few minutes ago and
+        // brought a gift, a guest wandered in later with theirs, and you've just walked in. (You
+        // really joined first, to ask for the demo; everything else was made a moment ago.)
         const hostName = this.game.players.get(hostId)?.name ?? "The host";
-        this.game.recordEvent("DEMO_STARTED", withFriends
-            ? `${hostName} set up a demo game. Send the invite link to a friend. Add your gifts, then press I'm ready. ${hostName} starts once everyone is ready.`
-            : `${hostName} set up a demo game. Add your gift. Then ${hostName} starts the game.`, hostId);
-        // Tell it in the order of the story: the host set it up, the first guest came with a gift,
-        // and then you walked in (you really joined first, to ask for the demo).
+        const guestName = this.game.players.get(guestId)?.name ?? "A guest";
         const events = this.game.events;
-        const setUp = events[events.length - 1];
         const before = events.slice(0, setupFrom);
+        const [hostGift, guestGift] = events.slice(setupFrom);
         const youJoined = before.filter(e => e.type === "JOINED" && e.actorId === requesterId);
         const now = Date.now();
+        const ago = (minSec: number, maxSec: number) => now - Math.round((minSec + Math.random() * (maxSec - minSec)) * 1000);
+        const setUpAt = ago(240, 420);
+        const guestAt = ago(70, 150);
+        const event = (type: GameEventType, message: string, actorId: string, timestamp: number): GameEvent =>
+            ({ id: crypto.randomUUID(), type, message, actorId, timestamp });
         this.game.events = [
             ...before.filter(e => !youJoined.includes(e)),
-            setUp,
-            ...events.slice(setupFrom, -1),
+            event("DEMO_STARTED", `${hostName} set up the game.`, hostId, setUpAt),
+            ...(hostGift ? [{ ...hostGift, timestamp: setUpAt + 20_000 + Math.round(Math.random() * 40_000) }] : []),
+            event("JOINED", `${guestName} joined the game.`, guestId, guestAt),
+            ...(guestGift ? [{ ...guestGift, timestamp: guestAt + 15_000 + Math.round(Math.random() * 25_000) }] : []),
             ...youJoined.map(e => ({ ...e, timestamp: Math.max(e.timestamp, now) })),
         ];
     }

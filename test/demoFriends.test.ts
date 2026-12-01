@@ -123,8 +123,13 @@ describe('practice game with a friend', () => {
         expect(latest(me.msgs).demoLobby.withFriends).toBeUndefined();
         // The log tells it in story order: the bot host set it up, its guests came, then you walked in.
         const story = latest(me.msgs).events.map((e: any) => e.message);
-        expect(story[0]).toMatch(/set up a demo game/);
+        expect(story[0]).toMatch(/^\w+ set up the game\.$/);
+        expect(story[2]).toMatch(/^\w+ joined the game\.$/);
         expect(story[story.length - 1]).toBe('Robin joined the game.');
+        // ...over a few minutes, not all in the same second, and never in the future.
+        const times = latest(me.msgs).events.map((e: any) => e.timestamp);
+        expect(times).toEqual([...times].sort((a: number, b: number) => a - b));
+        expect(times[times.length - 1] - times[0]).toBeGreaterThan(60_000);
         me.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
         await until(() => latest(me.msgs)?.demoLobby?.startsAt);
         expect(latest(me.msgs).demoLobby.startsAt).not.toBeNull();
