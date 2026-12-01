@@ -10,7 +10,7 @@ const listen = () => {
 };
 
 test('the orientation film waits on its title card, plays, jumps to a section, and ends with what to do next', async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(String(e)));
     await page.goto('/how-to-play');

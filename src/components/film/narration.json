@@ -157,19 +157,24 @@
             "file": "9-0-04f72f96.mp3"
         },
         "9-1": {
-            "text": "Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.",
-            "ms": 7566,
-            "file": "9-1-aa73bf8e.mp3"
+            "text": "See the ring around each opened gift? It counts the steals it has left, like lives in a video game. The Yodeling Pickle is down to its last one.",
+            "ms": 9290,
+            "file": "9-1-97640f64.mp3"
         },
         "9-2": {
-            "text": "After three steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.",
-            "ms": 8049,
-            "file": "9-2-e2d04eb5.mp3"
+            "text": "Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.",
+            "ms": 8600,
+            "file": "9-2-aa73bf8e.mp3"
         },
         "9-3": {
+            "text": "After three steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.",
+            "ms": 7368,
+            "file": "9-3-e2d04eb5.mp3"
+        },
+        "9-4": {
             "text": "Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.",
-            "ms": 7937,
-            "file": "9-3-23ef71dd.mp3"
+            "ms": 6750,
+            "file": "9-4-23ef71dd.mp3"
         },
         "10-0": {
             "text": "When everyone has played, the first gifter may make one last swap with any unlocked gift. Then the game ends.",
