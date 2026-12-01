@@ -298,6 +298,9 @@ export class GameState extends DurableObject<Env> {
                     this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes) };
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
+                    this.demoWithFriends = !!stored.demoWithFriends;
+                    this.demoOwnerId = typeof stored.demoOwnerId === "string" ? stored.demoOwnerId : null;
+                    this.demoReady = new Set(Array.isArray(stored.demoReady) ? stored.demoReady.filter((id: unknown) => typeof id === "string") : []);
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
@@ -777,6 +780,9 @@ export class GameState extends DurableObject<Env> {
         this.reservedSeatIds.clear();
         this.details = { budget: "", notes: "" };
         this.demoMode = false;
+        this.demoWithFriends = false;
+        this.demoOwnerId = null;
+        this.demoReady.clear();
         this.demoStopReason = null;
         this.hostsAwaySince = null;
         this.vote = null;
@@ -896,6 +902,13 @@ export class GameState extends DurableObject<Env> {
     /** The guest demo's countdown: when the bot host starts, and what happens before then. */
     demoStartsAt: number | null = null;
     demoScript: DemoBeat[] = [];
+    /**
+     * "Play with a friend": the same guest demo, but the countdown waits until every person in the
+     * room has a gift and has said they're ready. Whoever set it up can start without waiting.
+     */
+    demoWithFriends = false;
+    demoOwnerId: string | null = null;
+    demoReady = new Set<string>();
     /** In a guest demo's lobby, waiting on the bot host. */
     private botHostsLobby() {
         return this.demoMode && this.game.status === "LOBBY" && this.isBotPlayer(this.game.adminId);
@@ -906,7 +919,7 @@ export class GameState extends DurableObject<Env> {
         return this.botHostsLobby() && this.demoStartsAt !== null;
     }
 
-    private startGuestDemo(requesterId: string) {
+    private startGuestDemo(requesterId: string, withFriends = false) {
         const [hostProfile, firstGuest, ...later] = this.demoProfiles(DEMO_BOT_COUNT);
         const hostId = this.addDemoBot(hostProfile);
         // The bot runs the game; you're a guest.
@@ -916,8 +929,52 @@ export class GameState extends DurableObject<Env> {
         this.demoArrivals = later;
         this.demoStartsAt = null;
         this.demoScript = [];
+        this.demoWithFriends = withFriends;
+        this.demoOwnerId = withFriends ? requesterId : null;
+        this.demoReady = new Set();
         const hostName = this.game.players.get(hostId)?.name ?? "The host";
-        this.game.recordEvent("DEMO_STARTED", `${hostName} set up a demo game. Add your gift. Then ${hostName} starts the game.`, hostId);
+        this.game.recordEvent("DEMO_STARTED", withFriends
+            ? `${hostName} set up a demo game. Send the invite link to a friend. Add your gifts, then press I'm ready. ${hostName} starts once everyone is ready.`
+            : `${hostName} set up a demo game. Add your gift. Then ${hostName} starts the game.`, hostId);
+    }
+
+    private demoHumans() {
+        return [...this.game.players.values()].filter(p => !p.isBot);
+    }
+
+    /** Who may start a friends demo without waiting: whoever set it up, or anyone if they've left. */
+    private canSkipDemoWait(playerId: string) {
+        if (!this.demoWithFriends || this.game.players.get(playerId)?.isBot) return false;
+        return !this.demoOwnerId || !this.game.players.has(this.demoOwnerId) || this.demoOwnerId === playerId;
+    }
+
+    /** The guest demo's countdown may begin: every person has a gift (and, with friends, is ready). */
+    private demoReadyToCount() {
+        if (!this.everyHumanHasGift()) return false;
+        return !this.demoWithFriends || this.demoHumans().every(p => this.demoReady.has(p.id));
+    }
+
+    /**
+     * Someone walked in during the countdown: hold it so they can add a gift (bots who already
+     * arrived stay; the rest wait to come in on the next countdown).
+     */
+    private pauseDemoCountdown(name: string) {
+        if (!this.demoCountdownRunning()) return;
+        const notArrived = this.demoScript.flatMap(b => b.kind === "arrive" ? [b.profile] : []);
+        this.demoArrivals = [...notArrived, ...this.demoArrivals];
+        this.demoScript = [];
+        this.demoStartsAt = null;
+        const hostId = this.game.adminId!;
+        this.game.recordEvent("DEMO_STARTED", `${name} just walked in, so ${this.game.players.get(hostId)?.name ?? "the host"} is holding the start.`, hostId);
+    }
+
+    /** At the start, anyone still without a gift is lent one, so the game can begin. */
+    private lendDemoGifts() {
+        for (const p of this.demoHumans()) {
+            if (this.game.gifts.some(g => g.submittedById === p.id)) continue;
+            this.ensureHumanHasGift(p.id);
+            this.game.recordEvent("GIFT_ADDED", `${p.name} came without a gift, so the host lent one.`, p.id);
+        }
     }
 
     private everyHumanHasGift() {
@@ -971,7 +1028,7 @@ export class GameState extends DurableObject<Env> {
         const now = this.now();
         if (this.demoStartsAt === null) {
             // Normally your gift starts the countdown straight away (see ADD_GIFT); this catches the rest.
-            if (!this.everyHumanHasGift()) { await this.scheduleAlarm(); return; }
+            if (!this.demoReadyToCount()) { await this.scheduleAlarm(); return; }
             this.planDemoCountdown(now);
         } else {
             while (this.demoScript.length > 0 && this.demoScript[0].at <= now) {
@@ -989,6 +1046,7 @@ export class GameState extends DurableObject<Env> {
             if (now >= this.demoStartsAt) {
                 this.demoStartsAt = null;
                 this.demoScript = [];
+                this.lendDemoGifts();
                 this.game.startGame(undefined, hostId);
             }
         }
@@ -1012,7 +1070,7 @@ export class GameState extends DurableObject<Env> {
         this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap, { link: pick.link, photo: pick.photo });
     }
 
-    private startDemo(requesterId: string, as: "host" | "guest" = "host") {
+    private startDemo(requesterId: string, as: "host" | "guest" | "friends" = "host") {
         if (this.game.status !== "LOBBY") {
             throw new Error("You can start demo mode only from the lobby.");
         }
@@ -1025,8 +1083,8 @@ export class GameState extends DurableObject<Env> {
 
         this.demoMode = true;
         this.demoStopReason = null;
-        if (as === "guest") {
-            this.startGuestDemo(requesterId);
+        if (as === "guest" || as === "friends") {
+            this.startGuestDemo(requesterId, as === "friends");
             return;
         }
 
@@ -1048,6 +1106,9 @@ export class GameState extends DurableObject<Env> {
         if (!this.demoMode) return;
 
         this.demoMode = false;
+        this.demoWithFriends = false;
+        this.demoOwnerId = null;
+        this.demoReady.clear();
         this.demoStopReason = reason;
 
         const actorName = actorId ? (this.game.players.get(actorId)?.name ?? "A player") : null;
@@ -1078,6 +1139,9 @@ export class GameState extends DurableObject<Env> {
             details: this.details,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
+            demoWithFriends: this.demoWithFriends,
+            demoOwnerId: this.demoOwnerId,
+            demoReady: Array.from(this.demoReady),
             hostsAwaySince: this.hostsAwaySince,
             vote: this.vote,
             undo: this.undo,
@@ -1210,6 +1274,8 @@ export class GameState extends DurableObject<Env> {
                 "FORCE_START",
                 "START_DEMO",
                 "STOP_DEMO",
+                "DEMO_READY",
+                "DEMO_START_NOW",
                 "SET_CO_ADMIN",
                 "RELEASE_SEAT",
                 "FORCE_NEXT_TURN",
@@ -1355,6 +1421,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.addPlayer(playerId, requestedName);
                         console.log(`Player joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("JOINED", `${requestedName} joined the game.`, playerId);
+                        this.pauseDemoCountdown(requestedName);
                     }
 
                     if (!this.playerTokens.has(playerId)) {
@@ -1407,7 +1474,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "START_DEMO":
                     if (playerId) {
-                        this.startDemo(playerId, action.as === "guest" ? "guest" : "host");
+                        this.startDemo(playerId, action.as === "guest" || action.as === "friends" ? action.as : "host");
                         console.log("Demo mode started!");
                     }
                     break;
@@ -1557,8 +1624,31 @@ export class GameState extends DurableObject<Env> {
                         }
                     }
                     return;
+                case "DEMO_READY":
+                    if (playerId) {
+                        if (!this.botHostsLobby() || !this.demoWithFriends) throw new Error("There's nothing to be ready for here.");
+                        if (this.demoCountdownRunning()) throw new Error("The game starts in a moment.");
+                        if (action.ready === false) this.demoReady.delete(playerId);
+                        else {
+                            if (!this.game.gifts.some(g => g.submittedById === playerId)) throw new Error("Add your gift first, then say you're ready.");
+                            this.demoReady.add(playerId);
+                            if (this.demoReadyToCount()) this.planDemoCountdown(this.now());
+                        }
+                    }
+                    break;
+                case "DEMO_START_NOW":
+                    if (playerId) {
+                        if (!this.botHostsLobby() || !this.canSkipDemoWait(playerId)) throw new Error("Only whoever set up this demo can start it without waiting.");
+                        if (!this.demoCountdownRunning()) {
+                            const name = this.game.players.get(playerId)?.name ?? "Someone";
+                            this.game.recordEvent("DEMO_STARTED", `${name} said not to wait.`, playerId);
+                            this.planDemoCountdown(this.now());
+                        }
+                    }
+                    break;
                 case "LEAVE_LOBBY":
                     if (playerId && this.game.status === "LOBBY" && playerId !== this.game.adminId) {
+                        this.demoReady.delete(playerId);
                         this.game.leaveLobby(playerId);
                         delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
@@ -1822,7 +1912,7 @@ export class GameState extends DurableObject<Env> {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.addGift(action.description, playerId, action.icon, action.wrap, action.product);
                         // A guest demo: your gift starts the countdown to the game.
-                        if (this.botHostsLobby() && this.demoStartsAt === null && this.everyHumanHasGift()) this.planDemoCountdown(this.now());
+                        if (this.botHostsLobby() && this.demoStartsAt === null && this.demoReadyToCount()) this.planDemoCountdown(this.now());
                     }
                     break;
                 case "UPDATE_GIFT":
@@ -1835,6 +1925,7 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.removeGift(action.giftId, playerId);
+                        this.demoReady.delete(playerId); // no gift, not ready
                     }
                     break;
                 case "UNWRAP":
@@ -1985,7 +2076,15 @@ export class GameState extends DurableObject<Env> {
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
-            demoLobby: this.botHostsLobby() ? { waitingSeats: this.demoArrivals.length + this.demoScript.filter(b => b.kind === "arrive").length, startsAt: this.demoStartsAt } : null,
+            demoLobby: this.botHostsLobby() ? {
+                waitingSeats: this.demoArrivals.length + this.demoScript.filter(b => b.kind === "arrive").length,
+                startsAt: this.demoStartsAt,
+                ...(this.demoWithFriends ? {
+                    withFriends: true,
+                    readyIds: this.demoHumans().filter(p => this.demoReady.has(p.id)).map(p => p.id),
+                    canStartNow: !!viewerId && this.canSkipDemoWait(viewerId),
+                } : {}),
+            } : null,
         };
     }
 

@@ -5,6 +5,9 @@ import { aiIconKey } from '../../shared/aiIcon';
 import { WRAP_SOUNDS, WRAP_WEIGHTS, sanitizeWrapHint, type Wrap, type WrapHint, type WrapSound, type WrapWeight } from '../../shared/wrap';
 
 /** What a shop's page said about a gift link (for the giver only). */
+/** Bots and you; a bot hosts and you join; or a bot hosts and you bring friends. */
+export type DemoKind = "host" | "guest" | "friends";
+
 export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap?: WrapHint };
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
@@ -32,7 +35,7 @@ interface GameContextType {
     stopWatching: () => void;
     createGame: () => Promise<string>;
     /** A demo with bots: as the host (straight into play), or as a guest (a bot hosts; add your gift first). */
-    startDemoGame: (name: string, as?: "host" | "guest") => Promise<void>;
+    startDemoGame: (name: string, as?: DemoKind) => Promise<void>;
     stopDemoGame: () => void;
     leaveGame: () => void;
     sendAction: (action: GameAction) => void;
@@ -175,7 +178,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
-    const pendingStartDemoRef = useRef<false | "host" | "guest">(false);
+    const pendingStartDemoRef = useRef<false | DemoKind>(false);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
     const reconnectingRef = useRef(false);
@@ -615,7 +618,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return generateGameId();
     };
 
-    const startDemoGame = async (name: string, as: "host" | "guest" = "host") => {
+    const startDemoGame = async (name: string, as: DemoKind = "host") => {
         const gameId = await createGame();
         pendingStartDemoRef.current = as;
         markDemoGame(gameId);

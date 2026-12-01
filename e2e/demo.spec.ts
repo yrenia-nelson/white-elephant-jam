@@ -75,3 +75,51 @@ test('practice round from an invite: opens in a new tab and does not change the 
     await expect(guest.locator('input[placeholder="e.g. Jolly Nick"]')).toHaveValue('');
     await context.close();
 });
+
+test('practice with a friend: a bot hosts, a buddy joins by the link, it starts once both say ready', async ({ browser }) => {
+    test.setTimeout(90000);
+    const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.getByTestId('demo-with-friend').click();
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await expect(a.getByTestId('demo-lobby-note')).toContainText("I'm ready");
+        await expect(a.getByTestId('start-game')).toHaveCount(0);
+        await expect(a.getByTestId('demo-ready')).toBeDisabled(); // a gift first
+        await expect(a.getByTestId('demo-start-now')).toHaveCount(0); // nobody to wait for yet
+
+        // A buddy opens the same link on their own phone.
+        await b.goto(a.url());
+        await b.fill('input[placeholder="e.g. Jolly Nick"]', 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        await expect(a.locator('[data-testid="player-row"][data-player-name="Sam"]')).toBeVisible();
+        await expect(b.getByTestId('demo-start-now')).toHaveCount(0); // only whoever set it up can skip the wait
+        await expect(a.getByTestId('demo-start-now')).toBeVisible();
+
+        for (const [p, gift] of [[a, 'fuzzy socks'], [b, 'a candle']] as const) {
+            await p.fill(GIFT_INPUT, gift);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        // Gifts in, but nobody said ready: no countdown.
+        await expect(a.getByTestId('demo-ready')).toBeEnabled();
+        await a.waitForTimeout(3000);
+        await expect(a.getByTestId('demo-countdown')).toHaveCount(0);
+
+        await a.getByTestId('demo-ready').click();
+        await expect(a.getByTestId('demo-ready')).toHaveAttribute('aria-pressed', 'true');
+        await expect(b.locator('[data-testid="player-row"]', { hasText: '(You)' }).locator('xpath=..')).toBeVisible();
+        await expect(a.getByText('Waiting for Sam to be ready.')).toBeVisible();
+        await expect(b.getByTestId('ready-badge')).toHaveCount(1);
+        await a.screenshot({ path: 'test-results/friend-lobby.png' });
+
+        await b.getByTestId('demo-ready').click();
+        for (const p of [a, b]) await expect(p.getByTestId('demo-countdown')).toBeVisible();
+        for (const p of [a, b]) await expect(p.getByTestId('table-view')).toBeVisible({ timeout: 20000 });
+        // Two people and four bots at the table.
+        await expect(a.getByTestId('table-seat')).toHaveCount(6);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

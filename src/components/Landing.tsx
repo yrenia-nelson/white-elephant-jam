@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Plus, ChevronRight, Play, Mail, Eye } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail, Eye, Users } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
@@ -118,7 +118,7 @@ export const Landing = () => {
         connect(normalizedGameId, normalizedName);
     };
 
-    const handleDemo = async (as: "host" | "guest" = "host") => {
+    const handleDemo = async (as: "host" | "guest" | "friends" = "host") => {
         clearConnectionError();
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
@@ -324,6 +324,7 @@ export const Landing = () => {
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Play now with bots. Unwrap, steal, and shake gifts." },
                                         { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "A bot is the host. It invites you. Add a gift. The game starts 10 seconds after." },
+                                        { as: "friends", testId: "demo-with-friend", icon: Users, title: "Play with a friend", text: "A bot hosts, and you send a friend the link. It starts when you both say you're ready." },
                                     ] as const).map(d => (
                                         <button
                                             key={d.as}
