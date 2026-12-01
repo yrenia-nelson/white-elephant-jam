@@ -75,8 +75,10 @@ const GameContext = createContext<GameContextType | undefined>(undefined);
 const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = 25000;
 const RESYNC_REPLAY_WINDOW_MS = 2500;
-const RECONNECT_MAX_ATTEMPTS = 6;
+/** After this many quick tries, keep trying at a steady pace (and say so) instead of giving up. */
+const RECONNECT_QUICK_ATTEMPTS = 6;
 const RECONNECT_MAX_DELAY_MS = 8000;
+const RECONNECT_STEADY_MS = 10_000;
 const DEBUG_WS = import.meta.env.DEV;
 const GAME_ID_RE = /^[a-z0-9]{7}$/i;
 
@@ -256,16 +258,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const scheduleReconnect = (reason: string, immediate = false) => {
         if (reconnectingRef.current) return;
         if (!gameIdRef.current || joinNameRef.current === null) return;
-        if (reconnectAttemptsRef.current >= RECONNECT_MAX_ATTEMPTS) {
-            setConnectionError("The connection to the game stopped. Refresh the page, or open the invite link again.");
-            return;
-        }
-
+        // Never give up: after a few quick tries, keep trying every few seconds (and right away when
+        // the network comes back or the tab is shown again; see the effect below).
         reconnectingRef.current = true;
         const attempt = reconnectAttemptsRef.current;
-        const delay = immediate ? 0 : Math.min(1000 * Math.pow(2, attempt), RECONNECT_MAX_DELAY_MS);
+        const steady = attempt >= RECONNECT_QUICK_ATTEMPTS;
+        const delay = immediate ? 0 : steady ? RECONNECT_STEADY_MS : Math.min(1000 * Math.pow(2, attempt), RECONNECT_MAX_DELAY_MS);
         reconnectAttemptsRef.current += 1;
-        setConnectionError(reason === "session" ? "Resyncing session..." : "Connection lost. Reconnecting...");
+        setConnectionError(reason === "session" ? "Resyncing session..." : steady ? "Connection lost. Still trying to reconnect..." : "Connection lost. Reconnecting...");
 
         clearReconnectTimer();
         reconnectTimerRef.current = window.setTimeout(() => {
@@ -274,6 +274,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             connectInternal(gameIdRef.current!, joinNameRef.current ?? "", { force: true });
         }, delay);
     };
+
 
     const beginResync = (reason: "session" | "close", replayAction?: GameAction | null) => {
         if (replayAction) {
@@ -563,6 +564,32 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         wsRef.current = ws;
         return true;
     };
+
+    // While reconnecting, try again at once when the network comes back or the tab is shown again
+    // (a phone waking up, a laptop rejoining Wi-Fi), instead of waiting out the retry timer.
+    const reconnectNowRef = useRef<() => void>(() => {});
+    useEffect(() => {
+        reconnectNowRef.current = () => {
+            if (document.visibilityState === "hidden") return;
+            if (reconnectAttemptsRef.current === 0 || !gameIdRef.current || joinNameRef.current === null) return;
+            const ws = wsRef.current;
+            if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+            clearReconnectTimer();
+            reconnectingRef.current = false;
+            scheduleReconnect("close", true);
+        };
+    });
+    useEffect(() => {
+        const now = () => reconnectNowRef.current();
+        window.addEventListener("online", now);
+        window.addEventListener("focus", now);
+        document.addEventListener("visibilitychange", now);
+        return () => {
+            window.removeEventListener("online", now);
+            window.removeEventListener("focus", now);
+            document.removeEventListener("visibilitychange", now);
+        };
+    }, []);
 
     const connect = (gameId: string, name: string, intent: "create" | "join" = "join") => {
         joinIntentRef.current = intent;

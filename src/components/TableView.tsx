@@ -8,7 +8,7 @@ import { playerColor } from './playerColor';
 import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { Burglar } from './Burglar';
-import { layoutTable } from './table3d/layout';
+import { SIZE_K, layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
@@ -122,7 +122,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 if (p) gifts.push({ id: g.id, state: 'wrapped', shape: p.shape, k: p.k, paper, ribbon, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
             } else if (g.ownerId) {
                 const spot = layout.spots.get(g.ownerId);
-                if (spot) gifts.push({ id: g.id, state: 'opened', shape: g.wrap?.shape ?? 'box', k: 1, paper, ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle, hidden: layout.dense });
+                if (spot) gifts.push({ id: g.id, state: 'opened', shape: g.wrap?.shape ?? 'box', k: SIZE_K[g.wrap?.size ?? 'shoebox'], paper, ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle, hidden: layout.dense });
             }
         }
         const seats = layout.seats.map(s => ({
