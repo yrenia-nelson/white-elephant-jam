@@ -722,9 +722,19 @@ export const Lobby = () => {
                         disabled={actionsDisabled}
                         sendAction={sendAction}
                     />
-                    <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact />
                 </div>
             </motion.div>
+            {/* What's been happening: its own full-width box under the lobby, with room for long lines. */}
+            <motion.section
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 24, delay: 0.05 }}
+                aria-label="Lobby activity"
+                data-testid="lobby-activity"
+                className="relative z-10 w-full max-w-5xl panel-solid mt-6"
+            >
+                <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact variant="bare" />
+            </motion.section>
         </div>
     );
 };
