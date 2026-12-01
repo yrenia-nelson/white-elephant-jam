@@ -13,9 +13,9 @@ import { readLinkCache, writeLinkCache } from "./linkCache";
 import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { planBotTurn, type BotDecision } from "./demoBot";
-import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
+import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
-import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
+import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -198,6 +198,8 @@ type PersistedMeta = {
  * the game can already see the budget and notes, so nothing here is private).
  */
 export function detailsChangeLine(actor: string, field: DetailsField, from: string, to: string): string {
+    // The topic is already in a banner on everyone's screen, so the line doesn't repeat it.
+    if (field === "topic") return to ? `${actor} updated the topic.` : `${actor} cleared the topic.`;
     if (field === "budget") {
         if (!to) return `${actor} removed the gift budget.`;
         if (!from) return `${actor} set the gift budget to ${to}.`;
@@ -208,6 +210,12 @@ export function detailsChangeLine(actor: string, field: DetailsField, from: stri
     return `${actor} ${from ? "changed" : "added"} the gift notes: "${short}"`;
 }
 
+const DETAILS_SANITIZERS: Record<DetailsField, (raw: unknown) => string> = {
+    budget: sanitizeBudget,
+    notes: sanitizeNotes,
+    topic: sanitizeTopic,
+};
+
 export class GameState extends DurableObject<Env> {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
@@ -216,7 +224,7 @@ export class GameState extends DurableObject<Env> {
     releasedSeatIds: Set<string> = new Set();
     /** Seats a host saved for someone: only their personal link can claim them (not typing the name). */
     reservedSeatIds: Set<string> = new Set();
-    details: GameDetails = { budget: "", notes: "" };
+    details: GameDetails = { budget: "", notes: "", topic: "" };
     /** Live "who's typing where" for the gift details (in memory only: it's gone in seconds anyway). */
     detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
@@ -300,7 +308,7 @@ export class GameState extends DurableObject<Env> {
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.reservedSeatIds = new Set(Array.isArray(stored.reservedSeatIds) ? stored.reservedSeatIds : []);
-                    this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes) };
+                    this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes), topic: sanitizeTopic(stored.details?.topic) };
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.demoWithFriends = !!stored.demoWithFriends;
@@ -565,7 +573,7 @@ export class GameState extends DurableObject<Env> {
             if (session.ws === ws) {
                 this.sessions.delete(id);
                 this.leftAt.set(id, this.now());
-                for (const field of ["budget", "notes"] as const) {
+                for (const field of DETAILS_FIELDS) {
                     if (this.detailsEditors[field]?.playerId === id) delete this.detailsEditors[field];
                 }
                 break;
@@ -784,7 +792,7 @@ export class GameState extends DurableObject<Env> {
         this.playerTokens.clear();
         this.releasedSeatIds.clear();
         this.reservedSeatIds.clear();
-        this.details = { budget: "", notes: "" };
+        this.details = { budget: "", notes: "", topic: "" };
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoOwnerId = null;
@@ -1778,12 +1786,17 @@ export class GameState extends DurableObject<Env> {
                 case "SET_DETAILS":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
-                        const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
-                        if (next.budget === this.details.budget && next.notes === this.details.notes) return;
+                        // Only the fields sent change (an older page never sends the topic, so it's kept).
+                        const next: GameDetails = {
+                            budget: sanitizeBudget(action.budget),
+                            notes: sanitizeNotes(action.notes),
+                            topic: action.topic === undefined ? this.details.topic : sanitizeTopic(action.topic),
+                        };
+                        if (DETAILS_FIELDS.every(field => next[field] === this.details[field])) return;
                         const before = this.details;
                         this.details = next;
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
-                        for (const field of ["budget", "notes"] as const) {
+                        for (const field of DETAILS_FIELDS) {
                             if (before[field] !== next[field]) this.game.recordEvent("GIFT_UPDATED", detailsChangeLine(actorName, field, before[field], next[field]), playerId);
                         }
                     }
@@ -1792,9 +1805,9 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         // Live editing: each field syncs as a host types, and others see who's typing where.
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
-                        const field: DetailsField | null = action.field === "budget" || action.field === "notes" ? action.field : null;
+                        const field = DETAILS_FIELDS.find(f => f === action.field);
                         if (!field) throw new Error("Game details: unknown field");
-                        const clean = field === "budget" ? sanitizeBudget : sanitizeNotes;
+                        const clean = DETAILS_SANITIZERS[field];
                         const current = this.detailsEditors[field];
                         if (typeof action.value === "string") {
                             this.details = { ...this.details, [field]: clean(action.value) };
@@ -2212,7 +2225,7 @@ export class GameState extends DurableObject<Env> {
     private publicDetailsEditors(): PublicGameState["detailsEditors"] {
         const now = this.now();
         const out: PublicGameState["detailsEditors"] = {};
-        for (const field of ["budget", "notes"] as const) {
+        for (const field of DETAILS_FIELDS) {
             const e = this.detailsEditors[field];
             if (e && e.until > now && this.sessions.has(e.playerId)) out[field] = { playerId: e.playerId, until: e.until };
         }

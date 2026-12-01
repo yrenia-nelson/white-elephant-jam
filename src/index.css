@@ -95,6 +95,7 @@
     --animate-twinkle: twinkle 2.2s ease-in-out infinite;
     --animate-pattern-slide: pattern-slide 100s linear infinite;
     --animate-pattern-slide-small: pattern-slide-small 36s linear infinite;
+    --animate-topic-pulse: topic-pulse 1.4s ease-out 2;
 
     @keyframes bounce-x {
         0%, 100% { transform: translateX(0); }
@@ -110,6 +111,11 @@
     @keyframes glow {
         0%, 100% { box-shadow: 0 0 0 0 rgb(248 178 41 / 0.55), 0 8px 24px -8px rgb(248 178 41 / 0.6); }
         50% { box-shadow: 0 0 0 10px rgb(248 178 41 / 0), 0 8px 28px -6px rgb(248 178 41 / 0.75); }
+    }
+    /* The topic banner when the topic changes: a sky ring that fades out. The box never moves. */
+    @keyframes topic-pulse {
+        0% { box-shadow: 0 0 0 0 rgb(14 165 233 / 0.6); }
+        100% { box-shadow: 0 0 0 10px rgb(14 165 233 / 0); }
     }
     @keyframes bob {
         0%, 100% { transform: translateY(0) rotate(0deg); }

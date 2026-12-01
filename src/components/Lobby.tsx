@@ -11,6 +11,7 @@ import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
+import { TopicBanner } from './TopicBanner';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
 import { PersonAvatar } from './PersonAvatar';
@@ -368,6 +369,7 @@ export const Lobby = () => {
                         </button>
                     </div>
                 </header>
+                <TopicBanner gameState={gameState} className="md:col-span-full order-0 -mt-4 md:mb-8" />
 
                 {/* The wide column is what you do here: invite, start, add your gift. On a wide screen the
                     invite and your gift sit side by side, so it's short rather than one long strip. */}
