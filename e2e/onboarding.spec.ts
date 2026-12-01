@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readyUp } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Onboarding: rules are reachable from every screen; hosts can pre-add people and set gift details.
@@ -117,6 +118,7 @@ test('gift details set by the host show up for guests, in the rules, and on the 
         for (const [page, gift] of [[host, 'Candle'], [guest, 'Socks']] as const) {
             await page.fill(GIFT_INPUT, gift);
             await page.click('button:has-text("Add to Pile")');
+            await readyUp(page);
         }
         await host.getByTestId('start-game').click();
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
@@ -186,6 +188,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await guest.fill(GIFT_INPUT, 'Fuzzy socks');
         await expect(guest.getByTestId('icon-current')).toHaveText('🧦');
         await guest.click('button:has-text("Add to Pile")');
+        await readyUp(guest);
         // ...and a vague description can get the right icon from the giver, from any emoji there is.
         await host.fill(GIFT_INPUT, 'a thing');
         await expect(host.getByTestId('icon-current')).toHaveText('🎁');
@@ -194,6 +197,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await host.getByRole('radio', { name: /sloth/i }).click();
         await expect(host.getByTestId('icon-current')).toHaveText('🦥');
         await host.click('button:has-text("Add to Pile")');
+        await readyUp(host);
 
         await host.getByTestId('start-game').click();
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
@@ -223,6 +227,7 @@ test('when nothing else matches, the AI\'s best guess becomes the default icon, 
     await page.getByTestId('icon-panel').getByRole('radio', { name: /mystery/i }).first().click();
     await expect(page.getByTestId('icon-current')).toHaveText('🎁');
     await page.click('button:has-text("Add to Pile")');
+    await readyUp(page);
     await expect(page.getByTestId('icon-current')).toHaveText('🎁');
 });
 
@@ -254,8 +259,10 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
         await host.getByTestId('wrap-shape').selectOption('flat');
         await host.getByTestId('wrap-sound').selectOption('rattle');
         await host.click('button:has-text("Add to Pile")');
+        await readyUp(host);
         await guest.fill(GIFT_INPUT, 'a candle');
         await guest.click('button:has-text("Add to Pile")');
+        await readyUp(guest);
         await host.getByTestId('start-game').click();
         await expect(guest.locator('h2:has-text("White Elephant")')).toBeVisible();
 

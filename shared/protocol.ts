@@ -17,6 +17,8 @@ export type Player = {
     invited?: boolean;
     /** The host is just running this game: no gift, no seat at the table, no turn. */
     hostOnly?: boolean;
+    /** In a real game's lobby: they've pressed "I'm ready" (their gift is in and final). */
+    ready?: boolean;
     /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
     autoPlay?: boolean;
 };
@@ -103,6 +105,12 @@ export type GameState = {
      * A guest demo's lobby: seats for bots not here yet, and when the bot host starts (server clock).
      * With friends: who has said they're ready, and whether you may start without waiting.
      */
+    /**
+     * A real game's lobby: gifters the host is still waiting on to press "I'm ready" (not the host,
+     * and not a seat saved for someone who hasn't opened their link). Whoever presses Start counts
+     * as ready themselves. Absent in practice games and once the game has started.
+     */
+    notReadyIds?: string[];
     demoLobby?: { waitingSeats: number; startsAt: number | null; withFriends?: boolean; readyIds?: string[]; canStartNow?: boolean } | null;
     /** The most recent steal; its victim can't take that gift straight back. */
     lastSteal?: LastSteal | null;

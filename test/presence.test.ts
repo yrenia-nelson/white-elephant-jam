@@ -29,7 +29,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
 
         // Not in the lobby. The gift add is after the presence on this socket, so it has been handled.
         send({ kind: 'move', pointer: 'mouse', p: [1, 0, 1] });
-        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 2);
         expect(presence(bob.msgs)).toHaveLength(0);
 
@@ -62,7 +62,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-flood'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 2);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
@@ -78,7 +78,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-poses'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 2);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
