@@ -1756,8 +1756,12 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.players.size >= MAX_PLAYERS) throw new Error(`This game is full (${MAX_PLAYERS} players), so you cannot add a player.`);
                         const seatId = crypto.randomUUID();
                         const late = this.game.status !== "LOBBY";
-                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
-                        else this.game.addPlayer(seatId, seatName);
+                        if (late) {
+                            this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
+                            // An undo puts back the gifts and turn order from before the last move, so
+                            // after a late arrival it would take away their gift and their turn.
+                            this.undo = null;
+                        } else this.game.addPlayer(seatId, seatName);
                         const token = this.generatePlayerToken();
                         this.playerTokens.set(seatId, token);
                         this.reservedSeatIds.add(seatId);
