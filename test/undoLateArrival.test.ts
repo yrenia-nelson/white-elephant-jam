@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { PROTOCOL } from '../shared/version';
 import type { GameState } from '../worker/gameState';
 
-// Found by the GameLogic property tests (test/gameLogic.property.test.ts), confirmed here through
-// the real Durable Object: a move, then the host adds a late arrival (ADD_SEAT), then the host
-// undoes that move (UNDO). The undo puts back the gifts and turn order from before the late
-// arrival, so their gift is gone and they never get a turn. Marked `fails` until the behaviour
-// is decided (for example: ADD_SEAT clears the undo, or an undo keeps late arrivals).
+// Found by the GameLogic property tests (test/gameLogic.property.test.ts): a move, then the host
+// adds a late arrival (ADD_SEAT), then the host undoes that move (UNDO). The undo put back the gifts
+// and turn order from before the late arrival, so their gift was gone and they never got a turn.
+// Now a late arrival clears the undo: there's nothing to undo, and the late player keeps both.
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (check: () => unknown, timeoutMs = 3000) => {
@@ -27,7 +26,7 @@ async function open(stub: DurableObjectStub, name: string) {
 }
 
 describe('undo after a late arrival', () => {
-    it.fails('keeps the late arrival\'s gift and turn', async () => {
+    it('can\'t take away a late arrival\'s gift and turn', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('undo-late-arrival'));
         const host = await open(stub, 'Robin');
         const sam = await open(stub, 'Sam');
@@ -44,9 +43,11 @@ describe('undo after a late arrival', () => {
         host.send({ type: 'ADD_SEAT', name: 'Kim', gift: 'a candle' });
         await until(() => latest(host.msgs)?.gifts.length === 3);
         const kim = latest(host.msgs).players.find((p: any) => p.name === 'Kim').id;
-        // The host undoes the unwrap.
-        host.send({ type: 'UNDO', expectLabel: latest(host.msgs).undoLabel });
-        await until(() => latest(host.msgs)?.events.some((e: any) => e.type === 'UNDONE'));
+        // The undo is gone, so the host can't undo the unwrap any more.
+        expect(latest(host.msgs).undoLabel ?? null).toBeNull();
+        host.send({ type: 'UNDO' });
+        await until(() => host.msgs.some(m => m.type === 'ERROR'));
+        expect(host.msgs.find(m => m.type === 'ERROR').message).toContain('nothing to undo');
 
         const state = await runInDurableObject(stub, async (inst: GameState) => {
             const g = (inst as any).game;

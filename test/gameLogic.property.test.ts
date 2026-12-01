@@ -169,9 +169,8 @@ class Harness {
                 const added = g.gifts.at(-1)!;
                 this.expected.add(added.id);
                 this.secrets.set(added.id, [`zzdesc${n}zz`]);
-                // GameState's ADD_SEAT leaves the undo slot alone, so an undo right after a late
-                // arrival drops their gift (see the regression test below). Until that's settled,
-                // the harness forgets the undo here so the other rules keep getting explored.
+                // GameState's ADD_SEAT clears the undo: an undo across a late arrival used to drop
+                // their gift and turn (found by this test; see test/undoLateArrival.test.ts).
                 this.undo = null;
                 return;
             }
@@ -471,26 +470,4 @@ describe('GameLogic properties (random games)', () => {
             expect(h.game.status).toBe('ENDED');
         }), { numRuns: 800 });
     }, 180_000);
-});
-
-describe('GameLogic regressions found by the property tests', () => {
-    // Found by fast-check (shrunk): a move, then the host adds a late arrival, then the host undoes
-    // that move. restoreMoveState puts back the gifts and turn order from before the late arrival,
-    // so their gift vanishes and they're no longer in the turn order: they finish without a gift.
-    // GameState's ADD_SEAT doesn't clear the one-level undo. Marked `fails` until the behaviour
-    // is decided (e.g. clear the undo on a late arrival, or keep late gifts through an undo).
-    it.fails('an undo after a late arrival keeps their gift and their turn', () => {
-        const g = new GameLogic();
-        g.addPlayer('a', 'Ann');
-        g.addPlayer('b', 'Bob');
-        g.addGift('mug', 'a');
-        g.addGift('socks', 'b');
-        g.startGame(['a', 'b'], 'a');
-        const before = g.moveState(); // what GameState.withUndo keeps
-        g.unwrapGift('a', g.gifts.find(x => !x.isUnwrapped)!.id);
-        g.addLatePlayer('c', 'Cat', 'a candle'); // ADD_SEAT mid-game
-        g.restoreMoveState(before); // UNDO
-        expect(g.gifts.some(x => x.submittedById === 'c')).toBe(true);
-        expect(g.turnOrder).toContain('c');
-    });
 });
