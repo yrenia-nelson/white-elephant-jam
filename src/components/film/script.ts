@@ -4,11 +4,13 @@ import type { EmoteKind } from '../table3d/emotes';
 
 /**
  * "Gift Exchange Participant Orientation": a short, deadpan instructional film that teaches the rules
- * with the real table and the real players acting them out. The joke is the tone (calm, formal,
- * slightly too serious); the rules themselves are exactly the game's.
+ * with the real table and the real players acting them out. The joke is the tone: it is hosted by
+ * the facility's orientation unit, a calm, polite and faintly passive-aggressive machine. The rules
+ * themselves are exactly the game's.
  *
  * The film is a list of chapters. Each has its captions and its beats: moves on the table (open,
- * steal, whose turn) and emotes, at times in ms from the chapter's start.
+ * steal, whose turn) and emotes, at times in ms from the chapter's start. Every caption is a line
+ * the narrator says (pre-rendered clips, see narration.ts), so a caption's slot must fit its clip.
  */
 
 export const CAST = [
@@ -40,10 +42,13 @@ export type Chapter = {
     title: string;
     /** A title card instead of the table (the opening and the end). */
     card?: { kicker: string; title: string; body: string };
+    /** What the narrator says, shown as it's said (over the title card, too). */
     captions: Array<{ at: number; text: string }>;
     beats: Beat[];
     ms: number;
 };
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 export const CHAPTERS: Chapter[] = [
     {
@@ -53,85 +58,85 @@ export const CHAPTERS: Chapter[] = [
             title: 'Gift Exchange Participant Orientation',
             body: 'Please watch the whole film. Thank you for your cooperation.',
         },
-        captions: [],
+        captions: [{ at: 500, text: 'Hello. Welcome to Gift Exchange Participant Orientation. This film is mandatory. Enjoyment is optional.' }],
         beats: [],
-        ms: 4500,
+        ms: 8500,
     },
     {
         title: 'The pile',
         captions: [
-            { at: 0, text: 'Welcome, participant.' },
-            { at: 2600, text: 'You have brought one (1) wrapped gift. Thank you.' },
-            { at: 6000, text: 'It goes on the pile. Nobody knows what is inside. That is the point.' },
+            { at: 0, text: 'Welcome, participant. Your attendance has been noted.' },
+            { at: 4300, text: 'You have brought one wrapped gift. Thank you. It has been logged.' },
+            { at: 9300, text: 'It goes on the pile. Nobody knows what is inside. That is the point.' },
         ],
         beats: [
             { at: 300, emote: { who: 'others', kind: 'bounce' } },
-            { at: 3000, move: { kind: 'pile' } },
-            { at: 6200, emote: { who: 'b', kind: 'lookAround' } },
-            { at: 6600, emote: { who: 'd', kind: 'stretch' } },
+            { at: 4800, move: { kind: 'pile' } },
+            { at: 9600, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 10000, emote: { who: 'd', kind: 'stretch' } },
         ],
-        ms: 10800,
+        ms: 15000,
     },
     {
         title: 'Taking turns',
         captions: [
-            { at: 0, text: 'Participants take turns, in a random order.' },
-            { at: 3000, text: "It is now Participant A's turn. Everyone else, please look at Participant A." },
+            { at: 0, text: 'Participants take turns, in a random order. I randomized it myself. You are welcome.' },
+            { at: 6500, text: "It is now Participant A's turn. Everyone else, please look at Participant A." },
         ],
-        beats: [{ at: 2800, move: { kind: 'turn', who: 'a' } }],
-        ms: 8300,
+        beats: [{ at: 6300, move: { kind: 'turn', who: 'a' } }],
+        ms: 12500,
     },
     {
         title: 'Opening a gift',
         captions: [
             { at: 0, text: 'On your turn, you may open a wrapped gift.' },
             { at: 3600, text: 'Congratulations. It is yours.' },
-            { at: 5600, text: 'For now.' },
+            { at: 6200, text: 'For now.' },
         ],
         beats: [
             { at: 400, emote: { who: 'a', kind: 'think' } },
-            { at: 3000, move: { kind: 'open', who: 'a', gift: 'g1' } },
-            { at: 3100, emote: { who: 'a', kind: 'cheer' } },
-            { at: 3100, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 3200, move: { kind: 'open', who: 'a', gift: 'g1' } },
+            { at: 3300, emote: { who: 'a', kind: 'cheer' } },
+            { at: 3300, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 7200,
+        ms: 8000,
     },
     {
         title: 'Stealing',
         captions: [
             { at: 0, text: 'Participant B may open a new gift. Or B may steal a gift that is already open.' },
-            { at: 5800, text: 'This is allowed.' },
-            { at: 7600, text: 'This is, in fact, the game.' },
+            { at: 6300, text: 'This is allowed.' },
+            { at: 8000, text: 'This is, in fact, the game.' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'b' } },
-            { at: 5600, move: { kind: 'steal', who: 'b', gift: 'g1' } },
-            { at: 5700, emote: { who: 'b', kind: 'sneak' } },
-            { at: 5700, emote: { who: 'a', kind: 'robbed' } },
-            { at: 5700, emote: { who: 'others', kind: 'gasp', toward: 'b', except: ['a', 'b'] } },
+            { at: 6000, move: { kind: 'steal', who: 'b', gift: 'g1' } },
+            { at: 6100, emote: { who: 'b', kind: 'sneak' } },
+            { at: 6100, emote: { who: 'a', kind: 'robbed' } },
+            { at: 6100, emote: { who: 'others', kind: 'gasp', toward: 'b', except: ['a', 'b'] } },
         ],
-        ms: 9600,
+        ms: 10600,
     },
     {
         title: 'If you are robbed',
         captions: [
             { at: 0, text: 'If your gift is stolen, you play again right away.' },
-            { at: 3500, text: 'You may not steal it straight back. Please do not try.' },
-            { at: 7200, text: 'Please do not take it personally.' },
+            { at: 4000, text: 'You may not steal it straight back. Please do not try. I will be watching.' },
+            { at: 9600, text: 'Please do not take it personally. It is procedure.' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'a' } },
-            { at: 3700, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
-            { at: 6600, move: { kind: 'open', who: 'a', gift: 'g2' } },
-            { at: 6700, emote: { who: 'a', kind: 'cheer' } },
+            { at: 4200, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
+            { at: 9000, move: { kind: 'open', who: 'a', gift: 'g2' } },
+            { at: 9100, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 9600,
+        ms: 13800,
     },
     {
         title: 'Locked gifts',
         captions: [
-            { at: 0, text: 'Stealing continues. Some participants find this upsetting.' },
-            { at: 6400, text: `After ${STEALS_PER_GIFT} steals, a gift is locked. It stays where it is.` },
+            { at: 0, text: 'Stealing continues. Some participants find this upsetting. That has been noted in your file.' },
+            { at: 7100, text: `After ${NUMBER_WORDS[STEALS_PER_GIFT] ?? STEALS_PER_GIFT} steals, a gift is locked. It stays where it is. Permanently.` },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'c' } },
@@ -146,31 +151,31 @@ export const CHAPTERS: Chapter[] = [
             { at: 4350, emote: { who: 'd', kind: 'sneak' } },
             { at: 4350, emote: { who: 'c', kind: 'robbed' } },
             { at: 4350, emote: { who: 'others', kind: 'gasp', toward: 'd', except: ['c', 'd'] } },
-            { at: 7500, move: { kind: 'turn', who: 'c' } },
-            { at: 7800, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 7850, emote: { who: 'c', kind: 'cheer' } },
+            { at: 8300, move: { kind: 'turn', who: 'c' } },
+            { at: 8600, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 8650, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 10400,
+        ms: 13000,
     },
     {
         title: 'The end',
         captions: [
             { at: 0, text: 'When everyone has played, the first participant may make one last swap. Then the game ends.' },
-            { at: 6400, text: 'Whatever you are holding, you keep.' },
-            { at: 9000, text: 'Please do not become attached to your gift.' },
+            { at: 7200, text: 'Whatever you are holding, you keep.' },
+            { at: 10200, text: 'Please do not become attached to your gift. I never do.' },
         ],
         beats: [
-            { at: 6400, emote: { who: 'others', kind: 'cheer' } },
-            { at: 9200, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 7200, emote: { who: 'others', kind: 'cheer' } },
+            { at: 10400, emote: { who: 'b', kind: 'lookAround' } },
         ],
-        ms: 12000,
+        ms: 14800,
     },
     {
         title: 'Thank you',
         card: { kicker: 'End of orientation', title: 'Thank you for participating.', body: 'You may now begin.' },
-        captions: [],
+        captions: [{ at: 400, text: 'Thank you for participating. You may now begin. Please have fun. It is required.' }],
         beats: [],
-        ms: 4000,
+        ms: 7000,
     },
 ];
 
@@ -220,6 +225,29 @@ export function captionAt(ms: number): string | null {
     const local = ms - CHAPTER_STARTS[i];
     const shown = CHAPTERS[i].captions.filter(c => c.at <= local);
     return shown.length ? shown[shown.length - 1].text : null;
+}
+
+/** Every narrator line in the film: a stable key (its chapter and place), what it says, and its slot. */
+export type Line = { key: string; text: string; t: number; until: number };
+export const LINES: Line[] = CHAPTERS.flatMap((c, i) =>
+    c.captions.map((x, j) => ({
+        key: `${i}-${j}`,
+        text: x.text,
+        t: CHAPTER_STARTS[i] + x.at,
+        until: CHAPTER_STARTS[i] + (j + 1 < c.captions.length ? c.captions[j + 1].at : c.ms),
+    })),
+);
+
+/**
+ * The line the narrator should be saying at `ms`, and how far into it (ms), given each clip's length;
+ * null between lines. Resuming or jumping mid-line picks it up where the film is.
+ */
+export function lineAt(ms: number, clipMs: (key: string) => number | undefined): { line: Line; offset: number } | null {
+    for (const line of LINES) {
+        const len = clipMs(line.key);
+        if (len !== undefined && ms >= line.t && ms < line.t + len) return { line, offset: ms - line.t };
+    }
+    return null;
 }
 
 export function chapterAt(ms: number): number {

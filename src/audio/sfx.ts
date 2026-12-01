@@ -1,6 +1,7 @@
 /**
  * Tiny synthesized sound effects (Web Audio API). No audio files: every sound is built from
- * oscillators and filtered noise at play time, so there is nothing to download.
+ * oscillators and filtered noise at play time, so there is nothing to download. (The orientation
+ * film's narrator is the one exception: small voice clips, played through the same output below.)
  *
  * Browsers only allow audio after the user interacts with the page; until then sounds are
  * silently skipped. Muting is remembered per browser (localStorage).
@@ -67,8 +68,18 @@ function audio(): AudioContext | null {
     return ctx.state === 'running' ? ctx : null;
 }
 
+/**
+ * The shared output for longer sounds that manage themselves (the film's music and narrator): the
+ * running context and the master gain, so the global sound toggle silences them too. Null while
+ * sound is off or not allowed yet.
+ */
+export function output(): { ac: AudioContext; out: GainNode } | null {
+    const ac = audio();
+    return ac && master ? { ac, out: master } : null;
+}
+
 /** Each sound announces itself as it plays (window "sfx" event): tests listen, and captions could. */
-function played(name: string) {
+export function played(name: string) {
     try { window.dispatchEvent(new CustomEvent('sfx', { detail: name })); } catch { /* no window */ }
 }
 

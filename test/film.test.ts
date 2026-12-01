@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, START, captionAt, chapterAt, play, tableAt } from '../src/components/film/script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, lineAt, play, tableAt } from '../src/components/film/script';
+import narration from '../src/components/film/narration.json';
+import { BAR, LOOP_SECONDS, SCORE } from '../src/audio/filmScore';
 import { STEALS_PER_GIFT } from '../shared/protocol';
 
 describe('the orientation film', () => {
@@ -53,6 +55,46 @@ describe('the orientation film', () => {
         expect(chapterAt(0)).toBe(0);
         expect(chapterAt(CHAPTER_STARTS[2])).toBe(2);
         expect(chapterAt(FILM_MS - 1)).toBe(CHAPTERS.length - 1);
-        expect(captionAt(CHAPTER_STARTS[1])).toBe('Welcome, participant.');
+        expect(captionAt(CHAPTER_STARTS[1])).toMatch(/^Welcome, participant\./);
+    });
+});
+
+describe('the narrator', () => {
+    const clips: Record<string, { text: string; ms: number; file: string }> = narration.lines;
+
+    it('has a clip for every caption, saying what the caption says (re-run scripts/narration/render-narration.mjs if not)', () => {
+        for (const l of LINES) expect(clips[l.key]?.text, l.key).toBe(l.text);
+        expect(Object.keys(clips).sort()).toEqual(LINES.map(l => l.key).sort());
+    });
+
+    it('finishes every line before the next caption, with a breath to spare', () => {
+        for (const l of LINES) expect(clips[l.key].ms + 250, l.text).toBeLessThanOrEqual(l.until - l.t);
+    });
+
+    it('speaks on the title cards too, and keeps the first card short enough to get to the table', () => {
+        expect(LINES[0].t).toBe(CHAPTER_STARTS[0] + CHAPTERS[0].captions[0].at);
+        expect(LINES.at(-1)!.t).toBeGreaterThanOrEqual(CHAPTER_STARTS.at(-1)!);
+        expect(CHAPTERS[0].ms).toBeLessThanOrEqual(10_000);
+    });
+
+    it('picks the line being said at any moment, mid-line after a jump, and nothing between lines', () => {
+        const len = () => 2000;
+        const first = LINES[1];
+        expect(lineAt(first.t, len)).toEqual({ line: first, offset: 0 });
+        expect(lineAt(first.t + 1500, len)).toEqual({ line: first, offset: 1500 });
+        expect(lineAt(first.t + 2000, len)?.line.key).not.toBe(first.key);
+        expect(lineAt(0, len)).toBeNull(); // the title card's line starts a moment in
+        expect(lineAt(first.t, () => undefined)).toBeNull(); // a missing clip is just silence
+    });
+});
+
+describe('the film music', () => {
+    it('is an eight-bar loop whose tune stays inside each bar', () => {
+        expect(SCORE).toHaveLength(8);
+        expect(LOOP_SECONDS).toBeCloseTo(8 * BAR);
+        for (const bar of SCORE) {
+            for (const n of bar.tune) expect(n.at + n.len).toBeLessThanOrEqual(4);
+            expect(bar.chord.length).toBeGreaterThanOrEqual(3);
+        }
     });
 });

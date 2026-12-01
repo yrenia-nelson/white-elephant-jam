@@ -1,8 +1,16 @@
 import { test, expect } from '@playwright/test';
 
-// The orientation film on How to Play: the real table acting out a round, with captions.
+// The orientation film on How to Play: the real table acting out a round, narrated, with captions.
+
+/** Records the sounds the page plays (each announces itself as a window "sfx" event). */
+const listen = () => {
+    const w = window as unknown as { heard: string[] };
+    w.heard = [];
+    window.addEventListener('sfx', e => w.heard.push((e as CustomEvent<string>).detail));
+};
 
 test('the orientation film waits on its title card, plays, jumps to a section, and ends with what to do next', async ({ page }) => {
+    test.setTimeout(60_000);
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(String(e)));
     await page.goto('/how-to-play');
@@ -12,7 +20,8 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
 
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
-    await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 8000 });
+    await expect(film).toContainText('This film is mandatory.');
+    await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 15_000 });
     await expect(film).toContainText('Welcome, participant.');
 
     // Jump to the section on locked gifts: three steals later, the duck is locked.
@@ -23,7 +32,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:sneak\b.*c:robbed\b/);
 
     await page.getByRole('button', { name: 'Section 8: Thank you' }).click();
-    await expect(page.getByRole('button', { name: 'Watch again' }).first()).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('button', { name: 'Watch again' }).first()).toBeVisible({ timeout: 15_000 });
     await expect(film.getByRole('link', { name: 'Start a game' })).toHaveAttribute('href', '/');
     // Watch again: back to the start, playing.
     await page.getByTestId('film-play').click();
@@ -31,4 +40,54 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await expect(film).toHaveAttribute('data-chapter', '0');
     await expect(film).toContainText('Gift Exchange Participant Orientation');
     expect(errors).toEqual([]);
+});
+
+test('Play starts the lounge music and the narrator; pausing stops them, and a jump picks up the new line', async ({ page }) => {
+    await page.addInitScript(listen);
+    const clips: string[] = [];
+    page.on('request', r => r.url().includes('/film/voice/') && clips.push(r.url()));
+    await page.goto('/how-to-play');
+    const film = page.getByTestId('orientation-film');
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard.filter(h => h.startsWith('film-')));
+    // Nothing loads or plays before Play.
+    await page.waitForTimeout(500);
+    expect(await heard()).toEqual([]);
+    expect(clips).toEqual([]);
+
+    await page.getByTestId('film-play').click();
+    await expect.poll(heard, { timeout: 8000 }).toEqual(expect.arrayContaining(['film-music', 'film-voice:0-0']));
+    expect(clips.some(u => /\/film\/voice\/0-0-\w+\.mp3$/.test(u))).toBe(true);
+    // The film's own mute button is the site's sound toggle.
+    await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('film-play').click(); // pause
+    await expect(film).toHaveAttribute('data-playing', 'false');
+    const before = (await heard()).length;
+    await page.waitForTimeout(1500);
+    expect((await heard()).length).toBe(before);
+
+    // A jump while playing: the narrator says that section's first line.
+    await page.getByTestId('film-play').click();
+    await page.getByRole('button', { name: 'Section 4: Stealing' }).click();
+    await expect.poll(heard, { timeout: 8000 }).toContain('film-voice:4-0');
+});
+
+test('with sound off the film is silent: no music, no narrator, no voice downloads (captions still show)', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('white_elephant_muted', '1'));
+    await page.addInitScript(listen);
+    const clips: string[] = [];
+    page.on('request', r => r.url().includes('/film/voice/') && clips.push(r.url()));
+    await page.goto('/how-to-play');
+    const film = page.getByTestId('orientation-film');
+    await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('film-play').click();
+    await expect(film).toContainText('This film is mandatory.', { timeout: 5000 });
+    await page.waitForTimeout(2000);
+    expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([]);
+    expect(clips).toEqual([]);
+
+    // Turning sound on mid-film brings in the music and the line being said.
+    await film.getByTestId('sound-toggle').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard), { timeout: 8000 })
+        .toEqual(expect.arrayContaining(['film-music', 'film-voice:0-0']));
 });

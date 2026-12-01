@@ -5,6 +5,8 @@ import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
 import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
+import { SoundToggle } from '../../audio/SoundToggle';
+import { createFilmSound, type FilmSound } from './narration';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, tableAt } from './script';
 
 const FLOOR = -0.9;
@@ -15,8 +17,9 @@ const VIEWER = 'c';
 type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Array<{ id: string; x: number; y: number }> };
 
 /**
- * The orientation film: the real table and players acting out a whole game, with deadpan captions.
- * No sound (captions carry it). It starts paused on its title card; chapters can be picked.
+ * The orientation film: the real table and players acting out a whole game, narrated by a deadpan
+ * machine host over lounge music (captions show every line; the sound toggle silences it all).
+ * It starts paused on its title card; chapters can be picked.
  */
 export const OrientationFilm = () => {
     const boxRef = useRef<HTMLDivElement>(null);
@@ -53,6 +56,22 @@ export const OrientationFilm = () => {
             sceneRef.current = null;
         };
     }, [started]);
+
+    // The narrator and music follow the clock: they start with Play (a click, so the browser allows
+    // sound), stop on pause and pick up mid-line after a jump.
+    const soundRef = useRef<FilmSound | null>(null);
+    useEffect(() => {
+        if (!started) return;
+        soundRef.current ??= createFilmSound();
+        soundRef.current.sync(ms, playing);
+    }, [started, ms, playing]);
+    useEffect(() => () => soundRef.current?.dispose(), []);
+    // A hidden tab stops the picture (no frames), so stop the film rather than let the sound run on.
+    useEffect(() => {
+        const onHide = () => document.hidden && setPlaying(false);
+        document.addEventListener('visibilitychange', onHide);
+        return () => document.removeEventListener('visibilitychange', onHide);
+    }, []);
 
     useEffect(() => {
         const el = boxRef.current;
@@ -147,6 +166,7 @@ export const OrientationFilm = () => {
     const ended = ms >= FILM_MS;
     const seek = (i: number) => {
         setStarted(true);
+        soundRef.current?.cut();
         lastMs.current = CHAPTER_STARTS[i];
         setMs(CHAPTER_STARTS[i]);
     };
@@ -198,8 +218,8 @@ export const OrientationFilm = () => {
                         Section {chapter} · {CHAPTERS[chapter].title}
                     </div>
                 )}
-                {!card && caption && (
-                    <div className="absolute inset-x-3 bottom-3 flex justify-center pointer-events-none">
+                {caption && !ended && (
+                    <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
                         <p className="max-w-xl rounded-lg bg-[#1f1813]/85 px-3 py-2 text-center text-sm sm:text-base font-medium text-white" aria-live="polite">
                             {caption}
                         </p>
@@ -262,8 +282,9 @@ export const OrientationFilm = () => {
                         );
                     })}
                 </ol>
+                <SoundToggle />
             </div>
-            <figcaption className="sr-only">A short silent film with captions that shows how a round is played.</figcaption>
+            <figcaption className="sr-only">A short narrated film with captions that shows how a round is played.</figcaption>
         </figure>
     );
 };

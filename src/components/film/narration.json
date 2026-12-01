@@ -1,0 +1,115 @@
+{
+    "recipe": {
+        "engine": "kokoro-82m-v1.0-int8",
+        "voice": "af_heart",
+        "speed": 0.92,
+        "fx": "highpass=f=90,aecho=0.85:0.6:6|11:0.22|0.14,chorus=0.7:0.9:30:0.25:0.3:1.5,aeval='val(0)*(0.86+0.14*sin(2*PI*48*t))',lowpass=f=9500,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,loudnorm=I=-16:TP=-1.5:LRA=7,aresample=24000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.01"
+    },
+    "lines": {
+        "0-0": {
+            "text": "Hello. Welcome to Gift Exchange Participant Orientation. This film is mandatory. Enjoyment is optional.",
+            "ms": 7496,
+            "file": "0-0-de85b354.mp3"
+        },
+        "1-0": {
+            "text": "Welcome, participant. Your attendance has been noted.",
+            "ms": 3187,
+            "file": "1-0-2e65ae84.mp3"
+        },
+        "1-1": {
+            "text": "You have brought one wrapped gift. Thank you. It has been logged.",
+            "ms": 3418,
+            "file": "1-1-5a968f7e.mp3"
+        },
+        "1-2": {
+            "text": "It goes on the pile. Nobody knows what is inside. That is the point.",
+            "ms": 4242,
+            "file": "1-2-c3f5b432.mp3"
+        },
+        "2-0": {
+            "text": "Participants take turns, in a random order. I randomized it myself. You are welcome.",
+            "ms": 5513,
+            "file": "2-0-8622d7e6.mp3"
+        },
+        "2-1": {
+            "text": "It is now Participant A's turn. Everyone else, please look at Participant A.",
+            "ms": 4778,
+            "file": "2-1-975af476.mp3"
+        },
+        "3-0": {
+            "text": "On your turn, you may open a wrapped gift.",
+            "ms": 2313,
+            "file": "3-0-78f8d577.mp3"
+        },
+        "3-1": {
+            "text": "Congratulations. It is yours.",
+            "ms": 2117,
+            "file": "3-1-bf7f22f0.mp3"
+        },
+        "3-2": {
+            "text": "For now.",
+            "ms": 583,
+            "file": "3-2-67c003e2.mp3"
+        },
+        "4-0": {
+            "text": "Participant B may open a new gift. Or B may steal a gift that is already open.",
+            "ms": 5018,
+            "file": "4-0-90c342ef.mp3"
+        },
+        "4-1": {
+            "text": "This is allowed.",
+            "ms": 871,
+            "file": "4-1-bc30816d.mp3"
+        },
+        "4-2": {
+            "text": "This is, in fact, the game.",
+            "ms": 1483,
+            "file": "4-2-676e431b.mp3"
+        },
+        "5-0": {
+            "text": "If your gift is stolen, you play again right away.",
+            "ms": 2706,
+            "file": "5-0-4c78e129.mp3"
+        },
+        "5-1": {
+            "text": "You may not steal it straight back. Please do not try. I will be watching.",
+            "ms": 4104,
+            "file": "5-1-583386c3.mp3"
+        },
+        "5-2": {
+            "text": "Please do not take it personally. It is procedure.",
+            "ms": 2936,
+            "file": "5-2-cf7ba61b.mp3"
+        },
+        "6-0": {
+            "text": "Stealing continues. Some participants find this upsetting. That has been noted in your file.",
+            "ms": 5504,
+            "file": "6-0-5401e2ac.mp3"
+        },
+        "6-1": {
+            "text": "After three steals, a gift is locked. It stays where it is. Permanently.",
+            "ms": 4457,
+            "file": "6-1-f7a9698f.mp3"
+        },
+        "7-0": {
+            "text": "When everyone has played, the first participant may make one last swap. Then the game ends.",
+            "ms": 5194,
+            "file": "7-0-cd43c059.mp3"
+        },
+        "7-1": {
+            "text": "Whatever you are holding, you keep.",
+            "ms": 1653,
+            "file": "7-1-bf460797.mp3"
+        },
+        "7-2": {
+            "text": "Please do not become attached to your gift. I never do.",
+            "ms": 3108,
+            "file": "7-2-c660b273.mp3"
+        },
+        "8-0": {
+            "text": "Thank you for participating. You may now begin. Please have fun. It is required.",
+            "ms": 5190,
+            "file": "8-0-09e5fae8.mp3"
+        }
+    }
+}
