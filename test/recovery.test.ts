@@ -158,7 +158,7 @@ describe('drop-out recovery (server)', () => {
     const latest = (m: any[]) => [...m].reverse().find(x => x.type === 'STATE_UPDATE')?.state;
     /** Waits for a condition instead of a fixed time (fixed waits are flaky when the whole suite runs at once). */
     const until = async (check: () => unknown, timeoutMs = 3000) => {
-        for (const start = Date.now(); !check() && Date.now() - start < timeoutMs;) await wait(20);
+        for (const start = Date.now(); !(await check()) && Date.now() - start < timeoutMs;) await wait(20);
     };
     const open = async (stub: DurableObjectStub, name: string, playerToken?: string) => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
@@ -170,7 +170,7 @@ describe('drop-out recovery (server)', () => {
         ws.addEventListener('close', (e: any) => { closes.push(e.code); });
         ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
         await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'), 1500);
-        await wait(20);
+        if (msgs.some(m => m.type === 'JOINED')) await until(() => latest(msgs));
         const joined = msgs.find(m => m.type === 'JOINED');
         return { ws, msgs, closes, id: joined?.playerId as string, token: joined?.playerToken as string };
     };
@@ -243,7 +243,7 @@ describe('drop-out recovery (server)', () => {
     it('with nobody voting, the game opens a gift for the away player when time is up', async () => {
         const { stub, host, bob } = await startThree('recovery-vote-timeout');
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.vote);
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).vote.endsAt = Date.now() - 1;
         });
@@ -309,10 +309,14 @@ describe('drop-out recovery (server)', () => {
     it('coming back takes a player off auto-play', async () => {
         const { stub, host, cat } = await startThree('recovery-come-back');
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.players.find((p: any) => p.id === cat.id)?.autoPlay);
         cat.ws.close();
-        await wait(80);
+        await until(() => latest(host.msgs)?.connectedPlayerIds && !latest(host.msgs).connectedPlayerIds.includes(cat.id));
         const back = await open(stub, 'Cat', cat.token);
+        await until(() => {
+            const me = latest(back.msgs)?.players.find((p: any) => p.id === cat.id);
+            return me && me.autoPlay !== true;
+        });
         expect(back.id).toBe(cat.id);
         expect(latest(back.msgs).players.find((p: any) => p.id === cat.id).autoPlay).toBeUndefined();
     });
@@ -503,7 +507,7 @@ describe('drop-out recovery (server)', () => {
     it('the stuck-turn override can mark someone away but not take them off it', async () => {
         const { stub, host, bob, cat } = await startThree('recovery-override-off');
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
-        await wait(60);
+        await until(() => latest(host.msgs)?.players.find((p: any) => p.id === bob.id)?.autoPlay);
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).game.turnStartedAt = Date.now() - ANYONE_CAN_NUDGE_MS - 1000;
         });
@@ -517,9 +521,10 @@ describe('drop-out recovery (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('recovery-demo-undo'));
         const host = await open(stub, 'Host');
         host.ws.send(JSON.stringify({ type: 'START_DEMO' }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.demoMode);
+        const demoUpdates = host.msgs.filter(m => m.type === 'STATE_UPDATE').length;
         for (let i = 0; i < 3; i++) await runDurableObjectAlarm(stub);
-        await wait(60);
+        await until(() => host.msgs.filter(m => m.type === 'STATE_UPDATE').length > demoUpdates);
         const seen7 = host.msgs.length;
         host.ws.send(JSON.stringify({ type: 'STOP_DEMO' }));
         await until(() => host.msgs.length > seen7);
@@ -686,7 +691,7 @@ describe('drop-out recovery (server)', () => {
             const { stub, host, bob, cat } = await startThree('timer-away-empty');
             host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
             host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
-            await wait(80);
+            await until(() => latest(host.msgs)?.players.find((p: any) => p.id === bob.id)?.autoPlay && timerOf(host.msgs).current == null);
             expect(timerOf(host.msgs).current).toBeNull();
             const seen21 = host.msgs.length;
             host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: false }));
@@ -694,7 +699,7 @@ describe('drop-out recovery (server)', () => {
             expect(timerOf(host.msgs).current).not.toBeNull();
 
             for (const p of [host, bob, cat]) p.ws.close();
-            await wait(80);
+            await until(async () => await runInDurableObject(stub, async (instance: GameState) => (instance as any).sessions.size === 0));
             await runInDurableObject(stub, async (instance: GameState) => {
                 (instance as any).timer.deadline = Date.now() - 1;
             });
@@ -767,7 +772,8 @@ describe('drop-out recovery (server)', () => {
         const bob = await open(stub, 'Bob');
         host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Stanley cup', icon: '🥤' }));
         bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A thing', icon: '<script>' }));
-        await wait(80);
+        await until(() => latest(host.msgs)?.gifts.find((g: any) => g.description === 'Stanley cup')?.icon === '🥤'
+            && latest(bob.msgs)?.gifts.some((g: any) => g.description === 'A thing' && g.icon === undefined));
         expect(latest(host.msgs).gifts.find((g: any) => g.description === 'Stanley cup').icon).toBe('🥤'); // the giver sees it
         expect(latest(bob.msgs).gifts.every((g: any) => g.icon === undefined || g.description === 'A thing')).toBe(true); // others don't
         const bobGift = latest(bob.msgs).gifts.find((g: any) => g.description === 'A thing');
@@ -782,7 +788,8 @@ describe('drop-out recovery (server)', () => {
         const first = latest(host.msgs).activePlayerId === host.id ? host : bob;
         const target = latest(first.msgs).gifts.find((g: any) => !g.isUnwrapped && g.submittedById === null);
         first.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: target.id }));
-        await wait(80);
+        const viewer = first === host ? bob : host;
+        await until(() => latest(viewer.msgs)?.gifts.some((g: any) => g.isUnwrapped && g.icon));
         const opened = latest((first === host ? bob : host).msgs).gifts.find((g: any) => g.isUnwrapped);
         expect(opened.icon).toBe(first === host ? '😂' : '🥤'); // now everyone sees it
     });
@@ -792,10 +799,10 @@ describe('drop-out recovery (server)', () => {
         const host = await open(stub, 'Host');
         const oops = await open(stub, 'Sam');
         oops.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'socks' }));
-        await wait(60);
+        await until(() => latest(host.msgs)?.gifts.some((g: any) => g.description === 'socks'));
         oops.ws.send(JSON.stringify({ type: 'LEAVE_LOBBY' }));
         oops.ws.close();
-        await wait(80);
+        await until(() => latest(host.msgs)?.players.length === 1 && latest(host.msgs).gifts.length === 0);
         let s = latest(host.msgs);
         expect(s.players.map((p: any) => p.name)).toEqual(['Host']);
         expect(s.gifts).toHaveLength(0);
@@ -824,12 +831,14 @@ describe('drop-out recovery (server)', () => {
         await until(() => host.msgs.filter(m => m.type === 'ICON_SUGGESTION').length > before19);
         expect(host.msgs.filter(m => m.type === 'ICON_SUGGESTION').at(-1).icons).toEqual([]); // no Workers AI in tests
         // Paced like a person typing (a burst would hit the general flood limit first).
+        // Past 25 the server answers nothing, so don't wait on a reply that will never come.
         for (let i = 0; i < 30; i++) {
-            const seen29 = bob.msgs.length;
+            const n = bob.msgs.filter(m => m.type === 'ICON_SUGGESTION').length;
             bob.ws.send(JSON.stringify({ type: 'SUGGEST_ICON', description: `nonsense ${i}` }));
-            await until(() => bob.msgs.length > seen29);
+            if (n < 25) await until(() => bob.msgs.filter(m => m.type === 'ICON_SUGGESTION').length > n);
         }
-        await wait(200);
+        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cap probe' }));
+        await until(() => latest(bob.msgs)?.gifts?.some((g: any) => g.description === 'cap probe'));
         expect(bob.msgs.filter(m => m.type === 'ICON_SUGGESTION')).toHaveLength(25);
     });
 });

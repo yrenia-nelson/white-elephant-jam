@@ -30,15 +30,14 @@ describe('rejoin lines in the log', () => {
 
         // Bob reloads: gone and back within seconds.
         bob.ws.close();
-        await wait(100);
+        await until(() => { const ids = latest(host.msgs)?.connectedPlayerIds; return Array.isArray(ids) && !ids.includes(bob.id); });
         const again = await open(stub, '', bob.token);
         await until(() => latest(host.msgs)?.connectedPlayerIds?.includes(bob.id));
-        await wait(100);
         expect(rejoins(host.msgs)).toBe(0);
 
         // Bob is away for three minutes, then comes back.
         again.ws.close();
-        await wait(100);
+        await until(() => { const ids = latest(host.msgs)?.connectedPlayerIds; return Array.isArray(ids) && !ids.includes(bob.id); });
         await runInDurableObject(stub, async (instance: GameState) => {
             (instance as any).leftAt.set(bob.id, Date.now() - 3 * 60_000);
         });
