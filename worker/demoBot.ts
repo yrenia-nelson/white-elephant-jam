@@ -56,7 +56,105 @@ const wrappedName = (g: Gift) => {
     return shape === "bag" ? `the ${big}gift bag` : shape === "tube" ? `the ${big}tube` : shape === "flat" ? `the ${big}flat one` : shape === "lumpy" ? `the ${big}lumpy one` : `the ${big}box`;
 };
 
-const pick = <T,>(items: T[], random: () => number): T => items[Math.floor(random() * items.length) % items.length];
+const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length) % items.length];
+
+/**
+ * What a bot mutters, one list per beat. Short on purpose: they show in a little speech bubble.
+ * A gift name is already shortened; who is the other player's name.
+ */
+export const botLines = {
+    finalOwn: [
+        "Hmm. Do I keep this?",
+        "I do like mine…",
+        "Mine's fine. Is it, though?",
+        "It's grown on me. Still…",
+        "I could be happy. Could.",
+        "Should I risk it?",
+    ],
+    finalEye: (gift: string) => [
+        `But that ${gift}…`,
+        `Ooh, the ${gift}…`,
+        `That ${gift} is better.`,
+        `I want the ${gift}.`,
+    ],
+    finalSwap: (who: string) => [
+        `Sorry, ${who}. Swap!`,
+        `${who}, let's trade.`,
+        `Fair trade, ${who}.`,
+        `Swap time, ${who}.`,
+    ],
+    finalTempt: (gift: string) => [
+        `The ${gift} is tempting…`,
+        "Hmm, should I swap?",
+        `Nice ${gift}. Not enough.`,
+        "Close. Not close enough.",
+    ],
+    finalKeep: [
+        "Nah, I'm keeping mine.",
+        "I'll stick with this one.",
+        "Happy with mine!",
+        "Nope. This one's mine.",
+        "Keeping it. Obviously.",
+        "Mine's a keeper.",
+    ],
+    glanceOpen: (gift: string) => [
+        `Hmm, the ${gift}?`,
+        `${gift}… maybe?`,
+        `The ${gift} is cute.`,
+        `Not the ${gift}.`,
+    ],
+    glanceWrapped: (box: string) => [
+        "Or a mystery gift?",
+        `What's in ${box}…`,
+        "Maybe something wrapped?",
+        `Could be anything in ${box}.`,
+    ],
+    eyeSteal: (gift: string) => [
+        `Ooh, that ${gift}…`,
+        `I really want the ${gift}.`,
+        `That ${gift} though…`,
+        "Should I…?",
+        `The ${gift}. Yes.`,
+        `Can't stop looking at the ${gift}.`,
+        `That ${gift} is coming with me.`,
+        "Okay. I know what I want.",
+    ],
+    stealSorry: (who: string) => [
+        `Sorry, ${who}!`,
+        `Mine now, ${who}.`,
+        `Don't hate me, ${who}…`,
+        `Thanks, ${who}!`,
+        `${who}, I'll take that.`,
+        `No hard feelings, ${who}.`,
+    ],
+    consider: (gift: string, who: string) => [
+        `Hmm, the ${gift}…`,
+        `Tempting, ${who}…`,
+        "Steal? Hmm…",
+        `The ${gift} can wait.`,
+        `Not today, ${who}.`,
+        "I'll be good. For now.",
+    ],
+    whichWrapped: [
+        "Which one, which one…",
+        "Eeny, meeny…",
+        "So many boxes…",
+        "Decisions, decisions…",
+    ],
+    takeWrapped: (box: string) => {
+        const Box = `${box.charAt(0).toUpperCase()}${box.slice(1)}`;
+        return [
+            "Nah. Mystery gift!",
+            `I'll take ${box}.`,
+            `${Box} is calling me.`,
+            "Feeling lucky.",
+            "This one. I can feel it.",
+            `Let's open ${box}.`,
+            "No peeking. Just ripping.",
+            "My kind of mystery.",
+        ];
+    },
+};
 
 export function planBotTurn(turn: BotTurn): BotDecision {
     const random = turn.random ?? Math.random;
@@ -71,16 +169,16 @@ export function planBotTurn(turn: BotTurn): BotDecision {
         if (want) {
             return {
                 kind: "steal", giftId: best.id, ponder: [
-                    { giftId: mine.id, line: pick(["Hmm. Do I keep this?", "I do like mine…", "Mine's fine. Is it, though?"], random) },
-                    { giftId: best.id, line: pick([`But that ${shortName(best.description)}…`, `Ooh, the ${shortName(best.description)}…`], random) },
-                    { giftId: best.id, line: pick([`Sorry, ${owner(best)}. Swap!`, `${owner(best)}, let's trade.`], random) },
+                    { giftId: mine.id, line: pick(botLines.finalOwn, random) },
+                    { giftId: best.id, line: pick(botLines.finalEye(shortName(best.description)), random) },
+                    { giftId: best.id, line: pick(botLines.finalSwap(owner(best)), random) },
                 ],
             };
         }
         return {
             kind: "keep", ponder: [
-                ...(best ? [{ giftId: best.id, line: pick([`The ${shortName(best.description)} is tempting…`, "Hmm, should I swap?"], random) }] : []),
-                { giftId: mine?.id ?? null, line: pick(["Nah, I'm keeping mine.", "I'll stick with this one.", "Happy with mine!"], random) },
+                ...(best ? [{ giftId: best.id, line: pick(botLines.finalTempt(shortName(best.description)), random) }] : []),
+                { giftId: mine?.id ?? null, line: pick(botLines.finalKeep, random) },
             ],
         };
     }
@@ -97,10 +195,12 @@ export function planBotTurn(turn: BotTurn): BotDecision {
             kind: "steal", giftId: best.id, ponder: [
                 ...(glance && random() < 0.7 ? [{
                     giftId: glance.id,
-                    line: glance.isUnwrapped ? pick([`Hmm, the ${shortName(glance.description)}?`, `${shortName(glance.description)}… maybe?`], random) : pick(["Or a mystery gift?", `What's in ${wrappedName(glance)}…`], random),
+                    line: glance.isUnwrapped
+                        ? pick(botLines.glanceOpen(shortName(glance.description)), random)
+                        : pick(botLines.glanceWrapped(wrappedName(glance)), random),
                 }] : []),
-                { giftId: best.id, line: pick([`Ooh, that ${shortName(best.description)}…`, `I really want the ${shortName(best.description)}.`, `That ${shortName(best.description)} though…`, "Should I…?"], random) },
-                { giftId: best.id, line: pick([`Sorry, ${owner(best)}!`, `Mine now, ${owner(best)}.`, `Don't hate me, ${owner(best)}…`], random) },
+                { giftId: best.id, line: pick(botLines.eyeSteal(shortName(best.description)), random) },
+                { giftId: best.id, line: pick(botLines.stealSorry(owner(best)), random) },
             ],
         };
     }
@@ -108,9 +208,9 @@ export function planBotTurn(turn: BotTurn): BotDecision {
     const choice = pick(wrapped, random);
     return {
         kind: "unwrap", giftId: choice.id, ponder: [
-            ...(best && random() < 0.8 ? [{ giftId: best.id, line: pick([`Hmm, the ${shortName(best.description)}…`, `Tempting, ${owner(best)}…`, "Steal? Hmm…"], random) }] : []),
-            ...(!best && wrapped.length > 1 ? [{ giftId: pick(wrapped, random).id, line: pick(["Which one, which one…", "Eeny, meeny…"], random) }] : []),
-            { giftId: choice.id, line: pick(["Nah. Mystery gift!", `I'll take ${wrappedName(choice)}.`, `${wrappedName(choice)[0].toUpperCase()}${wrappedName(choice).slice(1)} is calling me.`, "Feeling lucky."], random) },
+            ...(best && random() < 0.8 ? [{ giftId: best.id, line: pick(botLines.consider(shortName(best.description), owner(best)), random) }] : []),
+            ...(!best && wrapped.length > 1 ? [{ giftId: pick(wrapped, random).id, line: pick(botLines.whichWrapped, random) }] : []),
+            { giftId: choice.id, line: pick(botLines.takeWrapped(wrappedName(choice)), random) },
         ],
     };
 }
