@@ -12,8 +12,12 @@ export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
-import type { GiftPose, PresenceKind } from '../../shared/protocol';
+import type { BotAct, GiftPose, PresenceKind } from '../../shared/protocol';
+const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
+/** A demo bot's thought on its turn (see BOT_THINKING): what it looks at and says, and what comes next. */
+export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; act?: BotAct };
 import { requestAppUpdate } from '../appUpdate';
+import { openTestSocket } from './testNet';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
@@ -63,7 +67,7 @@ interface GameContextType {
     /** The latest shake of each gift, by anyone (for the wobble). */
     shakes: Record<string, { at: number; mine: boolean }>;
     restPoses: GiftPose[];
-    botThought: { playerId: string; giftId: string | null; line: string; key: number } | null;
+    botThought: BotThought | null;
     /** What I felt when I last shook a gift. */
     shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
@@ -175,7 +179,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
     const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
     // A demo bot thinking out loud on its turn (shown for a moment).
-    const [botThought, setBotThought] = useState<{ playerId: string; giftId: string | null; line: string; key: number } | null>(null);
+    const [botThought, setBotThought] = useState<BotThought | null>(null);
     // Where wrapped gifts came to rest on the table (sent when joining).
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null>(null);
@@ -342,7 +346,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const wsUrl = resolveWsUrl(normalizedGameId);
         let ws: WebSocket;
         try {
-            ws = new WebSocket(wsUrl);
+            // Dev builds only (e2e/lag.spec.ts): lag and dropped connections, when a test asks for them.
+            ws = import.meta.env.DEV && window.__wejNet ? openTestSocket(wsUrl) : new WebSocket(wsUrl);
         } catch {
             setIsConnecting(false);
             setConnectionError("Could not start a connection. Try refreshing the page.");
@@ -400,7 +405,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                 } else if (data.type === "BOT_THINKING" && typeof data.playerId === "string") {
                     const key = Date.now();
-                    setBotThought({ playerId: data.playerId, giftId: typeof data.giftId === "string" ? data.giftId : null, line: String(data.line ?? ""), key });
+                    setBotThought({
+                        playerId: data.playerId, giftId: typeof data.giftId === "string" ? data.giftId : null, line: String(data.line ?? ""), key,
+                        ...(typeof data.nextMs === "number" && Number.isFinite(data.nextMs) ? { nextMs: Math.max(0, Math.min(10_000, data.nextMs)) } : {}),
+                        ...(data.shake === true ? { shake: true } : {}),
+                        ...(BOT_ACTS.includes(data.act) ? { act: data.act as BotAct } : {}),
+                    });
                     window.setTimeout(() => setBotThought(t => (t?.key === key ? null : t)), 2600);
                 } else if (data.type === "POSES" && Array.isArray(data.poses)) {
                     setRestPoses(data.poses as GiftPose[]);

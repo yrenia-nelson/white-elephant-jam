@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeGiftDescription, sanitizePlayerName } from '../../shared/text';
-import type { DetailsField, GameState } from '../../shared/protocol';
+import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, stealsPerGiftOf, type DetailsField, type GameState } from '../../shared/protocol';
 import { useServerClock } from './useServerClock';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
@@ -9,6 +9,35 @@ import type { GameAction } from '../context/GameContext';
 
 const SYNC_DELAY_MS = 300;
 const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over" };
+const stealsWord = (n: number) => `${n} steal${n === 1 ? "" : "s"}`;
+
+/**
+ * Hosts pick how many steals a gift can take before it locks (lobby only: the server refuses it later).
+ * Everyone else sees the number in "How it works" (and here, when it isn't the usual one).
+ */
+const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (action: GameAction) => void }) => {
+    const value = stealsPerGiftOf(gameState);
+    const locked = gameState.status !== "LOBBY";
+    return (
+        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-gray-600">
+            Gifts lock after
+            <select
+                data-testid="steals-per-gift"
+                className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
+                value={value}
+                disabled={disabled || locked}
+                onChange={e => sendAction({ type: "SET_STEALS_PER_GIFT", steals: Number(e.target.value) })}
+            >
+                {STEALS_PER_GIFT_OPTIONS.map(n => (
+                    <option key={n} value={n}>{stealsWord(n)}{n === STEALS_PER_GIFT ? " (usual)" : ""}</option>
+                ))}
+            </select>
+            <span className="basis-full font-normal text-gray-500">
+                {locked ? "Set before the game started." : "Fewer steals: a quicker game. More: more chaos. You can change this until the game starts."}
+            </span>
+        </label>
+    );
+};
 
 /**
  * The real-world side of the exchange: budget and how gifts get handed over. Hosts edit it live:
@@ -35,10 +64,13 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     }, []);
 
     if (!canManage) {
-        if (!saved.budget && !saved.notes) return null;
+        const steals = stealsPerGiftOf(gameState);
+        const unusualSteals = steals !== STEALS_PER_GIFT;
+        if (!saved.budget && !saved.notes && !unusualSteals) return null;
         return (
             <div className="section-flat space-y-2" data-testid="gift-details">
                 <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
+                {unusualSteals && <p className="text-sm text-gray-700" data-testid="details-steals"><span className="font-bold">Steals:</span> gifts lock after {stealsWord(steals)}.</p>}
                 {saved.budget && <p className="text-sm text-gray-700"><span className="font-bold">Budget:</span> {saved.budget}</p>}
                 {saved.notes && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-bold">Handing gifts over:</span> {saved.notes}</p>}
             </div>
@@ -122,6 +154,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
                     data-testid="details-notes"
                 />
             </label>
+            <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
         </div>
     );
 };

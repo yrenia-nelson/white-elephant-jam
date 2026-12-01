@@ -88,12 +88,14 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, onDone, contained = false, speed = 1, sound = true, startAtMs = 0 }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0 }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
     /** Steals the gift has left after this one (0: this steal locked it). */
     stealsLeft: number;
+    /** The game's steal limit (the ring's arcs). */
+    stealsPerGift?: number;
     onDone: () => void;
     contained?: boolean;
     speed?: number;
@@ -196,7 +198,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, onDone, contained
                         <div className="relative w-28 h-28 sm:w-32 sm:h-32">
                             <motion.div className="absolute -inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
                                 {/* Gold arcs for the steals left (the plain ring's dark ones vanish on the dark backdrop). */}
-                                <StealRing left={ringLeft} selected next={false} />
+                                <StealRing left={ringLeft} total={stealsPerGift} selected next={false} />
                             </motion.div>
                             <span className="absolute inset-2 flex items-center justify-center rounded-full bg-white shadow-xl overflow-hidden text-6xl leading-none select-none" aria-hidden>
                                 {gift.photo

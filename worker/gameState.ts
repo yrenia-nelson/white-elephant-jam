@@ -96,6 +96,10 @@ type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGi
 const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
 /** Between a bot's thoughts, and from its last thought to its move. */
 const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
+/** How often a bot looking at a wrapped gift (not the one it opens) picks it up and shakes it. */
+const BOT_SHAKE_CHANCE = 0.6;
+/** A shake's extra time, on top of the thought's (screens fit the reach and the shake in it). */
+const BOT_SHAKE_MS = 1000;
 const MIN_ALARM_DELAY_MS = 1000;
 // Per-socket action rate limit (token bucket) and max message size.
 const RATE_LIMIT_BURST = 20;
@@ -1254,6 +1258,7 @@ export class GameState extends DurableObject<Env> {
                     wrapped: final ? [] : this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId),
                     final,
                     nameOf: id => this.game.players.get(id ?? "")?.name ?? "someone",
+                    stealsPerGift: this.game.stealsPerGift,
                 });
                 this.botPlan = { turnKey, decision, next: 0, at: 0 };
             }
@@ -1268,7 +1273,18 @@ export class GameState extends DurableObject<Env> {
                 plan.next++;
                 const [lo, hi] = DEMO_THOUGHT_MS;
                 plan.at = this.now() + lo + Math.random() * (hi - lo);
-                const msg = JSON.stringify({ type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line } satisfies ServerMessage);
+                const last = plan.next === plan.decision.ponder.length;
+                // A wrapped gift it's only looking at (not its pick) sometimes gets picked up and shaken,
+                // which takes a moment longer.
+                const wrappedGift = this.game.gifts.some(g => g.id === thought.giftId && !g.isUnwrapped && !g.ownerId);
+                const shake = wrappedGift && !last && Math.random() < BOT_SHAKE_CHANCE;
+                if (shake) plan.at += BOT_SHAKE_MS;
+                const msg = JSON.stringify({
+                    type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line,
+                    nextMs: Math.round(plan.at - this.now()),
+                    ...(shake ? { shake: true as const } : {}),
+                    ...(last ? { act: plan.decision.kind } : {}),
+                } satisfies ServerMessage);
                 this.sendToWatchers(msg);
                 for (const session of this.sessions.values()) {
                     try { session.ws.send(msg); } catch { /* closing: it'll catch up */ }
@@ -1340,6 +1356,7 @@ export class GameState extends DurableObject<Env> {
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
+                "SET_STEALS_PER_GIFT",
                 "SET_DELIVERY",
                 "MARK_SENT",
                 "TIMER_ADD",
@@ -1741,8 +1758,12 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.players.size >= MAX_PLAYERS) throw new Error(`This game is full (${MAX_PLAYERS} players), so you cannot add a player.`);
                         const seatId = crypto.randomUUID();
                         const late = this.game.status !== "LOBBY";
-                        if (late) this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
-                        else this.game.addPlayer(seatId, seatName);
+                        if (late) {
+                            this.game.addLatePlayer(seatId, seatName, typeof action.gift === "string" ? action.gift : "", action.icon, action.wrap);
+                            // An undo puts back the gifts and turn order from before the last move, so
+                            // after a late arrival it would take away their gift and their turn.
+                            this.undo = null;
+                        } else this.game.addPlayer(seatId, seatName);
                         const token = this.generatePlayerToken();
                         this.playerTokens.set(seatId, token);
                         this.reservedSeatIds.add(seatId);
@@ -1809,6 +1830,14 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("TIMER_CHANGED", limitMs
                             ? `${actorName} set turns to ${limitMs / 60_000} minute${limitMs === 60_000 ? "" : "s"}.`
                             : `${actorName} turned the turn timer off.`, playerId);
+                    }
+                    break;
+                case "SET_STEALS_PER_GIFT":
+                    if (playerId) {
+                        if (!this.game.setStealsPerGift(action.steals, playerId)) return;
+                        const n = this.game.stealsPerGift;
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("GIFT_UPDATED", `${actorName} set gifts to lock after ${n} steal${n === 1 ? "" : "s"}.`, playerId);
                     }
                     break;
                 case "SET_DELIVERY":

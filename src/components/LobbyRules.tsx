@@ -8,14 +8,14 @@ const CLOSED_KEY = 'white_elephant_lobby_rules_closed';
 const OLD_HIDDEN_KEY = 'white_elephant_lobby_rules_hidden';
 
 /** The rules, short, while everyone waits in the lobby. It folds away, and opens again with one click. */
-const SHORT_RULES: Array<[string, string]> = [
+const shortRules = (stealsPerGift: number): Array<[string, string]> => [
     ["Take turns", "Open a wrapped gift, or steal one that's already open."],
     ["Robbed?", "You go again right away. You can't take that gift straight back."],
-    ["Locked", `After ${STEALS_PER_GIFT} steals, a gift stays where it is.`],
+    ["Locked", stealsPerGift === 1 ? "After 1 steal, a gift stays where it is." : `After ${stealsPerGift} steals, a gift stays where it is.`],
     ["Last word", "At the end, the first player can swap once, or keep their gift."],
 ];
 
-export const LobbyRules = () => {
+export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT }: { stealsPerGift?: number }) => {
     const [open, setOpen] = useState(() => {
         try { return localStorage.getItem(CLOSED_KEY) !== '1' && localStorage.getItem(OLD_HIDDEN_KEY) !== '1'; } catch { return true; }
     });
@@ -37,7 +37,7 @@ export const LobbyRules = () => {
             </summary>
             <div className="px-4 pb-4">
                 <ol className="space-y-1.5 text-sm text-gray-700">
-                    {SHORT_RULES.map(([title, body], i) => (
+                    {shortRules(stealsPerGift).map(([title, body], i) => (
                         <li key={title} className="flex gap-2">
                             <span className="w-5 h-5 shrink-0 mt-px rounded-full bg-festive-red text-white text-[11px] font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
                             <p><span className="font-bold text-gray-900">{title}</span> {body}</p>

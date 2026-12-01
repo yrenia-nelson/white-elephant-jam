@@ -1,9 +1,10 @@
 import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Hand, Lock, MousePointer2 } from 'lucide-react';
-import { type GameState, type Gift } from '../../shared/protocol';
+import { ChevronDown, Hand, Lock, MousePointer2 } from 'lucide-react';
+import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
+import { stealsLeftLine } from './stealBeats';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
@@ -13,6 +14,7 @@ import { SIZE_K, layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
+import { useBotCursor } from './table3d/useBotCursor';
 import * as sfx from '../audio/sfx';
 
 export type StealCheck = { can: boolean; why: string };
@@ -34,6 +36,7 @@ type Props = {
 };
 
 const FLOOR = -0.9;
+const TABLE_TOP = 0;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 type Overlay = {
@@ -237,7 +240,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
     }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
     // ?faces=0 shows the players without eyes; and in development, window.__emote(kind, playerId?)
-    // acts one out on demand (yours by default), to try them without playing a whole game.
+    // acts one out on demand (yours by default), to try them without playing a whole game, and
+    // window.__lookOf(playerId) says where someone's looking.
     useEffect(() => {
         const scene = sceneRef.current;
         if (!ready || !scene) return;
@@ -246,9 +250,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         // `who` and `toward`: a player id, or a seat number (0 is you, then around the table).
         const seatIds = layout.seats.map(s => s.playerId);
         const id = (x?: string | number) => (typeof x === 'number' ? seatIds[x] : x);
-        const w = window as unknown as { __emote?: (kind: string, who?: string | number, toward?: string | number) => void };
+        const w = window as unknown as { __emote?: (kind: string, who?: string | number, toward?: string | number) => void; __lookOf?: (who: string | number) => unknown };
         w.__emote = (kind, who, toward) => scene.emote(id(who) ?? playerId ?? '', kind as EmoteKind, id(toward));
-        return () => { delete w.__emote; };
+        // How someone's head is turned and leaning to look at a gift right now (tests read it).
+        w.__lookOf = who => scene.lookOf(id(who) ?? '');
+        return () => { delete w.__emote; delete w.__lookOf; };
     }, [ready, playerId, layout]);
 
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
@@ -310,6 +316,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         lookCloser.current = false;
     }, [ready, selectedId]);
 
+    // A tap: a ring where it landed.
+    const ripple = useCallback((playerId: string, p: [number, number, number]) => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        const at = scene.project(...p);
+        const key = Date.now() + Math.random();
+        setRipples(r => [...r.slice(-6), { key, playerId, x: at.x, y: at.y }]);
+        window.setTimeout(() => setRipples(r => r.filter(x => x.key !== key)), 900);
+    }, []);
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
         if (!scene || msg.playerId === playerId) return;
@@ -320,28 +335,63 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
         } else if (msg.p) {
             cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: Date.now() });
-            if (msg.kind === 'tap') {
-                const at = scene.project(...msg.p);
-                const key = Date.now() + Math.random();
-                setRipples(r => [...r.slice(-6), { key, playerId: msg.playerId, x: at.x, y: at.y }]);
-                window.setTimeout(() => setRipples(r => r.filter(x => x.key !== key)), 900);
-            }
+            if (msg.kind === 'tap') ripple(msg.playerId, msg.p);
         }
         projectCursors();
-    }), [onPresence, playerId, projectCursors]);
-    // A demo bot eyeing a gift: its pointer goes there (like a person's would), next to its thought.
-    useEffect(() => {
-        if (!botThought?.giftId) return;
-        const p = sceneRef.current?.worldOf(botThought.giftId);
-        if (!p) return;
-        cursorWorld.current.set(botThought.playerId, { p, pointer: 'mouse', holding: false, at: Date.now() });
-        projectCursors();
-    }, [botThought, projectCursors]);
+    }), [onPresence, playerId, projectCursors, ripple]);
+    // A demo bot's pointer moves like a person's: it reaches for the gifts it thinks about, shakes
+    // some, and taps to make its move (planned on this screen; see table3d/botCursor.ts).
+    const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
+    const inPlay = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
+    useBotCursor({
+        sceneRef, ready, botThought,
+        activeBotId: inPlay && activePlayer?.isBot && activePlayer.id !== playerId ? activePlayer.id : null,
+        homeOf: id => {
+            const spot = latest.current.layout.spots.get(id);
+            return spot ? [spot.x, TABLE_TOP + 0.05, spot.z] : null;
+        },
+        show: (id, at) => {
+            if (at) cursorWorld.current.set(id, { p: at.p, pointer: 'mouse', holding: at.holding, at: Date.now() });
+            else cursorWorld.current.delete(id);
+            projectCursors();
+        },
+        tap: ripple,
+    });
     // Idle cursors fade away.
     useEffect(() => {
         const t = window.setInterval(() => { if (cursorWorld.current.size) projectCursors(); }, 1000);
         return () => window.clearInterval(t);
     }, [projectCursors]);
+
+    // Over the gift you brought, while it's still wrapped: a tag only you see (the server tells no one
+    // else who brought what). Gifts tumble and get shaken without the camera moving, so it follows its
+    // gift every frame while it's up, straight on the element rather than through a re-render.
+    const myGiftId = playerId ? wrapped.find(g => g.submittedById === playerId)?.id ?? null : null;
+    const mineRef = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        if (!ready || noGl || !myGiftId) return;
+        let raf = 0;
+        let last = '';
+        const follow = () => {
+            raf = requestAnimationFrame(follow);
+            const el = mineRef.current;
+            const at = sceneRef.current?.screenOf(myGiftId);
+            const box = boxRef.current;
+            if (!el || !box) return;
+            const shown = !!at && at.bowX > 0 && at.bowX < box.clientWidth && at.bowY > 0 && at.bowY < box.clientHeight;
+            const next = shown ? `${Math.round(at!.bowX)},${Math.round(at!.bowY - 4)}` : '';
+            if (next === last) return;
+            last = next;
+            el.style.visibility = shown ? 'visible' : 'hidden';
+            if (shown) {
+                el.style.left = `${Math.round(at!.bowX)}px`;
+                el.style.top = `${Math.round(at!.bowY - 4)}px`;
+            }
+            el.dataset.screen = next;
+        };
+        follow();
+        return () => cancelAnimationFrame(raf);
+    }, [ready, noGl, myGiftId]);
 
     // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
     const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
@@ -594,7 +644,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
-                            <StealRing left={g.stealsLeft} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
+                            <StealRing left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
                             {locked && <Lock className={`absolute rounded-full bg-red-700 text-white ${layout.dense ? "-top-1 -right-1 w-3 h-3 p-0.5" : "-top-1.5 -right-1.5 w-4 h-4 p-0.5"}`} aria-hidden />}
                         </motion.button>
                     );
@@ -609,6 +659,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <div
                             key={c.playerId}
                             data-testid="remote-cursor"
+                            data-player-id={c.playerId}
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             className="absolute z-40 pointer-events-none transition-[left,top] duration-100 ease-linear"
@@ -631,6 +682,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <motion.span
                             key={r.key}
                             aria-hidden
+                            data-testid="tap-ripple"
+                            data-player-id={r.playerId}
                             initial={{ scale: 0.2, opacity: 0.9 }}
                             animate={{ scale: 1.6, opacity: 0 }}
                             transition={{ duration: 0.8, ease: "easeOut" }}
@@ -639,6 +692,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         />
                     ))}
                 </AnimatePresence>
+
+                {/* The gift you brought, marked for you alone (as in the how-to film). */}
+                {ready && !noGl && myGiftId && (
+                    <span
+                        ref={mineRef}
+                        data-testid="table-mine"
+                        data-gift-id={myGiftId}
+                        aria-hidden
+                        className="absolute z-10 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
+                        style={{ visibility: 'hidden' }}
+                    >
+                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold shadow">You brought this</span>
+                        <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
+                    </span>
+                )}
 
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
                 {wrapped.length > 0 && (
@@ -748,7 +816,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                         {gift.link && <> <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
                     </p>
                     <p className="text-xs text-gray-500">
-                        {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}
+                        {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {stealsLeftLine(gift.stealsLeft).toLowerCase()}
                     </p>
                 </div>
             </div>

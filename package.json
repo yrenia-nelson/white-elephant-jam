@@ -9,6 +9,8 @@
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
     "deploy:www": "wrangler deploy --config wrangler.www.jsonc",
+    "deploy:staging": "node scripts/deploy-staging.mjs",
+    "smoke:staging": "playwright test --config smoke/playwright.config.ts",
     "deploy:dry-run": "npm run build && wrangler deploy --dry-run",
     "typecheck": "tsc -b",
     "lint": "eslint .",
@@ -28,6 +30,7 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/vite-plugin": "^1.70.1",
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@eslint/js": "^9.39.1",
@@ -42,6 +45,7 @@
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
+    "fast-check": "^4.11.0",
     "globals": "^16.5.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.17",

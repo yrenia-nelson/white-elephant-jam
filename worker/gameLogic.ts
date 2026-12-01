@@ -1,5 +1,5 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
-import { STEALS_PER_GIFT } from "../shared/protocol";
+import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
@@ -47,6 +47,8 @@ export class GameLogic {
      * no seat at the table and take no turn. Co-hosts and everyone else always play.
      */
     hostPlays = true;
+    /** How many steals a gift can take before it locks. A host can change it in the lobby only. */
+    stealsPerGift: number = STEALS_PER_GIFT;
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -109,7 +111,7 @@ export class GameLogic {
             submittedById: submittedById ?? null,
             ownerId: null,
             isUnwrapped: false,
-            stealsLeft: STEALS_PER_GIFT
+            stealsLeft: this.stealsPerGift
         };
         const safeIcon = sanitizeGiftIcon(icon);
         if (safeIcon) gift.icon = safeIcon;
@@ -253,6 +255,21 @@ export class GameLogic {
         this.recordEvent("STAND_IN_HOST", `The host is away, so ${name} is standing in as host.`, playerId);
     }
 
+    /**
+     * A host picks how many steals a gift can take before it locks: one of STEALS_PER_GIFT_OPTIONS,
+     * in the lobby only. Gifts already in the pile take the new number. Returns whether it changed.
+     */
+    setStealsPerGift(raw: unknown, requesterId: string): boolean {
+        if (!this.canManage(requesterId)) throw new Error("Only a host or co-host can change how many steals a gift can take.");
+        if (this.status !== "LOBBY") throw new Error("The number of steals per gift can't change once the game has started.");
+        const n = sanitizeStealsPerGift(raw);
+        if (n === null) throw new Error(`Pick from ${STEALS_PER_GIFT_OPTIONS[0]} to ${STEALS_PER_GIFT_OPTIONS.at(-1)} steals per gift.`);
+        if (n === this.stealsPerGift) return false;
+        this.stealsPerGift = n;
+        for (const gift of this.gifts) gift.stealsLeft = n;
+        return true;
+    }
+
     /** `waitingOn`: names of players who haven't said they're ready yet (only Force Start skips them). */
     startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[] } = {}) {
         if (this.status !== "LOBBY") return;
@@ -294,6 +311,8 @@ export class GameLogic {
 
         this.status = "PLAYING";
         this.turnOrder = turnOrder;
+        // Every gift starts play with the game's full count of steals (nothing can have used one yet).
+        for (const gift of this.gifts) gift.stealsLeft = this.stealsPerGift;
         // Shuffle the pile so a gift's position doesn't reveal who added it.
         this.gifts = shuffled(this.gifts);
 
@@ -473,7 +492,7 @@ export class GameLogic {
         if (!safeGift) throw new Error("A late arrival must bring a gift. Type the gift that they brought.");
         this.addPlayer(id, name);
         const safeIcon = sanitizeGiftIcon(icon);
-        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, ...(safeIcon ? { icon: safeIcon } : {}), wrap: sanitizeWrap(wrap) ?? guessWrap(safeGift).wrap });
+        this.gifts.push({ id: this.generateId(), description: safeGift, submittedById: id, ownerId: null, isUnwrapped: false, stealsLeft: this.stealsPerGift, ...(safeIcon ? { icon: safeIcon } : {}), wrap: sanitizeWrap(wrap) ?? guessWrap(safeGift).wrap });
         this.turnOrder.push(id);
     }
 
@@ -703,6 +722,7 @@ export class GameLogic {
             coAdminIds: Array.from(this.coAdminIds),
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
+            stealsPerGift: this.stealsPerGift,
             ...(revealAll ? {
                 endStats: {
                     steals: { ...this.tally.steals },
@@ -733,6 +753,7 @@ export class GameLogic {
             tally: this.tally,
             startedAt: this.startedAt,
             ...(this.hostPlays ? {} : { hostPlays: false }),
+            stealsPerGift: this.stealsPerGift,
         };
     }
 
@@ -782,6 +803,8 @@ export class GameLogic {
         this.startedAt = typeof source.startedAt === "number" ? source.startedAt : null;
         // Older games never had a host who only hosts.
         this.hostPlays = source.hostPlays !== false;
+        // Games saved before hosts could pick it lock gifts after the default number of steals.
+        this.stealsPerGift = sanitizeStealsPerGift(source.stealsPerGift) ?? STEALS_PER_GIFT;
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
             ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }
