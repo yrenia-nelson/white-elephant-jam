@@ -46,8 +46,9 @@ describe('demo bots', () => {
         const favourite = [...opened].sort((a, b) => appeal('bot', b) - appeal('bot', a))[0];
         for (let seed = 1; seed <= 400; seed++) {
             const d = planBotTurn({ botId: 'bot', gifts, stealable: opened, wrapped, final: false, nameOf, random: seeded(seed) });
-            expect(d.ponder.length).toBeGreaterThanOrEqual(1);
-            expect(d.ponder.length).toBeLessThanOrEqual(3);
+            // Picky: it looks over a few gifts before deciding.
+            expect(d.ponder.length).toBeGreaterThanOrEqual(3);
+            expect(d.ponder.length).toBeLessThanOrEqual(6);
             for (const t of d.ponder) {
                 expect(t.line).toMatch(/^[^\s].*\S$/);
                 expect(t.line).not.toMatch(/undefined|null/);
@@ -116,7 +117,7 @@ describe('bot lines', () => {
     ];
 
     it('has about twice as many short lines for each beat', () => {
-        expect(pools.map(p => p.length)).toEqual([6, 4, 4, 4, 6, 4, 4, 8, 6, 6, 4, 8]);
+        expect(pools.map(p => p.length)).toEqual([6, 4, 4, 4, 6, 4, 7, 8, 6, 6, 4, 8]);
         for (const pool of pools) {
             expect(new Set(pool).size).toBe(pool.length);
             for (const line of pool) {

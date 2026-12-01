@@ -112,7 +112,7 @@ describe('demo bots at the table', () => {
             const s = latest(msgs);
             const n = msgs.length;
             if (s.activePlayerId === me) ws.send(JSON.stringify({ type: 'UNWRAP', giftId: s.gifts.find((g: any) => !g.isUnwrapped).id }));
-            else { clock += 2500; await runDurableObjectAlarm(stub); }
+            else { clock += 4500; await runDurableObjectAlarm(stub); } // past a bot's next beat
             await until(() => msgs.length > n, 1000);
         }
         expect(unwraps()).toBeGreaterThan(0);

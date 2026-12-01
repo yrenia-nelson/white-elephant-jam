@@ -100,7 +100,7 @@ const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…
 /** Long enough to read the bot's speech bubble. */
 const DEMO_THOUGHT_MS: [number, number] = [2200, 3200];
 /** How often a bot looking at a wrapped gift (not the one it opens) picks it up and shakes it. */
-const BOT_SHAKE_CHANCE = 0.6;
+const BOT_SHAKE_CHANCE = 0.85;
 /** A shake's extra time, on top of the thought's (screens fit the reach and the shake in it). */
 const BOT_SHAKE_MS = 1000;
 const MIN_ALARM_DELAY_MS = 1000;

@@ -110,6 +110,9 @@ export const botLines = {
         `What's in ${box}…`,
         "Maybe something wrapped?",
         `Could be anything in ${box}.`,
+        "Let me feel this one…",
+        `Hmm. ${box.charAt(0).toUpperCase()}${box.slice(1)}…`,
+        "What about this one?",
     ],
     eyeSteal: (gift: string) => [
         `Ooh, that ${gift}…`,
@@ -197,16 +200,29 @@ export function planBotTurn(turn: BotTurn): BotDecision {
     const steal = !!best && (notMine.length === 0
         || random() < Math.min(0.85, Math.max(0.1, 0.2 + 0.55 * openedFraction + (appeal(botId, best, limit) - 0.5) * 0.6)));
 
+    // Picky: before deciding, it looks over two or three gifts (wrapped ones it may pick up and shake,
+    // opened ones it's tempted by), then makes up its mind.
+    const used = new Set<string>();
+    const fresh = (lines: string[]) => {
+        const left = lines.filter(l => !used.has(l));
+        const line = pick(left.length ? left : lines, random);
+        used.add(line);
+        return line;
+    };
+    const browse = (skip: string): BotThought[] => {
+        const pool = [...openable, ...liked.slice(0, 3)].filter((g, i, all) => g.id !== skip && all.findIndex(x => x.id === g.id) === i);
+        const looks: Gift[] = [];
+        for (let n = 2 + (random() < 0.5 ? 1 : 0); n > 0 && pool.length; n--) looks.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+        return looks.map(g => ({
+            giftId: g.id,
+            line: g.isUnwrapped ? fresh(botLines.glanceOpen(shortName(g.description))) : fresh(botLines.glanceWrapped(wrappedName(g))),
+        }));
+    };
+
     if (steal && best) {
-        const glance = liked[1] ?? (wrapped.length ? pick(wrapped, random) : undefined);
         return {
             kind: "steal", giftId: best.id, ponder: [
-                ...(glance && random() < 0.7 ? [{
-                    giftId: glance.id,
-                    line: glance.isUnwrapped
-                        ? pick(botLines.glanceOpen(shortName(glance.description)), random)
-                        : pick(botLines.glanceWrapped(wrappedName(glance)), random),
-                }] : []),
+                ...browse(best.id),
                 { giftId: best.id, line: pick(botLines.eyeSteal(shortName(best.description)), random) },
                 { giftId: best.id, line: pick(botLines.stealSorry(owner(best)), random) },
             ],
@@ -216,8 +232,9 @@ export function planBotTurn(turn: BotTurn): BotDecision {
     const choice = pick(openable, random);
     return {
         kind: "unwrap", giftId: choice.id, ponder: [
-            ...(best && random() < 0.8 ? [{ giftId: best.id, line: pick(botLines.consider(shortName(best.description), owner(best)), random) }] : []),
-            ...(!best && openable.length > 1 ? [{ giftId: pick(openable, random).id, line: pick(botLines.whichWrapped, random) }] : []),
+            ...browse(choice.id),
+            ...(best && random() < 0.6 ? [{ giftId: best.id, line: pick(botLines.consider(shortName(best.description), owner(best)), random) }] : []),
+            ...(!best && openable.length > 1 && random() < 0.5 ? [{ giftId: choice.id, line: pick(botLines.whichWrapped, random) }] : []),
             { giftId: choice.id, line: pick(botLines.takeWrapped(wrappedName(choice)), random) },
         ],
     };

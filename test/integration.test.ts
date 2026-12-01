@@ -125,14 +125,14 @@ describe('GameState Integration', () => {
         // Host comes back: demo is still on and bots keep playing.
         const second = await connect('Host', token);
         let progressed = false;
-        // A bot thinks out loud for a few seconds before it moves.
-        for (let i = 0; i < 120 && !progressed; i++) {
+        // A bot looks over a few gifts, thinking out loud, before it moves (up to about 20 s).
+        for (let i = 0; i < 300 && !progressed; i++) {
             await wait(100);
             const state = latestState(second.messages);
             progressed = !!state && state.demoMode === true && state.events.length > eventsAfterPause;
         }
         expect(progressed).toBe(true);
-    }, 25_000);
+    }, 45_000);
 
     it('stopping demo mode mid-game ends the game instead of freezing on a bot turn', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-demo-stop-ends'));
