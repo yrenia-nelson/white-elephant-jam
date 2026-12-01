@@ -638,6 +638,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <div
                             key={c.playerId}
                             data-testid="remote-cursor"
+                            data-player-id={c.playerId}
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             className="absolute z-40 pointer-events-none transition-[left,top] duration-100 ease-linear"

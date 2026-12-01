@@ -74,10 +74,13 @@ export function useBotCursor(opts: {
         const r = thought ? runs.current.get(thought.playerId) : undefined;
         if (!thought || !r || r.goneAt !== null) return;
         letGo(r);
-        const target = thought.giftId ? latest.current.sceneRef.current?.worldOf(thought.giftId) ?? null : null;
+        const scene = latest.current.sceneRef.current;
+        const target = thought.giftId ? scene?.worldOf(thought.giftId) ?? null : null;
+        // A gift with others on it or pressed against it only gets looked at (lifting it would knock them).
+        const shake = !!thought.shake && !!thought.giftId && !!scene?.clearToLift(thought.giftId);
         r.beat = planBeat({
             now: performance.now(), from: r.p, target, giftId: thought.giftId,
-            windowMs: thought.nextMs, shake: thought.shake, act: thought.act, random: Math.random,
+            windowMs: thought.nextMs, shake, act: thought.act, random: Math.random,
         });
         r.tapped = false;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thought
