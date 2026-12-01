@@ -5,12 +5,12 @@ import { INFO_PATHS } from './InfoPages';
 // The film (and its 3D table) only loads when someone asks to watch it.
 const OrientationFilm = lazy(() => import('./film/OrientationFilm').then(m => ({ default: m.OrientationFilm })));
 
-/** "What is it?": the film's quick look at a whole game, about 30 seconds, before the full walkthrough. */
-const TEASER_CHAPTER = 1;
+/** From the top: the title card (a few seconds of music), then the quick look at a whole game. */
+const START_CHAPTER = 0;
 
 /**
- * A button that opens the orientation film in a dialog, playing straight away from its quick look at a
- * whole game (the click that opens it lets the browser play its sound). Closing it stops the film.
+ * A button that opens the orientation film in a dialog, playing straight away from its title card (the
+ * click that opens it lets the browser play its sound). Closing it stops the film.
  */
 export const WatchFilmButton = ({ className, testId, children }: { className?: string; testId?: string; children: ReactNode }) => {
     const [open, setOpen] = useState(false);
@@ -63,7 +63,7 @@ export const WatchFilmButton = ({ className, testId, children }: { className?: s
                         </form>
                     </div>
                     <Suspense fallback={<p className="py-24 text-center text-sm text-gray-500">Loading the film…</p>}>
-                        <OrientationFilm autoplay startChapter={TEASER_CHAPTER} />
+                        <OrientationFilm autoplay startChapter={START_CHAPTER} />
                     </Suspense>
                     <p className="mt-3 text-xs text-gray-500">
                         It starts with a quick look at a whole game; the rest walks through each step. The{' '}
