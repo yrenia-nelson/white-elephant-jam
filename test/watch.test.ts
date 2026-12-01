@@ -1,4 +1,5 @@
 import { env, evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import type { GameState } from '../worker/gameState';
 import { describe, it, expect } from 'vitest';
 
@@ -22,13 +23,13 @@ describe('watching a game', () => {
     it('shows the game live, without secrets, and refuses moves', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-live'));
         const host = await open(stub);
-        host.ws.send(JSON.stringify({ type: 'JOIN', name: 'Ann' }));
+        host.ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Ann' }));
         await until(() => host.msgs.some(m => m.type === 'JOINED'));
         host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A secret skillet', product: { link: 'https://www.amazon.com/dp/B00006JSUA', photo: 'https://m.media-amazon.com/images/I/x.jpg' } }));
         await until(() => latest(host.msgs)?.gifts.length === 1);
 
         const watcher = await open(stub);
-        watcher.ws.send(JSON.stringify({ type: 'WATCH' }));
+        watcher.ws.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
         await until(() => latest(watcher.msgs));
         expect(watcher.msgs.some(m => m.type === 'WATCHING')).toBe(true);
         expect(watcher.msgs.some(m => m.type === 'JOINED')).toBe(false);
@@ -47,7 +48,7 @@ describe('watching a game', () => {
 
         // Updates keep coming as the game changes.
         const bob = await open(stub);
-        bob.ws.send(JSON.stringify({ type: 'JOIN', name: 'Bob' }));
+        bob.ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Bob' }));
         await until(() => latest(watcher.msgs)?.players.length === 2);
         expect(latest(watcher.msgs).players.map((p: any) => p.name)).toEqual(['Ann', 'Bob']);
         expect(latest(host.msgs).gifts).toHaveLength(1);
@@ -56,10 +57,10 @@ describe('watching a game', () => {
     it('keeps watching after the game object sleeps and wakes', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-wake'));
         const host = await open(stub);
-        host.ws.send(JSON.stringify({ type: 'JOIN', name: 'Ann' }));
+        host.ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Ann' }));
         await until(() => host.msgs.some(m => m.type === 'JOINED'));
         const watcher = await open(stub);
-        watcher.ws.send(JSON.stringify({ type: 'WATCH' }));
+        watcher.ws.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
         await until(() => latest(watcher.msgs));
         await evictDurableObject(stub); // hibernate: the sockets stay open
         await runInDurableObject(stub, async (instance: GameState) => {
@@ -72,14 +73,14 @@ describe('watching a game', () => {
     it("lets watchers hear the bots' lobby trash talk, like anyone else in the room", async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-smack'));
         const guest = await open(stub);
-        guest.ws.send(JSON.stringify({ type: 'JOIN', name: 'Sam' }));
+        guest.ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Sam' }));
         await until(() => guest.msgs.some(m => m.type === 'JOINED'));
         guest.ws.send(JSON.stringify({ type: 'START_DEMO', as: 'guest' }));
         await until(() => latest(guest.msgs)?.demoMode);
         guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A secret yodeling pickle' }));
         await until(() => latest(guest.msgs)?.gifts.some((g: any) => g.description === 'A secret yodeling pickle'));
         const watcher = await open(stub);
-        watcher.ws.send(JSON.stringify({ type: 'WATCH' }));
+        watcher.ws.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
         await until(() => latest(watcher.msgs));
         const names = await runInDurableObject(stub, async (instance: GameState) => {
             const inst = instance as any;
@@ -97,7 +98,7 @@ describe('watching a game', () => {
     it("can't watch a game that doesn't exist", async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-nothing'));
         const watcher = await open(stub);
-        watcher.ws.send(JSON.stringify({ type: 'WATCH' }));
+        watcher.ws.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
         await until(() => watcher.msgs.some(m => m.type === 'ERROR'));
         expect(watcher.msgs.find(m => m.type === 'ERROR').code).toBe('NO_SUCH_GAME');
     });

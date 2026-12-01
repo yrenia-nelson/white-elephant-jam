@@ -1,4 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../worker/gameState';
 
@@ -23,7 +24,7 @@ describe('demo bots at the table', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-            ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
             await until(() => msgs.some(m => m.type === 'JOINED'));
             const me = msgs.find(m => m.type === 'JOINED').playerId as string;
             ws.send(JSON.stringify({ type: 'START_DEMO' }));
@@ -83,7 +84,7 @@ describe('demo bots at the table', () => {
         ws.accept();
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
         await until(() => msgs.some(m => m.type === 'JOINED'));
         const me = msgs.find(m => m.type === 'JOINED').playerId as string;
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
@@ -124,7 +125,7 @@ describe('demo bots at the table', () => {
         ws.accept();
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Robin', intent: 'create' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Robin', intent: 'create' }));
         await until(() => msgs.some(m => m.type === 'JOINED'));
         const me = msgs.find(m => m.type === 'JOINED').playerId as string;
 

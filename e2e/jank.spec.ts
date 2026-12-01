@@ -595,18 +595,22 @@ test('Desktop lobby participants card stays compact for a solo host', async ({ p
     expect(box!.height).toBeLessThan(320);
 });
 
-test('Desktop lobby activity stays in the left column (not full-width)', async ({ page }) => {
+test('Desktop lobby activity is its own full-width box under the lobby', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Maker');
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
 
-    const activityCard = page.getByTestId('activity-log');
-
-    const box = await activityCard.boundingBox();
-    expect(box).toBeTruthy();
-    expect(box!.width).toBeLessThan(700);
+    const lobby = await page.getByTestId('lobby-players').locator('xpath=ancestor::div[contains(@class,"panel-solid")]').first().boundingBox();
+    const activity = await page.getByTestId('lobby-activity').boundingBox();
+    expect(lobby && activity).toBeTruthy();
+    // Below the lobby, as wide as it.
+    expect(activity!.y).toBeGreaterThanOrEqual(lobby!.y + lobby!.height);
+    expect(Math.abs(activity!.width - lobby!.width)).toBeLessThan(2);
+    await expect(page.getByTestId('lobby-activity').getByText('Lobby Activity')).toBeVisible();
+    // Times to the second: in a lobby, lots happens within the same minute.
+    await expect(page.getByTestId('lobby-activity').locator('time').first()).toHaveText(/\d:\d\d:\d\d/);
 });
 
 test('The table hint does not mislead non-active players', async ({ page }) => {

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Plus, ChevronRight, Play, Mail, Eye } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail, Eye, Users } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
@@ -63,12 +63,33 @@ function isValidGameId(raw: string): boolean {
     return /^[a-z0-9]{7}$/i.test(raw.trim());
 }
 
+/** Creating a game: will the host play too, or just run it? (They can still switch in the lobby.) */
+const HostPlaysChoice = ({ hostPlays, onChange }: { hostPlays: boolean; onChange: (plays: boolean) => void }) => (
+    <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer px-1">
+        <input
+            type="checkbox"
+            data-testid="host-plays"
+            className="h-4 w-4 mt-0.5 accent-festive-red shrink-0"
+            checked={hostPlays}
+            onChange={e => onChange(e.target.checked)}
+        />
+        <span>
+            <span className="font-bold">I'm playing too</span>
+            <span className="block text-xs text-gray-500 leading-snug">
+                {hostPlays ? "You bring a gift and take turns. Untick to just host." : "You just host: no gift, no turn. You still start the game and keep it moving."}
+            </span>
+        </span>
+    </label>
+);
+
 export const Landing = () => {
     const { connect, watchGame, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
     const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
     // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
     // different game. (Left empty, Join still goes to the invite's game.)
     const [joinId, setJoinId] = useState("");
+    // Creating a game: the host plays too unless they untick this (then they only run it).
+    const [hostPlays, setHostPlays] = useState(true);
     const [validationError, setValidationError] = useState<string | null>(() => {
         // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
         const gRaw = getGameParamFromSearch(window.location.search);
@@ -98,7 +119,7 @@ export const Landing = () => {
         }
         setName(normalizedName);
         const gameId = await createGame();
-        connect(gameId, normalizedName, "create");
+        connect(gameId, normalizedName, "create", { hostPlays });
     };
 
     const handleJoin = () => {
@@ -118,7 +139,7 @@ export const Landing = () => {
         connect(normalizedGameId, normalizedName);
     };
 
-    const handleDemo = async (as: "host" | "guest" = "host") => {
+    const handleDemo = async (as: "host" | "guest" | "friends" = "host") => {
         clearConnectionError();
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
@@ -266,14 +287,17 @@ export const Landing = () => {
                             {isConnecting ? "Connecting..." : "Join Game"}
                         </button>
                         ) : (
-                            <button
-                                onClick={handleCreate}
-                                disabled={!hasSafeName || isConnecting}
-                                className="btn-primary w-full"
-                            >
-                                <Plus className="w-5 h-5" aria-hidden />
-                                {isConnecting ? "Connecting..." : "Create New Game"}
-                            </button>
+                            <>
+                                <button
+                                    onClick={handleCreate}
+                                    disabled={!hasSafeName || isConnecting}
+                                    className="btn-primary w-full"
+                                >
+                                    <Plus className="w-5 h-5" aria-hidden />
+                                    {isConnecting ? "Connecting..." : "Create New Game"}
+                                </button>
+                                <HostPlaysChoice hostPlays={hostPlays} onChange={setHostPlays} />
+                            </>
                         )}
                         {inviteDetected && (
                             <button
@@ -290,17 +314,22 @@ export const Landing = () => {
                         <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed">
                             {inviteDetected
                                 ? "Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing."
-                                : "Create a game and send the invite link. Start when every player adds a gift. You need 2 or more players."}
+                                : hostPlays
+                                    ? "Create a game and send the invite link. Start when every player adds a gift. You need 2 or more players."
+                                    : "Create a game and send the invite link. You run it: start it, and keep it moving. Start when every player adds a gift. You need 2 or more players, not counting you."}
                         </p>
                         {inviteDetected && (
-                            <button
-                                onClick={handleCreate}
-                                disabled={!hasSafeName || isConnecting}
-                                className="btn-secondary w-full"
-                            >
-                                <Plus className="w-5 h-5" aria-hidden />
-                                {isConnecting ? "Connecting..." : "Create New Game Instead"}
-                            </button>
+                            <>
+                                <button
+                                    onClick={handleCreate}
+                                    disabled={!hasSafeName || isConnecting}
+                                    className="btn-secondary w-full"
+                                >
+                                    <Plus className="w-5 h-5" aria-hidden />
+                                    {isConnecting ? "Connecting..." : "Create New Game Instead"}
+                                </button>
+                                <HostPlaysChoice hostPlays={hostPlays} onChange={setHostPlays} />
+                            </>
                         )}
                         {inviteDetected ? (
                             // Invited: only a practice round, in a new tab, so this invite stays open.
@@ -324,6 +353,7 @@ export const Landing = () => {
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Play now with bots. Unwrap, steal, and shake gifts." },
                                         { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "A bot is the host. It invites you. Add a gift. The game starts 10 seconds after." },
+                                        { as: "friends", testId: "demo-with-friend", icon: Users, title: "Play with a friend", text: "A bot hosts, and you send a friend the link. It starts when you both say you're ready." },
                                     ] as const).map(d => (
                                         <button
                                             key={d.as}

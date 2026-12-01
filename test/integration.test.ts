@@ -1,4 +1,5 @@
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 import { GameState } from '../worker/gameState';
 
@@ -30,7 +31,7 @@ describe('GameState Integration', () => {
             messages.push(JSON.parse(event.data as string));
         });
 
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Integration Player' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Integration Player' }));
 
         // Wait a bit for async processing
         await until(() => latestState(messages)?.players?.length === 1);
@@ -55,7 +56,7 @@ describe('GameState Integration', () => {
             messages.push(JSON.parse(e.data as string));
         });
 
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
         await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
 
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
@@ -93,7 +94,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 messages.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken: token }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken: token }));
             await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, messages };
         };
@@ -139,7 +140,7 @@ describe('GameState Integration', () => {
         ws.accept();
         const messages: any[] = [];
         ws.addEventListener('message', (e: any) => { messages.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
         await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
         await until(() => latestState(messages)?.demoMode);
@@ -163,7 +164,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             return { ws, msgs };
         };
 
@@ -204,7 +205,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -251,7 +252,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, name };
         };
@@ -302,7 +303,7 @@ describe('GameState Integration', () => {
                 }
             });
 
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             clients.push(clientObj);
 
             // Wait for initial state to ensure ID is captured
@@ -507,7 +508,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -557,7 +558,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -608,7 +609,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -639,7 +640,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -665,7 +666,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -706,7 +707,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -737,7 +738,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -777,7 +778,7 @@ describe('GameState Integration', () => {
             msgs.push(JSON.parse(e.data as string));
         });
 
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Solo' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Solo' }));
         await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
         ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'First Gift' }));
         await until(() => (latestState(msgs)?.gifts ?? []).length === 1);
@@ -822,7 +823,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -848,7 +849,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -883,7 +884,7 @@ describe('GameState Integration', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -949,7 +950,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -982,7 +983,7 @@ describe('GameState Integration', () => {
             ws.addEventListener('message', (e: any) => {
                 msgs.push(JSON.parse(e.data as string));
             });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
@@ -1027,7 +1028,7 @@ describe('GameState Integration', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
         };
@@ -1069,7 +1070,7 @@ describe('GameState Integration', () => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
         const ws = resp.webSocket!;
         ws.accept();
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Idler' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Idler' }));
         await until(async () => runInDurableObject(stub, async (instance: GameState) => instance.game.players.size === 1));
 
         await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
@@ -1090,7 +1091,7 @@ describe('GameState Integration', () => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
         const ws = resp.webSocket!;
         ws.accept();
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Planner' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Planner' }));
         await until(async () => runInDurableObject(stub, async (instance: GameState) => instance.game.players.size === 1));
 
         await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
@@ -1121,7 +1122,7 @@ describe('GameState Integration', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-            ws.send(JSON.stringify({ type: 'JOIN', name }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
         };
@@ -1146,7 +1147,7 @@ describe('GameState Integration', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             const joined = msgs.find(m => m.type === 'JOINED');
             return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
@@ -1238,7 +1239,7 @@ describe('GameState Integration', () => {
             ws.accept();
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-            ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+            ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
             await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             const joined = msgs.find(m => m.type === 'JOINED');
             return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };

@@ -3,6 +3,8 @@ import { sanitizeGiftDescription } from "../shared/text";
 import { wrapHintFrom, type Measurements, type WrapHint } from "../shared/wrap";
 
 export type LinkPreview = { title: string | null; photo: string | null; wrap?: WrapHint };
+/** A second reader for a page ours couldn't fully read (worker/linkExtract.ts). */
+export type BackupReader = (html: string, pageUrl: string) => Promise<{ title: string | null; photo: string | null }>;
 
 /**
  * How much of a shop's page we read. The name and photo are near the top; Amazon's size and weight
@@ -135,7 +137,7 @@ export async function parseProductPage(html: string, pageUrl: string): Promise<L
  * Fetches a shop page and pulls out the product's name and photo. Many shops turn away automated
  * visitors; then this returns nothing, and the gift keeps the name worked out from its link.
  */
-export async function fetchLinkPreview(rawUrl: string, doFetch: typeof fetch = fetch): Promise<LinkPreview> {
+export async function fetchLinkPreview(rawUrl: string, doFetch: typeof fetch = fetch, backup?: BackupReader): Promise<LinkPreview> {
     const url = sanitizeProductLink(rawUrl);
     if (!url) return { title: null, photo: null };
     try {
@@ -154,7 +156,14 @@ export async function fetchLinkPreview(rawUrl: string, doFetch: typeof fetch = f
             return { title: null, photo: null };
         }
         const html = await readCapped(res.body, MAX_PAGE_BYTES);
-        return await parseProductPage(html, res.url || url);
+        const pageUrl = res.url || url;
+        const preview = await parseProductPage(html, pageUrl);
+        if (!backup || (preview.title && preview.photo)) return preview;
+        // Our parser came up short: let the backup reader fill in only what's missing.
+        const more = await backup(html, pageUrl).catch(() => ({ title: null, photo: null }));
+        const title = preview.title ?? (more.title ? sanitizeGiftDescription(cleanProductTitle(more.title, new URL(pageUrl).hostname)) || null : null);
+        const photo = preview.photo ?? (more.photo ? sanitizePhotoUrl(more.photo) || null : null);
+        return { ...preview, title, photo };
     } catch {
         return { title: null, photo: null };
     }

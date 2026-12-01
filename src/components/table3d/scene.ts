@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
+import { THEFT_GRAB, THEFT_MS, theftAt } from './theft';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 
 export type SceneGift = {
@@ -73,6 +74,12 @@ export interface TableScene {
      * wait, and play when the hold is let go. Idle fidgets are skipped meanwhile.
      */
     holdReactions(on: boolean): void;
+    /**
+     * A steal, acted out (see theft.ts): the thief scurries over to the one robbed, grabs the opened gift
+     * and dashes back with it overhead; the one robbed is bowled over, everyone else gasps. Call it after
+     * the update that moved the gift. It plays even while reactions are held (it is the moment itself).
+     */
+    steal(giftId: string, fromId: string, toId: string): void;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
     /** Back to the starting view. */
@@ -699,6 +706,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
 
     let held: Array<[string, EmoteKind, string | undefined]> | null = null;
+    /** Steals being acted out, by thief: where they set off from, where they're going, and the loot. */
+    type Theft = { giftId: string; victimId: string; t0: number; seat: THREE.Vector3; reach: THREE.Vector3; giftFrom: THREE.Vector3; reacted: boolean };
+    const thefts = new Map<string, Theft>();
     const startEmote = (playerId: string, kind: EmoteKind, toward?: string) => {
         const p = pawns.get(playerId);
         if (!p) return;
@@ -754,7 +764,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     /** Moves everyone who's acting something out, blinking or glancing; true while anyone is. */
     const animatePawns = (t: number) => {
         let any = false;
-        for (const p of pawns.values()) {
+        for (const [id, p] of pawns) {
+            // A thief on the move is posed by the theft (below).
+            if (thefts.has(id)) { any = true; continue; }
             // Everyone blinks on their own clock, now and then twice in a row.
             if (t >= p.blinkAt) {
                 p.blinkT0 = t;
@@ -900,7 +912,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 placeEyes(p, 0, 1);
                 pawns.set(s.playerId, p);
             }
-            p.group.position.set(s.x, FLOOR, s.z);
+            const theft = thefts.get(s.playerId);
+            if (theft) theft.seat.set(s.x, FLOOR, s.z); // off stealing: they come back to their seat
+            else p.group.position.set(s.x, FLOOR, s.z);
             // Facing the nearest stretch of table (along the sides, straight across; at the ends, inward).
             const tx = Math.max(-tableHW + 1, Math.min(tableHW - 1, s.x));
             p.yaw = Math.atan2(tx - s.x, 0 - s.z);
@@ -1338,7 +1352,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || [...opened.values()].some(o => o.anim);
+        const animating = acting || thefts.size > 0 || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -1419,12 +1433,48 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 w.inner.traverse(c => { if (c.userData.tissue) c.rotation.z = Math.sin(t / 45) * Math.min(0.45, speed * 0.06); });
             }
         }
+        for (const [thiefId, th] of thefts) {
+            const p = pawns.get(thiefId);
+            const o = opened.get(th.giftId);
+            if (!p) { thefts.delete(thiefId); continue; }
+            const u = (t - th.t0) / THEFT_MS;
+            const f = theftAt(u);
+            p.group.position.lerpVectors(th.seat, th.reach, f.travel);
+            const d = f.facing === 'seat' ? th.seat.clone().sub(th.reach) : th.reach.clone().sub(th.seat);
+            const spin = f.facing === 'table' ? 0 : turnTo(p.yaw, Math.atan2(d.x, d.z));
+            applyPose(p, { ...f.pose, spin });
+            if (!th.reacted && u >= THEFT_GRAB) {
+                // The grab: bowled over, and gasps all round (now, even while reactions are held).
+                th.reacted = true;
+                const waiting = held;
+                held = null;
+                startEmote(th.victimId, 'robbed', thiefId);
+                for (const id of pawns.keys()) if (id !== thiefId && id !== th.victimId) startEmote(id, 'gasp', thiefId);
+                held = waiting;
+            }
+            if (o) {
+                o.anim = null;
+                if (f.carrying) o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (2.05 + f.pose.y) * p.group.scale.y, 0));
+                else o.group.position.copy(th.giftFrom);
+                viewChanged = true; // the item over it follows (TableView re-projects)
+            }
+            if (u >= 1) {
+                thefts.delete(thiefId);
+                p.group.position.copy(th.seat);
+                p.live = true;
+                // Set down in front of them.
+                if (o) o.anim = { from: o.group.position.clone(), to: o.target.clone(), t0: t, dur: 420, arc: 0.3 };
+                viewChanged = true;
+            }
+            dirty = true;
+        }
         for (const o of opened.values()) {
             if (!o.anim) continue;
             const p = Math.min(1, (t - o.anim.t0) / o.anim.dur);
             const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
             o.group.position.lerpVectors(o.anim.from, o.anim.to, e);
             o.group.position.y += Math.sin(Math.PI * p) * o.anim.arc;
+            viewChanged = true; // the item over it rides along
             if (p >= 1) {
                 o.group.position.copy(o.anim.to);
                 o.anim = null;
@@ -1450,6 +1500,27 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 held = null;
                 for (const [id, kind, toward] of waiting) startEmote(id, kind, toward);
             }
+        },
+        steal(giftId, fromId, toId) {
+            const thief = pawns.get(toId), victim = pawns.get(fromId), o = opened.get(giftId);
+            if (!thief || !victim || !o || reducedMotion) {
+                // No room to run (or reduced motion): the old reactions, in place.
+                startEmote(fromId, 'robbed', toId);
+                startEmote(toId, 'sneak');
+                for (const id of pawns.keys()) if (id !== toId && id !== fromId) startEmote(id, 'gasp', toId);
+                return;
+            }
+            const seat = thief.group.position.clone();
+            // Beside the one robbed, on the thief's side of them.
+            const away = seat.clone().sub(victim.group.position).setY(0);
+            const gap = Math.min(away.length() * 0.5, 1.15 * thief.group.scale.x);
+            const reach = victim.group.position.clone().add(away.normalize().multiplyScalar(gap));
+            thief.emote = null;
+            thief.queued = null;
+            thefts.set(toId, { giftId, victimId: fromId, t0: performance.now(), seat, reach, giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false });
+            reactions = [...reactions, `${toId}:steal`].slice(-12);
+            canvas.dataset.reactions = reactions.join(' ');
+            dirty = true;
         },
         setFaces(on) {
             faces = on;

@@ -110,9 +110,11 @@ type ToneOptions = {
     duration: number;
     type?: OscillatorType;
     volume?: number;
+    /** Where it plays: the master volume by default, or a ceremony's own bus (so it can be stopped). */
+    out?: AudioNode;
 };
 
-function tone(ac: AudioContext, { freq, endFreq, start = 0, duration, type = 'sine', volume = 0.5 }: ToneOptions) {
+function tone(ac: AudioContext, { freq, endFreq, start = 0, duration, type = 'sine', volume = 0.5, out }: ToneOptions) {
     const t0 = ac.currentTime + start;
     const osc = ac.createOscillator();
     const gain = ac.createGain();
@@ -122,12 +124,12 @@ function tone(ac: AudioContext, { freq, endFreq, start = 0, duration, type = 'si
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    osc.connect(gain).connect(master!);
+    osc.connect(gain).connect(out ?? master!);
     osc.start(t0);
     osc.stop(t0 + duration + 0.05);
 }
 
-function noise(ac: AudioContext, { start = 0, duration, from, to, volume = 0.4, q = 1 }: { start?: number; duration: number; from: number; to: number; volume?: number; q?: number }) {
+function noise(ac: AudioContext, { start = 0, duration, from, to, volume = 0.4, q = 1, out }: { start?: number; duration: number; from: number; to: number; volume?: number; q?: number; out?: AudioNode }) {
     const t0 = ac.currentTime + start;
     const length = Math.max(1, Math.floor(ac.sampleRate * duration));
     const buffer = ac.createBuffer(1, length, ac.sampleRate);
@@ -144,7 +146,7 @@ function noise(ac: AudioContext, { start = 0, duration, from, to, volume = 0.4, 
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    src.connect(filter).connect(gain).connect(master!);
+    src.connect(filter).connect(gain).connect(out ?? master!);
     src.start(t0);
     src.stop(t0 + duration + 0.05);
 }
@@ -156,9 +158,9 @@ const CEREMONY_GAIN = 2.2;
 
 /**
  * The unwrap reveal's sound, start to finish (see scoreCeremony). Returns a stop that fades it out,
- * for Skip or a newer reveal. `short`: reduced motion, just the opening chord.
+ * for Skip or a newer reveal. `short`: reduced motion, just the opening chord. `speed`: a sped-up reveal's.
  */
-export function unwrapCeremony(short = false): () => void {
+export function unwrapCeremony(short = false, speed = 1): () => void {
     const ac = audio();
     if (!ac || !master) return () => undefined;
     played('unwrap');
@@ -166,7 +168,8 @@ export function unwrapCeremony(short = false): () => void {
     bus.gain.value = CEREMONY_GAIN;
     bus.connect(master);
     const ms = REVEAL_STAGES;
-    scoreCeremony(ac, bus, ac.currentTime + 0.02, { untie: ms.untie / 1000, paper: ms.paper / 1000, lid: ms.lid / 1000, open: ms.open / 1000 }, short);
+    const k = 1000 * speed; // faster: its cues come sooner (the notes themselves keep their length)
+    scoreCeremony(ac, bus, ac.currentTime + 0.02, { untie: ms.untie / k, paper: ms.paper / k, lid: ms.lid / k, open: ms.open / k }, short);
     return () => {
         bus.gain.setTargetAtTime(0, ac.currentTime, 0.08);
         window.setTimeout(() => bus.disconnect(), 800);
@@ -196,32 +199,71 @@ export async function renderCeremonyWav(seconds = 8): Promise<Uint8Array> {
     return new Uint8Array(out.buffer);
 }
 
-/** Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". */
-export function steal() {
+/** Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". `at`: seconds from now to the snatch. */
+export function steal(at = 0.28, out?: AudioNode) {
     const ac = audio();
     if (!ac) return;
     played('steal');
-    [0, 0.13].forEach((start, i) => tone(ac, { freq: i ? 247 : 220, start, duration: 0.09, type: 'triangle', volume: 0.35 })); // pizzicato steps
-    noise(ac, { start: 0.28, duration: 0.2, from: 400, to: 5000, volume: 0.5, q: 1.2 }); // swipe
-    tone(ac, { freq: 900, endFreq: 1500, start: 0.3, duration: 0.12, type: 'square', volume: 0.08 });
-    [E5, C5].forEach((f, i) => tone(ac, { freq: f, endFreq: f * 0.97, start: 0.52 + i * 0.14, duration: 0.13, type: 'square', volume: 0.13 })); // hee-hee
+    const t = Math.max(0, at - 0.28);
+    [0, 0.13].forEach((start, i) => tone(ac, { freq: i ? 247 : 220, start: t + start, duration: 0.09, type: 'triangle', volume: 0.35, out })); // pizzicato steps
+    noise(ac, { start: t + 0.28, duration: 0.2, from: 400, to: 5000, volume: 0.5, q: 1.2, out }); // swipe
+    tone(ac, { freq: 900, endFreq: 1500, start: t + 0.3, duration: 0.12, type: 'square', volume: 0.08, out });
+    [E5, C5].forEach((f, i) => tone(ac, { freq: f, endFreq: f * 0.97, start: t + 0.52 + i * 0.14, duration: 0.13, type: 'square', volume: 0.13, out })); // hee-hee
 }
 
 /** Your gift was just stolen: a sad little "wah-wah-waaah". */
-export function robbed() {
+export function robbed(at = 0.75, out?: AudioNode) {
     const ac = audio();
     if (!ac) return;
     played('robbed');
     [[392, 370], [370, 349], [349, 262]].forEach(([f, to], i) =>
-        tone(ac, { freq: f, endFreq: to, start: 0.75 + i * 0.32, duration: i === 2 ? 0.7 : 0.3, type: 'sawtooth', volume: 0.12 }));
+        tone(ac, { freq: f, endFreq: to, start: at + i * 0.32, duration: i === 2 ? 0.7 : 0.3, type: 'sawtooth', volume: 0.12, out }));
 }
 
 /** You stole one: a sly triumphant flourish after the snatch. */
-export function gotIt() {
+export function gotIt(at = 0.8, out?: AudioNode) {
     const ac = audio();
     if (!ac) return;
     played('gotIt');
-    [G4, C5, G5].forEach((f, i) => tone(ac, { freq: f, start: 0.8 + i * 0.08, duration: 0.3, type: 'triangle', volume: 0.3 }));
+    [G4, C5, G5].forEach((f, i) => tone(ac, { freq: f, start: at + i * 0.08, duration: 0.3, type: 'triangle', volume: 0.3, out }));
+}
+
+/** A steal's last arc gone: a padlock snapping shut (a click, then a low clank). */
+export function locked(at = 0, out?: AudioNode) {
+    const ac = audio();
+    if (!ac) return;
+    played('locked');
+    noise(ac, { start: at, duration: 0.05, from: 3000, to: 1800, volume: 0.5, q: 4, out }); // click
+    tone(ac, { freq: 180, endFreq: 140, start: at + 0.04, duration: 0.35, type: 'square', volume: 0.12, out }); // clank
+    tone(ac, { freq: 1240, start: at + 0.04, duration: 0.5, type: 'sine', volume: 0.1, out }); // ring of the metal
+}
+
+/**
+ * The steal reveal's sound, timed to its beats (STEAL_STAGES): the creep and snatch, then a flourish
+ * for the thief or a sad horn for the one robbed, and a padlock if it locks. Returns a stop that fades
+ * it out, for Skip or a newer reveal. `short`: reduced motion, no creep, just the outcome.
+ */
+export function stealCeremony({ role, locks, short = false, snatchMs, lockMs }: {
+    /** Whose screen: the thief's, the victim's, or anyone else's (a watcher). */
+    role: 'thief' | 'victim' | 'other';
+    locks: boolean;
+    short?: boolean;
+    snatchMs: number;
+    lockMs: number;
+}): () => void {
+    const ac = audio();
+    if (!ac || !master) return () => undefined;
+    const bus = ac.createGain();
+    bus.connect(master);
+    const snatch = short ? 0.28 : snatchMs / 1000;
+    steal(snatch, bus);
+    if (role === 'victim') robbed(snatch + 0.45, bus);
+    else if (role === 'thief') gotIt(snatch + 0.5, bus);
+    if (locks) locked(short ? 0.9 : lockMs / 1000, bus);
+    return () => {
+        bus.gain.setTargetAtTime(0, ac.currentTime, 0.08);
+        window.setTimeout(() => bus.disconnect(), 800);
+    };
 }
 
 /** Two quick swoops: gifts trading places. */

@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 import { CloseCode } from '../shared/errors';
 
@@ -17,7 +18,7 @@ describe('error and close codes', () => {
         const closes: number[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.addEventListener('close', (e: any) => { closes.push(e.code); });
-        ws.send(JSON.stringify({ type: 'JOIN', ...join }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, ...join }));
         await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
         const joined = msgs.find(m => m.type === 'JOINED');
         return { ws, msgs, closes, id: joined?.playerId as string, token: joined?.playerToken as string, error: msgs.find(m => m.type === 'ERROR') };
@@ -42,8 +43,8 @@ describe('error and close codes', () => {
     it('a page too old to play is told to update (pages that don\'t say speak protocol 1)', async () => {
         const stub = game('codes-protocol');
         await open(stub, { name: 'Host', intent: 'create' });
-        expect((await open(stub, { name: 'Oldie', protocol: 0 })).error?.code).toBe('UPDATE_REQUIRED');
-        expect((await open(stub, { name: 'Newbie', protocol: 1 })).id).toBeTruthy();
+        expect((await open(stub, { name: 'Oldie', protocol: PROTOCOL - 1 })).error?.code).toBe('UPDATE_REQUIRED');
+        expect((await open(stub, { name: 'Newbie', protocol: PROTOCOL })).id).toBeTruthy();
     });
 
     it('an ordinary "no" from the rules has a message but no code; a lost session has one', async () => {

@@ -82,6 +82,10 @@ audio after the first click or key press on the page.
 
 - **How it works**: the rules open from a button on every screen (landing page, lobby, game, results).
 - **Invite link**: anyone with it can join the lobby by typing a name.
+- **Playing or just hosting**: whoever creates the game is the host, and plays too by default. Untick
+  "I'm playing too" (or pick "Just host" in the lobby, until the start) to run the game without
+  playing: the host keeps every host tool but brings no gift, has no seat at the table and takes no
+  turn. The start then needs 2 or more other players, each with a gift.
 - **Host-made seats**: hosts can add people by name in the lobby and send each their personal link.
   Opening it puts them straight in, with no name to type; typing that name instead won't take the seat.
 - **Gift details**: hosts set a budget and how gifts get handed over, live: each field syncs as

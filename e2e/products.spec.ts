@@ -116,3 +116,20 @@ test('a pasted shop link brings the product name and photo, and the end screen s
         await guest.context.close();
     }
 });
+
+test('the gift form asks for the shop link first; typing a name is the fallback', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('demo-as-guest').click();
+    const link = page.getByTestId('gift-link');
+    const name = page.locator('#gift-description');
+    await expect(link).toBeVisible();
+    const [l, n] = [await link.boundingBox(), await name.boundingBox()];
+    expect(l!.y).toBeLessThan(n!.y);
+    await expect(page.getByText('Or just type what it is')).toBeVisible();
+    // Tab order follows: the link, then the name.
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator(':focus')).not.toHaveAttribute('id', 'gift-link');
+    await link.fill('https://www.amazon.com/dp/B0B4MJ197N');
+    await expect(page.getByText('Name it (change it if you like)')).toBeVisible();
+});

@@ -116,8 +116,8 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                                             <span className={`flex-1 min-w-0 text-sm leading-snug ${kind.move ? "text-gray-800 font-medium" : "text-gray-500"}`}>
                                                 {event.message}
                                             </span>
-                                            <time className="shrink-0 text-[11px] text-gray-500 tabular-nums mt-0.5">
-                                                {new Date(event.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                                            <time dateTime={new Date(event.timestamp).toISOString()} className="shrink-0 text-[11px] text-gray-500 tabular-nums mt-0.5">
+                                                {new Date(event.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
                                             </time>
                                         </motion.li>
                                     );

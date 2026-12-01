@@ -6,6 +6,11 @@ import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { UnwrapReveal } from './UnwrapReveal';
+import { StealReveal } from './StealReveal';
+import { playerColor } from './playerColor';
+import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, pickStealReveal, type StolenMoment } from './stealBeats';
+import { THEFT_GRAB, THEFT_MS } from './table3d/theft';
+import * as sfx from '../audio/sfx';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
@@ -20,7 +25,7 @@ import { HowItWorksButton } from './HowItWorks';
 import { EndAwards } from './EndAwards';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Trophy } from 'lucide-react';
 import { ElephantMascot } from './ElephantMascot';
 
@@ -48,13 +53,40 @@ export const GameBoard = () => {
     for (const [giftId, m] of giftMoments) {
         if (m.kind === 'unwrapped' && (!newestUnwrap || m.key > newestUnwrap.key)) newestUnwrap = { giftId, key: m.key };
     }
+    // The newest steal gets one too (only a real steal in play: see pickStealReveal).
+    const stolenMoments: StolenMoment[] = [];
+    for (const [giftId, m] of giftMoments) if (m.kind === 'stolen' && m.from && m.to) stolenMoments.push({ giftId, key: m.key, from: m.from, to: m.to });
+    const newestSteal = pickStealReveal(stolenMoments, gameState?.events.at(-1), gameState?.status ?? 'LOBBY');
+    // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
+    const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
     const [revealedKey, setRevealedKey] = useState(0);
-    if (newestUnwrap && newestUnwrap.key > revealedKey) {
-        setRevealedKey(newestUnwrap.key);
-        setReveal(newestUnwrap);
+    const newestMoment = newestSteal && (!newestUnwrap || newestSteal.key > newestUnwrap.key) ? newestSteal : newestUnwrap;
+    if (newestMoment && newestMoment.key > revealedKey) {
+        setRevealedKey(newestMoment.key);
+        setReveal(newestMoment === newestSteal ? null : newestMoment);
+        setStealShow(newestMoment === newestSteal ? newestSteal : null);
     }
     const closeReveal = useCallback(() => setReveal(null), []);
+    const closeSteal = useCallback(() => setStealShow(null), []);
+    // The thief acts it out on the table first, so the sound follows the table (the snatch as they
+    // grab it); the splash comes in as they get home, for the banner beat. With reduced motion there's
+    // no run round the table: the splash plays whole, with its own sound.
+    const reducedMotion = !!useReducedMotion();
+    const [splashKey, setSplashKey] = useState(0);
+    const stealLocks = !!stealShow && (gameState?.gifts.find(g => g.id === stealShow.giftId)?.stealsLeft ?? 1) <= 0;
+    useEffect(() => {
+        if (!stealShow) return;
+        const t = window.setTimeout(() => setSplashKey(stealShow.key), reducedMotion ? 0 : STEAL_SPLASH_DELAY_MS);
+        const stop = reducedMotion ? () => undefined : sfx.stealCeremony({
+            role: stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other',
+            locks: stealLocks,
+            snatchMs: THEFT_MS * THEFT_GRAB,
+            lockMs: STEAL_SPLASH_DELAY_MS + STEAL_STAGES.lock - STEAL_SPLASH_FROM_MS,
+        });
+        return () => { window.clearTimeout(t); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal
+    }, [stealShow, reducedMotion]);
     useGameSounds(gameState, playerId, giftMoments);
 
     // The desktop rail sits just under the pinned header, whose height changes with its notices.
@@ -115,7 +147,7 @@ export const GameBoard = () => {
     const handleLeave = () => {
         const me = gameState.players.find(p => p.id === playerId);
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
-        if (midGame && me && !me.isBot) {
+        if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
             const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link.");
             if (!ok) return;
@@ -171,6 +203,11 @@ export const GameBoard = () => {
     };
 
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
+    const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
+    const stealPerson = (id: string) => {
+        const i = gameState.players.findIndex(p => p.id === id);
+        return { name: gameState.players[i]?.name ?? "Someone", isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
+    };
     const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
     // Who brought a gift, once the server says (at the end, or on opening when the host turns that on).
@@ -209,6 +246,9 @@ export const GameBoard = () => {
                     <h1 className="text-4xl sm:text-5xl font-black mb-6 text-shimmer">The Exchange is Complete!</h1>
                     <EndAwards gameState={gameState} playerId={playerId} />
 
+                    {gameState.players.find(p => p.id === playerId)?.hostOnly && (
+                        <p data-testid="end-hosted" className="mb-8 text-sm text-gray-700">You hosted this one, so you brought no gift and take none home. Thanks for running it!</p>
+                    )}
                     <EndDelivery gameState={gameState} playerId={playerId} sendAction={sendAction} disabled={actionsDisabled} />
                     {gameState.details?.notes && (
                         <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl text-sm text-gray-700">
@@ -490,7 +530,7 @@ export const GameBoard = () => {
                             onShake={shakeGift}
                             shakes={shakes}
                             shakeFeel={shakeFeel}
-                            revealing={!!revealGift}
+                            revealing={!!revealGift || !!stealGift}
                         />
                     </div>
                 </div>
@@ -535,6 +575,18 @@ export const GameBoard = () => {
                         isMine={revealGift.ownerId === playerId}
                         giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
+                    />
+                )}
+                {stealGift && stealShow && splashKey === stealShow.key && (
+                    <StealReveal
+                        key={stealShow.key}
+                        startAtMs={reducedMotion ? 0 : STEAL_SPLASH_FROM_MS}
+                        sound={reducedMotion}
+                        gift={stealGift}
+                        thief={stealPerson(stealShow.to)}
+                        victim={stealPerson(stealShow.from)}
+                        stealsLeft={stealGift.stealsLeft}
+                        onDone={closeSteal}
                     />
                 )}
             </AnimatePresence>

@@ -1,0 +1,86 @@
+import { test, expect, type Page } from '@playwright/test';
+import { tryStealFromTable, unwrapFromTable } from './tableActions';
+
+const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
+const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+
+const myTurn = (p: Page) => p.getByText('Your Turn!').isVisible().catch(() => false);
+
+// A steal gets a reveal as big as an unwrap: the thief, the one robbed and anyone watching all see the
+// gift snatched across, with both names and the steals it has left. The watcher's page is dark, to
+// check the reveal there too.
+test('a steal plays its reveal for the thief, the one robbed, and a watcher', async ({ browser }) => {
+    test.setTimeout(90000);
+    const contexts = await Promise.all([
+        browser.newContext({ viewport: { width: 1100, height: 900 } }),
+        browser.newContext({ viewport: { width: 1100, height: 900 } }),
+        browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' }),
+    ]);
+    try {
+        const [a, b, watcher] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        await watcher.goto(a.url());
+        await watcher.getByTestId('watch-game').click();
+        await expect(watcher.getByTestId('watching-banner')).toBeVisible();
+        for (const [p, g] of [[a, 'A yodeling pickle'], [b, 'A yodeling pickle']] as const) {
+            await p.fill(GIFT_INPUT, g);
+            await p.click('button:has-text("Add to Pile")');
+        }
+        await a.getByTestId('start-game').click();
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
+        const [opener, thief] = (await myTurn(a)) ? [a, b] : [b, a];
+        const [openerName, thiefName] = opener === a ? ['Robin', 'Sam'] : ['Sam', 'Robin'];
+
+        await unwrapFromTable(opener);
+        // An unwrap isn't a steal.
+        await expect(opener.getByTestId('unwrap-reveal')).toBeVisible({ timeout: 8000 });
+        await expect(opener.getByTestId('steal-reveal')).toHaveCount(0);
+
+        await expect.poll(() => myTurn(thief), { timeout: 10000 }).toBe(true);
+        await expect.poll(() => tryStealFromTable(thief), { timeout: 10000 }).toBe(true);
+
+        // On the table first: the thief runs over and grabs it, and the one robbed is bowled over.
+        for (const p of [thief, opener, watcher]) {
+            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:robbed\b/, { timeout: 5000 });
+        }
+        // Then the splash, everyone's worded for them; the newest reveal replaces the unwrap's.
+        const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
+        const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');
+        await expect(headline(thief)).toHaveText('You stole a yodeling pickle.', { timeout: 8000 });
+        await expect(robbed(thief)).toHaveText(`${openerName} has been robbed.`);
+        await expect(headline(opener)).toHaveText(`${thiefName} stole a yodeling pickle.`, { timeout: 8000 });
+        await expect(robbed(opener)).toHaveText("You've been robbed!");
+        await expect(headline(watcher)).toHaveText(`${thiefName} stole a yodeling pickle.`, { timeout: 8000 });
+        await expect(robbed(watcher)).toHaveText(`${openerName} has been robbed.`);
+        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('unwrap-reveal')).toHaveCount(0);
+        await expect(watcher.getByTestId('steal-reveal-thief')).toHaveText(thiefName);
+        await expect(watcher.getByTestId('steal-reveal-victim')).toHaveText(openerName);
+
+        // The ring counts down one: three steals became two (not locked).
+        for (const p of [thief, opener, watcher]) {
+            await expect(p.getByTestId('steal-reveal-left')).toHaveText('2 steals left', { timeout: 6000 });
+            await expect(p.getByTestId('steal-reveal').getByTestId('steal-ring')).toHaveAttribute('data-steals-left', '2');
+        }
+        await expect(watcher.getByTestId('steal-reveal-locked')).toHaveCount(0);
+        await watcher.screenshot({ path: test.info().outputPath('steal-reveal-watcher-dark.png') });
+        await opener.screenshot({ path: test.info().outputPath('steal-reveal-victim.png') });
+
+        // Skip clears it at once; otherwise it clears itself, quickly (it never holds up the game).
+        await thief.getByTestId('steal-reveal-skip').click();
+        await expect(thief.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 1500 });
+        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 5000 });
+        // And it plays once: it doesn't come back.
+        await opener.waitForTimeout(1000);
+        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
