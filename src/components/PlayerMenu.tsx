@@ -85,7 +85,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                 onClick={() => setOpen(v => !v)}
                 className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-40 ${open ? "bg-gray-100 text-gray-800" : ""}`}
             >
-                <MoreHorizontal className="w-5 h-5" />
+                <MoreHorizontal className="w-5 h-5" aria-hidden />
             </button>
             {open && pos && createPortal(
                 <div
@@ -112,7 +112,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                                 setOpen(false);
                                 item.onSelect();
                             }}
-                            className={`block w-full text-left px-3 py-2 text-sm font-semibold hover:bg-gray-50 focus:bg-gray-50 focus:outline-none ${item.danger ? "text-festive-red" : "text-gray-700"}`}
+                            className={`block w-full text-left px-3 py-2 text-sm font-semibold hover:bg-gray-50 focus:bg-gray-50 ${item.danger ? "text-festive-red" : "text-gray-700"}`}
                         >
                             {item.label}
                         </button>

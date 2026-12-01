@@ -115,9 +115,13 @@ export const EventTicker = ({ events }: { events: GameEvent[] }) => {
     }, [shownId]);
 
     const visible = latest && shownId === latest.id && hiddenId !== latest.id ? latest : null;
+    const [spoken, setSpoken] = useState("");
+    if (visible?.message && visible.message !== spoken) setSpoken(visible.message);
 
     return (
-        // Bottom of the screen (above the phone Activity button), so it never covers the turn, the countdown or a vote.
+        <>
+        <p className="sr-only" role="status">{spoken}</p>
+        {/* Bottom of the screen (above the phone Activity button), so it never covers the turn, the countdown or a vote. */}
         <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-24 lg:bottom-8 z-[60] flex justify-center px-4">
             <AnimatePresence>
                 {visible && (
@@ -134,6 +138,7 @@ export const EventTicker = ({ events }: { events: GameEvent[] }) => {
                 )}
             </AnimatePresence>
         </div>
+        </>
     );
 };
 

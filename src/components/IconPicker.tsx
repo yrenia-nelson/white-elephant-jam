@@ -136,11 +136,11 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                     >
                         <div className="flex items-center gap-2">
                             <label className="flex-1 min-w-0 flex items-center gap-2 rounded-xl bg-gray-50 px-2.5">
-                                <Search className="w-4 h-4 text-gray-500 shrink-0" />
+                                <Search className="w-4 h-4 text-gray-500 shrink-0" aria-hidden />
                                 <input
                                     ref={searchRef}
                                     data-testid="icon-search"
-                                    className="flex-1 min-w-0 py-2 text-sm outline-none bg-transparent"
+                                    className="flex-1 min-w-0 py-2 text-sm bg-transparent"
                                     placeholder="Search any emoji…"
                                     value={query}
                                     onChange={e => setQuery(e.target.value)}
@@ -148,7 +148,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                                 />
                             </label>
                             <button type="button" onClick={() => { setOpen(false); setQuery(""); }} aria-label="Close" className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100">
-                                <X className="w-4 h-4" />
+                                <X className="w-4 h-4" aria-hidden />
                             </button>
                         </div>
 

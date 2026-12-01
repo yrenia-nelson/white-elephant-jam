@@ -88,6 +88,12 @@
     h6 {
         @apply font-display tracking-tight;
     }
+
+    /* Keyboard focus has to show on the light pages. Dark banners override the colour below. */
+    :focus-visible {
+        outline: 2px solid var(--color-festive-red-dark);
+        outline-offset: 2px;
+    }
 }
 
 @layer components {
@@ -114,7 +120,7 @@
     }
 
     .input-field {
-        @apply w-full bg-white/50 border border-gray-500 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-festive-gold transition-all;
+        @apply w-full bg-white/50 border border-gray-500 rounded-xl px-4 py-3 transition-all;
     }
 
     .card-festive {
@@ -152,6 +158,84 @@
     @media (width >= 40rem) {
         padding: 2.5rem;
     }
+}
+
+/* Wrapped-gift keyboard target: sits on the gift, ignores the mouse (the 3D pile handles that). */
+.kbd-gift {
+    position: absolute;
+    z-index: 30;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+}
+.kbd-gift:focus-visible {
+    opacity: 1;
+    background: rgb(255 255 255 / 0.92);
+    outline: 3px solid var(--color-festive-red-dark);
+    outline-offset: 3px;
+}
+.kbd-gift-label {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 4px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    border-radius: 9999px;
+    background: #fff;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #1a120c;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+/* Opened gift that is off the table view: still in the tab order, shown when focused. */
+.offscreen-control {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+.offscreen-control:focus-visible {
+    position: fixed;
+    left: 1rem;
+    bottom: 5.5rem;
+    z-index: 80;
+    width: auto;
+    height: auto;
+    max-width: min(24rem, calc(100vw - 2rem));
+    margin: 0;
+    padding: 0.4rem 0.85rem;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    text-align: left;
+    background: #fff;
+    color: #1a120c;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 700;
+    outline: 3px solid var(--color-festive-red-dark);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff;
+}
+
+[data-testid="watching-banner"] :focus-visible,
+[data-testid="unwrap-reveal"] :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
 }
 
 /* Custom scrollbar */

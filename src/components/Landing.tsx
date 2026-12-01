@@ -210,7 +210,7 @@ export const Landing = () => {
                         <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
                             <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
                             <a href={INFO_PATHS.about} data-testid="link-about" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
-                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub</a>
+                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
                         </nav>
                     </div>
                 </div>
@@ -260,7 +260,7 @@ export const Landing = () => {
                             disabled={!hasSafeName || isConnecting}
                             className="btn-primary w-full"
                         >
-                            <ChevronRight className="w-5 h-5" />
+                            <ChevronRight className="w-5 h-5" aria-hidden />
                             {isConnecting ? "Connecting..." : "Join Game"}
                         </button>
                         ) : (
@@ -269,7 +269,7 @@ export const Landing = () => {
                                 disabled={!hasSafeName || isConnecting}
                                 className="btn-primary w-full"
                             >
-                                <Plus className="w-5 h-5" />
+                                <Plus className="w-5 h-5" aria-hidden />
                                 {isConnecting ? "Connecting..." : "Create New Game"}
                             </button>
                         )}
@@ -281,7 +281,7 @@ export const Landing = () => {
                                 disabled={isConnecting}
                                 className="btn-secondary w-full"
                             >
-                                <Eye className="w-5 h-5" />
+                                <Eye className="w-5 h-5" aria-hidden />
                                 Just watch
                             </button>
                         )}
@@ -296,7 +296,7 @@ export const Landing = () => {
                                 disabled={!hasSafeName || isConnecting}
                                 className="btn-secondary w-full"
                             >
-                                <Plus className="w-5 h-5" />
+                                <Plus className="w-5 h-5" aria-hidden />
                                 {isConnecting ? "Connecting..." : "Create New Game Instead"}
                             </button>
                         )}
@@ -310,7 +310,7 @@ export const Landing = () => {
                                     rel="noopener"
                                     className="font-bold text-festive-red underline underline-offset-2"
                                 >
-                                    Try a practice round first.
+                                    Try a practice round first.<span className="sr-only"> Opens in a new tab.</span>
                                 </a>
                                 {" "}It opens in a new tab.
                             </p>
@@ -344,7 +344,7 @@ export const Landing = () => {
                         )}
 
                         <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                            {inviteDetected ? "Or join a different game" : "Or Join Existing"}
+                            {inviteDetected ? "Or join a different game" : "Or join a game"}
                         </h3>
 
                         <div className="flex gap-2">
@@ -363,11 +363,13 @@ export const Landing = () => {
                                 onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
                             />
                             <button
+                                type="button"
                                 onClick={handleJoin}
                                 className="btn-secondary px-4 sm:px-6 shrink-0"
                                 disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
+                                aria-label={isConnecting ? "Connecting" : undefined}
                             >
-                                <ChevronRight className="w-5 h-5" />
+                                <ChevronRight className="w-5 h-5" aria-hidden />
                                 {isConnecting ? "..." : "Join"}
                             </button>
                         </div>

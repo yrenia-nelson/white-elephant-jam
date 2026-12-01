@@ -15,9 +15,9 @@ export const WatchingBanner = () => {
             <Eye className="w-4 h-4 shrink-0" aria-hidden />
             <span className="font-semibold">You're watching</span>
             {canJoin
-                ? <button type="button" data-testid="watch-join" onClick={stopWatching} className="rounded-full bg-festive-red px-3 py-1 font-bold hover:bg-festive-red-dark">Join</button>
-                : <span className="hidden md:inline text-white/70">To play, ask the host to add you.</span>}
-            <button type="button" data-testid="watch-stop" onClick={leaveGame} className="rounded-full bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Stop</button>
+                ? <button type="button" data-testid="watch-join" onClick={stopWatching} aria-label="Join this game" className="rounded-full bg-festive-red px-3 py-1 font-bold hover:bg-festive-red-dark">Join</button>
+                : <span className="text-white/90 max-md:sr-only">Ask the host to add you.</span>}
+            <button type="button" data-testid="watch-stop" onClick={leaveGame} aria-label="Stop watching" className="rounded-full bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Stop</button>
         </div>
     );
 };
