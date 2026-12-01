@@ -1,4 +1,5 @@
 import { REACHES, along, cursorPhase, minJerk } from '../src/components/film/filmCursor';
+import { REVEALS, UNWRAP_FILM_MS, revealAt } from '../src/components/film/filmReveals';
 import { describe, expect, it } from 'vitest';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
@@ -150,5 +151,38 @@ describe('the faux cursors', () => {
         expect(REACHES.some(r => !r.hold)).toBe(true);
         // Between reaches, the cursor rests with whoever's turn it is.
         expect(cursorPhase(0, 'a')).toEqual({ phase: 'rest', who: 'a' });
+    });
+});
+
+describe('the sped-up reveals', () => {
+    it('unwrap every opened gift and splash every steal, each finished before the next move or section', () => {
+        const moves = BEATS.filter(b => b.move);
+        expect(REVEALS.filter(r => r.kind === 'open')).toHaveLength(moves.filter(b => b.move!.kind === 'open').length);
+        expect(REVEALS.filter(r => r.kind === 'steal')).toHaveLength(moves.filter(b => b.move!.kind === 'steal').length);
+        for (const r of REVEALS) {
+            const next = moves.find(b => b.t > r.beat);
+            if (next) expect(r.end, `${r.kind} ${r.gift} at ${r.beat} runs into the next move`).toBeLessThanOrEqual(next.t);
+            const ch = chapterAt(r.beat);
+            expect(r.end, `${r.kind} ${r.gift} runs past its section`).toBeLessThanOrEqual(CHAPTER_STARTS[ch] + CHAPTERS[ch].ms);
+        }
+    });
+
+    it('know who was robbed, and that the third steal locks the gift', () => {
+        const steals = REVEALS.filter(r => r.kind === 'steal');
+        for (const s of steals) expect(s.from).not.toBe(s.who);
+        expect(steals.some(s => s.stealsLeft === 0)).toBe(true);
+    });
+
+    it('cheer only once the gift is out of its box (the cheering is behind the reveal otherwise)', () => {
+        for (const r of REVEALS.filter(x => x.kind === 'open')) {
+            const cheer = BEATS.find(b => b.t >= r.beat && b.emote?.who === r.who && b.emote.kind === 'cheer');
+            if (cheer) expect(cheer.t).toBeGreaterThanOrEqual(r.beat + UNWRAP_FILM_MS);
+        }
+    });
+
+    it('a jump into the middle of one picks it up part way', () => {
+        const r = REVEALS.find(x => x.kind === 'open')!;
+        expect(revealAt(r.start + 500)).toEqual({ reveal: r, into: 500 });
+        expect(revealAt(r.end)).toBeNull();
     });
 });

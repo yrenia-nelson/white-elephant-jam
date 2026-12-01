@@ -41,7 +41,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await expect(film).toContainText('The pickle is on the move again');
     await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 25_000 });
     // The players act it out on the table as it plays.
-    await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:sneak\b.*c:robbed\b/);
+    await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:steal\b/);
 
     // The chapter list jumps too, and starts the film playing there.
     await page.getByTestId('film-chapters').getByRole('button', { name: /^The end/ }).click();
@@ -196,4 +196,52 @@ test('the section bar scrubs: press or drag to any moment, and the arrow keys st
     await expect.poll(clockNow).toBe(later - 5);
     await page.keyboard.press('Home');
     await expect.poll(clockNow).toBe(0);
+});
+
+test("opens and steals play the game's own unwrapping and steal moments, sped up, inside the film", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/how-to-play');
+    const film = page.getByTestId('orientation-film');
+    const box = async (sel: string) => (await film.getByTestId(sel).boundingBox())!;
+    const inside = async (sel: string) => {
+        const frame = (await film.locator('canvas').boundingBox())!;
+        const b = await box(sel);
+        expect(b.x).toBeGreaterThanOrEqual(frame.x - 1);
+        expect(b.y).toBeGreaterThanOrEqual(frame.y - 1);
+        expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+        expect(b.y + b.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+    };
+
+    // Opening: the box unwraps and pops open with what's inside, then clears for the table.
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^Opening a gift/ }).click();
+    const unwrap = film.getByTestId('unwrap-reveal');
+    await expect(unwrap).toBeVisible({ timeout: 25_000 });
+    await inside('unwrap-reveal');
+    await expect(unwrap).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
+    await expect(unwrap).toContainText('yodeling pickle', { ignoreCase: true });
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/8-unwrap.png` });
+    await expect(unwrap).toHaveCount(0, { timeout: 5_000 });
+
+    // Stealing: the thief runs off with it at the table, then the banner says who stole what.
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^Stealing/ }).click();
+    await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /b:steal\b/, { timeout: 25_000 });
+    const steal = film.getByTestId('steal-reveal');
+    await expect(steal).toBeVisible({ timeout: 5_000 });
+    await inside('steal-reveal');
+    await expect(steal).toContainText('Gifter B stole');
+    await expect(steal).toContainText('Gifter A has been robbed.');
+    await expect(steal).toHaveAttribute('data-stage', 'count', { timeout: 3_000 });
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/9-steal.png` });
+    await expect(steal).toHaveCount(0, { timeout: 5_000 });
+
+    // Paused part way through one, then played again: it picks up where the film is.
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^If you are robbed/ }).click();
+    await expect(unwrap).toBeVisible({ timeout: 25_000 });
+    await film.locator('canvas').click({ force: true });
+    await expect(film).toHaveAttribute('data-playing', 'false');
+    await film.locator('canvas').click({ force: true });
+    await expect(film).toHaveAttribute('data-playing', 'true');
+    // (The paused one fades as the resumed one takes over.)
+    await expect(unwrap.last()).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
+    await expect(unwrap.last()).toContainText('Chia Pet');
 });

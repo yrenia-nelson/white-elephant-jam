@@ -11,6 +11,9 @@ import { SoundToggle } from '../../audio/SoundToggle';
 import * as sfx from '../../audio/sfx';
 import { createFilmSound, type FilmSound } from './narration';
 import { FilmLobby } from './FilmLobby';
+import { UnwrapReveal } from '../UnwrapReveal';
+import { StealReveal } from '../StealReveal';
+import { STEAL_SPEED, UNWRAP_SPEED, revealAt } from './filmReveals';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
 
@@ -22,6 +25,9 @@ const VIEWER = 'c';
 type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Array<{ id: string; x: number; y: number }>; mine: { x: number; y: number } | null };
 /** The gift the viewer (C) brought: pointed out on the pile, since each gifter knows their own. */
 const MINE = PROPS.find(p => p.from === VIEWER)!.id;
+/** The reveals clear themselves on the film's clock, not their own. */
+const noop = () => undefined;
+const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
  * The orientation film: the real table and players acting out a whole game, narrated by a deadpan
@@ -47,6 +53,8 @@ export const OrientationFilm = () => {
     }, [feel]);
     // Emotes fire as the clock passes their beat (not when you jump to a chapter).
     const lastMs = useRef(0);
+    // Bumped on a jump or on Play, so a reveal on screen restarts at the right beat (they run on their own clocks).
+    const [epoch, setEpoch] = useState(0);
 
     // The 3D table loads on first Play (the page doesn't pay for it until then).
     const [started, setStarted] = useState(false);
@@ -228,6 +236,12 @@ export const OrientationFilm = () => {
                 sfx.shakeInside(wrap.weight, wrap.shape, wrap.sound);
                 shook = { who: sh.who, line: sh.feel, key: b.t };
             }
+            // A steal is acted out at the table: the thief runs over, grabs it and runs back (the others react).
+            const m = b.move;
+            if (m?.kind === 'steal') {
+                const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
+                if (from) scene.steal(m.gift, from, m.who);
+            }
             if (!b.emote) continue;
             const e = b.emote;
             const who = e.who === 'others' ? ORDER.filter(id => !(e.except ?? []).includes(id)) : [e.who];
@@ -253,6 +267,9 @@ export const OrientationFilm = () => {
         push: Math.min(1, ms / CHAPTERS[0].ms),
     } : null;
     const ended = ms >= FILM_MS;
+    const reveal = revealAt(ms);
+    /** The steal moment needs about 540px of height. */
+    const stealFit = size.h ? Math.min(1, size.h / 540) : 1;
     /** Jump to any moment (the moves up to then are on the table; the emotes skipped over don't play). */
     const seekTo = (to: number) => {
         const t = Math.max(0, Math.min(FILM_MS - 1, Math.round(to)));
@@ -260,12 +277,14 @@ export const OrientationFilm = () => {
         soundRef.current?.cut();
         lastMs.current = t;
         setFeel(null);
+        setEpoch(e => e + 1);
         setMs(t);
     };
     const seek = (i: number) => seekTo(CHAPTER_STARTS[i]);
     const toggle = () => {
         setStarted(true);
         if (ended) { seek(0); setPlaying(true); return; }
+        if (!playing) setEpoch(e => e + 1);
         setPlaying(p => !p);
     };
 
@@ -361,6 +380,45 @@ export const OrientationFilm = () => {
                         </motion.div>
                     )}
                 </AnimatePresence>
+                {/* The game's own unwrapping and steal moments, sped up and silent (the narrator talks over them). */}
+                <div className="absolute inset-0 z-20 pointer-events-none [&_button]:hidden">
+                    <AnimatePresence>
+                        {reveal && !card && !lobby && (reveal.reveal.kind === 'open' ? (
+                            <UnwrapReveal
+                                key={`${reveal.reveal.beat}:${epoch}`}
+                                contained
+                                sound={false}
+                                speed={UNWRAP_SPEED}
+                                startAtMs={reveal.into}
+                                gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
+                                look={giftLookAt(table.gifts.findIndex(g => g.id === reveal.reveal.gift))}
+                                ownerName={CAST.find(c => c.id === reveal.reveal.who)!.name}
+                                isMine={false}
+                                onDone={noop}
+                            />
+                        ) : (
+                            // The steal is laid out for a whole window: shrink it to fit the frame.
+                            <motion.div
+                                key={`${reveal.reveal.beat}:${epoch}`}
+                                className="absolute left-0 top-0 origin-top-left"
+                                style={{ width: `${100 / stealFit}%`, height: `${100 / stealFit}%`, transform: `scale(${stealFit})` }}
+                                exit={{ opacity: 0 }}
+                            >
+                            <StealReveal
+                                contained
+                                sound={false}
+                                speed={STEAL_SPEED}
+                                startAtMs={reveal.into}
+                                gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
+                                thief={person(reveal.reveal.who)}
+                                victim={person(reveal.reveal.from)}
+                                stealsLeft={reveal.reveal.stealsLeft}
+                                onDone={noop}
+                            />
+                            </motion.div>
+                        ))}
+                    </AnimatePresence>
+                </div>
                 {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} pressing={pressing} />}
 
                 {/* The active gifter's cursor (moved by the effect above): a pointer, or a hand while shaking. */}
