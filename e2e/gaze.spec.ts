@@ -1,21 +1,32 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
-// Eyeing gifts: whoever hovers over a gift, their avatar on everyone else's screen turns to look at
-// it (and leans in, when it's across the table), then eases back once they stop.
+// Eyeing gifts: whoever hovers over a gift (their turn or not), their avatar on everyone else's
+// screen turns to look at it, leaning in when it's across the table, then eases back once they stop.
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+const myTurn = (p: Page) => p.getByText('Your Turn!').isVisible().catch(() => false);
 
-type Look = { yaw: number; pitch: number; lean: number; tilt: number; weight: number } | null;
-/** Where a player's avatar is looking, on this page (seats are numbered in the order their name tags are). */
-const lookOf = async (p: Page, name = 'Robin') => {
+type Look = { yaw: number; pitch: number; lean: number; tilt: number; weight: number; giftId?: string } | null;
+/** Where a player's avatar is looking, on this page (seats are numbered in the order of their name tags). */
+const lookOf = async (p: Page, name: string) => {
     const seat = (await p.getByTestId('table-seat').evaluateAll(els => els.map(e => e.getAttribute('data-player-name')))).indexOf(name);
     expect(seat).toBeGreaterThanOrEqual(0);
     return p.evaluate(i => (window as unknown as { __lookOf: (who: number) => Look }).__lookOf(i), seat);
 };
-const SHOTS = 'artifacts';
+/** Where a player's name tag points (just above their head), in page pixels. */
+const seatAt = async (p: Page, name: string) => {
+    const b = (await p.locator(`[data-testid="table-seat"][data-player-name="${name}"]`).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height] as const;
+};
+// GAZE_SHOTS=1 saves before/after pictures of the watcher's table to artifacts/ (not committed).
+const shot = async (p: Page, name: string) => {
+    if (!process.env.GAZE_SHOTS) return;
+    mkdirSync('artifacts', { recursive: true });
+    await p.getByTestId('table-canvas').screenshot({ path: `artifacts/hover-gaze-${name}.png` });
+};
 
 test('hovering a far gift turns your head toward it on the other screen, and you lean in', async ({ browser }) => {
     test.setTimeout(90_000);
@@ -40,59 +51,99 @@ test('hovering a far gift turns your head toward it on the other screen, and you
             await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
             await p.getByTestId('table-canvas').scrollIntoViewIfNeeded();
         }
-        await expect.poll(() => b.evaluate(() => typeof (window as unknown as { __lookOf?: unknown }).__lookOf)).toBe('function');
-        // Let the opening hop (whoever's up) finish, so the before shot is the usual pose.
-        await b.waitForTimeout(1600);
-        expect(await lookOf(b)).toBeNull();
-        mkdirSync(SHOTS, { recursive: true });
-        await b.getByTestId('table-canvas').screenshot({ path: `${SHOTS}/hover-gaze-before.png` });
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        // The one whose turn it ISN'T does the looking; whoever is up watches.
+        const [up, hov] = (await myTurn(a)) ? [a, b] : [b, a];
+        const hovName = hov === a ? 'Robin' : 'Sam';
+        const upName = hov === a ? 'Sam' : 'Robin';
+        await expect.poll(() => up.evaluate(() => typeof (window as unknown as { __lookOf?: unknown }).__lookOf)).toBe('function');
+        // Let the opening hop finish, so the before shot is the usual pose.
+        await up.waitForTimeout(1600);
+        expect(await lookOf(up, hovName)).toBeNull();
+        await shot(up, 'before');
 
-        // Robin hovers the gift furthest across the table from them (highest up on their screen).
-        const box = (await a.getByTestId('table-canvas').boundingBox())!;
-        const spots = await a.getByTestId('table-wrapped-gift').evaluateAll(els => els.map(e => (e.getAttribute('data-screen') ?? '').split(',').map(Number)));
-        const [gx, gy] = spots.sort((p, q) => p[1] - q[1])[0];
-        await a.mouse.move(box.x + box.width / 2, box.y + box.height - 20);
-        await a.mouse.move(box.x + gx, box.y + gy, { steps: 8 });
+        const box = (await hov.getByTestId('table-canvas').boundingBox())!;
+        const upBox = (await up.getByTestId('table-canvas').boundingBox())!;
+        const hover = (x: number, y: number) => hov.mouse.move(box.x + x, box.y + y, { steps: 6 });
+
+        // The gift furthest from them, as the watcher sees the table (everyone sees themselves up front).
+        const [sx, sy] = await seatAt(up, hovName);
+        const gifts = await up.getByTestId('table-wrapped-gift').evaluateAll(els =>
+            els.map(e => [e.getAttribute('data-gift-id')!, ...(e.getAttribute('data-screen') ?? '').split(',').map(Number)] as [string, number, number]));
+        const away = (g: [string, number, number]) => Math.hypot(g[1] + upBox.x - sx, g[2] + upBox.y - sy);
+        const [farId] = gifts.sort((p, q) => away(q) - away(p))[0];
+        const gift = hov.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${farId}"]`);
+        const [gx, gy] = (await gift.getAttribute('data-screen'))!.split(',').map(Number);
+        await hov.mouse.move(box.x + box.width / 2, box.y + box.height - 20);
+        await hover(gx, gy);
         // A slightly shaky hand: the head doesn't twitch with it.
-        for (const dx of [2, -2, 1, -1]) await a.mouse.move(box.x + gx + dx, box.y + gy);
+        for (const dx of [2, -2, 1, -1]) await hov.mouse.move(box.x + gx + dx, box.y + gy);
 
-        // On Sam's screen, Robin turns toward it, nods down at it and leans in.
-        await expect.poll(async () => (await lookOf(b))?.weight ?? 0, { timeout: 5000 }).toBeGreaterThan(0.9);
-        const look = (await lookOf(b))!;
+        // On the watcher's screen, they turn to that very gift, nod down at it and lean in.
+        await expect.poll(async () => (await lookOf(up, hovName))?.weight ?? 0, { timeout: 1400 }).toBeGreaterThan(0.9);
+        const look = (await lookOf(up, hovName))!;
+        expect(look.giftId).toBe(farId);
         expect(look.lean).toBeGreaterThan(0.03);
         expect(look.pitch).toBeGreaterThan(0);
-        // Sam's own avatar isn't looking at anything.
-        expect(await lookOf(b, 'Sam')).toBeNull();
-        await b.getByTestId('table-canvas').screenshot({ path: `${SHOTS}/hover-gaze-after.png` });
+        // The watcher's own avatar isn't looking at anything.
+        expect(await lookOf(up, upName)).toBeNull();
+        await shot(up, 'after');
 
-        // Pointing at the far left and far right of the table turns the head each way.
+        // Pointing at the bow (the top of a tall gift) still counts as that gift.
+        const [bx, by] = (await gift.getAttribute('data-bow'))!.split(',').map(Number);
+        await hover(bx, by);
+        await expect.poll(async () => (await lookOf(up, hovName))?.giftId, { timeout: 1400 }).toBe(farId);
+
+        // Lean grows with distance: next to their seat, a head turn only; across the table, a lean.
+        // (Both screens frame the table the same way, so a point on one is the same spot on the other.)
+        const [cx, cy] = [upBox.x + upBox.width / 2, upBox.y + upBox.height / 2];
+        const leanAt = async (f: number) => {
+            await hover(sx - upBox.x + (cx - sx) * f, sy - upBox.y + (cy - sy) * f);
+            await up.waitForTimeout(800);
+            return (await lookOf(up, hovName))?.lean ?? 0;
+        };
+        const nearLean = await leanAt(0.5);
+        const farLean = await leanAt(1.7);
+        expect(nearLean).toBeLessThan(0.05);
+        expect(farLean).toBeGreaterThan(nearLean + 0.08);
+
+        // Pointing at the far left and far right of the table turns the head each way, and the gift's
+        // direction lies between them, on its side of the table (toward it, not away).
         const yawAt = async (fx: number) => {
-            await a.mouse.move(box.x + box.width * fx, box.y + box.height * 0.45, { steps: 6 });
-            await b.waitForTimeout(700);
-            return (await lookOf(b))?.yaw ?? 0;
+            await hover(box.width * fx, box.height * 0.45);
+            await up.waitForTimeout(700);
+            return (await lookOf(up, hovName))?.yaw ?? 0;
         };
         const left = await yawAt(0.15);
-        const right = await yawAt(0.85);
+        await hover(box.width * 0.85, box.height * 0.45);
+        const still = Date.now();
+        await up.waitForTimeout(700);
+        const right = (await lookOf(up, hovName))?.yaw ?? 0;
         expect(Math.abs(left - right)).toBeGreaterThan(0.3);
-        // ...and the gift's direction lies between them, on its side of the table (toward it, not away).
         const u = (look.yaw - right) / (left - right);
         expect(u).toBeGreaterThan(0);
         expect(u).toBeLessThan(1);
-        expect(u > 0.5).toBe(gx < box.width / 2);
+        if (Math.abs(gx - box.width / 2) > 60) expect(u > 0.5).toBe(gx < box.width / 2);
 
         // They stop moving: about 1.5 s later the head eases back to the usual glance.
-        const still = Date.now();
-        await expect.poll(() => lookOf(b), { timeout: 5000, intervals: [100] }).toBeNull();
-        expect(Date.now() - still).toBeGreaterThan(1200);
-        await b.waitForTimeout(300);
-        await b.getByTestId('table-canvas').screenshot({ path: `${SHOTS}/hover-gaze-relaxed.png` });
+        await expect.poll(() => lookOf(up, hovName), { timeout: 6000, intervals: [100] }).toBeNull();
+        expect(Date.now() - still).toBeGreaterThan(1400);
+        await up.waitForTimeout(300);
+        await shot(up, 'relaxed');
 
-        // And leaving the table lets go straight away.
-        await a.mouse.move(box.x + gx, box.y + gy, { steps: 4 });
-        await expect.poll(async () => (await lookOf(b))?.weight ?? 0).toBeGreaterThan(0.5);
-        await a.mouse.move(box.x + box.width / 2, box.y - 40);
-        await a.dispatchEvent('[data-testid="table-canvas"]', 'pointerleave');
-        await expect.poll(() => lookOf(b), { timeout: 1500 }).toBeNull();
+        // Leaving the table lets go straight away (well before the 1.5 s hold would run out).
+        await hover(gx, gy);
+        await expect.poll(async () => (await lookOf(up, hovName))?.weight ?? 0, { timeout: 1400 }).toBeGreaterThan(0.5);
+        await hov.dispatchEvent('[data-testid="table-canvas"]', 'pointerleave');
+        await expect.poll(async () => (await lookOf(up, hovName))?.weight ?? 0, { timeout: 1000 }).toBeLessThan(0.3);
+        await expect.poll(() => lookOf(up, hovName), { timeout: 3000 }).toBeNull();
+
+        // Whoever is up looks around too.
+        const upGift = up.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${farId}"]`);
+        const [ux, uy] = (await upGift.getAttribute('data-screen'))!.split(',').map(Number);
+        await up.mouse.move(upBox.x + ux, upBox.y + uy, { steps: 6 });
+        await expect.poll(async () => (await lookOf(hov, upName))?.weight ?? 0, { timeout: 1400 }).toBeGreaterThan(0.5);
+        expect((await lookOf(hov, upName))?.giftId).toBe(farId);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

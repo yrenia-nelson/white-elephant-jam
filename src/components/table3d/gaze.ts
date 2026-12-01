@@ -14,6 +14,8 @@ export type Vec3 = [number, number, number];
 /** What a player is looking at: a gift (followed as it moves), or else a point on the table. */
 export type LookTarget = { giftId?: string; p?: Vec3; /** Look away this long after the last update. */ holdMs?: number; /** Just the pointer, no gift: follow it loosely. */ loose?: boolean };
 export type Aim = { yaw: number; pitch: number; lean: number; tilt: number };
+/** A look this frame: the aim, how much it wins over the usual glance (0..1), and the gift it's on. */
+export type Look = Aim & { weight: number; giftId?: string };
 /** Where someone's seat is: on the floor at (x, z), facing `yaw` (atan2(dx, dz)), drawn at `scale`. */
 export type Seat = { x: number; z: number; yaw: number; scale: number; floor: number };
 
@@ -111,9 +113,10 @@ export class Gaze {
 
     /**
      * One frame: `where` resolves the target to a point (a gift's middle as it is now). Returns the aim
-     * and its weight, or null once there's no look left at all.
+     * and its weight, or null once there's no look left at all. `paused`: something else has the head
+     * for now (acting out a reaction): the look eases away, and back once it's done.
      */
-    step(t: number, dt: number, seat: Seat, where: (target: LookTarget) => Vec3 | null, still = false): (Aim & { weight: number }) | null {
+    step(t: number, dt: number, seat: Seat, where: (target: LookTarget) => Vec3 | null, still = false, paused = false): Look | null {
         if (this.target && t >= this.target.until) this.target = null;
         const point = this.target ? where(this.target) : null;
         if (this.target && !point) this.target = null;
@@ -126,7 +129,7 @@ export class Gaze {
             if (this.fresh || this.weight < SETTLED || far) this.goal = aim;
             this.fresh = false;
         }
-        const looking = !!this.target;
+        const looking = !!this.target && !paused;
         if (still) {
             this.now = { ...this.goal, lean: 0, tilt: 0 };
             this.weight = looking ? 1 : 0;
@@ -136,10 +139,10 @@ export class Gaze {
             const kw = 1 - Math.exp(-(looking ? GAZE.RATE : GAZE.RELAX_RATE) * dt);
             this.weight += ((looking ? 1 : 0) - this.weight) * kw;
         }
-        if (!looking && this.weight < SETTLED) {
+        if (!this.target && this.weight < SETTLED) {
             this.weight = 0;
             return null;
         }
-        return { ...this.now, weight: this.weight };
+        return { ...this.now, weight: this.weight, giftId: this.target?.giftId };
     }
 }

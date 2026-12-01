@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
-import { Gaze, giftNear, lookFromPresence, type Aim, type LookTarget, type Vec3 } from './gaze';
+import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 
 export type SceneGift = {
@@ -80,7 +80,7 @@ export interface TableScene {
      */
     setLookTarget(playerId: string, target: LookTarget | null): void;
     /** How far a player's look has them turned and leaning right now (null: not looking at anything). */
-    lookOf(playerId: string): (Aim & { weight: number }) | null;
+    lookOf(playerId: string): Look | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
     /** Back to the starting view. */
@@ -562,7 +562,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         /** Up next, once this one's done (robbed, and then it's your turn). */
         queued: EmoteKind | null;
         /** Eyeing a gift (gaze.ts): how far to turn, nod and lean this frame. */
-        look?: (Aim & { weight: number }) | null;
+        look?: Look | null;
     };
     const pawns = new Map<string, Pawn>();
     const looks = new Map<string, Gaze>();
@@ -741,8 +741,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         p.rig.position.y = pose.y;
         const w = 1 / Math.sqrt(pose.squash);
         p.rig.scale.set(w, pose.squash, w);
-        // Eyeing a gift wins over the usual glance (but not over acting out a reaction).
-        const l = p.look && !(p.emote && !FIDGETS.includes(p.emote.kind)) ? p.look : null;
+        // Eyeing a gift wins over the usual glance (gaze.ts eases it away during a reaction).
+        const l = p.look;
         const lw = l?.weight ?? 0;
         const turn = pose.headTurn + p.gaze * 0.6;
         p.rig.rotation.set(pose.lean + (l ? l.lean * lw : 0), 0, pose.tilt + (l ? l.tilt * lw : 0));
@@ -782,7 +782,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         for (const [id, p] of pawns) {
             const g = looks.get(id);
             const was = !!p.look;
-            p.look = g?.step(t, dt, { x: p.group.position.x, z: p.group.position.z, yaw: p.yaw, scale: p.group.scale.x, floor: FLOOR }, lookAt, reducedMotion) ?? null;
+            const reacting = !!p.emote && !FIDGETS.includes(p.emote.kind) && p.emote.kind !== 'think';
+            p.look = g?.step(t, dt, { x: p.group.position.x, z: p.group.position.z, yaw: p.yaw, scale: p.group.scale.x, floor: FLOOR }, lookAt, reducedMotion, reacting) ?? null;
             // Everyone blinks on their own clock, now and then twice in a row.
             if (t >= p.blinkAt) {
                 p.blinkT0 = t;

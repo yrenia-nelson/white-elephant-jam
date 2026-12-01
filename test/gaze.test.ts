@@ -129,6 +129,25 @@ describe('following a hover', () => {
         g.step(3000, 1 / 60, seat, () => null);
         expect(g.target).toBeNull();
     });
+    it('eases away while acting out a reaction, and back after it, without popping', () => {
+        const g = new Gaze();
+        g.set({ giftId: 'g', holdMs: 10_000 }, 0);
+        run(g, 0, 700, at([3, 0, 2]));
+        const first = g.step(716, 1 / 60, seat, at([3, 0, 2]), false, true)!;
+        expect(first.weight).toBeGreaterThan(0.85); // no snap
+        let out = null;
+        for (let t = 733; t < 2000; t += 1000 / 60) out = g.step(t, 1 / 60, seat, at([3, 0, 2]), false, true);
+        expect(out!.weight).toBeLessThan(0.05);
+        expect(g.target).not.toBeNull();
+        const back = g.step(2000, 1 / 60, seat, at([3, 0, 2]))!;
+        expect(back.weight).toBeLessThan(0.2);
+        expect(run(g, 2000, 700, at([3, 0, 2]))!.weight).toBeGreaterThan(0.9);
+    });
+    it('says which gift it is looking at', () => {
+        const g = new Gaze();
+        g.set({ giftId: 'g', p: [3, 0, 2] }, 0);
+        expect(g.step(0, 1 / 60, seat, at([3, 0, 2]))!.giftId).toBe('g');
+    });
     it('with reduced motion, turns straight there without leaning', () => {
         const g = new Gaze();
         g.set({ giftId: 'g' }, 0);
