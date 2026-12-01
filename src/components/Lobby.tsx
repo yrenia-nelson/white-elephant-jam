@@ -4,6 +4,7 @@ import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
 import { LobbyRules } from './LobbyRules';
+import { stealsPerGiftOf } from '../../shared/protocol';
 import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
 import { ThemeToggle } from './ThemeToggle';
@@ -355,7 +356,7 @@ export const Lobby = () => {
                         </span>
                     </div>
                     <div className="flex items-center gap-1">
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
@@ -804,7 +805,7 @@ export const Lobby = () => {
                 </section>
 
                 <div className="md:col-start-1 order-3 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:[&>.section-flat]:border-t-0 lg:[&>.section-flat]:pt-0 lg:border-t lg:border-t-gray-200 lg:pt-8 min-w-0 md:border-r md:border-gray-200 md:pr-8">
-                    <LobbyRules />
+                    <LobbyRules stealsPerGift={stealsPerGiftOf(gameState)} />
                     <GiftDetailsCard
                         gameState={gameState}
                         playerId={playerId}

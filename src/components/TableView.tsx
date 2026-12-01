@@ -2,8 +2,9 @@ import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Hand, Lock, MousePointer2 } from 'lucide-react';
-import { type GameState, type Gift } from '../../shared/protocol';
+import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
+import { stealsLeftLine } from './stealBeats';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
@@ -643,7 +644,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
-                            <StealRing left={g.stealsLeft} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
+                            <StealRing left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
                             {locked && <Lock className={`absolute rounded-full bg-red-700 text-white ${layout.dense ? "-top-1 -right-1 w-3 h-3 p-0.5" : "-top-1.5 -right-1.5 w-4 h-4 p-0.5"}`} aria-hidden />}
                         </motion.button>
                     );
@@ -815,7 +816,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                         {gift.link && <> <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
                     </p>
                     <p className="text-xs text-gray-500">
-                        {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}
+                        {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {stealsLeftLine(gift.stealsLeft).toLowerCase()}
                     </p>
                 </div>
             </div>

@@ -1258,6 +1258,7 @@ export class GameState extends DurableObject<Env> {
                     wrapped: final ? [] : this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId),
                     final,
                     nameOf: id => this.game.players.get(id ?? "")?.name ?? "someone",
+                    stealsPerGift: this.game.stealsPerGift,
                 });
                 this.botPlan = { turnKey, decision, next: 0, at: 0 };
             }
@@ -1355,6 +1356,7 @@ export class GameState extends DurableObject<Env> {
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
+                "SET_STEALS_PER_GIFT",
                 "SET_DELIVERY",
                 "MARK_SENT",
                 "TIMER_ADD",
@@ -1828,6 +1830,14 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("TIMER_CHANGED", limitMs
                             ? `${actorName} set turns to ${limitMs / 60_000} minute${limitMs === 60_000 ? "" : "s"}.`
                             : `${actorName} turned the turn timer off.`, playerId);
+                    }
+                    break;
+                case "SET_STEALS_PER_GIFT":
+                    if (playerId) {
+                        if (!this.game.setStealsPerGift(action.steals, playerId)) return;
+                        const n = this.game.stealsPerGift;
+                        const actorName = this.game.players.get(playerId)?.name ?? "The host";
+                        this.game.recordEvent("GIFT_UPDATED", `${actorName} set gifts to lock after ${n} steal${n === 1 ? "" : "s"}.`, playerId);
                     }
                     break;
                 case "SET_DELIVERY":

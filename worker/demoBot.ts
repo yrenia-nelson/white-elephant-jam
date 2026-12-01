@@ -24,14 +24,16 @@ export type BotTurn = {
     final: boolean;
     nameOf: (playerId: string | null) => string;
     random?: () => number;
+    /** The game's steal limit (gifts taken this many times are locked). */
+    stealsPerGift?: number;
 };
 
 /** How much this bot likes this gift: its own taste (fixed per bot and gift), plus a fought-over bonus. */
-export function appeal(botId: string, gift: Gift): number {
+export function appeal(botId: string, gift: Gift, stealsPerGift: number = STEALS_PER_GIFT): number {
     let h = 2166136261;
     for (const c of `${botId}|${gift.id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
     const taste = (h % 1000) / 1000;
-    const foughtOver = (STEALS_PER_GIFT - gift.stealsLeft) * 0.15;
+    const foughtOver = (stealsPerGift - gift.stealsLeft) * 0.15;
     return taste + foughtOver;
 }
 
@@ -159,13 +161,14 @@ export const botLines = {
 export function planBotTurn(turn: BotTurn): BotDecision {
     const random = turn.random ?? Math.random;
     const { botId, stealable, wrapped } = turn;
-    const liked = [...stealable].sort((a, b) => appeal(botId, b) - appeal(botId, a));
+    const limit = turn.stealsPerGift ?? STEALS_PER_GIFT;
+    const liked = [...stealable].sort((a, b) => appeal(botId, b, limit) - appeal(botId, a, limit));
     const best = liked[0];
     const owner = (g: Gift) => turn.nameOf(g.ownerId);
 
     if (turn.final) {
         const mine = turn.gifts.find(g => g.ownerId === botId);
-        const want = best && mine && appeal(botId, best) - appeal(botId, mine) > 0.25;
+        const want = best && mine && appeal(botId, best, limit) - appeal(botId, mine, limit) > 0.25;
         if (want) {
             return {
                 kind: "steal", giftId: best.id, ponder: [
@@ -187,7 +190,7 @@ export function planBotTurn(turn: BotTurn): BotDecision {
     const total = turn.gifts.length || 1;
     const openedFraction = turn.gifts.filter(g => g.isUnwrapped).length / total;
     const steal = !!best && (wrapped.length === 0
-        || random() < Math.min(0.85, Math.max(0.1, 0.2 + 0.55 * openedFraction + (appeal(botId, best) - 0.5) * 0.6)));
+        || random() < Math.min(0.85, Math.max(0.1, 0.2 + 0.55 * openedFraction + (appeal(botId, best, limit) - 0.5) * 0.6)));
 
     if (steal && best) {
         const glance = liked[1] ?? (wrapped.length ? pick(wrapped, random) : undefined);
