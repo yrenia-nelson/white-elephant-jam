@@ -58,6 +58,22 @@ const findings: Finding[] = [];
 /** Lets entrances, the 3D table and toasts settle before a picture. */
 const settle = (page: Page, ms = 700) => page.waitForTimeout(ms);
 
+/** axe (WCAG 2.1 A/AA) on each page as it is now; serious and critical findings are kept. */
+async function runAxe(step: string, pages: Partial<Record<Role, Page>>, viewport: string, scheme: string) {
+    await Promise.all((Object.entries(pages) as [Role, Page][]).map(async ([role, page]) => {
+        const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+        for (const v of results.violations) {
+            if (v.impact !== 'serious' && v.impact !== 'critical') continue;
+            for (const n of v.nodes) {
+                findings.push({
+                    step, role, viewport, scheme, id: v.id, impact: v.impact, help: v.help,
+                    target: n.target.join(' '), html: n.html.slice(0, 240), summary: (n.failureSummary ?? '').slice(0, 300),
+                });
+            }
+        }
+    }));
+}
+
 /**
  * Pictures of every role at every size in light and dark (all roles at once, so a moment like the
  * unwrap reveal shows on everyone's screen), then axe on the phone and the desktop in both schemes
@@ -86,18 +102,7 @@ async function capture(step: string, pages: Partial<Record<Role, Page>>, { settl
         for (const scheme of SCHEMES) {
             for (const vp of VIEWPORTS.filter(v => v.name !== 'tablet')) {
                 await show(scheme, vp);
-                await Promise.all(entries.map(async ([role, page]) => {
-                    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-                    for (const v of results.violations) {
-                        if (v.impact !== 'serious' && v.impact !== 'critical') continue;
-                        for (const n of v.nodes) {
-                            findings.push({
-                                step, role, viewport: vp.name, scheme, id: v.id, impact: v.impact, help: v.help,
-                                target: n.target.join(' '), html: n.html.slice(0, 240), summary: (n.failureSummary ?? '').slice(0, 300),
-                            });
-                        }
-                    }
-                }));
+                await runAxe(step, pages, vp.name, scheme);
             }
         }
     }
@@ -105,6 +110,8 @@ async function capture(step: string, pages: Partial<Record<Role, Page>>, { settl
         await page.emulateMedia({ colorScheme: 'light' });
         await page.setViewportSize({ width: 1280, height: 900 });
     }));
+    // Rebuilt after every step, so a run that times out on a busy machine still leaves a sheet.
+    writeSheet();
 }
 
 async function whoseTurn(pages: Page[], label: RegExp, timeoutMs = 15000): Promise<Page> {
@@ -182,7 +189,7 @@ ${sections}
 }
 
 test('UX walkthrough: one real game with a host, a guest and a watcher', async ({ browser }) => {
-    test.setTimeout(8 * 60_000);
+    test.setTimeout(15 * 60_000); // ~1.5 min on a quiet machine; far longer under load
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
     fs.mkdirSync(OUT_DIR, { recursive: true });
     const h = await newPage(browser);
@@ -239,7 +246,10 @@ test('UX walkthrough: one real game with a host, a guest and a watcher', async (
         const second = first === host ? guest : host;
         await retry('unwrap the first gift', () => tryUnwrapFromTable(first));
         await expect(watcher.getByTestId('unwrap-reveal-description').last()).toBeVisible({ timeout: 15000 });
-        // The reveal is up for a few seconds: pictures first, quickly, then axe on what's left.
+        // The reveal is up for a few seconds: axe on it once (desktop, light) while it's there, then
+        // pictures, quickly, then the usual axe pass on whatever is on screen by then.
+        await expect(first.getByTestId('unwrap-reveal')).toBeVisible();
+        await runAxe('open (reveal)', { host, guest, watcher }, 'desktop', 'light');
         await capture('open', { host, guest, watcher }, { settleMs: 150 });
         await revealDone([host, guest, watcher]);
 
