@@ -46,7 +46,8 @@ type Overlay = {
  * The room at a real party, in 3D: the wrapped pile in the middle of the table, everyone around it in
  * turn order (you at the front), and each opened gift in front of whoever holds it. Tap a gift (its bow
  * counts) to see what you can do with it. Name tags and opened items are HTML over the scene, so they
- * stay crisp; wrapped gifts also have (visually hidden) buttons for keyboards and screen readers.
+ * stay crisp. Wrapped gifts also have buttons for keyboards: on the gift when we know where it is
+ * (a ring shows on focus; the mouse still hits the 3D pile), and in the tab order when it is off screen.
  */
 export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel, revealing = false }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -528,8 +529,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             {showName(player.id) ? (
                                 <span className={`block rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-bold whitespace-nowrap max-w-[7rem] truncate shadow-sm ${active ? "bg-festive-gold text-gray-900" : "bg-[#2b2118]/85 text-white"}`}>
                                     {player.id === playerId ? "You" : player.name}
+                                    {active && <span className="sr-only">, current turn</span>}
                                 </span>
-                            ) : <span className="sr-only">{player.name}</span>}
+                            ) : <span className="sr-only">{player.name}{active ? ", current turn" : ""}</span>}
                         </div>
                     );
                 })}
@@ -537,28 +539,46 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 {/* Opened gifts: what's inside, floating over the box in front of its holder */}
                 {opened.map(g => {
                     const at = giftSpot(g.id, g.ownerId);
+                    const shown = !!(at && inView(at, 0));
                     const locked = g.stealsLeft <= 0;
+                    const label = `${ownerName(g)} gift: ${displayGiftText(g.description)}, ${locked ? "locked" : `${g.stealsLeft} ${g.stealsLeft === 1 ? "steal" : "steals"} left`}`;
+                    if (!shown) {
+                        return (
+                            <button
+                                key={`${g.id}:${g.ownerId}`}
+                                type="button"
+                                data-testid="table-opened-gift"
+                                data-gift-id={g.id}
+                                aria-label={label}
+                                aria-pressed={selectedId === g.id}
+                                onClick={() => select(g.id)}
+                                className="offscreen-control"
+                            >
+                                {label}
+                            </button>
+                        );
+                    }
                     return (
                         <motion.button
                             key={`${g.id}:${g.ownerId}`}
                             type="button"
                             data-testid="table-opened-gift"
                             data-gift-id={g.id}
-                            aria-label={`${ownerName(g)} gift: ${displayGiftText(g.description)}${locked ? " (locked)" : ""}`}
+                            aria-label={label}
                             aria-pressed={selectedId === g.id}
                             onClick={() => select(g.id)}
                             initial={{ scale: 0, opacity: 0 }}
-                            animate={{ scale: 1, opacity: inView(at, 0) ? 1 : 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-festive-gold/40" : ""}`}
-                            style={at && inView(at, 0) ? { left: at.x, top: at.y } : { left: 0, top: 0, visibility: "hidden" }}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : ""}`}
+                            style={{ left: at.x, top: at.y }}
                         >
                             {g.photo
                                 ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
                             <StealRing left={g.stealsLeft} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
-                            {locked && !layout.dense && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
+                            {locked && <Lock className={`absolute rounded-full bg-red-700 text-white ${layout.dense ? "-top-1 -right-1 w-3 h-3 p-0.5" : "-top-1.5 -right-1.5 w-4 h-4 p-0.5"}`} aria-hidden />}
                         </motion.button>
                     );
                 })}
@@ -625,31 +645,41 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 </AnimatePresence>
 
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
-                <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "sr-only"} aria-label="Wrapped gifts">
-                    {wrapped.map(g => (
-                        <button
-                            key={g.id}
-                            type="button"
-                            data-testid="table-wrapped-gift"
-                            data-gift-id={g.id}
-                            data-shape={g.wrap?.shape ?? "box"}
-                            data-screen={pilePos.get(g.id) ? `${Math.round(pilePos.get(g.id)!.x)},${Math.round(pilePos.get(g.id)!.y)}` : undefined}
-                            data-bow={pilePos.get(g.id) ? `${Math.round(pilePos.get(g.id)!.bowX)},${Math.round(pilePos.get(g.id)!.bowY)}` : undefined}
-                            aria-label={`Wrapped gift${g.wrap ? `: ${SIZE_LABELS[g.wrap.size].toLowerCase()}, ${SHAPE_LABELS[g.wrap.shape].toLowerCase()}` : ""}`}
-                            aria-pressed={selectedId === g.id}
-                            onClick={() => select(g.id)}
-                            className={noGl ? `rounded-xl border-2 bg-white px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-festive-gold" : "border-gray-200"}` : undefined}
-                        >
-                            {noGl ? `🎁 ${g.wrap ? `${SIZE_LABELS[g.wrap.size]} · ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}` : null}
-                        </button>
-                    ))}
-                </div>
+                {wrapped.length > 0 && (
+                    <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
+                        {wrapped.map(g => {
+                            const at = pilePos.get(g.id);
+                            const placed = !!at && !noGl;
+                            return (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    data-testid="table-wrapped-gift"
+                                    data-gift-id={g.id}
+                                    data-shape={g.wrap?.shape ?? "box"}
+                                    data-screen={at ? `${Math.round(at.x)},${Math.round(at.y)}` : undefined}
+                                    data-bow={at ? `${Math.round(at.bowX)},${Math.round(at.bowY)}` : undefined}
+                                    aria-label={`Wrapped gift${g.wrap ? `: ${SIZE_LABELS[g.wrap.size].toLowerCase()}, ${SHAPE_LABELS[g.wrap.shape].toLowerCase()}` : ""}`}
+                                    aria-pressed={selectedId === g.id}
+                                    onClick={() => select(g.id)}
+                                    className={noGl ? `rounded-xl border-2 bg-white px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
+                                    style={placed ? { left: `${Math.round(at.x)}%`, top: `${Math.round(at.y)}%` } : undefined}
+                                >
+                                    {noGl
+                                        ? <><span aria-hidden>🎁 </span>{g.wrap ? `${SIZE_LABELS[g.wrap.size]} · ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}</>
+                                        : placed && <span className="kbd-gift-label">{g.wrap ? `${SIZE_LABELS[g.wrap.size]} ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
 
                 {wrapped.length === 0 && (
-                    <p className="absolute left-1/2 top-3 -translate-x-1/2 text-xs font-bold text-gray-500">The pile is empty.</p>
+                    <p role="status" className="absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
                 )}
             </div>
 
+            <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
             <div className="min-h-[3.25rem]" aria-live="polite">
                 <AnimatePresence mode="wait">
@@ -718,7 +748,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">
                         {displayGiftText(gift.description)}
-                        {gift.link && <> <a href={gift.link} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-700 underline underline-offset-2 whitespace-nowrap">in the shop</a></>}
+                        {gift.link && <> <a href={gift.link} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
                     </p>
                     <p className="text-xs text-gray-500">
                         {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}
