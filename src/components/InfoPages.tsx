@@ -56,7 +56,7 @@ export const HowToPlayPage = () => (
                 <li>Send the invite link to the players.</li>
                 <li>Each player adds a gift. Give the gift a short name, for example "A yodeling pickle". You can also paste the gift's shop link: the winner sees exactly what it is, with the shop's photo.</li>
                 <li>Once your gift is in and final, press <span className="font-semibold text-gray-900">I'm ready</span>. Changing or taking back your gift takes your ready back.</li>
-                <li>When every player has a gift in the pile and has said they're ready, the host starts the game. You need 2 or more players (a host who is just hosting doesn't count). If someone isn't coming, the host can remove them, or use Force Start in Host tools.</li>
+                <li>Everyone presses it, the host too. When every player has a gift in the pile and has said they're ready, a 5-second countdown starts, and then the game begins. Not yet? Press it again to stop the countdown. You need 2 or more players (a host who is just hosting doesn't count, but still says when they're ready). If someone isn't coming, the host can remove them, or use Force Start in Host tools.</li>
             </ol>
         </Section>
         <Section title="The rules">

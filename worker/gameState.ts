@@ -13,9 +13,9 @@ import { readLinkCache, writeLinkCache } from "./linkCache";
 import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { planBotTurn, type BotDecision } from "./demoBot";
-import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes } from "../shared/text";
+import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
-import { DETAILS_EDITING_TTL_MS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
+import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -47,6 +47,8 @@ const DEMO_STEP_DELAY_MS = 2200;
 const DEMO_LOBBY_STEP_MS = 2500;
 /** A guest demo's countdown, from your gift going in to the bot host starting the game. */
 const DEMO_COUNTDOWN_MS = 10_000;
+/** A real game's lobby: once everyone is ready, how long before the game starts (anyone un-readying stops it). */
+export const LOBBY_COUNTDOWN_MS = 5_000;
 /** What a bot says as it walks into a guest demo's lobby. */
 export const ARRIVAL_LINES = [
     "Sorry I'm late! Did I miss the stealing?",
@@ -198,6 +200,8 @@ type PersistedMeta = {
  * the game can already see the budget and notes, so nothing here is private).
  */
 export function detailsChangeLine(actor: string, field: DetailsField, from: string, to: string): string {
+    // The topic is already in a banner on everyone's screen, so the line doesn't repeat it.
+    if (field === "topic") return to ? `${actor} updated the topic.` : `${actor} cleared the topic.`;
     if (field === "budget") {
         if (!to) return `${actor} removed the gift budget.`;
         if (!from) return `${actor} set the gift budget to ${to}.`;
@@ -208,6 +212,12 @@ export function detailsChangeLine(actor: string, field: DetailsField, from: stri
     return `${actor} ${from ? "changed" : "added"} the gift notes: "${short}"`;
 }
 
+const DETAILS_SANITIZERS: Record<DetailsField, (raw: unknown) => string> = {
+    budget: sanitizeBudget,
+    notes: sanitizeNotes,
+    topic: sanitizeTopic,
+};
+
 export class GameState extends DurableObject<Env> {
     game: GameLogic;
     sessions: Map<string, SessionInfo> = new Map();
@@ -216,7 +226,7 @@ export class GameState extends DurableObject<Env> {
     releasedSeatIds: Set<string> = new Set();
     /** Seats a host saved for someone: only their personal link can claim them (not typing the name). */
     reservedSeatIds: Set<string> = new Set();
-    details: GameDetails = { budget: "", notes: "" };
+    details: GameDetails = { budget: "", notes: "", topic: "" };
     /** Live "who's typing where" for the gift details (in memory only: it's gone in seconds anyway). */
     detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
@@ -300,7 +310,7 @@ export class GameState extends DurableObject<Env> {
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.reservedSeatIds = new Set(Array.isArray(stored.reservedSeatIds) ? stored.reservedSeatIds : []);
-                    this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes) };
+                    this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes), topic: sanitizeTopic(stored.details?.topic) };
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.demoWithFriends = !!stored.demoWithFriends;
@@ -565,7 +575,7 @@ export class GameState extends DurableObject<Env> {
             if (session.ws === ws) {
                 this.sessions.delete(id);
                 this.leftAt.set(id, this.now());
-                for (const field of ["budget", "notes"] as const) {
+                for (const field of DETAILS_FIELDS) {
                     if (this.detailsEditors[field]?.playerId === id) delete this.detailsEditors[field];
                 }
                 break;
@@ -620,6 +630,13 @@ export class GameState extends DurableObject<Env> {
 
         if (this.botHostsLobby() && this.hasConnectedHumanSession()) {
             await this.runDemoLobbyStep();
+            return;
+        }
+
+        // A real game's lobby: everyone said they're ready and the countdown is up.
+        this.syncLobbyCountdown();
+        if (this.lobbyStartsAt !== null && now >= this.lobbyStartsAt) {
+            await this.finishLobbyCountdown();
             return;
         }
 
@@ -754,6 +771,7 @@ export class GameState extends DurableObject<Env> {
         // A guest demo's lobby: check for your gift, or the countdown's next beat.
         if (this.botHostsLobby() && this.hasConnectedHumanSession()) candidates.push(this.nextDemoLobbyBeat(now));
         if (this.hostsAwaySince !== null) candidates.push(this.hostsAwaySince + STAND_IN_HOST_AFTER_MS);
+        if (this.lobbyStartsAt !== null) candidates.push(this.lobbyStartsAt);
         // The turn clock only runs out while someone is around (an empty game doesn't play itself).
         if (this.timer && this.timer.pausedRemaining === null && this.hasConnectedHumanSession()) candidates.push(this.timer.deadline);
         const inPlay = this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL";
@@ -784,12 +802,13 @@ export class GameState extends DurableObject<Env> {
         this.playerTokens.clear();
         this.releasedSeatIds.clear();
         this.reservedSeatIds.clear();
-        this.details = { budget: "", notes: "" };
+        this.details = { budget: "", notes: "", topic: "" };
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoOwnerId = null;
         this.demoReady.clear();
         this.lobbyReady.clear();
+        this.lobbyStartsAt = null;
         this.demoStopReason = null;
         this.hostsAwaySince = null;
         this.vote = null;
@@ -917,21 +936,56 @@ export class GameState extends DurableObject<Env> {
     demoOwnerId: string | null = null;
     demoReady = new Set<string>();
     /**
-     * A real game's lobby: the gifters who have pressed "I'm ready". The host starts once everyone
-     * who must be ready is (see `notReadyIds`), or overrides with Force Start. Changing or taking
-     * back your gift, or the host switching roles, un-readies.
+     * A real game's lobby: who has pressed "I'm ready", the host included. Once everyone who must be
+     * ready is (see `notReadyIds`) and the game could start, a short countdown runs and the game
+     * starts by itself; Force Start is the host's way around someone who never says it. Changing or
+     * taking back your gift, or the host switching roles, un-readies.
      */
     lobbyReady = new Set<string>();
+    /** When the lobby's countdown ends and the game starts (server clock); null while it isn't running. */
+    lobbyStartsAt: number | null = null;
     /**
-     * Who the host is still waiting on before Start works: gifters who haven't said they're ready.
-     * Not the host (pressing Start is how they say it), not whoever is pressing Start, not bots,
+     * Who the game is still waiting on: every gifter who hasn't said they're ready, and the host
+     * too when they are only hosting (no gift, but the start is still theirs to agree to). Not bots,
      * and not a seat the host saved for someone who hasn't opened their link yet. Practice games
      * (demo mode) have no real ready-up.
      */
-    notReadyIds(requesterId: string | null = null): string[] {
+    notReadyIds(): string[] {
         if (this.demoMode || this.game.status !== "LOBBY") return [];
-        return this.game.gifterIds().filter(id => id !== this.game.adminId && id !== requesterId
-            && !this.isBotPlayer(id) && !this.reservedSeatIds.has(id) && !this.lobbyReady.has(id));
+        const adminId = this.game.adminId;
+        const ids = this.game.gifterIds();
+        if (adminId && !ids.includes(adminId) && this.game.players.has(adminId)) ids.push(adminId);
+        return ids.filter(id => !this.isBotPlayer(id) && !this.reservedSeatIds.has(id) && !this.lobbyReady.has(id));
+    }
+    /** Everyone is ready and the game could start right now: the countdown's condition. */
+    private lobbyAllReady(): boolean {
+        if (this.demoMode || this.game.status !== "LOBBY") return false;
+        const gifters = this.game.gifterIds();
+        if (gifters.length < 2) return false;
+        if (!gifters.every(id => this.game.gifts.some(g => g.submittedById === id))) return false;
+        // Somebody has to have said it: a lobby of saved seats alone doesn't start itself.
+        if (this.lobbyReady.size === 0) return false;
+        return this.notReadyIds().length === 0;
+    }
+    /** Starts the countdown when everyone is ready; stops it the moment that's no longer true. */
+    private syncLobbyCountdown() {
+        if (!this.lobbyAllReady()) this.lobbyStartsAt = null;
+        else if (this.lobbyStartsAt === null) this.lobbyStartsAt = this.now() + LOBBY_COUNTDOWN_MS;
+    }
+    /** The countdown ran out: everyone is still ready, so the game starts. */
+    private async finishLobbyCountdown() {
+        this.lobbyStartsAt = null;
+        if (this.lobbyAllReady()) {
+            this.game.startGame();
+            this.lobbyReady.clear();
+            console.log("Game started: everyone was ready.");
+        }
+        this.syncLobbyCountdown();
+        this.syncVote();
+        this.syncTimer();
+        await this.persistState();
+        this.broadcastState();
+        await this.syncDemoDriver();
     }
     /** In a guest demo's lobby, waiting on the bot host. */
     private botHostsLobby() {
@@ -1528,14 +1582,18 @@ export class GameState extends DurableObject<Env> {
                     return;
                 case "START_GAME":
                     if (playerId) {
-                        const waitingOn = this.notReadyIds(playerId).map(id => this.game.players.get(id)?.name ?? "A player");
+                        // Real games start by themselves once everyone is ready; this starts one without
+                        // waiting out the countdown (practice games with bots start this way too).
+                        const waitingOn = this.notReadyIds().map(id => this.game.players.get(id)?.name ?? "A player");
                         this.game.startGame(action.turnOrder, playerId, false, { waitingOn });
+                        this.lobbyReady.clear();
                         console.log("Game started!");
                     }
                     break;
                 case "FORCE_START":
                     if (playerId) {
                         this.game.startGame(action.turnOrder, playerId, true);
+                        this.lobbyReady.clear();
                         console.log("Game force-started!");
                     }
                     break;
@@ -1706,8 +1764,11 @@ export class GameState extends DurableObject<Env> {
                         if (this.demoMode) throw new Error("There's nothing to be ready for here.");
                         if (this.game.status !== "LOBBY") throw new Error("The game has already started.");
                         if (action.ready === false) this.lobbyReady.delete(playerId);
-                        else {
-                            if (!this.game.isGifter(playerId)) throw new Error("You are just hosting, so there's nothing to be ready for.");
+                        else if (!this.game.isGifter(playerId)) {
+                            // A host who's only hosting has no gift; they say they're ready to run it.
+                            if (playerId !== this.game.adminId) throw new Error("There's nothing to be ready for here.");
+                            this.lobbyReady.add(playerId);
+                        } else {
                             if (!this.game.gifts.some(g => g.submittedById === playerId)) throw new Error("Add your gift first, then say you're ready.");
                             this.lobbyReady.add(playerId);
                         }
@@ -1780,12 +1841,17 @@ export class GameState extends DurableObject<Env> {
                 case "SET_DETAILS":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
-                        const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
-                        if (next.budget === this.details.budget && next.notes === this.details.notes) return;
+                        // Only the fields sent change (an older page never sends the topic, so it's kept).
+                        const next: GameDetails = {
+                            budget: sanitizeBudget(action.budget),
+                            notes: sanitizeNotes(action.notes),
+                            topic: action.topic === undefined ? this.details.topic : sanitizeTopic(action.topic),
+                        };
+                        if (DETAILS_FIELDS.every(field => next[field] === this.details[field])) return;
                         const before = this.details;
                         this.details = next;
                         const actorName = this.game.players.get(playerId)?.name ?? "The host";
-                        for (const field of ["budget", "notes"] as const) {
+                        for (const field of DETAILS_FIELDS) {
                             if (before[field] !== next[field]) this.game.recordEvent("GIFT_UPDATED", detailsChangeLine(actorName, field, before[field], next[field]), playerId);
                         }
                     }
@@ -1794,9 +1860,9 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         // Live editing: each field syncs as a host types, and others see who's typing where.
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
-                        const field: DetailsField | null = action.field === "budget" || action.field === "notes" ? action.field : null;
+                        const field = DETAILS_FIELDS.find(f => f === action.field);
                         if (!field) throw new Error("Game details: unknown field");
-                        const clean = field === "budget" ? sanitizeBudget : sanitizeNotes;
+                        const clean = DETAILS_SANITIZERS[field];
                         const current = this.detailsEditors[field];
                         if (typeof action.value === "string") {
                             this.details = { ...this.details, [field]: clean(action.value) };
@@ -2063,6 +2129,7 @@ export class GameState extends DurableObject<Env> {
                     throw new Error("Unsupported action type");
             }
 
+            this.syncLobbyCountdown();
             this.syncVote();
             this.syncTimer();
             await this.persistState();
@@ -2174,7 +2241,7 @@ export class GameState extends DurableObject<Env> {
                 };
                 return Object.keys(extra).length ? { ...p, ...extra } : p;
             }),
-            ...(this.game.status === "LOBBY" && !this.demoMode ? { notReadyIds: this.notReadyIds() } : {}),
+            ...(this.game.status === "LOBBY" && !this.demoMode ? { notReadyIds: this.notReadyIds(), lobbyStartsAt: this.lobbyStartsAt } : {}),
             connectedPlayerIds: this.presentPlayerIds(),
             serverNow: this.now(),
             details: this.details,
@@ -2222,7 +2289,7 @@ export class GameState extends DurableObject<Env> {
     private publicDetailsEditors(): PublicGameState["detailsEditors"] {
         const now = this.now();
         const out: PublicGameState["detailsEditors"] = {};
-        for (const field of ["budget", "notes"] as const) {
+        for (const field of DETAILS_FIELDS) {
             const e = this.detailsEditors[field];
             if (e && e.until > now && this.sessions.has(e.playerId)) out[field] = { playerId: e.playerId, until: e.until };
         }

@@ -136,13 +136,14 @@ audio after the first click or key press on the page.
   "I'm playing too" (or pick "Just host" in the lobby, until the start) to run the game without
   playing: the host keeps every host tool but brings no gift, has no seat at the table and takes no
   turn. The start then needs 2 or more other players, each with a gift.
-- **Ready up**: once their gift is in, each player presses "I'm ready"; editing or taking back the
-  gift takes it back. The host's Start waits until everyone has said it, and the lobby names who
-  hasn't. The host never has to (pressing Start is how they say it), nor does a co-host who presses
-  Start, a host who is just hosting, or a host-made seat nobody has opened yet (the host vouches
-  for the gift they entered; once its person opens their link, they say it themselves). Force Start
-  in Host tools skips the wait. The server refuses a Start that skips it. Practice games keep their
-  own ready-up ("Play with a friend").
+- **Ready up**: once their gift is in, everyone presses "I'm ready", the host and co-hosts too (a
+  host who is just hosting presses it without a gift). Editing or taking back your gift takes it
+  back. There's no Start button: once everyone has said it, the lobby counts down 5 seconds and the
+  game starts by itself; anyone un-readying (or someone new walking in) stops the countdown. The
+  lobby names who hasn't said it. A host-made seat nobody has opened yet doesn't hold it up (the host
+  vouches for the gift they entered; once its person opens their link, they say it themselves).
+  Force Start in Host tools skips the wait, and the server refuses a START_GAME that skips it.
+  Practice games keep their own ready-up ("Play with a friend") and the host's Start with bots.
 - **Host-made seats**: hosts can add people by name in the lobby and send each their personal link.
   Opening it puts them straight in, with no name to type; typing that name instead won't take the seat.
 - **Gift details**: hosts set a budget and how gifts get handed over, live: each field syncs as

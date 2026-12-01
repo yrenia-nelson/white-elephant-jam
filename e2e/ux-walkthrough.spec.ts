@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -234,12 +234,13 @@ test('UX walkthrough: one real game with a host, a guest and a watcher', async (
         await readyUp(host);
         await guest.fill(GIFT_INPUT, 'a rubber duck');
         await guest.click('button:has-text("Add to Pile")');
-        await readyUp(guest);
         await expect(host.getByText(/2\s*\/\s*2\s*gifts ready/i)).toBeVisible();
         await capture('add-gift', { host, guest, watcher });
+        // The guest's ready is the last one: the countdown starts, then the game.
+        await readyUp(guest);
 
         // Start.
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         for (const page of [host, guest, watcher]) await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
         await settle(host, 1500);
         await capture('start', { host, guest, watcher });

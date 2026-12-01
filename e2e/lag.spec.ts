@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable, unwrapFromTable } from './tableActions';
 
 /**
@@ -103,8 +103,7 @@ async function openTable(browser: Browser, players: [string, Net][]): Promise<Ta
         await page.click('button:has-text("Add to Pile")');
         await readyUp(page);
     }
-    await expect(t.pages[0].getByTestId('start-game')).toBeEnabled({ timeout: 15000 });
-    await t.pages[0].getByTestId('start-game').click();
+    await startGame(t.pages[0]);
     for (const page of t.pages) await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
     return t;
 }
@@ -350,7 +349,6 @@ test.describe('Practice lobby under lag', () => {
             for (const [p, gift] of [[l.a, 'fuzzy socks'], [l.b, 'a candle']] as const) {
                 await p.fill(GIFT_INPUT, gift);
                 await p.click('button:has-text("Add to Pile")');
-                await readyUp(p);
             }
             await expect(l.a.getByTestId('demo-ready')).toBeEnabled();
             await l.a.getByTestId('demo-ready').click();
@@ -382,7 +380,6 @@ test.describe('Practice lobby under lag', () => {
         try {
             await l.a.fill(GIFT_INPUT, 'fuzzy socks');
             await l.a.click('button:has-text("Add to Pile")');
-            await readyUp(l.a);
             await expect(l.a.getByTestId('demo-ready')).toBeEnabled();
             // Alone and ready: the countdown would start. The friend walks in at the same moment,
             // and the first player flips ready off and on again while the join is in flight.
@@ -411,7 +408,6 @@ test.describe('Practice lobby under lag', () => {
 
             await l.b.fill(GIFT_INPUT, 'a candle');
             await l.b.click('button:has-text("Add to Pile")');
-            await readyUp(l.b);
             await expect(l.b.getByTestId('demo-ready')).toBeEnabled({ timeout: 10000 });
             await l.b.getByTestId('demo-ready').click();
             if ((await l.a.getByTestId('demo-ready').getAttribute('aria-pressed')) !== 'true') await l.a.getByTestId('demo-ready').click();

@@ -12,6 +12,7 @@ import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
+import { TopicBanner } from './TopicBanner';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
 import { PersonAvatar } from './PersonAvatar';
@@ -32,7 +33,11 @@ export const Lobby = () => {
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
-    const [demoStartsIn, countdownSampled] = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
+    const [demoStartsIn, demoSampled] = useCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow, 10);
+    // A real game: once everyone is ready, a short countdown and the game starts by itself.
+    const [lobbyStartsIn, lobbySampled] = useCountdown(gameState?.demoMode ? null : gameState?.lobbyStartsAt ?? null, gameState?.serverNow, 5);
+    const startsIn = demoStartsIn ?? lobbyStartsIn;
+    const countdownSampled = demoStartsIn !== null ? demoSampled : lobbySampled;
     // For screen readers: a few announcements across the countdown, not one every second.
     const demoCue = demoStartsIn === null || demoStartsIn <= 0
         ? ""
@@ -45,11 +50,12 @@ export const Lobby = () => {
     // (and this lobby closes) before the count shows 0, so "go" also plays as the lobby closes.
     const lastCountRef = useRef<number | null>(null);
     useEffect(() => {
-        // Only real readings (not the "10" shown before the first one), so someone arriving at 3 hears 3.
-        if (demoStartsIn === null || !countdownSampled) return;
-        if (demoStartsIn !== lastCountRef.current) sfx.countdown(demoStartsIn);
-        lastCountRef.current = demoStartsIn;
-    }, [demoStartsIn, countdownSampled]);
+        // Only real readings (not the number shown before the first one), so someone arriving at 3 hears 3.
+        if (startsIn === null) { lastCountRef.current = null; return; }
+        if (!countdownSampled) return;
+        if (startsIn !== lastCountRef.current) sfx.countdown(startsIn);
+        lastCountRef.current = startsIn;
+    }, [startsIn, countdownSampled]);
     useEffect(() => () => {
         const last = lastCountRef.current;
         if (last !== null && last > 0 && last <= 2) sfx.armCountdownGo();
@@ -222,17 +228,17 @@ export const Lobby = () => {
     const gifters = gameState.players.filter(p => !p.hostOnly);
     const iJustHost = !!playerId && !!gameState.players.find(p => p.id === playerId)?.hostOnly;
     const canManage = isAdmin || isCoAdmin;
-    // A real game: everyone who brings a gift says "I'm ready" before the host can start. The server
-    // says who's left (never the host, nor a saved seat nobody has claimed); whoever presses Start
-    // counts as ready themselves.
+    // A real game: everyone says "I'm ready", the host too, and the game starts by itself a few
+    // seconds after the last one does. The server says who's left (never a bot, nor a saved seat
+    // nobody has claimed). A host who is only hosting says it too: the start is still theirs.
     const readyUp = !gameState.demoMode && Array.isArray(gameState.notReadyIds);
     const notReady = new Set(readyUp ? gameState.notReadyIds : []);
-    const waitingOnReady = gifters.filter(p => p.id !== playerId && notReady.has(p.id));
+    const waitingOnReady = gameState.players.filter(p => p.id !== playerId && notReady.has(p.id));
     const me = gameState.players.find(p => p.id === playerId);
-    // The host's own Start is their "ready"; co-hosts and everyone else press the button.
-    const iReadyUp = readyUp && !!me && !me.hostOnly && !isAdmin;
+    const iReadyUp = readyUp && !!me;
     const giftsIn = gifters.length >= 2 && gameState.gifts.length >= gifters.length;
-    const canStart = giftsIn && waitingOnReady.length === 0;
+    // Practice games with bots keep the host's Start button; real games start once everyone is ready.
+    const canStart = giftsIn && (!readyUp || notReady.size === 0);
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
     // A guest demo: the countdown once your gift is in. (Bots still to come just walk in: no empty seats.)
@@ -269,17 +275,23 @@ export const Lobby = () => {
         if (canManage && offlineMissing.length > 0) {
             lobbyStatus += ` ${offlineMissing.length === 1 ? `${offlineMissing[0].name} is offline` : "Some of them are offline"}: not coming? Remove them from the player list, or use Force Start in Host tools.`;
         }
-    } else if (readyUp && iReadyUp && !me?.ready) {
-        lobbyStatus = "Your gift is in. Press I'm ready once it's final.";
+    } else if (readyUp && lobbyStartsIn !== null) {
+        lobbyStatus = null; // the countdown says it
+    } else if (readyUp && me && !me.ready) {
+        lobbyStatus = iJustHost
+            ? "Press I'm ready when you want the game to start."
+            : waitingOnReady.length === 0
+                ? "Everyone else is ready. Press I'm ready and the game starts."
+                : "Your gift is in. Press I'm ready once it's final.";
     } else if (readyUp && waitingOnReady.length > 0) {
         const names = waitingOnReady.map(p => p.name);
-        lobbyStatus = `${iReadyUp ? "You're ready. " : ""}Waiting for ${names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} +${names.length - 3}`} to be ready.`;
+        lobbyStatus = `${me?.ready ? "You're ready. " : ""}Waiting for ${names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} +${names.length - 3}`} to be ready.`;
         const offlineNotReady = waitingOnReady.filter(p => !connectedPlayers.has(p.id));
         if (canManage && offlineNotReady.length > 0) {
             lobbyStatus += ` ${offlineNotReady.length === 1 ? `${offlineNotReady[0].name} is offline` : "Some of them are offline"}: not coming? Remove them from the player list, or use Force Start in Host tools.`;
         }
-    } else if (!canManage) {
-        lobbyStatus = readyUp ? "Everyone's ready. Waiting for the host to start..." : "Ready. Waiting for the host to start...";
+    } else if (!canManage && !readyUp) {
+        lobbyStatus = "Ready. Waiting for the host to start...";
     }
     // "Play with a friend": the bot host waits until every person has a gift and says they're ready.
     const withFriends = !!gameState.demoLobby?.withFriends;
@@ -301,6 +313,8 @@ export const Lobby = () => {
     }
     // A guest demo's countdown says it all.
     if (demoStartsIn !== null) lobbyStatus = null;
+    // For screen readers: the start of a real game's countdown, and the last second.
+    const lobbyCue = lobbyStartsIn === null || lobbyStartsIn <= 0 ? "" : lobbyStartsIn > 1 ? "Everyone's ready. The game starts in 5 seconds." : "The game starts in 1 second.";
 
     const startButtonText = actionsDisabled
         ? "Reconnecting..."
@@ -333,7 +347,7 @@ export const Lobby = () => {
             >
                 {amReady ? <><Check className="w-6 h-6" aria-hidden /> Ready</> : missingMe ? "Add your gift first" : "I'm ready"}
             </button>
-            {amReady && <p className="text-xs text-center text-gray-500">Changed your mind? Press it again.</p>}
+            {amReady && lobbyStartsIn === null && <p className="text-xs text-center text-gray-500">Changed your mind? Press it again.</p>}
         </>
     );
 
@@ -369,6 +383,7 @@ export const Lobby = () => {
                         </button>
                     </div>
                 </header>
+                <TopicBanner gameState={gameState} className="md:col-span-full order-0 -mt-4 md:mb-8" />
 
                 {/* The wide column is what you do here: invite, start, add your gift. On a wide screen the
                     invite and your gift sit side by side, so it's short rather than one long strip. */}
@@ -492,7 +507,16 @@ export const Lobby = () => {
                                     {readyButton("ready-up", () => { clearActionError(); sendAction({ type: "SET_READY", ready: !amReady }); })}
                                 </div>
                             )}
-                            {(canManage || !iReadyUp) && <button
+                            {readyUp && lobbyStartsIn !== null && (
+                                <div className="space-y-1">
+                                    <p data-testid="lobby-countdown" role="timer" aria-live="off" className="text-center font-bold text-lg text-festive-green">
+                                        Everyone's ready! The game starts in {lobbyStartsIn} {lobbyStartsIn === 1 ? "second" : "seconds"}.
+                                    </p>
+                                    {iReadyUp && <p className="text-xs text-center text-gray-500">Not yet? Press Ready again to stop the countdown.</p>}
+                                    {lobbyCue && <p className="sr-only" role="status">{lobbyCue}</p>}
+                                </div>
+                            )}
+                            {!readyUp && <button
                                 type="button"
                                 onClick={handleStart}
                                 data-testid="start-game"
@@ -589,7 +613,7 @@ export const Lobby = () => {
                                 You're just hosting
                             </h3>
                             <p className="text-sm text-gray-700 mb-3">
-                                No gift and no turn for you. You start the game, keep it moving, and see everyone's moves.
+                                No gift and no turn for you. You say when you're ready to start, keep the game moving, and see everyone's moves.
                             </p>
                             <button
                                 type="button"
@@ -762,7 +786,7 @@ export const Lobby = () => {
                                                 const notes = [
                                                     !p.isBot && !connectedPlayers.has(p.id) ? (p.invited ? "Invited" : "Offline") : null,
                                                     p.hostOnly ? "Just hosting (no gift, no turn)" : !p.hasGift ? "No gift yet" : null,
-                                                    (withFriends ? !p.isBot && !readyIds.has(p.id) : notReady.has(p.id)) && p.hasGift ? "Not ready" : null,
+                                                    (withFriends ? !p.isBot && !readyIds.has(p.id) : notReady.has(p.id)) && (p.hasGift || p.hostOnly) ? "Not ready" : null,
                                                 ].filter(Boolean);
                                                 return (
                                                     <p className="text-xs text-gray-500">
@@ -831,7 +855,7 @@ export const Lobby = () => {
 };
 
 /** Whole seconds until `startsAt` (server clock), ticking; null when there is no countdown. */
-function useDemoCountdown(startsAt: number | null, serverNow: number | undefined): [number | null, boolean] {
+function useCountdown(startsAt: number | null, serverNow: number | undefined, full: number): [number | null, boolean] {
     const [left, setLeft] = useState<{ startsAt: number; seconds: number } | null>(null);
     useEffect(() => {
         if (startsAt === null) return;
@@ -843,5 +867,5 @@ function useDemoCountdown(startsAt: number | null, serverNow: number | undefined
         return () => { window.clearTimeout(first); window.clearInterval(id); };
     }, [startsAt, serverNow]);
     if (startsAt === null) return [null, false];
-    return left?.startsAt === startsAt ? [left.seconds, true] : [10, false]; // the first tick lands in a moment
+    return left?.startsAt === startsAt ? [left.seconds, true] : [full, false]; // the first tick lands in a moment
 }

@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { GameState } from './gameState'
 import { servePhoto } from './linkPreview'
 import { robotsTxt } from './robots'
+import { serveTopicIcon } from './topicIcon'
 import { BUILD_ID, MIN_CLIENT_PROTOCOL, PROTOCOL, type VersionInfo } from '../shared/version'
 
 // Game IDs are 7 lowercase letters/digits (see frontend generateGameId). Rejecting anything else
@@ -27,6 +28,9 @@ app.get('/robots.txt', (c) => {
 
 // A gift's product photo, passed through from the shop (see shared/product.ts photoSrc).
 app.get('/img', (c) => servePhoto(c.req.raw))
+
+// A call service's favicon for the topic banner (fixed list, cached; see worker/topicIcon.ts).
+app.get('/topic-icon/:service', (c) => serveTopicIcon(c.req.raw))
 
 app.get('/ws/game/:id', async (c) => {
   if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {

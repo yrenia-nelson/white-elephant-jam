@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // The theme button: System (the default, follows the device), Light, Dark; remembered per browser.
@@ -87,7 +87,7 @@ async function openTable(browser: Browser, names: string[], pref: 'light' | 'dar
         await page.click('button:has-text("Add to Pile")');
         await readyUp(page);
     }
-    await pages[0].getByTestId('start-game').click();
+    await startGame(pages[0]);
     for (const page of pages) await expect(page.locator(BOARD_TITLE)).toBeVisible();
     return { contexts, pages, names };
 }

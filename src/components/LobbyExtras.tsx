@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_BUDGET_LEN, MAX_GIFT_DESC_LEN, MAX_NOTES_LEN, MAX_PLAYER_NAME_LEN, sanitizeGiftDescription, sanitizePlayerName } from '../../shared/text';
 import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, stealsPerGiftOf, type DetailsField, type GameState } from '../../shared/protocol';
 import { useServerClock } from './useServerClock';
+import { TopicEditor } from './TopicBanner';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
 import type { Wrap } from '../../shared/wrap';
 import type { GameAction } from '../context/GameContext';
 
 const SYNC_DELAY_MS = 300;
-const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over" };
+const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over", topic: "Topic" };
 const stealsWord = (n: number) => `${n} steal${n === 1 ? "" : "s"}`;
 
 /**
@@ -40,7 +41,8 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
 };
 
 /**
- * The real-world side of the exchange: budget and how gifts get handed over. Hosts edit it live:
+ * The real-world side of the exchange: budget, how gifts get handed over, and the topic (shown to
+ * everyone as a banner, see TopicBanner). Hosts edit it live:
  * each field syncs as they type, and other hosts see who is typing where ("Ann is editing…").
  * Everyone else sees it read-only (also in "How it works" and on the results screen).
  */
@@ -51,7 +53,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     disabled: boolean;
     sendAction: (action: GameAction) => void;
 }) => {
-    const saved = gameState.details ?? { budget: "", notes: "" };
+    const saved = gameState.details ?? { budget: "", notes: "", topic: "" };
     const clock = useServerClock(gameState.serverNow);
     // While I'm in a field I see my own text; otherwise the field shows the live shared value.
     const [focused, setFocused] = useState<DetailsField | null>(null);
@@ -154,6 +156,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
                     data-testid="details-notes"
                 />
             </label>
+            <TopicEditor gameState={gameState} playerId={playerId} disabled={disabled} sendAction={sendAction} />
             <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
         </div>
     );

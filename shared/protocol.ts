@@ -106,11 +106,13 @@ export type GameState = {
      * With friends: who has said they're ready, and whether you may start without waiting.
      */
     /**
-     * A real game's lobby: gifters the host is still waiting on to press "I'm ready" (not the host,
-     * and not a seat saved for someone who hasn't opened their link). Whoever presses Start counts
-     * as ready themselves. Absent in practice games and once the game has started.
+     * A real game's lobby: who the game is still waiting on to press "I'm ready" (every gifter, the
+     * host included, and a host who is only hosting; not bots or a seat saved for someone who hasn't
+     * opened their link). Absent in practice games and once the game has started.
      */
     notReadyIds?: string[];
+    /** A real game's lobby: everyone is ready and the game starts by itself at this time (server clock). */
+    lobbyStartsAt?: number | null;
     demoLobby?: { waitingSeats: number; startsAt: number | null; withFriends?: boolean; readyIds?: string[]; canStartNow?: boolean } | null;
     /** The most recent steal; its victim can't take that gift straight back. */
     lastSteal?: LastSteal | null;
@@ -172,7 +174,8 @@ export const TURN_TIMER_OPTIONS_MS = [0, 60_000, 120_000, 180_000, 300_000] as c
 /** What "+1 min" adds. */
 export const TURN_TIMER_EXTEND_MS = 60_000;
 
-export type DetailsField = "budget" | "notes";
+export type DetailsField = "budget" | "notes" | "topic";
+export const DETAILS_FIELDS: readonly DetailsField[] = ["budget", "notes", "topic"];
 
 export type DetailsEditor = {
     playerId: string;
@@ -188,6 +191,8 @@ export type GameDetails = {
     budget: string;
     /** How the real gifts get handed over, e.g. "Bring it wrapped to the office party on Dec 18". */
     notes: string;
+    /** One line everyone sees in a banner, e.g. where the call is ("Discord: https://discord.gg/abc"). */
+    topic: string;
 };
 
 /**

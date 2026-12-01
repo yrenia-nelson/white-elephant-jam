@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 
 // The gift you brought is marked on the pile ("You brought this"), for you alone, until it's opened.
 
@@ -25,7 +25,7 @@ async function twoPlayers(browser: Browser, colorScheme: 'light' | 'dark') {
         await p.click('button:has-text("Add to Pile")');
         await readyUp(p);
     }
-    await a.getByTestId('start-game').click();
+    await startGame(a);
     for (const p of [a, b]) await expect(p.getByTestId('table-wrapped-gift')).toHaveCount(2);
     return { a, b, close: () => Promise.all(contexts.map(c => c.close())) };
 }

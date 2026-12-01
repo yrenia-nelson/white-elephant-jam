@@ -554,7 +554,7 @@ describe('drop-out recovery (server)', () => {
         co.ws.send(JSON.stringify({ type: 'EDIT_DETAILS', field: 'notes', value: 'Bring it', editing: true }));
         await until(() => latest(guest.msgs)?.details?.budget === '$25' && latest(guest.msgs)?.detailsEditors?.notes);
         let s = latest(guest.msgs);
-        expect(s.details).toEqual({ budget: '$25', notes: 'Bring it' }); // separate fields don't clobber each other
+        expect(s.details).toEqual({ budget: '$25', notes: 'Bring it', topic: '' }); // separate fields don't clobber each other
         expect(s.detailsEditors.budget.playerId).toBe(host.id);
         expect(s.detailsEditors.notes.playerId).toBe(co.id);
 

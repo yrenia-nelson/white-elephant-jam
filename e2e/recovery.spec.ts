@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame as startFromLobby } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Drop-out recovery: hosts can keep a game moving when someone is away, nobody gets kicked mid-game.
@@ -36,7 +36,7 @@ async function startGame(t: Table) {
         await page.click('button:has-text("Add to Pile")');
         await readyUp(page);
     }
-    await t.pages[0].getByTestId('start-game').click();
+    await startFromLobby(t.pages[0]);
     for (const page of t.pages) await expect(page.locator(BOARD_TITLE)).toBeVisible();
 }
 
