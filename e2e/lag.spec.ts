@@ -123,8 +123,10 @@ async function activeUnwraps(t: Table): Promise<StateLite> {
 async function expectTurnBannersMatch(t: Table, s: StateLite) {
     for (const [i, page] of t.pages.entries()) {
         const mine = s.activePlayerId === idOf(s, t.names[i]);
-        if (mine) await expect(page.getByText('Your Turn!')).toBeVisible({ timeout: 10000 });
-        else await expect(page.getByText('Your Turn!')).toHaveCount(0, { timeout: 10000 });
+        // "Final Choice!" on the last turn.
+        const banner = page.getByText(/^(Your Turn!|Final Choice!)$/);
+        if (mine) await expect(banner.first()).toBeVisible({ timeout: 10000 });
+        else await expect(banner).toHaveCount(0, { timeout: 10000 });
     }
 }
 
