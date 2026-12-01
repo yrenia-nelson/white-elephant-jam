@@ -26,7 +26,8 @@ interface GameContextType {
     isConnecting: boolean;
     // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
     /** "create" for a brand-new game; "join" (default) refuses game IDs that don't exist. */
-    connect: (gameId: string, name: string, intent?: "create" | "join") => boolean;
+    /** `hostPlays: false` (creating only): the host runs the game without bringing a gift or taking turns. */
+    connect: (gameId: string, name: string, intent?: "create" | "join", opts?: { hostPlays?: boolean }) => boolean;
     /** Watch a game from outside: see the table and the activity, without a seat. */
     watchGame: (gameId: string) => boolean;
     /** Watching (not playing): playerId stays null and moves are off. */
@@ -162,6 +163,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const joinNameRef = useRef<string | null>(null);
     const joinedRef = useRef(false);
     const joinIntentRef = useRef<"create" | "join">("join");
+    const hostPlaysRef = useRef(true);
     const localPlayerIdRef = useRef<string | null>(null);
     const [seatLink, setSeatLink] = useState<{ playerId: string; url: string } | null>(null);
     const [aiIcons, setAiIcons] = useState<Record<string, string[]>>({});
@@ -364,7 +366,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             } else {
                 const storedToken = getSeatToken(normalizedGameId);
                 // Construct JOIN message
-                ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, protocol: PROTOCOL }));
+                ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, ...(joinIntentRef.current === "create" && !hostPlaysRef.current ? { hostPlays: false } : {}), protocol: PROTOCOL }));
                 if (!isDemoGame(normalizedGameId)) localStorage.setItem('white_elephant_name', normalizedName);
             }
             lastHeardAt = Date.now();
@@ -594,8 +596,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
     }, []);
 
-    const connect = (gameId: string, name: string, intent: "create" | "join" = "join") => {
+    const connect = (gameId: string, name: string, intent: "create" | "join" = "join", opts: { hostPlays?: boolean } = {}) => {
         joinIntentRef.current = intent;
+        hostPlaysRef.current = opts.hostPlays !== false;
         if (watchingRef.current) {
             // From watching to playing: a fresh connection that takes a seat.
             watchingRef.current = false;

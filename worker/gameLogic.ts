@@ -42,6 +42,11 @@ export class GameLogic {
     coAdminIds: Set<string> = new Set();
     /** Co-hosts the game promoted on its own because no host was around (not picked by the host). */
     standInIds: Set<string> = new Set();
+    /**
+     * False when the host only runs the game: they keep every host power but bring no gift, have
+     * no seat at the table and take no turn. Co-hosts and everyone else always play.
+     */
+    hostPlays = true;
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -87,6 +92,9 @@ export class GameLogic {
 
     addGift(description: string, submittedById?: string, icon?: unknown, wrap?: unknown, product?: unknown): Gift {
         if (this.status !== "LOBBY") throw new Error("Cannot add gift after game started");
+        if (submittedById && !this.isGifter(submittedById) && this.players.has(submittedById)) {
+            throw new Error("You are just hosting, so you don't bring a gift. To play too, switch to playing first.");
+        }
         if (submittedById && this.gifts.some(g => g.submittedById === submittedById)) {
             throw new Error("You already added a gift.");
         }
@@ -182,6 +190,37 @@ export class GameLogic {
         return this.isAdminLike(playerId);
     }
 
+    /** True for everyone who brings a gift and takes turns (all players but a host who only hosts). */
+    isGifter(playerId: string): boolean {
+        return this.players.has(playerId) && (this.hostPlays || playerId !== this.adminId);
+    }
+
+    /** The players who bring gifts and take turns, in join order. */
+    gifterIds(): string[] {
+        return Array.from(this.players.keys()).filter(id => this.isGifter(id));
+    }
+
+    /**
+     * Lobby only: the host chooses to play (bring a gift, take turns) or just run the game. Stepping
+     * out of play takes their gift off the pile.
+     */
+    setHostPlays(requesterId: string, plays: boolean) {
+        if (requesterId !== this.adminId) throw new Error("Only the host can choose whether they play.");
+        if (this.status !== "LOBBY") throw new Error("Once the game has started, the host cannot switch between playing and hosting.");
+        if (this.hostPlays === plays) return;
+        this.hostPlays = plays;
+        const name = this.players.get(requesterId)?.name ?? "The host";
+        if (!plays) {
+            const hadGift = this.gifts.some(g => g.submittedById === requesterId);
+            this.gifts = this.gifts.filter(g => g.submittedById !== requesterId);
+            this.recordEvent("HOST_ROLE", hadGift
+                ? `${name} is just hosting this time, so their gift left the pile.`
+                : `${name} is just hosting this time (no gift, no turn).`, requesterId);
+        } else {
+            this.recordEvent("HOST_ROLE", `${name} is playing too.`, requesterId);
+        }
+    }
+
     setCoAdmin(requesterId: string, targetId: string, enabled: boolean) {
         if (this.adminId !== requesterId) throw new Error("Only the host can choose co-hosts.");
         if (!this.players.has(targetId)) throw new Error("Player not found");
@@ -217,11 +256,14 @@ export class GameLogic {
         if (requesterId && !this.isAdminLike(requesterId)) {
             throw new Error("Only a host or co-host can start the game.");
         }
+        const gifters = this.gifterIds();
         if (!force) {
-            if (this.players.size < 2) throw new Error("The game needs 2 or more players to start.");
-            if (this.gifts.length < this.players.size) throw new Error("Every player must add a gift before the game starts.");
+            if (gifters.length < 2) throw new Error(this.hostPlays
+                ? "The game needs 2 or more players to start."
+                : "The game needs 2 or more players with gifts to start (the host is just hosting).");
+            if (this.gifts.length < gifters.length) throw new Error("Every player must add a gift before the game starts.");
         }
-        if (this.players.size === 0) throw new Error("The game needs 1 or more players to start.");
+        if (gifters.length === 0) throw new Error("The game needs 1 or more players to start.");
 
         // Work out the turn order first so a bad request can't leave the game half-started.
         let turnOrder: string[];
@@ -230,16 +272,16 @@ export class GameLogic {
             const seen = new Set<string>();
             turnOrder = [];
             for (const id of customOrder) {
-                if (typeof id === "string" && this.players.has(id) && !seen.has(id)) {
+                if (typeof id === "string" && this.isGifter(id) && !seen.has(id)) {
                     seen.add(id);
                     turnOrder.push(id);
                 }
             }
-            for (const id of this.players.keys()) {
+            for (const id of gifters) {
                 if (!seen.has(id)) turnOrder.push(id);
             }
         } else {
-            turnOrder = shuffled(Array.from(this.players.keys()));
+            turnOrder = shuffled(gifters);
         }
 
         this.status = "PLAYING";
@@ -402,6 +444,8 @@ export class GameLogic {
             throw new Error("Only a host or co-host can do that.");
         }
         if (this.status === "ENDED") return;
+        // A host who only hosts takes no turns, so there's nothing to play for them.
+        if (enabled && !this.isGifter(targetId)) return;
         if (!!target.autoPlay === enabled) return;
         if (enabled) target.autoPlay = true;
         else delete target.autoPlay;
@@ -638,7 +682,8 @@ export class GameLogic {
                 hasGift: this.gifts.some(g => g.ownerId === p.id || g.submittedById === p.id),
                 isAdmin: p.id === this.adminId,
                 isCoAdmin: this.coAdminIds.has(p.id),
-                ...(this.standInIds.has(p.id) ? { isStandIn: true } : {})
+                ...(this.standInIds.has(p.id) ? { isStandIn: true } : {}),
+                ...(this.isGifter(p.id) ? {} : { hostOnly: true as const })
             })),
             gifts,
             events: this.events,
@@ -679,6 +724,7 @@ export class GameLogic {
             firstMoverId: this.firstMoverId,
             tally: this.tally,
             startedAt: this.startedAt,
+            ...(this.hostPlays ? {} : { hostPlays: false }),
         };
     }
 
@@ -726,6 +772,8 @@ export class GameLogic {
             Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Record<string, number>;
         this.tally = { steals: counts(source.tally?.steals), robbed: counts(source.tally?.robbed) };
         this.startedAt = typeof source.startedAt === "number" ? source.startedAt : null;
+        // Older games never had a host who only hosts.
+        this.hostPlays = source.hostPlays !== false;
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
             ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }

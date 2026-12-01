@@ -51,10 +51,10 @@ export const HowToPlayPage = () => (
         <OrientationFilm />
         <Section title="Set up a game">
             <ol className="list-decimal pl-5 space-y-2">
-                <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>.</li>
+                <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>. You are the host. You can play too, or untick <span className="font-semibold text-gray-900">I'm playing too</span> to just run the game: no gift and no turn for you. You can change this in the lobby until the game starts.</li>
                 <li>Send the invite link to the players.</li>
                 <li>Each player adds a gift. Give the gift a short name, for example "A yodeling pickle". You can also paste the gift's shop link: the winner sees exactly what it is, with the shop's photo.</li>
-                <li>When all players have a gift in the pile, the host starts the game. You need 2 or more players.</li>
+                <li>When all players have a gift in the pile, the host starts the game. You need 2 or more players (a host who is just hosting doesn't count).</li>
             </ol>
         </Section>
         <Section title="The rules">

@@ -65,6 +65,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const isFinal = gameState.status === "FINAL_STEAL";
     // Off your turn the table is look-only: tap and look around, but no picking up or shaking gifts.
     const canHandle = isMyTurn && !actionsDisabled;
+    // A host who is just hosting takes no turns: the table is look-only for them, like for a watcher.
+    const iJustHost = !!playerId && !!gameState.players.find(p => p.id === playerId)?.hostOnly;
     // Clicking (or tapping, or choosing with the keyboard) a gift selects it and looks closer at it.
     // Picking one up selects it too, but leaves the camera where it is.
     const lookCloser = useRef(false);
@@ -730,7 +732,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {felt[selected.id] ?? (!isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
+                                            {felt[selected.id] ?? (iJustHost ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     <div className="flex gap-2">
@@ -754,7 +756,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
-                                : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
+                                : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
                         </motion.p>
                     )}
                 </AnimatePresence>

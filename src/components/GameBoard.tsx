@@ -115,7 +115,7 @@ export const GameBoard = () => {
     const handleLeave = () => {
         const me = gameState.players.find(p => p.id === playerId);
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
-        if (midGame && me && !me.isBot) {
+        if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
             const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link.");
             if (!ok) return;
@@ -209,6 +209,9 @@ export const GameBoard = () => {
                     <h1 className="text-4xl sm:text-5xl font-black mb-6 text-shimmer">The Exchange is Complete!</h1>
                     <EndAwards gameState={gameState} playerId={playerId} />
 
+                    {gameState.players.find(p => p.id === playerId)?.hostOnly && (
+                        <p data-testid="end-hosted" className="mb-8 text-sm text-gray-700">You hosted this one, so you brought no gift and take none home. Thanks for running it!</p>
+                    )}
                     <EndDelivery gameState={gameState} playerId={playerId} sendAction={sendAction} disabled={actionsDisabled} />
                     {gameState.details?.notes && (
                         <div data-testid="end-notes" className="mb-8 mx-auto max-w-xl text-sm text-gray-700">

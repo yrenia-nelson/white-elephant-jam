@@ -1104,6 +1104,8 @@ export class GameState extends DurableObject<Env> {
 
         this.demoMode = true;
         this.demoStopReason = null;
+        // Practice games are played by everyone at the table, the host included.
+        this.game.hostPlays = true;
         if (as === "guest" || as === "friends") {
             this.startGuestDemo(requesterId, as === "friends");
             return;
@@ -1294,6 +1296,7 @@ export class GameState extends DurableObject<Env> {
                 "START_GAME",
                 "FORCE_START",
                 "START_DEMO",
+                "SET_HOST_PLAYS",
                 "STOP_DEMO",
                 "DEMO_READY",
                 "DEMO_START_NOW",
@@ -1439,7 +1442,10 @@ export class GameState extends DurableObject<Env> {
                             throw new GameError("GAME_FULL", `This game is full (${MAX_PLAYERS} players), so you cannot join.`);
                         }
                         playerId = crypto.randomUUID();
+                        // Whoever creates the game hosts it, and may choose to run it without playing.
+                        const creating = this.game.players.size === 0;
                         this.game.addPlayer(playerId, requestedName);
+                        if (creating && action.intent === "create" && action.hostPlays === false) this.game.hostPlays = false;
                         console.log(`Player joined: ${requestedName} (${playerId})`);
                         this.game.recordEvent("JOINED", `${requestedName} joined the game.`, playerId);
                         this.pauseDemoCountdown(requestedName);
@@ -1491,6 +1497,12 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         this.game.startGame(action.turnOrder, playerId, true);
                         console.log("Game force-started!");
+                    }
+                    break;
+                case "SET_HOST_PLAYS":
+                    if (playerId) {
+                        if (this.demoMode) throw new Error("In a practice game, the host always plays.");
+                        this.game.setHostPlays(playerId, action.plays !== false);
                     }
                     break;
                 case "START_DEMO":

@@ -15,6 +15,8 @@ export type Player = {
     isStandIn?: boolean;
     /** A seat the host saved for someone who hasn't opened their personal link yet. */
     invited?: boolean;
+    /** The host is just running this game: no gift, no seat at the table, no turn. */
+    hostOnly?: boolean;
     /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
     autoPlay?: boolean;
 };
@@ -74,7 +76,9 @@ export type GameEventType =
     | "PLAYER_REMOVED"
     | "STAND_IN_HOST"
     | "TIMED_OUT"
-    | "TIMER_CHANGED";
+    | "TIMER_CHANGED"
+    /** The host switched between playing and just hosting (lobby only). */
+    | "HOST_ROLE";
 
 export type LastSteal = {
     giftId: string;

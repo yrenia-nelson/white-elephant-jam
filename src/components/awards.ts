@@ -41,7 +41,9 @@ export function endAwards(state: GameState, playerId: string | null): { awards: 
         if (robbed.n > 0) awards.push({ key: 'robbed', emoji: '🥲', title: 'Most robbed', who: joinNames(robbed.ids.map(nameOf)), detail: `Lost a gift ${times(robbed.n)}` });
     }
 
-    const parts = [`${state.players.length} players`];
+    // A host who only hosted brought no gift and took no turn: they aren't counted as a player.
+    const playing = state.players.filter(p => !p.hostOnly).length;
+    const parts = [`${playing} players`];
     if (stats?.startedAt && stats.endedAt && stats.endedAt >= stats.startedAt) {
         const min = Math.round((stats.endedAt - stats.startedAt) / 60_000);
         parts.push(min < 1 ? 'under a minute' : `${min} min`);

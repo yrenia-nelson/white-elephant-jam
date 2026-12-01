@@ -156,6 +156,12 @@ export const Lobby = () => {
         sendAction({ type: "FORCE_START" });
     };
 
+    const handleSetHostPlays = (plays: boolean) => {
+        if (!plays && mySubmittedGift && !window.confirm("Just host this game? Your gift leaves the pile, and you won't take a turn.")) return;
+        clearActionError();
+        sendAction({ type: "SET_HOST_PLAYS", plays });
+    };
+
     const handleToggleCoAdmin = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_CO_ADMIN", targetPlayerId, enabled });
     };
@@ -211,7 +217,10 @@ export const Lobby = () => {
         }
     };
 
-    const canStart = gameState.players.length >= 2 && gameState.gifts.length >= gameState.players.length;
+    // Everyone brings a gift and takes turns, except a host who is just hosting.
+    const gifters = gameState.players.filter(p => !p.hostOnly);
+    const iJustHost = !!playerId && !!gameState.players.find(p => p.id === playerId)?.hostOnly;
+    const canStart = gifters.length >= 2 && gameState.gifts.length >= gifters.length;
     const canManage = isAdmin || isCoAdmin;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
@@ -221,11 +230,11 @@ export const Lobby = () => {
     const giftDisabled = actionsDisabled || giftsLocked;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
     // Force start still needs at least one gift to play with.
-    const canForceStart = canManage && gameState.players.length >= 2 && gameState.gifts.length >= 1 && !canStart;
+    const canForceStart = canManage && gifters.length >= 2 && gameState.gifts.length >= 1 && !canStart;
     // Hosts always get the tools now: the turn timer setting lives there.
     const hasHostTools = canManage;
     // The server doesn't say who brought which gift; it only flags who has one (`hasGift`).
-    const missingGiftPlayers = (gameState.players ?? []).filter(p => !p.hasGift);
+    const missingGiftPlayers = gifters.filter(p => !p.hasGift);
     const missingMe = !!playerId && missingGiftPlayers.some(p => p.id === playerId);
     const missingOtherNames = missingGiftPlayers.filter(p => p.id !== playerId).map(p => p.name);
     const missingOtherLabel = missingOtherNames.length <= 3
@@ -233,8 +242,10 @@ export const Lobby = () => {
         : `${missingOtherNames.slice(0, 3).join(", ")} +${missingOtherNames.length - 3}`;
 
     let lobbyStatus: string | null = null;
-    if (gameState.players.length < 2) {
-        lobbyStatus = "Waiting for more players. Share the invite link above.";
+    if (gifters.length < 2) {
+        lobbyStatus = iJustHost
+            ? "Waiting for players. You're just hosting, so the game needs 2 or more others. Share the invite link above."
+            : "Waiting for more players. Share the invite link above.";
     } else if (missingGiftPlayers.length > 0) {
         if (missingMe && missingOtherNames.length > 0) {
             lobbyStatus = `Add your gift. Waiting on: ${missingOtherLabel}.`;
@@ -278,7 +289,7 @@ export const Lobby = () => {
             ? "Waiting for host"
             : canStart
                 ? "Start Game"
-                : gameState.players.length < 2
+                : gifters.length < 2
                     ? "Need 2+ players"
                     : missingGiftPlayers.length > 0
                         ? "Waiting on gifts"
@@ -298,7 +309,8 @@ export const Lobby = () => {
                     <div className="flex items-baseline gap-3">
                         <h2 className="text-3xl font-extrabold text-festive-red">Game Lobby</h2>
                         <span className="text-sm font-bold text-gray-500">
-                            {gameState.players.length} {gameState.players.length === 1 ? "player" : "players"}
+                            {gifters.length} {gifters.length === 1 ? "player" : "players"}
+                            {gifters.length !== gameState.players.length && " + host"}
                         </span>
                     </div>
                     <div className="flex items-center gap-1">
@@ -534,8 +546,32 @@ export const Lobby = () => {
                         </div>
                     </section>
 
+                    {/* A host who is just hosting brings no gift: they can switch to playing until the start. */}
+                    {iJustHost && (
+                        <section className="section-flat" data-testid="just-hosting">
+                            <h3 className="font-bold text-xl mb-2 flex items-center gap-2">
+                                <Gift className="w-5 h-5 text-festive-red" aria-hidden />
+                                You're just hosting
+                            </h3>
+                            <p className="text-sm text-gray-700 mb-3">
+                                No gift and no turn for you. You start the game, keep it moving, and see everyone's moves.
+                            </p>
+                            <button
+                                type="button"
+                                data-testid="host-play-too"
+                                onClick={() => handleSetHostPlays(true)}
+                                disabled={actionsDisabled}
+                                className="btn-secondary w-full"
+                            >
+                                I'll play too
+                            </button>
+                            <p role="status" className="text-xs text-center text-gray-500 mt-3">
+                                {gameState.gifts.length} / {gifters.length} gifts ready
+                            </p>
+                        </section>
+                    )}
                     {/* Someone watching from outside has no gift to add. */}
-                    {playerId && <section className="section-flat">
+                    {playerId && !iJustHost && <section className="section-flat">
                         <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
                             <Gift className="w-5 h-5 text-festive-red" aria-hidden />
                             Add Your Gift
@@ -595,6 +631,20 @@ export const Lobby = () => {
                                     </div>
                                 </details>
                             )}
+                            {isAdmin && !gameState.demoMode && (
+                                <p className="text-xs text-center text-gray-500">
+                                    Running the game, not playing?{" "}
+                                    <button
+                                        type="button"
+                                        data-testid="host-just-host"
+                                        onClick={() => handleSetHostPlays(false)}
+                                        disabled={actionsDisabled}
+                                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                                    >
+                                        Just host
+                                    </button>
+                                </p>
+                            )}
                             {myHasSubmittedGift && (
                                 <p className="text-xs text-center">
                                     <span className="text-festive-green font-semibold">{giftsLocked ? "Gift submitted." : "Gift submitted. You can edit or retract it until the game starts."}</span>{" "}
@@ -614,18 +664,18 @@ export const Lobby = () => {
                                     <motion.div
                                         className={`h-full rounded-full ${canStart ? "bg-festive-green" : "bg-festive-gold"}`}
                                         initial={false}
-                                        animate={{ width: `${Math.min(100, (gameState.gifts.length / Math.max(1, gameState.players.length)) * 100)}%` }}
+                                        animate={{ width: `${Math.min(100, (gameState.gifts.length / Math.max(1, gifters.length)) * 100)}%` }}
                                         transition={{ type: "spring", stiffness: 140, damping: 20 }}
                                     />
                                 </div>
                                 <motion.p
-                                    key={`${gameState.gifts.length}/${gameState.players.length}`}
+                                    key={`${gameState.gifts.length}/${gifters.length}`}
                                     role="status"
                                     initial={{ scale: 1.15, opacity: 0.6 }}
                                     animate={{ scale: 1, opacity: 1 }}
                                     className="text-xs text-center text-gray-500"
                                 >
-                                    {gameState.gifts.length} / {gameState.players.length} gifts ready
+                                    {gameState.gifts.length} / {gifters.length} gifts ready
                                 </motion.p>
                             </div>
                         </div>
@@ -676,7 +726,7 @@ export const Lobby = () => {
                                             {(() => {
                                                 const notes = [
                                                     !p.isBot && !connectedPlayers.has(p.id) ? (p.invited ? "Invited" : "Offline") : null,
-                                                    !p.hasGift ? "No gift yet" : null,
+                                                    p.hostOnly ? "Just hosting (no gift, no turn)" : !p.hasGift ? "No gift yet" : null,
                                                     withFriends && !p.isBot && p.hasGift && !readyIds.has(p.id) ? "Not ready" : null,
                                                 ].filter(Boolean);
                                                 return (
