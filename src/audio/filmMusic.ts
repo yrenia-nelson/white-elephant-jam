@@ -135,7 +135,7 @@ export const DUCKED_LEVEL = 0.28;
  * Plays the loop live into `out` until stopped, scheduling a bar ahead. Starts with a short fade in;
  * `duck` dips it under the voice; `stop` fades it out.
  */
-export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boolean): void; hush(on: boolean): void; stop(): void; finish(): void } {
+export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boolean): void; stop(): void; finish(): void } {
     const bus = ac.createGain();
     bus.gain.setValueAtTime(0.0001, ac.currentTime);
     bus.gain.setTargetAtTime(MUSIC_LEVEL, ac.currentTime, 0.15);
@@ -152,10 +152,9 @@ export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boo
     pump();
     const timer = setInterval(pump, 150);
     let ducked = false;
-    let hushed = false;
     const level = (fast: boolean) => {
         bus.gain.cancelScheduledValues(ac.currentTime);
-        bus.gain.setTargetAtTime(hushed ? 0.0001 : ducked ? DUCKED_LEVEL : MUSIC_LEVEL, ac.currentTime, fast ? 0.08 : 0.35);
+        bus.gain.setTargetAtTime(ducked ? DUCKED_LEVEL : MUSIC_LEVEL, ac.currentTime, fast ? 0.08 : 0.35);
     };
     return {
         duck(on) {
@@ -163,12 +162,7 @@ export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boo
             ducked = on;
             level(on);
         },
-        /** Out altogether for a moment (the film's awkward silence), then back. */
-        hush(on) {
-            if (on === hushed) return;
-            hushed = on;
-            level(on);
-        },
+
         /** End on the closing chord (at the next beat) instead of cutting off, then let it ring out. */
         finish() {
             clearInterval(timer);
