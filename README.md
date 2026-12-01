@@ -43,6 +43,25 @@ npm run test:e2e       # Playwright; starts the dev server if it isn't running
 
 CI (`.github/workflows/ci.yml`) runs all of these plus a deploy dry run on every PR.
 
+### Lag and dropped connections
+
+`e2e/lag.spec.ts` plays games where each browser has its own lag, jitter, held-back messages and
+dropped connections, then checks that every screen ends up with the same game. It drives a test-only
+hook around the game's WebSocket (`src/context/testNet.ts`), switched on by `window.__wejNet`, which
+the spec sets with `addInitScript`. The hook only exists in dev builds (`import.meta.env.DEV`):
+production bundles leave it out (check with `npm run build && grep -r __wejNet dist/`, which should
+find nothing).
+
+Two of Chrome's own tools turned out not to do what they promise for the game's socket, so the spec
+doesn't rely on them:
+
+- **Chrome's throttling** (`Network.emulateNetworkConditions` over CDP, 800 ms latency) left the
+  ping round trip at a few milliseconds, on the socket already open and on one opened afterwards.
+  (Measured against the local dev server; the `cdp` test prints it.)
+- **`context.setOffline(true)`** doesn't close an open WebSocket. Its messages stall, then all arrive
+  on the same socket once back online. It does refuse new connections. So the offline test also
+  drops the socket, which is what a real outage eventually does.
+
 ## Deploy
 
 ```bash
@@ -55,6 +74,34 @@ npm run deploy         # build, then deploy the Worker with the app as static as
 - Security headers for the app live in `public/_headers`.
 - After changing bindings in `wrangler.jsonc`, run `npm run cf-typegen` to refresh
   `worker-configuration.d.ts`.
+
+### Staging first
+
+Some bugs only show up on the real network and real Cloudflare: Durable Objects hibernating and
+waking, alarm timing, latency, Workers AI, shops that block link previews. So before a production
+deploy:
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=<account id> npm run deploy:staging   # build for staging, deploy white-elephant-jam-staging
+npm run smoke:staging                                        # 3 browsers play a real game on it
+npm run deploy                                               # then production
+```
+
+- Staging is a separate Worker, `white-elephant-jam-staging`, at
+  https://white-elephant-jam-staging.cc.workers.dev. It has its own Durable Objects (games, AI budget,
+  link cache), a lower AI cap, and no custom domain (`env.staging` in `wrangler.jsonc`).
+- **Never use `wrangler deploy --env staging` here.** With the Cloudflare Vite plugin the environment
+  is picked when building (`CLOUDFLARE_ENV=staging`), and `wrangler deploy` deploys whatever `dist/`
+  was built for. It ignores `--env`, so after a normal build it deploys *production*.
+  `npm run deploy:staging` (`scripts/deploy-staging.mjs`) builds for staging and refuses to deploy
+  unless the build's config names the staging Worker with no routes.
+- `/robots.txt` allows indexing only on `whiteelephantjam.com`. Staging, the workers.dev addresses
+  and local dev all answer `Disallow: /` (`worker/robots.ts`).
+- The smoke test (`smoke/staging.smoke.ts`, its own Playwright config, never part of `npm test`) plays
+  a whole game with a real shop link, a reload mid-game and a quiet spell long enough for the Durable
+  Object to hibernate. It also runs a practice game, whose countdown and bots run on alarms. It prints
+  `[smoke]` lines with what it measured. `STAGING_URL`, `SMOKE_LINK` and `SMOKE_IDLE_MS` change the
+  target, the shop link and the quiet spell.
 
 ### Updating while people play
 

@@ -14,6 +14,7 @@ import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, u
 import { PROTOCOL } from '../../shared/version';
 import type { GiftPose, PresenceKind } from '../../shared/protocol';
 import { requestAppUpdate } from '../appUpdate';
+import { openTestSocket } from './testNet';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
@@ -342,7 +343,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const wsUrl = resolveWsUrl(normalizedGameId);
         let ws: WebSocket;
         try {
-            ws = new WebSocket(wsUrl);
+            // Dev builds only (e2e/lag.spec.ts): lag and dropped connections, when a test asks for them.
+            ws = import.meta.env.DEV && window.__wejNet ? openTestSocket(wsUrl) : new WebSocket(wsUrl);
         } catch {
             setIsConnecting(false);
             setConnectionError("Could not start a connection. Try refreshing the page.");
