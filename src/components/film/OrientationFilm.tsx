@@ -15,7 +15,7 @@ import { UnwrapReveal } from '../UnwrapReveal';
 import { StealReveal } from '../StealReveal';
 import { STEAL_SPEED, UNWRAP_SPEED, revealAt } from './filmReveals';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
+import { BEATS, CAST, CHAPTERS, CRICKETS_MS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
 
 const FLOOR = -0.9;
 const ORDER = CAST.map(c => c.id);
@@ -242,6 +242,7 @@ export const OrientationFilm = () => {
                 const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
                 if (from) scene.steal(m.gift, from, m.who);
             }
+            if (b.crickets) sfx.crickets(CRICKETS_MS / 1000);
             if (!b.emote) continue;
             const e = b.emote;
             const who = e.who === 'others' ? ORDER.filter(id => !(e.except ?? []).includes(id)) : [e.who];

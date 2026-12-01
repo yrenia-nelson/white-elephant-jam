@@ -49,7 +49,11 @@ export type Beat = {
     emote?: { who: CastId | 'others'; kind: EmoteKind; toward?: CastId; except?: CastId[] };
     /** A player picks up a wrapped gift and shakes it: it hops, and they're told how it feels (only they are, in the game). */
     shake?: { who: CastId; gift: string; feel: string };
+    /** Crickets, with the music out for a moment: the applause nobody hears (everyone's on mute). */
+    crickets?: true;
 };
+/** How long the crickets (and the hush in the music) last. */
+export const CRICKETS_MS = 2400;
 
 export type Chapter = {
     title: string;
@@ -185,14 +189,17 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 300, text: 'When you have decided, open it. No take-backs.', say: 'When you have decided, open it. <short pause> No take-backs.', note: 'brisk and clear' },
             { at: 5941, text: 'Gifter A unwrapped a Yodeling Pickle. A genuine Yodeling Pickle. Someone chose this. On purpose.', say: 'Gifter A unwrapped a Yodeling Pickle. <short pause> A genuine Yodeling Pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'announcing it brightly, then dry' },
-            { at: 13791, text: 'Wonderful applause, gifters. I can hear three of you doing math behind your eyes.', say: 'Wonderful applause, gifters. <short pause> I can hear three of you doing math behind your eyes.', note: 'sunny and perceptive' },
+            { at: 13591, text: 'Wonderful applause, gifters.', note: 'warm and sincere' },
+            { at: 18341, text: 'Everyone is on mute, but it is the thought that counts.', note: 'dry, kind' },
         ],
         beats: [
             { at: 4441, move: { kind: 'open', who: 'a', gift: 'g1' } },
             { at: 7041, emote: { who: 'a', kind: 'cheer' } },
-            { at: 7041, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 13591, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 15941, crickets: true },
+            { at: 15941, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 20141,
+        ms: 23516,
     },
     {
         title: 'Stealing',

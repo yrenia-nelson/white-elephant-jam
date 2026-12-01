@@ -657,3 +657,19 @@ export function scoreCeremony(ac: BaseAudioContext, out: AudioNode, t0: number, 
     });
     hiss(ac, out, wet, t0, { at: open + 0.05, dur: 1.8, vol: 0.05, from: 6000, to: 9000, type: 'highpass', q: 0.5, attack: 0.15 });
 }
+
+/**
+ * Crickets: the sound of nobody clapping (the orientation film's joke about applause on mute). Two
+ * crickets, a little apart in pitch, each chirping in quick trills of three or four pulses.
+ */
+export function crickets(seconds = 2.4) {
+    const ac = audio();
+    if (!ac) return;
+    played('crickets');
+    for (const [freq, offset, every] of [[4400, 0, 0.62], [4750, 0.31, 0.71]] as const) {
+        for (let at = offset; at < seconds - 0.2; at += every + Math.random() * 0.08) {
+            const pulses = 3 + Math.round(Math.random());
+            for (let p = 0; p < pulses; p++) tone(ac, { start: at + p * 0.034, freq, endFreq: freq * 0.97, duration: 0.022, volume: 0.07 });
+        }
+    }
+}

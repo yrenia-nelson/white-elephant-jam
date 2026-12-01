@@ -1,7 +1,11 @@
 import { output, played } from '../../audio/sfx';
 import { startMusic } from '../../audio/filmMusic';
 import manifest from './narration.json';
-import { FILM_MS, LINES, lineAt } from './script';
+import { BEATS, CRICKETS_MS, FILM_MS, LINES, lineAt } from './script';
+
+/** When the music drops out for the crickets. */
+const HUSHES = BEATS.filter(b => b.crickets).map(b => b.t);
+const hushedAt = (ms: number) => HUSHES.some(t => ms >= t && ms < t + CRICKETS_MS);
 
 /**
  * The film's sound: the narrator (one small pre-rendered clip per caption, under public/film/voice,
@@ -82,6 +86,7 @@ export function createFilmSound(): FilmSound {
                 music = startMusic(ac, out);
                 played('film-music');
             }
+            music.hush(hushedAt(ms));
             const now = lineAt(ms, clipMs);
             if (!now) {
                 said = null;
