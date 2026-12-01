@@ -121,6 +121,10 @@ describe('practice game with a friend', () => {
         me.ws.send(JSON.stringify({ type: 'START_DEMO', as: 'guest' }));
         await until(() => latest(me.msgs)?.demoMode);
         expect(latest(me.msgs).demoLobby.withFriends).toBeUndefined();
+        // The log tells it in story order: the bot host set it up, its guests came, then you walked in.
+        const story = latest(me.msgs).events.map((e: any) => e.message);
+        expect(story[0]).toMatch(/set up a demo game/);
+        expect(story[story.length - 1]).toBe('Robin joined the game.');
         me.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
         await until(() => latest(me.msgs)?.demoLobby?.startsAt);
         expect(latest(me.msgs).demoLobby.startsAt).not.toBeNull();

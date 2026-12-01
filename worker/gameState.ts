@@ -921,6 +921,7 @@ export class GameState extends DurableObject<Env> {
     }
 
     private startGuestDemo(requesterId: string, withFriends = false) {
+        const setupFrom = this.game.events.length;
         const [hostProfile, firstGuest, ...later] = this.demoProfiles(DEMO_BOT_COUNT);
         const hostId = this.addDemoBot(hostProfile);
         // The bot runs the game; you're a guest.
@@ -937,6 +938,19 @@ export class GameState extends DurableObject<Env> {
         this.game.recordEvent("DEMO_STARTED", withFriends
             ? `${hostName} set up a demo game. Send the invite link to a friend. Add your gifts, then press I'm ready. ${hostName} starts once everyone is ready.`
             : `${hostName} set up a demo game. Add your gift. Then ${hostName} starts the game.`, hostId);
+        // Tell it in the order of the story: the host set it up, the first guest came with a gift,
+        // and then you walked in (you really joined first, to ask for the demo).
+        const events = this.game.events;
+        const setUp = events[events.length - 1];
+        const before = events.slice(0, setupFrom);
+        const youJoined = before.filter(e => e.type === "JOINED" && e.actorId === requesterId);
+        const now = Date.now();
+        this.game.events = [
+            ...before.filter(e => !youJoined.includes(e)),
+            setUp,
+            ...events.slice(setupFrom, -1),
+            ...youJoined.map(e => ({ ...e, timestamp: Math.max(e.timestamp, now) })),
+        ];
     }
 
     private demoHumans() {
