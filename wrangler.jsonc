@@ -15,7 +15,7 @@
   // fall back to index.html, except the Worker routes, which always reach the Worker.
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/ws/*", "/health", "/version", "/img"]
+    "run_worker_first": ["/ws/*", "/health", "/version", "/img", "/robots.txt"]
   },
   // Workers Logs: console output from the Worker and Durable Objects, searchable in the dashboard.
   // Workers AI: suggests a gift icon when our own rules can't (see worker/iconSuggest.ts).
@@ -57,5 +57,27 @@
       "tag": "v3",
       "new_sqlite_classes": ["LinkCache"]
     }
-  ]
+  ],
+  // A separate Worker for trying a build on the real network before production (README: "Staging").
+  // Built with CLOUDFLARE_ENV=staging (the Vite plugin picks the environment at build time), so
+  // `npm run deploy:staging` deploys it. Its own name means its own Durable Objects (games, AI
+  // budget, link cache), apart from production's. Only the workers.dev address: no custom domain.
+  // Bindings and vars aren't inherited by environments, so they're repeated here; migrations are.
+  "env": {
+    "staging": {
+      "name": "white-elephant-jam-staging",
+      "routes": [],
+      "workers_dev": true,
+      "ai": { "binding": "AI" },
+      // Lower than production: staging shares the account's Workers AI bill.
+      "vars": { "AI_DAILY_LIMIT": "200" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "GAME_STATE", "class_name": "GameState" },
+          { "name": "AI_BUDGET", "class_name": "AiBudget" },
+          { "name": "LINK_CACHE", "class_name": "LinkCache" }
+        ]
+      }
+    }
+  }
 }

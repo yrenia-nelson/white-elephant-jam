@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { GameState } from './gameState'
 import { servePhoto } from './linkPreview'
+import { robotsTxt } from './robots'
 import { BUILD_ID, MIN_CLIENT_PROTOCOL, PROTOCOL, type VersionInfo } from '../shared/version'
 
 // Game IDs are 7 lowercase letters/digits (see frontend generateGameId). Rejecting anything else
@@ -15,6 +16,13 @@ app.get('/health', (c) => c.text('White Elephant Backend is Running!'))
 app.get('/version', (c) => {
   c.header('Cache-Control', 'no-store')
   return c.json({ build: BUILD_ID, protocol: PROTOCOL, minProtocol: MIN_CLIENT_PROTOCOL } satisfies VersionInfo)
+})
+
+// Search engines index only the real address. Staging, the workers.dev addresses and anything
+// else (previews, local dev) say "keep out", so a test deploy never shows up in search results.
+app.get('/robots.txt', (c) => {
+  c.header('Cache-Control', 'public, max-age=3600')
+  return c.text(robotsTxt(new URL(c.req.url).hostname))
 })
 
 // A gift's product photo, passed through from the shop (see shared/product.ts photoSrc).
