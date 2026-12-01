@@ -17,11 +17,14 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     const film = page.getByTestId('orientation-film');
     await expect(film).toContainText('White Elephant Jam Participant Orientation');
     await expect(film).toHaveAttribute('data-playing', 'false');
+    // The clock shows where the film is and its full length.
+    await expect(film.getByTestId('film-clock')).toHaveText(/^0:00 \/ \d:\d\d$/);
 
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
     await expect(film).toContainText('This orientation will only take a minute.');
     await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 15_000 });
+    await expect(film.getByTestId('film-clock')).not.toHaveText(/^0:00 /);
     await expect(film).toContainText('Welcome, participant.');
 
     // Jump to the section on locked gifts: three steals later, the duck is locked.

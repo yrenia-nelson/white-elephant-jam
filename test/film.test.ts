@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, lineAt, play, tableAt } from '../src/components/film/script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
 import { BAR, LOOP_SECONDS, SCORE } from '../src/audio/filmScore';
 import { STEALS_PER_GIFT } from '../shared/protocol';
@@ -49,6 +49,13 @@ describe('the orientation film', () => {
                 expect(until - x.at, x.text).toBeGreaterThanOrEqual(Math.max(1600, (x.text.length / 15) * 1000));
             });
         }
+    });
+
+    it('shows its clock like a player does', () => {
+        expect(clock(0)).toBe('0:00');
+        expect(clock(9_999)).toBe('0:09');
+        expect(clock(61_000)).toBe('1:01');
+        expect(clock(FILM_MS)).toMatch(/^1:\d\d$/); // about a minute and a half
     });
 
     it('finds the chapter and caption at any time', () => {

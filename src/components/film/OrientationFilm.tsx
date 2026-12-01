@@ -7,7 +7,7 @@ import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
 import { SoundToggle } from '../../audio/SoundToggle';
 import { createFilmSound, type FilmSound } from './narration';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, tableAt } from './script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
 
 const FLOOR = -0.9;
 const ORDER = CAST.map(c => c.id);
@@ -286,6 +286,9 @@ export const OrientationFilm = () => {
                         );
                     })}
                 </ol>
+                <span className="shrink-0 text-xs font-medium tabular-nums text-gray-600" data-testid="film-clock" aria-label={`${clock(ms)} of ${clock(FILM_MS)}`}>
+                    {clock(ms)} / {clock(FILM_MS)}
+                </span>
                 <SoundToggle />
             </div>
             <figcaption className="sr-only">A short narrated film with captions that shows how a round is played.</figcaption>
