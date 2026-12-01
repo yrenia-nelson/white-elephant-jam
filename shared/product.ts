@@ -35,6 +35,32 @@ export function sanitizeProductLink(raw: unknown): string {
     return cleanUrl(raw, MAX_PRODUCT_LINK_LEN, ["https:", "http:"]);
 }
 
+/** Our Amazon Associates store ID (US: it only earns on amazon.com). The About page says so. */
+export const AMAZON_ASSOCIATE_TAG = "whiteelephantjam-20";
+
+/**
+ * Where a gift's shop link takes you when clicked. An amazon.com link becomes the plain product
+ * page with our Associates tag (dropping the search clutter: ref=, keywords=, qid=, someone
+ * else's tag); other amazon.com pages keep their address with our tag in place of any other.
+ * Other shops, other Amazon countries and short links (a.co, amzn.to) are left as they are.
+ */
+export function shopHref(link: string): string {
+    let u: URL;
+    try {
+        u = new URL(link);
+    } catch {
+        return link;
+    }
+    const host = u.hostname.toLowerCase().replace(/^(www|smile|m)\./, "");
+    if (host !== "amazon.com") return link;
+    const asin = u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?:[/?]|$)/i)?.[1];
+    if (asin) return `https://www.amazon.com/dp/${asin.toUpperCase()}?tag=${AMAZON_ASSOCIATE_TAG}`;
+    u.protocol = "https:";
+    u.hostname = "www.amazon.com";
+    u.searchParams.set("tag", AMAZON_ASSOCIATE_TAG);
+    return u.toString();
+}
+
 /** The shop's photo of the gift (https only). Empty when it isn't one. */
 export function sanitizePhotoUrl(raw: unknown): string {
     return cleanUrl(raw, MAX_PHOTO_URL_LEN, ["https:"]);

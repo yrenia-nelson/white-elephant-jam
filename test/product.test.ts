@@ -211,3 +211,24 @@ describe('the site-wide link cache', () => {
         });
     });
 });
+
+describe('Amazon Associates links', () => {
+    it('turns any amazon.com product link into the plain product page with our tag', async () => {
+        const { shopHref, AMAZON_ASSOCIATE_TAG } = await import('../shared/product');
+        const want = `https://www.amazon.com/dp/B00006JSUA?tag=${AMAZON_ASSOCIATE_TAG}`;
+        expect(AMAZON_ASSOCIATE_TAG).toBe('whiteelephantjam-20');
+        for (const url of [
+            'https://www.amazon.com/dp/B00006JSUA',
+            'https://www.amazon.com/Lodge-Skillet/dp/B00006JSUA/ref=sr_1_3?crid=2X&keywords=cast+iron&qid=1700000000&sr=8-3',
+            'https://amazon.com/gp/product/b00006jsua?th=1&psc=1',
+            'https://smile.amazon.com/dp/B00006JSUA',
+            'http://www.amazon.com/dp/B00006JSUA?tag=someoneelse-20&linkCode=ll1',
+            'https://www.amazon.com/-/es/dp/B00006JSUA',
+        ]) expect(shopHref(url)).toBe(want);
+        // Another amazon.com page keeps its address, with our tag replacing any other.
+        expect(shopHref('https://www.amazon.com/s?k=yodeling+pickle&tag=other-20')).toBe(`https://www.amazon.com/s?k=yodeling+pickle&tag=${AMAZON_ASSOCIATE_TAG}`);
+        // Other shops, other Amazon countries and short links stay as they are.
+        for (const url of ['https://www.target.com/p/x/-/A-1', 'https://www.amazon.co.uk/dp/B00063RWYI', 'https://a.co/d/abc123', 'https://amzn.to/3xyz', 'not a link'])
+            expect(shopHref(url)).toBe(url);
+    });
+});

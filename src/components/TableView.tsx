@@ -1,3 +1,4 @@
+import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Hand, Lock, MousePointer2 } from 'lucide-react';
@@ -776,7 +777,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">
                         {displayGiftText(gift.description)}
-                        {gift.link && <> <a href={gift.link} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
+                        {gift.link && <> <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
                     </p>
                     <p className="text-xs text-gray-500">
                         {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {gift.stealsLeft > 0 ? `${gift.stealsLeft} steals left` : "locked"}

@@ -114,6 +114,13 @@ export const AboutPage = () => (
             </p>
             <p>The game runs on Cloudflare Workers. Each game has its own small server that keeps the game state.</p>
         </Section>
+        <Section title="Amazon links">
+            <p data-testid="amazon-associate">
+                As an Amazon Associate I earn from qualifying purchases. When a gift has an Amazon link, the game adds
+                its Amazon Associates tag to the link, so a purchase made after clicking it can earn a small commission.
+                It costs you nothing extra.
+            </p>
+        </Section>
         <Section title="Your data">
             <p>
                 The game keeps only what you type: player names, gift names and the game details. It does not keep emails or

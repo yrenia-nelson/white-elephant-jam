@@ -1,3 +1,4 @@
+import { shopHref } from '../../shared/product';
 import { useState } from 'react';
 import { CheckCircle2, ExternalLink, Truck } from 'lucide-react';
 import type { Gift, GameState } from '../../shared/protocol';
@@ -14,7 +15,7 @@ export const GiftThumb = ({ gift, className = 'w-12 h-12' }: { gift: Gift; class
 };
 
 export const ShopLink = ({ gift, label = 'See it in the shop' }: { gift: Gift; label?: string }) => gift.link ? (
-    <a href={gift.link} target="_blank" rel="noopener noreferrer" data-testid="shop-link" className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900">
+    <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" data-testid="shop-link" className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900">
         {label} <ExternalLink className="w-3 h-3" aria-hidden />
     </a>
 ) : null;
