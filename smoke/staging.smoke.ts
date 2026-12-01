@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { readyUp } from '../e2e/lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from '../e2e/tableActions';
 import { STAGING_URL } from './playwright.config';
 
@@ -96,13 +97,16 @@ test('three people play a whole game on staging, with a shop link, a reconnect a
         // Whatever the shop said, the gift needs a name to go on the pile.
         if (!(await ana.page.locator(GIFT_INPUT).inputValue()).trim()) await ana.page.fill(GIFT_INPUT, 'Something from a shop');
         await ana.page.click('button:has-text("Add to Pile")');
+        await readyUp(ana.page);
 
         // A gift our own icon rules may not know: Workers AI may suggest one.
         await ben.page.fill(GIFT_INPUT, 'a hand-thrown ceramic ramen bowl');
         await ben.page.waitForTimeout(3000);
         await ben.page.click('button:has-text("Add to Pile")');
+        await readyUp(ben.page);
         await cy.page.fill(GIFT_INPUT, 'wool socks');
         await cy.page.click('button:has-text("Add to Pile")');
+        await readyUp(cy.page);
         const ai = ben.frames.messages.filter(m => m.data.type === 'ICON_SUGGESTION' || m.data.type === 'WRAP_SUGGESTION');
         console.log(`[smoke] Workers AI answers: ${ai.map(m => `${m.data.type}=${JSON.stringify(m.data.icons ?? m.data.wrap ?? null)}`).join(' ') || 'none'}`);
 
@@ -176,6 +180,7 @@ test('a practice game on staging: the countdown and the bots run on Durable Obje
         await page.fill(GIFT_INPUT, 'a jar of fancy pickles');
         const addedAt = Date.now();
         await page.click('button:has-text("Add to Pile")');
+        await readyUp(page);
         await expect(page.getByTestId('demo-countdown')).toBeVisible();
         const startsAt = frames.messages.map(m => (m.data.state as { demoLobby?: { startsAt?: number | null }; serverNow?: number } | undefined))
             .find(s => s?.demoLobby?.startsAt);

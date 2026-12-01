@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readyUp } from './lobby';
 import { mkdirSync } from 'node:fs';
 
 // Eyeing gifts: whoever hovers over a gift (their turn or not), their avatar on everyone else's
@@ -44,6 +45,7 @@ test('hovering a far gift turns your head toward it on the other screen, and you
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         for (const p of [a, b]) {

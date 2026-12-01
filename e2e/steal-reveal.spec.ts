@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readyUp } from './lobby';
 import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
@@ -33,6 +34,7 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         for (const [p, g] of [[a, 'A yodeling pickle'], [b, 'A yodeling pickle']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);

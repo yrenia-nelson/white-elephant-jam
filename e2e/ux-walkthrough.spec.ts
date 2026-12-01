@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { readyUp } from './lobby';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -230,8 +231,10 @@ test('UX walkthrough: one real game with a host, a guest and a watcher', async (
         // Add gift: both gifts on the pile.
         await host.fill(GIFT_INPUT, 'a cast iron skillet');
         await host.click('button:has-text("Add to Pile")');
+        await readyUp(host);
         await guest.fill(GIFT_INPUT, 'a rubber duck');
         await guest.click('button:has-text("Add to Pile")');
+        await readyUp(guest);
         await expect(host.getByText(/2\s*\/\s*2\s*gifts ready/i)).toBeVisible();
         await capture('add-gift', { host, guest, watcher });
 
