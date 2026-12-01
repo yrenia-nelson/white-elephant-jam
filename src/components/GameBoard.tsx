@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
 import { TurnOrder } from './TurnOrder';
-import type { Gift } from '../../shared/protocol';
+import { stealsPerGiftOf, type Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { UnwrapReveal } from './UnwrapReveal';
@@ -231,7 +231,7 @@ export const GameBoard = () => {
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
                     className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
-                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><ThemeToggle /><SoundToggle /></div>
+                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} compact /><ThemeToggle /><SoundToggle /></div>
                     <TopicBanner gameState={gameState} className="mb-6 text-left sm:mr-36" />
                     <motion.div
                         className="inline-flex mb-6"
@@ -471,7 +471,7 @@ export const GameBoard = () => {
                                 )}
                             </div>
                         )}
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
@@ -590,6 +590,7 @@ export const GameBoard = () => {
                         thief={stealPerson(stealShow.to)}
                         victim={stealPerson(stealShow.from)}
                         stealsLeft={stealGift.stealsLeft}
+                        stealsPerGift={stealsPerGiftOf(gameState)}
                         onDone={closeSteal}
                     />
                 )}

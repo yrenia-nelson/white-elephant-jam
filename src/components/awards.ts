@@ -1,4 +1,4 @@
-import { STEALS_PER_GIFT, type GameState } from '../../shared/protocol';
+import { stealsPerGiftOf, type GameState } from '../../shared/protocol';
 import { displayGiftText } from '../../shared/text';
 import { giftEmoji } from './giftLook';
 
@@ -22,7 +22,8 @@ export function endAwards(state: GameState, playerId: string | null): { awards: 
     const nameOf = (id: string) => (id === playerId ? 'You' : state.players.find(p => p.id === id)?.name ?? 'A player');
     const awards: Award[] = [];
 
-    const giftSteals = Object.fromEntries(state.gifts.filter(g => g.isUnwrapped).map(g => [g.id, STEALS_PER_GIFT - g.stealsLeft]));
+    const limit = stealsPerGiftOf(state);
+    const giftSteals = Object.fromEntries(state.gifts.filter(g => g.isUnwrapped).map(g => [g.id, limit - g.stealsLeft]));
     const hot = leaders(giftSteals);
     if (hot.n > 0) {
         const gifts = hot.ids.map(id => state.gifts.find(g => g.id === id)!);

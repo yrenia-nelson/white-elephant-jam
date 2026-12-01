@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HelpCircle, X } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS, type GameDetails } from '../../shared/protocol';
-import { RULES } from './rules';
+import { rulesFor } from './rules';
 
 const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(ms / 60_000) === 1 ? "" : "s"}`;
 
 
 /** The rules, in a dialog anyone can open from any screen. */
-export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; compact?: boolean; quiet?: boolean }) => {
+export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -76,7 +76,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet 
                                 </div>
                             )}
                             <ol className="space-y-3">
-                                {RULES.map(([title, body], i) => (
+                                {rulesFor(stealsPerGift).map(([title, body], i) => (
                                     <li key={title} className="flex gap-3">
                                         <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
                                         <p className="text-sm text-gray-700"><span className="font-bold text-gray-900">{title}.</span> {body}</p>

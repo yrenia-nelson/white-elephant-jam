@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS } from '../../shared/protocol';
 import { PatternBackdrop } from './fx';
-import { RULES } from './rules';
+import { rulesFor } from './rules';
 import { OrientationFilm } from './film/OrientationFilm';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -61,7 +61,7 @@ export const HowToPlayPage = () => (
         </Section>
         <Section title="The rules">
             <ol className="space-y-3" data-testid="how-to-play-rules">
-                {RULES.map(([title, body], i) => (
+                {rulesFor().map(([title, body], i) => (
                     <li key={title} className="flex gap-3">
                         <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
                         <p><span className="font-bold text-gray-900">{title}.</span> {body}</p>
