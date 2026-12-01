@@ -184,15 +184,15 @@ export const CHAPTERS: Chapter[] = [
         title: 'Opening a gift',
         captions: [
             { at: 300, text: 'When you have decided, open it. No take-backs.', say: 'When you have decided, open it. <short pause> No take-backs.', note: 'brisk and clear' },
-            { at: 5941, text: 'Gifter A unwrapped a Yodeling Pickle. Yes, a Yodeling Pickle. Someone chose this. On purpose.', say: 'Gifter A unwrapped a Yodeling Pickle. <short pause> Yes, a Yodeling Pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'announcing it brightly, then dry' },
-            { at: 13566, text: 'Wonderful applause, gifters. I can hear three of you doing math behind your eyes.', say: 'Wonderful applause, gifters. <short pause> I can hear three of you doing math behind your eyes.', note: 'sunny and perceptive' },
+            { at: 5941, text: 'Gifter A unwrapped a Yodeling Pickle. A genuine Yodeling Pickle. Someone chose this. On purpose.', say: 'Gifter A unwrapped a Yodeling Pickle. <short pause> A genuine Yodeling Pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'announcing it brightly, then dry' },
+            { at: 13791, text: 'Wonderful applause, gifters. I can hear three of you doing math behind your eyes.', say: 'Wonderful applause, gifters. <short pause> I can hear three of you doing math behind your eyes.', note: 'sunny and perceptive' },
         ],
         beats: [
             { at: 4441, move: { kind: 'open', who: 'a', gift: 'g1' } },
             { at: 7041, emote: { who: 'a', kind: 'cheer' } },
             { at: 7041, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 19916,
+        ms: 20141,
     },
     {
         title: 'Stealing',
@@ -212,7 +212,7 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 200, text: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.', say: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. <short pause> You can be sad later.', note: 'clear and kind, brisk on the last bit' },
             { at: 7950, text: 'Just not the gift that was taken from you. You cannot steal it straight back. No instant revenge.', say: 'Just not the gift that was taken from you. You cannot steal it straight back. <short pause> No instant revenge.', note: 'clear, then dry' },
-            { at: 16466, text: 'Gifter A unwrapped a Bob Ross Chia Pet. Yes, a Bob Ross Chia Pet. Personal growth.', say: 'Gifter A unwrapped a Bob Ross Chia Pet. <short pause> Yes, a Bob Ross Chia Pet. <short pause> Personal growth.', note: 'announcing it, then sincere approval' },
+            { at: 16466, text: 'Gifter A unwrapped a Bob Ross Chia Pet. Bob Ross, as a Chia Pet. Personal growth.', say: 'Gifter A unwrapped a Bob Ross Chia Pet. <short pause> Bob Ross, as a Chia Pet. <short pause> Personal growth.', note: 'announcing it, then sincere approval' },
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'a' } },
@@ -220,15 +220,15 @@ export const CHAPTERS: Chapter[] = [
             { at: 14966, move: { kind: 'open', who: 'a', gift: 'g2' } },
             { at: 17566, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 23666,
+        ms: 23591,
     },
     {
         title: 'Locked gifts',
         captions: [
             { at: 2500, text: 'The Yodeling Pickle is on the move again. At this point it is less a gift and more a tour.', say: 'The Yodeling Pickle is on the move again. <short pause> At this point it is less a gift and more a tour.', note: 'amused' },
-            { at: 11800, text: 'Gifter B unwrapped a cast iron skillet. Yes, a cast iron skillet, the kind you whack a burglar with. Please do not use it now.', say: 'Gifter B unwrapped a cast iron skillet. <short pause> Yes, a cast iron skillet, the kind you whack a burglar with. <short pause> Please do not use it now.', note: 'announcing it, then a dry aside, then a quick polite warning' },
-            { at: 24200, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> The Yodeling Pickle has found its forever home.`, note: 'clear, then warm' },
-            { at: 35975, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Yes, a LEGO sunflower bouquet. Good news: it never needs watering.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Yes, a LEGO sunflower bouquet. <short pause> Good news: it never needs watering.', note: 'announcing it, then dry' },
+            { at: 11800, text: 'Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.', say: 'Gifter B unwrapped a cast iron skillet. <short pause> A cast iron skillet is the kind you whack a burglar with. <short pause> Please do not use it now.', note: 'announcing it, then a dry aside, then a quick polite warning' },
+            { at: 23975, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> The Yodeling Pickle has found its forever home.`, note: 'clear, then warm' },
+            { at: 35750, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Good news: a LEGO sunflower bouquet never needs watering.', note: 'announcing it, then dry' },
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'c' } },
@@ -236,13 +236,13 @@ export const CHAPTERS: Chapter[] = [
             { at: 9800, move: { kind: 'turn', who: 'b' } },
             { at: 10300, move: { kind: 'open', who: 'b', gift: 'g3' } },
             { at: 12900, emote: { who: 'b', kind: 'cheer' } },
-            { at: 21800, move: { kind: 'turn', who: 'd' } },
-            { at: 22400, move: { kind: 'steal', who: 'd', gift: 'g1' } },
-            { at: 33975, move: { kind: 'turn', who: 'c' } },
-            { at: 34475, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 37075, emote: { who: 'c', kind: 'cheer' } },
+            { at: 21575, move: { kind: 'turn', who: 'd' } },
+            { at: 22175, move: { kind: 'steal', who: 'd', gift: 'g1' } },
+            { at: 33750, move: { kind: 'turn', who: 'c' } },
+            { at: 34250, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 36850, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 45450,
+        ms: 44550,
     },
     {
         title: 'The end',
