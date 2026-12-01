@@ -15,10 +15,11 @@ const GIFT_NAME = 'Cast iron skillet';
 /** What the shop's listing says about it, as the gift form reads it out ("Wrapped as a heavy shoebox · flat · thuds"). */
 const WRAPPED = `heavy ${SIZE_LABELS[MINE.wrap.size].toLowerCase()} · ${SHAPE_LABELS[MINE.wrap.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(MINE.wrap)].toLowerCase()}`;
 /**
- * The host's gift, in ms into the narrator's gift line: the link is typed, the shop is looked up, the
+ * The host's gift, in ms into the narrator's gift line: the link is pasted (all at once, as you'd paste
+ * it from the shop's page; a "⌘V" flashes by the field), the shop is looked up, the
  * name, photo and wrapping come in, and Add to Pile is pressed (the script adds the gift at ADD).
  */
-const TYPE_FROM = 1200, TYPE_TO = 3200, LOOKING = 3300, FOUND = 4300, ADD = 9000;
+const PASTE = 2400, LOOKING = 2500, FOUND = 4000, ADD = 9000;
 /** The width the small lobby is laid out at (like a laptop window), before it's scaled to the film. */
 const PAGE_W = 760;
 /** A phone's frame: the lobby in one column (as the game lays it out on a phone), so it isn't shrunk to nothing. */
@@ -42,7 +43,7 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
     const keys: Key[] = [
         { t: 0, at: 'rest' },
         { t: invite + 200, at: 'rest' }, { t: invite + 1100, at: 'copy', click: true }, { t: invite + 1500, at: 'copy' }, { t: invite + 2400, at: 'rest' },
-        { t: gift, at: 'rest' }, { t: gift + TYPE_FROM - 500, at: 'link', click: true }, { t: gift + ADD - 1100, at: 'link' }, { t: gift + ADD - 450, at: 'add', click: true }, { t: gift + ADD, at: 'add' }, { t: gift + ADD + 1200, at: 'rest' },
+        { t: gift, at: 'rest' }, { t: gift + PASTE - 700, at: 'link', click: true }, { t: gift + ADD - 1100, at: 'link' }, { t: gift + ADD - 450, at: 'add', click: true }, { t: gift + ADD, at: 'add' }, { t: gift + ADD + 1200, at: 'rest' },
         { t: end - 2000, at: 'rest' }, { t: end - 950, at: 'start', click: true },
     ];
     return keys.filter(k => k.t >= 0).sort((a, b) => a.t - b.t);
@@ -87,7 +88,6 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     }, [fit.narrow]);
 
     const joined = CAST.filter(c => table.seated.includes(c.id));
-    const waiting = CAST.length - joined.length;
     const giftsIn = joined.length >= 2 && joined.every(c => table.giftsIn.includes(c.id));
     // As in a real game: everyone but the host presses I'm ready (the host's Start is theirs).
     const isReady = (id: string) => id === HOST || table.readyIn.includes(id as never);
@@ -101,7 +101,8 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     const { i, into } = lineOf(local, cues);
     const inviteLine = cues.findIndex(c => c.text.includes('invite link'));
     const onGift = i >= 0 && cues[i].text.includes('adds their gift');
-    const typed = mineIn || (onGift && into > TYPE_TO) ? SHOP_LINK : onGift ? SHOP_LINK.slice(0, Math.max(0, Math.floor(((into - TYPE_FROM) / (TYPE_TO - TYPE_FROM)) * SHOP_LINK.length))) : '';
+    const typed = mineIn || (onGift && into >= PASTE) ? SHOP_LINK : '';
+    const pasting = onGift && into >= PASTE - 250 && into < PASTE + 650;
     const status = mineIn || (onGift && into > FOUND) ? 'found' : onGift && into > LOOKING ? 'looking' : 'none';
     const name = status === 'found' ? GIFT_NAME : '';
     // In one column the player list is under the start button: go down to it while people join and ready up.
@@ -136,8 +137,8 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                     aria-hidden
                 />
                 <div className={fit.narrow ? 'px-3 pt-12 pb-10' : 'px-6 pt-14 pb-10'}>
-                    <div className={`rounded-3xl border-2 border-outline bg-paper grid ${fit.narrow ? 'p-4 grid-cols-1 gap-y-5' : 'p-7 grid-cols-5 gap-x-8'}`}>
-                        <header className={`${fit.narrow ? 'order-0' : 'col-span-5 mb-6'} flex items-baseline gap-3 pb-3 border-b-2 border-festive-red/15`}>
+                    <div className={`rounded-3xl border-2 border-outline bg-paper grid ${fit.narrow ? 'p-4 grid-cols-1 gap-y-5' : 'p-7 grid-cols-[minmax(0,1fr)_15rem] items-start'}`}>
+                        <header className={`${fit.narrow ? 'order-0' : 'col-span-full mb-6'} flex items-baseline gap-3 pb-3 border-b-2 border-festive-red/15`}>
                             <p className="text-3xl font-extrabold text-festive-red">Game Lobby</p>
                             <span className="text-sm font-bold text-gray-500" data-testid="film-lobby-count">
                                 {joined.length} {joined.length === 1 ? 'player' : 'players'}
@@ -145,7 +146,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                         </header>
 
                         {/* One column: this column's two parts go either side of the player list. */}
-                        <div className={fit.narrow ? 'contents' : 'col-span-2 space-y-6 min-w-0 border-r border-gray-200 pr-6'}>
+                        <div className={fit.narrow ? 'contents' : 'col-start-1 space-y-6 min-w-0 border-r border-gray-200 pr-7'}>
                             <section className="space-y-4 order-1">
                                 <div>
                                     <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
@@ -171,7 +172,23 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                 </p>
                                 <div className="space-y-3">
                                     {/* As in the game: the shop link first, and it fills in the name, the photo and the wrapping. */}
-                                    <div ref={el => { spots.current.link = el; }}><ProductLinkField link={typed} onChange={() => undefined} photo={MINE.photo} status={status} disabled={false} /></div>
+                                    <div ref={el => { spots.current.link = el; }} className="relative">
+                                        <ProductLinkField link={typed} onChange={() => undefined} photo={MINE.photo} status={status} disabled={false} />
+                                        {/* The paste itself: the keys, for a moment, by the field. */}
+                                        <AnimatePresence>
+                                            {pasting && (
+                                                <motion.span
+                                                    data-testid="film-lobby-paste"
+                                                    initial={{ opacity: 0, y: 6, scale: 0.8 }}
+                                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                    exit={{ opacity: 0, y: -6 }}
+                                                    className="absolute right-2 top-0 rounded-md bg-gray-900 px-2 py-0.5 text-xs font-bold text-white shadow"
+                                                >
+                                                    ⌘V
+                                                </motion.span>
+                                            )}
+                                        </AnimatePresence>
+                                    </div>
                                     <p className="text-xs font-bold text-gray-600">{typed ? 'Name it (change it if you like)' : 'Or just type what it is'}</p>
                                     <div className="input-field text-sm min-h-[2.75rem] flex items-center" data-testid="film-lobby-name">
                                         {name || <span className="text-gray-400">e.g. A mystery cactus</span>}
@@ -200,7 +217,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                             </section>
                         </div>
 
-                        <section ref={playersRef} className={fit.narrow ? 'order-2 min-w-0' : 'col-span-3 min-w-0'}>
+                        <section ref={playersRef} className={fit.narrow ? 'order-2 min-w-0' : 'col-start-2 min-w-0 pl-5'}>
                             <p className="text-xl font-bold mb-2" ref={el => { spots.current.rest = el; }}>Players</p>
                             <div className="divide-y divide-gray-100">
                                 <AnimatePresence initial={false}>
@@ -237,12 +254,6 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                                 </div>
                                                 <p className="text-xs text-gray-500">{!table.giftsIn.includes(c.id) ? 'No gift yet' : isReady(c.id) ? '' : 'Not ready'}</p>
                                             </div>
-                                        </motion.div>
-                                    ))}
-                                    {Array.from({ length: waiting }, (_, k) => (
-                                        <motion.div key={`waiting-${k}`} layout exit={{ opacity: 0, scale: 0.9 }} className="flex items-center gap-3 px-3 py-3">
-                                            <PersonAvatar color={playerColor(joined.length + k)} className="w-10 h-10 rounded-full opacity-25 grayscale shrink-0" />
-                                            <span className="text-sm font-semibold text-gray-500">Not here yet</span>
                                         </motion.div>
                                     ))}
                                 </AnimatePresence>

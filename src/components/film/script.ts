@@ -162,12 +162,12 @@ export const CHAPTERS: Chapter[] = [
         title: 'Taking turns',
         captions: [
             { at: 0, text: 'Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. You can still try.', say: 'Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. <short pause> You can still try.', note: 'even and fair, dry on the last bit' },
-            { at: 8583, text: 'It is Gifter A\'s turn. Everyone else, please watch supportively. Less intensely. Thank you.', say: 'It is Gifter A\'s turn. Everyone else, please watch supportively. <short pause> Less intensely. <short pause> Thank you.', note: 'polite, gently correcting' },
+            { at: 8583, text: 'It is Gifter A\'s turn. Whoever is up gets a gold name tag, so everyone knows who to watch.', note: 'clear and helpful' },
         ],
         beats: [
             { at: 7883, move: { kind: 'turn', who: 'a' } },
         ],
-        ms: 17242,
+        ms: 15686,
     },
     {
         title: 'Shaking gifts',

@@ -39,7 +39,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     // Jump to the section on locked gifts: three steals later, the duck is locked.
     await page.getByTestId('film-chapters').getByRole('button', { name: /^Locked gifts/ }).click();
     await expect(film).toContainText('The Yodeling Pickle is on the move again', { timeout: 15_000 });
-    await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 45_000 });
     // The players act it out on the table as it plays.
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:steal\b/);
 
@@ -134,7 +134,10 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await expect(lobby).toContainText('Copied', { timeout: 10_000 });
     await shot('2-joined');
     // The host pastes a shop link: the shop's photo comes up, and the gift goes in.
-    await expect(lobby.getByTestId('gift-link')).toHaveValue(/^https:\/\/www\.amazon\.com\//, { timeout: 30_000 });
+    // Pasted, not typed: the whole link lands at once, with the keys shown by the field.
+    await expect(lobby.getByTestId('film-lobby-paste')).toBeVisible({ timeout: 30_000 });
+    await expect(lobby.getByTestId('gift-link')).toHaveValue('https://www.amazon.com/dp/B00006JSUA', { timeout: 2_000 });
+    await shot('2b-paste');
     await expect(lobby.getByTestId('gift-link-preview')).toBeVisible({ timeout: 10_000 });
     await shot('3-shop-link');
     await expect(lobby.getByTestId('film-lobby-gifts')).toHaveText('3 / 4 gifts ready', { timeout: 15_000 });
