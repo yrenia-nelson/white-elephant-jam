@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Hand, Lock, MousePointer2 } from 'lucide-react';
 import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
+import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
@@ -545,6 +546,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
+                {/* The last few moves, top right, straight on the table (below Reset view when that's up). */}
+                <GameFeed gameState={gameState} className={`absolute right-3 z-40 ${viewMoved ? 'top-12' : 'top-3'}`} />
                 {viewMoved && (
                     <button
                         type="button"

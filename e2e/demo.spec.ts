@@ -131,3 +131,16 @@ test('practice with a friend: a bot hosts, a buddy joins by the link, it starts 
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('the table keeps a feed of the last few moves in its corner, naming the gifts', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15_000 });
+    const feed = page.getByTestId('game-feed');
+    // A bot opens a gift: the feed says who, and what it was.
+    await expect(feed.getByTestId('game-feed-item').filter({ hasText: / opened / }).first()).toBeVisible({ timeout: 45_000 });
+    // Never more than a few lines, and no housekeeping ("started demo mode").
+    expect(await feed.getByTestId('game-feed-item').count()).toBeLessThanOrEqual(4);
+    await expect(feed).not.toContainText('demo mode');
+});

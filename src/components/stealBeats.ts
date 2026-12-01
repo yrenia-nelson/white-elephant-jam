@@ -7,8 +7,8 @@ import type { GameEventType, GameStatus } from '../../shared/protocol';
  */
 export const STEAL_STAGES = { creep: 350, snatch: 1000, land: 1550, count: 1750, lock: 2250 } as const;
 /** How long it stays up after the ring counts down (longer when it locks, for the stamp to land). */
-export const STEAL_REVEAL_MS = 3200;
-export const STEAL_REVEAL_LOCKED_MS = 3700;
+export const STEAL_REVEAL_MS = 5000;
+export const STEAL_REVEAL_LOCKED_MS = 5500;
 /**
  * In a game the theft plays on the table first (the thief bounds over, grabs it and dashes back:
  * table3d/theft.ts), so the splash comes in as they get home, starting as the loot lands: what's left

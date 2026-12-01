@@ -43,7 +43,7 @@ describe('demo bots at the table', () => {
                     ws.send(JSON.stringify(s.status === 'FINAL_STEAL' ? { type: 'PASS' }
                         : wrapped ? { type: 'UNWRAP', giftId: wrapped.id } : { type: 'STEAL', giftId: stealable.id }));
                 } else {
-                    clock += 2500; // past the bot's next beat
+                    clock += 4500; // past the bot's next beat (a thought, a shake: up to 4.2 s)
                     await runDurableObjectAlarm(stub);
                 }
                 await until(() => msgs.length > n, 1000);
@@ -63,11 +63,11 @@ describe('demo bots at the table', () => {
                     thoughts++;
                     // Each thought says about when the next beat is (screens time the bot's pointer by it);
                     // only a look at a wrapped gift may be a shake, and only the last thought says the move.
-                    expect(m.nextMs).toBeGreaterThanOrEqual(1300);
-                    expect(m.nextMs).toBeLessThanOrEqual(m.shake ? 3100 : 2100);
+                    expect(m.nextMs).toBeGreaterThanOrEqual(2200);
+                    expect(m.nextMs).toBeLessThanOrEqual(m.shake ? 4200 : 3200);
                     if (m.shake) {
                         expect(m.act).toBeUndefined();
-                        expect(m.nextMs).toBeGreaterThanOrEqual(2300);
+                        expect(m.nextMs).toBeGreaterThanOrEqual(3200);
                         shakes++;
                     }
                     lastAct.set(m.playerId, m.act);

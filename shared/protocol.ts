@@ -281,6 +281,12 @@ export type ServerMessage =
  * waits this long after an unwrap before an auto-played or bot turn moves, so nobody's moment is cut off.
  */
 export const UNWRAP_REVEAL_MS = 7_800;
+/**
+ * A steal's moment on everyone's screen, from the move to its banner clearing (the theft at the table,
+ * then the banner held long enough to read, a little longer when the gift locks). Bots and auto-play wait
+ * it out, as they do an unwrap. The client's steal beats (src/components/stealBeats.ts) fit inside it.
+ */
+export const STEAL_MOMENT_MS = 5_600;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 

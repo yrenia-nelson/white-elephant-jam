@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    STEAL_REVEAL_LOCKED_MS, STEAL_REVEAL_MS, STEAL_REVEAL_REDUCED_MS, STEAL_STAGES, giftPhrase, pickStealReveal,
+    STEAL_REVEAL_LOCKED_MS, STEAL_REVEAL_MS, STEAL_REVEAL_REDUCED_MS, STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, giftPhrase, pickStealReveal,
     robbedLine, stealHeadline, stealRevealMs, stealStageFor, stealStages, stealsLeftLine, type StolenMoment,
 } from '../src/components/stealBeats';
-import { UNWRAP_REVEAL_MS } from '../shared/protocol';
+import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { faster, fasterTransition } from '../src/components/revealSpeed';
 import { THEFT_GRAB, THEFT_MS, theftAt } from '../src/components/table3d/theft';
 
@@ -54,7 +54,11 @@ describe('steal reveal timing', () => {
     it('is short: every beat lands before it clears, and it is well under an unwrap', () => {
         expect(STEAL_STAGES.count).toBeLessThan(STEAL_REVEAL_MS - 1000);
         expect(STEAL_STAGES.lock).toBeLessThan(STEAL_REVEAL_LOCKED_MS - 1000);
-        expect(STEAL_REVEAL_LOCKED_MS).toBeLessThan(UNWRAP_REVEAL_MS / 2);
+        expect(STEAL_REVEAL_LOCKED_MS).toBeLessThan(UNWRAP_REVEAL_MS);
+        // The banner stays up long enough to read (about 3.5 s once the loot lands), and the whole moment
+        // fits in the time bots and auto-play wait for it.
+        expect(STEAL_REVEAL_MS - STEAL_SPLASH_FROM_MS).toBeGreaterThanOrEqual(3400);
+        expect(STEAL_SPLASH_DELAY_MS + STEAL_REVEAL_LOCKED_MS - STEAL_SPLASH_FROM_MS).toBeLessThanOrEqual(STEAL_MOMENT_MS);
         expect(stealRevealMs(false, false)).toBe(STEAL_REVEAL_MS);
         expect(stealRevealMs(true, false)).toBe(STEAL_REVEAL_LOCKED_MS);
         expect(stealRevealMs(true, true)).toBe(STEAL_REVEAL_REDUCED_MS);

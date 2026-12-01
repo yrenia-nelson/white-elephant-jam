@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -97,7 +97,8 @@ type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGi
 /** A gift's description, cut short enough for a speech bubble. */
 const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
 /** Between a bot's thoughts, and from its last thought to its move. */
-const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
+/** Long enough to read the bot's speech bubble. */
+const DEMO_THOUGHT_MS: [number, number] = [2200, 3200];
 /** How often a bot looking at a wrapped gift (not the one it opens) picks it up and shakes it. */
 const BOT_SHAKE_CHANCE = 0.6;
 /** A shake's extra time, on top of the thought's (screens fit the reach and the shake in it). */
@@ -721,18 +722,22 @@ export class GameState extends DurableObject<Env> {
         return Date.now();
     }
 
-    /** The newest unwrap we've seen, and when its reveal ends on everyone's screen. */
+    /** The newest unwrap or steal we've seen, and when its moment ends on everyone's screen. */
     private seenUnwrapId: string | null = null;
     private revealUntil = 0;
-    /** When the newest unwrap's reveal is over: bots and auto-play wait for it, so nobody's moment is cut off. */
+    /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;
-        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) if (this.game.events[i].type === "UNWRAPPED") last = this.game.events[i];
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
+            const type = this.game.events[i].type;
+            if (type === "UNWRAPPED" || (type === "STOLEN" && this.game.status !== "ENDED")) last = this.game.events[i];
+        }
         if (last && last.id !== this.seenUnwrapId) {
             // However late we notice it, it ends when it would have (an old one, or one an undo
             // brought back to the top, is already over).
             this.seenUnwrapId = last.id;
-            this.revealUntil = this.now() + Math.max(0, UNWRAP_REVEAL_MS - (Date.now() - last.timestamp));
+            const length = last.type === "UNWRAPPED" ? UNWRAP_REVEAL_MS : STEAL_MOMENT_MS;
+            this.revealUntil = this.now() + Math.max(0, length - (Date.now() - last.timestamp));
         }
         return this.revealUntil;
     }
