@@ -47,7 +47,49 @@ const DEMO_LOBBY_STEP_MS = 2500;
 /** A guest demo's countdown, from your gift going in to the bot host starting the game. */
 const DEMO_COUNTDOWN_MS = 10_000;
 /** What a bot says as it walks into a guest demo's lobby. */
-const ARRIVAL_LINES = ["Sorry I'm late! Did I miss the stealing?", "I'm here! Hide your gifts.", "Traffic was awful. Who's ready to lose?", "Made it! Somebody's going home sad."];
+export const ARRIVAL_LINES = [
+    "Sorry I'm late! Did I miss the stealing?",
+    "I'm here! Hide your gifts.",
+    "Traffic was awful. Who's ready to lose?",
+    "Made it! Somebody's going home sad.",
+    "Save me a seat by the good gifts.",
+    "I brought nothing but nerve.",
+    "Finally! Who's already scheming?",
+    "Late, but I came to steal.",
+];
+/** A claim on someone else's gift. The title is already cut short for a bubble. */
+export const lobbyGiftLines = (gift: string) => [
+    `Whoever brought "${gift}": that one's MINE.`,
+    `I'm stealing "${gift}". Just so you know.`,
+    `Calling dibs on "${gift}".`,
+    `"${gift}" is spoken for.`,
+];
+/** A jab at another player waiting in the lobby. */
+export const lobbyRivalLines = (name: string) => [
+    `${name}, I hope you like coal.`,
+    `Watch your back, ${name}.`,
+    `${name} looks like a gift thief to me.`,
+    `I'm watching you, ${name}.`,
+    `${name}, sleep with one eye open.`,
+    `Nice smile, ${name}. Suspicious.`,
+];
+/** Smack talk that isn't about one gift or one person. */
+export const LOBBY_ASIDES = [
+    "Nobody touch the big one.",
+    "I came here to steal, and I'm all out of patience.",
+    "Remember: it's not stealing, it's strategy.",
+    "The lumpy one is mine. Probably.",
+    "May the best thief win.",
+    "I can hear the gasps already.",
+];
+/** Every lobby line this bot might say. Gift title and rival name may be missing. */
+export function lobbySmackLines(gift: string | null, rival: string | null): string[] {
+    return [
+        ...(gift ? lobbyGiftLines(gift) : []),
+        ...(rival ? lobbyRivalLines(rival) : []),
+        ...LOBBY_ASIDES,
+    ];
+}
 type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift } | { at: number; kind: "talk" | "call" };
 /** A gift's description, cut short enough for a speech bubble. */
 const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
@@ -919,13 +961,7 @@ export class GameState extends DurableObject<Env> {
         const gifts = this.game.gifts.filter(g => g.submittedById !== speaker.id);
         const target = this.randomItem([...this.game.players.values()].filter(p => p.id !== speaker.id));
         const gift = this.randomItem(gifts);
-        const lines = [
-            ...(gift ? [`Whoever brought "${shortGift(gift.description)}": that one's MINE.`, `I'm stealing "${shortGift(gift.description)}". Just so you know.`] : []),
-            ...(target ? [`${target.name}, I hope you like coal.`, `Watch your back, ${target.name}.`, `${target.name} looks like a gift thief to me.`] : []),
-            "Nobody touch the big one.",
-            "I came here to steal, and I'm all out of patience.",
-            "Remember: it's not stealing, it's strategy.",
-        ];
+        const lines = lobbySmackLines(gift ? shortGift(gift.description) : null, target?.name ?? null);
         this.sayInLobby(speaker.id, this.randomItem(lines) ?? lines[0]);
     }
 

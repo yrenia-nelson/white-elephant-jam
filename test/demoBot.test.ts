@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { appeal, planBotTurn, shortName } from '../worker/demoBot';
+import { appeal, botLines, planBotTurn, shortName } from '../worker/demoBot';
+import { ARRIVAL_LINES, LOBBY_ASIDES, lobbyGiftLines, lobbyRivalLines, lobbySmackLines } from '../worker/gameState';
 import type { Gift } from '../shared/protocol';
 
 // A seeded random, so the odds below are checked the same way every run.
@@ -75,5 +76,80 @@ describe('demo bots', () => {
         expect(shortName('The plush wolf that howls when you clap')).toBe('plush wolf');
         expect(shortName('Socks')).toBe('socks');
         expect(shortName('🎁')).toBe('that one');
+    });
+});
+
+describe('bot lines', () => {
+    const giftName = 'yodeling pickle';
+    const who = 'Emerson';
+    const box = 'the little gift bag';
+    // Was 3, 2, 2, 2, 3, 2, 2, 4, 3, 3, 2, 4.
+    const pools = [
+        botLines.finalOwn,
+        botLines.finalEye(giftName),
+        botLines.finalSwap(who),
+        botLines.finalTempt(giftName),
+        botLines.finalKeep,
+        botLines.glanceOpen(giftName),
+        botLines.glanceWrapped(box),
+        botLines.eyeSteal(giftName),
+        botLines.stealSorry(who),
+        botLines.consider(giftName, who),
+        botLines.whichWrapped,
+        botLines.takeWrapped(box),
+    ];
+
+    it('has about twice as many short lines for each beat', () => {
+        expect(pools.map(p => p.length)).toEqual([6, 4, 4, 4, 6, 4, 4, 8, 6, 6, 4, 8]);
+        for (const pool of pools) {
+            expect(new Set(pool).size).toBe(pool.length);
+            for (const line of pool) {
+                expect(line.length).toBeLessThanOrEqual(50);
+                expect(line).toMatch(/^[^\s].*\S$/);
+                expect(line).not.toMatch(/undefined|null/);
+            }
+        }
+        // The last thing it says when it takes a gift has to name the owner.
+        for (const line of [...botLines.stealSorry('Kai'), ...botLines.finalSwap('Kai')]) {
+            expect(line).toContain('Kai');
+        }
+    });
+
+    it('actually says those lines, not a shorter list', () => {
+        const nameOf = (id: string | null) => ({ bot: 'Avery', p1: 'Kai' }[id ?? ''] ?? 'someone');
+        const opened = [gift('vinyl', 'p1', true)];
+        const wrapped = [gift('w1', null, false), gift('w2', null, false)];
+        const seen = new Set<string>();
+        for (let seed = 1; seed <= 200; seed++) {
+            const d = planBotTurn({
+                botId: 'bot', gifts: [...opened, ...wrapped], stealable: opened, wrapped, final: false, nameOf, random: seeded(seed),
+            });
+            for (const t of d.ponder) seen.add(t.line);
+        }
+        // The old mid-game pools could only produce 16 distinct lines for this pile.
+        expect(seen.size).toBeGreaterThan(16);
+    });
+
+    it('has about twice as many short lobby lines', () => {
+        expect(ARRIVAL_LINES).toHaveLength(8);
+        expect(LOBBY_ASIDES).toHaveLength(6);
+        expect(lobbyRivalLines('Kai')).toHaveLength(6);
+        expect(lobbyGiftLines('Mug')).toHaveLength(4);
+        const title = 'Exploding Kittens Party Pack';
+        const longClaims = new Set([
+            `Whoever brought "${title}": that one's MINE.`,
+            `I'm stealing "${title}". Just so you know.`,
+        ]);
+        for (const line of lobbyGiftLines(title)) {
+            expect(line.length).toBeLessThanOrEqual(longClaims.has(line) ? 70 : 50);
+        }
+        for (const line of [...ARRIVAL_LINES, ...LOBBY_ASIDES, ...lobbyRivalLines('Emerson')]) {
+            expect(line.length).toBeLessThanOrEqual(50);
+            expect(line).toMatch(/^[^\s].*\S$/);
+        }
+        expect(lobbySmackLines(null, null)).toEqual([...LOBBY_ASIDES]);
+        expect(lobbySmackLines('Mug', 'Kai').some(l => l.includes('Mug') && l.includes('Kai'))).toBe(false);
+        expect(lobbySmackLines('Mug', null).some(l => l.includes('Mug'))).toBe(true);
+        expect(lobbySmackLines(null, 'Kai').every(l => !l.includes('Mug'))).toBe(true);
     });
 });
