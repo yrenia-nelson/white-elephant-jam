@@ -261,9 +261,9 @@ describe('GameState Integration', () => {
         const c2 = await connect('P2');
         const c3 = await connect('P3');
 
-        c1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift A' }));
-        c2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift B' }));
-        c3.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift C' }));
+        c1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift A' })); c1.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        c2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift B' })); c2.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        c3.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift C' })); c3.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(c1.msgs)?.gifts ?? []).length === 3);
 
         c1.ws.send(JSON.stringify({ type: 'START_GAME' }));
@@ -371,6 +371,7 @@ describe('GameState Integration', () => {
                 type: 'ADD_GIFT',
                 description: g.desc,
             }));
+            g.client.ws.send(JSON.stringify({ type: 'SET_READY' }));
             await until(() => latestState(g.client.msgs)?.gifts?.some((x: any) => x.description === g.desc));
         }
 
@@ -517,9 +518,9 @@ describe('GameState Integration', () => {
         const coAdmin = await connect('CoAdmin');
         const guest = await connect('Guest');
 
-        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
-        coAdmin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
-        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'C' }));
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' })); admin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        coAdmin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' })); coAdmin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'C' })); guest.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 3);
 
         guest.ws.send(JSON.stringify({ type: 'START_GAME' }));
@@ -714,8 +715,8 @@ describe('GameState Integration', () => {
 
         const admin = await connect('Admin');
         const guest = await connect('Guest');
-        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
-        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' })); admin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' })); guest.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => latestState(admin.msgs)?.status === 'PLAYING');
@@ -745,8 +746,8 @@ describe('GameState Integration', () => {
 
         const admin = await connect('Admin');
         const guest = await connect('Guest');
-        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
-        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' })); admin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' })); guest.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => latestState(admin.msgs)?.status === 'PLAYING');
@@ -857,8 +858,8 @@ describe('GameState Integration', () => {
         const p1 = await connect('P1');
         const p2 = await connect('P2');
 
-        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
-        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
+        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' })); p1.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' })); p2.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(p1.msgs)?.gifts ?? []).length === 2);
         p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P1').id, p2.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P2').id] }));
         await until(() => latestState(p1.msgs)?.status === 'PLAYING');
@@ -890,8 +891,8 @@ describe('GameState Integration', () => {
         };
         const p1 = await connect('P1');
         const p2 = await connect('P2');
-        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
-        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
+        p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' })); p1.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' })); p2.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(p1.msgs)?.gifts ?? []).length === 2);
         const [p1Id, p2Id] = ['P1', 'P2'].map(n => latestState(p1.msgs).players.find((p: any) => p.name === n).id);
         p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1Id, p2Id] }));
@@ -958,8 +959,8 @@ describe('GameState Integration', () => {
         const admin = await connect('Admin');
         const guest = await connect('Guest');
 
-        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
-        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
+        admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' })); admin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' })); guest.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => latestState(admin.msgs)?.status === 'PLAYING');
@@ -1128,8 +1129,8 @@ describe('GameState Integration', () => {
         };
         const a = await connect('A');
         const b = await connect('B');
-        a.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
-        b.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
+        a.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' })); a.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        b.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' })); b.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => (latestState(a.msgs)?.gifts ?? []).length === 2);
 
         // Junk order: not an array at all. The game still starts cleanly with every player once.
@@ -1156,8 +1157,8 @@ describe('GameState Integration', () => {
             const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName(gameName));
             const admin = await open(stub, 'Admin');
             const guest = await open(stub, 'Guest');
-            admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
-            guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+            admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' })); admin.ws.send(JSON.stringify({ type: 'SET_READY' }));
+            guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' })); guest.ws.send(JSON.stringify({ type: 'SET_READY' }));
             await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
             admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
             await until(() => latestState(admin.msgs)?.status === 'PLAYING');
@@ -1301,8 +1302,8 @@ describe('GameState Integration', () => {
             const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-retyped-name'));
             const host = await open(stub, 'Host');
             const bob = await open(stub, 'Bob');
-            host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
-            bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
+            host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' })); host.ws.send(JSON.stringify({ type: 'SET_READY' }));
+            bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' })); bob.ws.send(JSON.stringify({ type: 'SET_READY' }));
             await until(() => (latestState(host.msgs)?.gifts ?? []).length === 2);
             host.ws.send(JSON.stringify({ type: 'START_GAME' }));
             await until(() => latestState(host.msgs)?.status === 'PLAYING');

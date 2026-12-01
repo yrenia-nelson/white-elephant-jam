@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readyUp } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = '#player-name';
@@ -556,6 +557,7 @@ test('Save Changes stays disabled until gift text is actually edited', async ({ 
 
     await page.fill('#gift-description', 'Desk cactus');
     await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await readyUp(page);
 
     const saveBtn = page.getByRole('button', { name: 'Save Changes' });
     await expect(saveBtn).toBeDisabled();
@@ -631,8 +633,10 @@ test('The table hint does not mislead non-active players', async ({ page }) => {
 
     await page.fill('#gift-description', 'Host gift');
     await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await readyUp(page);
     await guest.fill('#gift-description', 'Guest gift');
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
+    await readyUp(guest);
 
     await expect(page.getByTestId('start-game')).toBeEnabled();
     await page.getByTestId('start-game').click();
@@ -709,8 +713,10 @@ test('Opened gift owner label truncates long names on mobile', async ({ page }) 
 
     await page.fill('#gift-description', 'Host gift');
     await page.getByRole('button', { name: 'Add to Pile' }).click();
+    await readyUp(page);
     await guest.fill('#gift-description', 'Guest gift');
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
+    await readyUp(guest);
 
     await expect(page.getByTestId('start-game')).toBeEnabled();
     await page.getByTestId('start-game').click();

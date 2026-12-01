@@ -2,13 +2,13 @@ import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Hand, Lock, MousePointer2 } from 'lucide-react';
-import { STEALS_PER_GIFT, type GameState, type Gift } from '../../shared/protocol';
+import { type GameState, type Gift } from '../../shared/protocol';
+import { StealRing } from './StealRing';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
-import { Burglar } from './Burglar';
 import { SIZE_K, layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
@@ -159,9 +159,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
                 const seat = l.seats.find(s => s.playerId === g.ownerId);
+                // Over its box, wherever that is (a thief can be running off with it).
+                const box = l.dense ? null : scene.worldOf(g.id);
                 const at = l.dense && seat
                     ? scene.project(seat.x, FLOOR + 1.05 * seat.scale, seat.z)
-                    : scene.project(spot.x, 1.35, spot.z);
+                    : box ? scene.project(box[0], box[1] + 0.75, box[2]) : scene.project(spot.x, 1.35, spot.z);
                 return { giftId: g.id, ...at };
             }),
             // (Other players' cursors are re-projected below too.)
@@ -225,9 +227,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const swap = moved.length === 2 && moved[0].from === moved[1].to && moved[0].to === moved[1].from;
         const steals = swap ? [moved.find(m => m.to === wasActive) ?? moved[0]] : moved;
         for (const { from, to } of steals) {
-            scene.emote(from, 'robbed');
-            scene.emote(to, 'sneak');
-            for (const id of others(to, from)) scene.emote(id, 'gasp', to);
+            const giftId = gameState.gifts.find(g => g.ownerId === to && old.get(g.id)?.ownerId === from)?.id;
+            if (giftId && !swap) scene.steal(giftId, from, to); // runs over, grabs it, runs back
+            else {
+                scene.emote(from, 'robbed');
+                scene.emote(to, 'sneak');
+                for (const id of others(to, from)) scene.emote(id, 'gasp', to);
+            }
         }
     }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
     // ?faces=0 shows the players without eyes; and in development, window.__emote(kind, playerId?)
@@ -409,24 +415,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
     }, [shakes]);
 
-    // A steal gets a moment: the burglar pops up where the gift lands.
-    const owners = useRef(new Map<string, string>());
-    const [mask, setMask] = useState<{ giftId: string; key: number } | null>(null);
-    useEffect(() => {
-        let stolen: string | null = null;
-        for (const g of opened) {
-            const before = owners.current.get(g.id);
-            if (before && before !== g.ownerId) stolen = g.id;
-            owners.current.set(g.id, g.ownerId!);
-        }
-        if (!stolen) return;
-        const id = stolen;
-        const raf = requestAnimationFrame(() => setMask({ giftId: id, key: Date.now() }));
-        const t = window.setTimeout(() => setMask(m => (m?.giftId === id ? null : m)), 1800);
-        return () => { cancelAnimationFrame(raf); window.clearTimeout(t); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when gifts change hands
-    }, [gameState.gifts]);
-
     // Pinned inside the frame when just off it (you still see the name); hidden when well out of view.
     const inView = (at: { x: number; y: number; behind: boolean } | undefined, margin: number) =>
         !!at && !at.behind && at.x > -margin && at.x < size.w + margin && at.y > -margin && at.y < size.h + margin;
@@ -453,7 +441,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const overlaps = Math.abs(at.x - clampX(seat.x)) < halfTag + r && at.y + r > tagTop && at.y - r < tagBottom;
         return overlaps ? { ...at, y: tagBottom + r + 2 } : at;
     };
-    const maskAt = mask ? giftSpot(mask.giftId, opened.find(g => g.id === mask.giftId)?.ownerId) : undefined;
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
@@ -653,27 +640,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     ))}
                 </AnimatePresence>
 
-                {/* The thief strikes: a burglar with the loot pops up beside the stolen gift */}
-                <AnimatePresence>
-                    {mask && maskAt && (
-                        <motion.div
-                            key={mask.key}
-                            data-testid="steal-mask"
-                            aria-hidden
-                            // Beside the gift, so it doesn't cover the thief's name tag.
-                            initial={{ scale: 0.2, opacity: 0, rotate: -25, x: 0 }}
-                            animate={{ scale: 1, opacity: 1, rotate: -8, x: 44 }}
-                            exit={{ opacity: 0, scale: 0.8, x: 60 }}
-                            transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.5 }}
-                            // A white badge, so it stands out over any pawn or gift.
-                            className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none rounded-full bg-white p-1.5 text-[#2b2118] shadow-lg ring-[3px] ring-festive-red"
-                            style={{ left: maskAt.x, top: maskAt.y }}
-                        >
-                            <Burglar withSack className="w-12 h-12 sm:w-14 sm:h-14" />
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
                 {wrapped.length > 0 && (
                     <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
@@ -852,39 +818,5 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
             <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">{title}</p>
             {lines.map(l => <p key={l} className="text-xs text-gray-500 mt-0.5 [overflow-wrap:anywhere]">{l}</p>)}
         </div>
-    );
-};
-
-/**
- * The ring round an opened gift's bubble: one arc per steal it has left. Each steal empties an arc;
- * once they're all gone the ring turns red (the gift is locked with its owner). While you're about
- * to steal it, the arc your steal would use pulses.
- */
-const StealRing = ({ left, selected, next }: { left: number; selected: boolean; next: boolean }) => {
-    const r = 16;
-    const c = 2 * Math.PI * r;
-    const gap = 3.2;
-    const seg = c / STEALS_PER_GIFT - gap;
-    const locked = left <= 0;
-    return (
-        <svg data-testid="steal-ring" data-steals-left={Math.max(0, left)} viewBox="0 0 36 36" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible" aria-hidden>
-            {Array.from({ length: STEALS_PER_GIFT }, (_, i) => {
-                const full = i < left;
-                const color = locked ? "#ef4444" : !full ? "#d6cfc4" : selected ? "#d4a017" : "#2b2118";
-                return (
-                    <circle
-                        key={i}
-                        cx="18" cy="18" r={r}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth={full || locked ? 3 : 2}
-                        strokeLinecap="round"
-                        strokeDasharray={locked ? undefined : `${seg} ${c - seg}`}
-                        transform={`rotate(${-90 + (i * 360) / STEALS_PER_GIFT + ((gap / 2) / c) * 360} 18 18)`}
-                        className={next && i === left - 1 ? "animate-pulse" : undefined}
-                    />
-                );
-            })}
-        </svg>
     );
 };

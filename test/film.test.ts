@@ -1,5 +1,9 @@
+import { REACHES, along, cursorPhase, minJerk } from '../src/components/film/filmCursor';
+import { REVEALS, UNWRAP_FILM_MS, revealAt } from '../src/components/film/filmReveals';
 import { describe, expect, it } from 'vitest';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, START, captionAt, chapterAt, play, tableAt } from '../src/components/film/script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
+import narration from '../src/components/film/narration.json';
+import { BAR, LOOP_SECONDS, SCORE } from '../src/audio/filmScore';
 import { STEALS_PER_GIFT } from '../shared/protocol';
 
 describe('the orientation film', () => {
@@ -20,7 +24,7 @@ describe('the orientation film', () => {
             if (b.move.kind === 'steal') {
                 const from = t.gifts.find(g => g.id === (b.move as { gift: string }).gift)!.ownerId!;
                 robbed = { who: from, gift: b.move.gift };
-            } else if (b.move.kind === 'open') robbed = null;
+            } else if (b.move.kind === 'open' || b.move.kind === 'reset') robbed = null; // a reset ends the opening's quick game
             t = play(t, b.move);
             // After a steal, the one robbed is up (the script hands them the turn on its next turn move).
         }
@@ -31,7 +35,24 @@ describe('the orientation film', () => {
     });
 
     it('refuses a move the game would not allow', () => {
-        const t = play(play(START, { kind: 'turn', who: 'a' }), { kind: 'open', who: 'a', gift: 'g1' });
+        // The lobby: the game can't start with one player, or before every gift is in.
+        const one = play(START, { kind: 'join', who: 'a' });
+        expect(() => play(one, { kind: 'pile' })).toThrow(/2 or more/);
+        expect(() => play(one, { kind: 'join', who: 'a' })).toThrow(/twice/);
+        expect(() => play(START, { kind: 'gift', who: 'b' })).toThrow(/joined/);
+        const all = (['a', 'b', 'c', 'd'] as const).reduce((t, who) => play(t, { kind: 'join', who }), START);
+        expect(() => play(all, { kind: 'turn', who: 'a' })).toThrow(/not started/);
+        const three = (['a', 'b', 'c'] as const).reduce((t, who) => play(t, { kind: 'gift', who }), all);
+        expect(() => play(three, { kind: 'pile' })).toThrow(/every gift/);
+        // Everyone but the host says they're ready (once their gift is in); the host's Start is theirs.
+        expect(() => play(three, { kind: 'ready', who: 'd' })).toThrow(/before their gift/);
+        expect(() => play(three, { kind: 'ready', who: 'a' })).toThrow(/host/);
+        const gifts = play(three, { kind: 'gift', who: 'd' });
+        const twoReady = (['b', 'c'] as const).reduce((t, who) => play(t, { kind: 'ready', who }), gifts);
+        expect(() => play(twoReady, { kind: 'pile' })).toThrow(/everyone is ready/);
+        const started = play(play(twoReady, { kind: 'ready', who: 'd' }), { kind: 'pile' });
+        expect(() => play(started, { kind: 'gift', who: 'a' })).toThrow(/before the start/);
+        const t = play(play(started, { kind: 'turn', who: 'a' }), { kind: 'open', who: 'a', gift: 'g1' });
         expect(() => play(t, { kind: 'open', who: 'b', gift: 'g2' })).toThrow(/turn/);
         expect(() => play(play(t, { kind: 'turn', who: 'b' }), { kind: 'open', who: 'b', gift: 'g1' })).toThrow(/already open/);
     });
@@ -49,10 +70,125 @@ describe('the orientation film', () => {
         }
     });
 
+    it('shows its clock like a player does', () => {
+        expect(clock(0)).toBe('0:00');
+        expect(clock(9_999)).toBe('0:09');
+        expect(clock(61_000)).toBe('1:01');
+        expect(clock(FILM_MS)).toMatch(/^[2-5]:\d\d$/); // a few minutes
+    });
+
     it('finds the chapter and caption at any time', () => {
         expect(chapterAt(0)).toBe(0);
         expect(chapterAt(CHAPTER_STARTS[2])).toBe(2);
         expect(chapterAt(FILM_MS - 1)).toBe(CHAPTERS.length - 1);
-        expect(captionAt(CHAPTER_STARTS[1])).toBe('Welcome, participant.');
+        // The title card is music only; the host speaks in the lobby.
+        expect(captionAt(CHAPTER_STARTS[1] - 1)).toBeNull();
+        expect(captionAt(CHAPTER_STARTS[1] + 1000)).toMatch(/^Okay, gifters!/);
+    });
+});
+
+describe('the narrator', () => {
+    const clips: Record<string, { text: string; ms: number; file: string }> = narration.lines;
+
+    it('has a clip for every caption, saying what the caption says (re-run scripts/narration/render-narration.mjs if not)', () => {
+        for (const l of LINES) expect(clips[l.key]?.text, l.key).toBe(l.text);
+        expect(Object.keys(clips).sort()).toEqual(LINES.map(l => l.key).sort());
+    });
+
+    it('finishes every line before the next caption, with a breath to spare', () => {
+        for (const l of LINES) expect(clips[l.key].ms + 250, l.text).toBeLessThanOrEqual(l.until - l.t);
+    });
+
+    it('opens with a few seconds of just music, speaks on the closing card too, and gets to the lobby soon', () => {
+        expect(LINES[0].t).toBeGreaterThanOrEqual(3000);
+        expect(LINES.at(-1)!.t).toBeGreaterThanOrEqual(CHAPTER_STARTS.at(-1)!);
+        expect(CHAPTERS[0].captions).toEqual([]);
+        expect(CHAPTERS[0].ms).toBeLessThanOrEqual(8000);
+    });
+
+    it('says what the caption says (the voice tags aside)', () => {
+        for (const l of LINES) expect(unTag(l.say), l.key).toBe(l.text);
+    });
+
+    it('picks the line being said at any moment, mid-line after a jump, and nothing between lines', () => {
+        const len = () => 2000;
+        const first = LINES[1];
+        expect(lineAt(first.t, len)).toEqual({ line: first, offset: 0 });
+        expect(lineAt(first.t + 1500, len)).toEqual({ line: first, offset: 1500 });
+        expect(lineAt(first.t + 2000, len)?.line.key).not.toBe(first.key);
+        expect(lineAt(0, len)).toBeNull(); // the title card's line starts a moment in
+        expect(lineAt(first.t, () => undefined)).toBeNull(); // a missing clip is just silence
+    });
+});
+
+describe('the film music', () => {
+    it('is an eight-bar loop whose tune stays inside each bar', () => {
+        expect(SCORE).toHaveLength(8);
+        expect(LOOP_SECONDS).toBeCloseTo(8 * BAR);
+        for (const bar of SCORE) {
+            for (const n of bar.tune) expect(n.at + n.len).toBeLessThanOrEqual(4);
+            expect(bar.chord.length).toBeGreaterThanOrEqual(3);
+        }
+    });
+});
+
+describe('the faux cursors', () => {
+    it('reach like a hand: start and end on their points, and ease in and out', () => {
+        const from = { x: 0, y: 0 }, to = { x: 300, y: 100 };
+        expect(along(from, to, 0)).toEqual(from);
+        const end = along(from, to, 1);
+        expect(end.x).toBeCloseTo(300);
+        expect(end.y).toBeCloseTo(100);
+        // Slow at the start (a hand speeds up), and bent a little off the straight line.
+        expect(minJerk(0.1)).toBeLessThan(0.1);
+        const mid = along(from, to, 0.5, 1);
+        expect(Math.abs(mid.y - mid.x / 3)).toBeGreaterThan(5);
+    });
+
+    it('reach for every gift a gifter opens, steals or shakes, arriving as it happens', () => {
+        const acts = BEATS.filter(b => (b.move && (b.move.kind === 'open' || b.move.kind === 'steal')) || b.shake);
+        expect(REACHES).toHaveLength(acts.length);
+        for (const r of REACHES) {
+            expect(cursorPhase(r.arrive - 1, null)).toMatchObject({ phase: 'to', reach: { who: r.who, gift: r.gift } });
+            expect(cursorPhase(r.arrive + 1, null)).toMatchObject({ phase: 'at', reach: { gift: r.gift } });
+        }
+        // A shake holds the gift; an open is a click.
+        expect(REACHES.some(r => r.hold)).toBe(true);
+        expect(REACHES.some(r => !r.hold)).toBe(true);
+        // Between reaches, the cursor rests with whoever's turn it is.
+        expect(cursorPhase(0, 'a')).toEqual({ phase: 'rest', who: 'a' });
+    });
+});
+
+describe('the sped-up reveals', () => {
+    it('unwrap every opened gift and splash every steal, each finished before the next move or section', () => {
+        const moves = BEATS.filter(b => b.move);
+        expect(REVEALS.filter(r => r.kind === 'open')).toHaveLength(moves.filter(b => b.move!.kind === 'open').length);
+        expect(REVEALS.filter(r => r.kind === 'steal')).toHaveLength(moves.filter(b => b.move!.kind === 'steal').length);
+        for (const r of REVEALS) {
+            const next = moves.find(b => b.t > r.beat);
+            if (next) expect(r.end, `${r.kind} ${r.gift} at ${r.beat} runs into the next move`).toBeLessThanOrEqual(next.t);
+            const ch = chapterAt(r.beat);
+            expect(r.end, `${r.kind} ${r.gift} runs past its section`).toBeLessThanOrEqual(CHAPTER_STARTS[ch] + CHAPTERS[ch].ms);
+        }
+    });
+
+    it('know who was robbed, and that the third steal locks the gift', () => {
+        const steals = REVEALS.filter(r => r.kind === 'steal');
+        for (const s of steals) expect(s.from).not.toBe(s.who);
+        expect(steals.some(s => s.stealsLeft === 0)).toBe(true);
+    });
+
+    it('cheer only once the gift is out of its box (the cheering is behind the reveal otherwise)', () => {
+        for (const r of REVEALS.filter(x => x.kind === 'open')) {
+            const cheer = BEATS.find(b => b.t >= r.beat && b.emote?.who === r.who && b.emote.kind === 'cheer');
+            if (cheer) expect(cheer.t).toBeGreaterThanOrEqual(r.beat + UNWRAP_FILM_MS);
+        }
+    });
+
+    it('a jump into the middle of one picks it up part way', () => {
+        const r = REVEALS.find(x => x.kind === 'open')!;
+        expect(revealAt(r.start + 500)).toEqual({ reveal: r, into: 500 });
+        expect(revealAt(r.end)).toBeNull();
     });
 });

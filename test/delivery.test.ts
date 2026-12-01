@@ -65,7 +65,7 @@ describe('getting the gifts delivered', () => {
         const cat = await open(stub, 'Cat');
         const players = [host, bob, cat];
         const addr = (p: typeof host) => `${p.id.slice(0, 4)} Street\nTown ${p === host ? 'H' : p === bob ? 'B' : 'C'}`;
-        for (const p of players) send(p, { type: 'ADD_GIFT', description: `from ${p.id}`, product: LAMP });
+        for (const p of players) { send(p, { type: 'ADD_GIFT', description: `from ${p.id}`, product: LAMP }); send(p, { type: 'SET_READY' }); }
         for (const p of players) send(p, { type: 'SET_DELIVERY', text: addr(p) });
         await until(() => players.every(p => latest(p.msgs)?.delivery?.mine === addr(p)) && players.every(p => latest(p.msgs)?.gifts?.some((g: any) => g.submittedById === p.id)));
         // Real ids, while still in the lobby (once the game starts, other players' gifts hide who brought them).

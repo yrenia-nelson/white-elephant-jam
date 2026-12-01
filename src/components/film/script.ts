@@ -3,174 +3,279 @@ import { STEALS_PER_GIFT } from '../../../shared/protocol';
 import type { EmoteKind } from '../table3d/emotes';
 
 /**
- * "Gift Exchange Participant Orientation": a short, deadpan instructional film that teaches the rules
- * with the real table and the real players acting them out. The joke is the tone (calm, formal,
- * slightly too serious); the rules themselves are exactly the game's.
+ * "White Elephant Jam Gifter Orientation": a short, deadpan instructional film that teaches the rules
+ * with the real table and the real players acting them out. The joke is the tone: it is hosted by
+ * the facility's orientation unit, a calm, polite and gently passive-aggressive machine. The rules
+ * themselves are exactly the game's.
  *
  * The film is a list of chapters. Each has its captions and its beats: moves on the table (open,
- * steal, whose turn) and emotes, at times in ms from the chapter's start.
+ * steal, whose turn) and emotes, at times in ms from the chapter's start. Every caption is a line
+ * the narrator says (pre-rendered clips, see narration.ts), so a caption's slot must fit its clip.
  */
 
 export const CAST = [
-    { id: 'a', name: 'Participant A' },
-    { id: 'b', name: 'Participant B' },
-    { id: 'c', name: 'Participant C' },
-    { id: 'd', name: 'Participant D' },
+    { id: 'a', name: 'Gifter A' },
+    { id: 'b', name: 'Gifter B' },
+    { id: 'c', name: 'Gifter C' },
+    { id: 'd', name: 'Gifter D' },
 ] as const;
 export type CastId = (typeof CAST)[number]['id'];
 
 /** The gifts on the pile, and what's in them: real products (the same ones as the demo), with the shop's photo. */
 const amazonPhoto = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
 export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: string; photo: string; wrap: NonNullable<Gift['wrap']> }> = [
-    { id: 'g1', from: 'c', emoji: '😂', what: 'A yodeling pickle', photo: amazonPhoto('71pXbbhMzCL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'tube' } },
+    { id: 'g1', from: 'c', emoji: '😂', what: 'A Yodeling Pickle', photo: amazonPhoto('71pXbbhMzCL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'tube', weight: 'light', sound: 'thud' } },
     { id: 'g2', from: 'd', emoji: '🪴', what: 'A Bob Ross Chia Pet', photo: amazonPhoto('81NQMackslL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'box' } },
-    { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat' } },
-    { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box' } },
+    { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat', weight: 'heavy', sound: 'thud' } },
+    { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box', weight: 'medium', sound: 'rattle' } },
 ];
 
+/** Gifter A hosts the film's game (and plays too). */
+export const HOST = 'a';
+
 export type Move =
-    | { kind: 'pile' } // the gifts land on the table
+    | { kind: 'reset' } // back to an empty table (after the opening's quick look at a whole game)
+    | { kind: 'join'; who: CastId } // a player joins the lobby with the invite link
+    | { kind: 'gift'; who: CastId } // they add their gift (in the lobby, before the start)
+    | { kind: 'ready'; who: CastId } // they press I'm ready (once their gift is in; the host's Start is theirs)
+    | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
     | { kind: 'steal'; who: CastId; gift: string };
 
-export type Beat = { at: number; move?: Move; emote?: { who: CastId | 'others'; kind: EmoteKind; toward?: CastId; except?: CastId[] } };
+export type Beat = {
+    at: number;
+    move?: Move;
+    emote?: { who: CastId | 'others'; kind: EmoteKind; toward?: CastId; except?: CastId[] };
+    /** A player picks up a wrapped gift and shakes it: it hops, and they're told how it feels (only they are, in the game). */
+    shake?: { who: CastId; gift: string; feel: string };
+    /** Crickets, with the music out for a moment: the applause nobody hears (everyone's on mute). */
+    crickets?: true;
+};
+/** How long the crickets (and the hush in the music) last. */
+export const CRICKETS_MS = 2400;
 
 export type Chapter = {
     title: string;
     /** A title card instead of the table (the opening and the end). */
-    card?: { kicker: string; title: string; body: string };
-    captions: Array<{ at: number; text: string }>;
+    card?: { kicker?: string; title: string; body?: string };
+    /** The lobby screen instead of the table: players join and add their gifts before the start. */
+    lobby?: true;
+    /**
+     * What the narrator says, shown as it's said (over the title card, too). `say` is the same words
+     * with voice tags (<short pause>, <sigh>), and `note` the director's note for how to say it.
+     */
+    captions: Array<{ at: number; text: string; say?: string; note?: string }>;
     beats: Beat[];
     ms: number;
 };
 
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const STEAL_WORD = NUMBER_WORDS[STEALS_PER_GIFT] ?? String(STEALS_PER_GIFT);
+
 export const CHAPTERS: Chapter[] = [
     {
         title: 'Welcome',
-        card: {
-            kicker: 'A short film',
-            title: 'Gift Exchange Participant Orientation',
-            body: 'Please watch the whole film. Thank you for your cooperation.',
-        },
-        captions: [],
+        card: { title: 'White Elephant Jam Gifter Orientation' },
+        captions: [
+        ],
         beats: [],
-        ms: 4500,
+        ms: 5200,
+    },
+    {
+        title: 'What is it?',
+        captions: [
+            { at: 600, text: 'Okay, gifters! Welcome to White Elephant Jam. First, what is a white elephant gift exchange?', say: 'Okay, gifters! Welcome to White Elephant Jam. <short pause> First, what is a white elephant gift exchange?', note: 'bright and welcoming' },
+            { at: 8219, text: 'It is a party game. Everyone brings one wrapped gift, and everyone goes home with one.', note: 'friendly and clear' },
+            { at: 14302, text: 'On your turn, you open a gift, or steal one that is already open. Politely.', say: 'On your turn, you open a gift, or steal one that is already open. <short pause> Politely.', note: 'clear, then a tiny correction' },
+            { at: 20998, text: 'Good gifts get stolen. Silly gifts get laughs. Both are the point.', say: 'Good gifts get stolen. Silly gifts get laughs. <short pause> Both are the point.', note: 'warm, a little knowing' },
+            { at: 26607, text: 'Here, you play it online, with friends anywhere. Let us start at the beginning.', say: 'Here, you play it online, with friends anywhere. <short pause> Let us start at the beginning.', note: 'friendly, wrapping up' },
+        ],
+        beats: [
+            { at: 0, move: { kind: 'join', who: 'a' } },
+            { at: 0, move: { kind: 'join', who: 'b' } },
+            { at: 0, move: { kind: 'join', who: 'c' } },
+            { at: 0, move: { kind: 'join', who: 'd' } },
+            { at: 0, move: { kind: 'gift', who: 'a' } },
+            { at: 0, move: { kind: 'gift', who: 'b' } },
+            { at: 0, move: { kind: 'gift', who: 'c' } },
+            { at: 0, move: { kind: 'gift', who: 'd' } },
+            { at: 0, move: { kind: 'ready', who: 'b' } },
+            { at: 0, move: { kind: 'ready', who: 'c' } },
+            { at: 0, move: { kind: 'ready', who: 'd' } },
+            { at: 0, move: { kind: 'pile' } },
+            { at: 9419, move: { kind: 'turn', who: 'a' } },
+            { at: 9919, move: { kind: 'open', who: 'a', gift: 'g2' } },
+            { at: 12519, emote: { who: 'a', kind: 'cheer' } },
+            { at: 12519, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 14902, move: { kind: 'turn', who: 'b' } },
+            { at: 15302, move: { kind: 'steal', who: 'b', gift: 'g2' } },
+            { at: 21198, move: { kind: 'turn', who: 'a' } },
+            { at: 21498, move: { kind: 'open', who: 'a', gift: 'g4' } },
+            { at: 24098, emote: { who: 'a', kind: 'cheer' } },
+            { at: 24098, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+        ],
+        ms: 32823,
+    },
+    {
+        title: 'The lobby',
+        lobby: true,
+        captions: [
+            { at: 700, text: 'You might be the host, who makes the game. Or you were invited in. Hosts can play too, or just run things.', say: 'You might be the host, who makes the game. <short pause> Or you were invited in. Hosts can play too, or just run things.', note: 'friendly and clear' },
+            { at: 8116, text: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. Your real one, ideally.', say: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. <short pause> Your real one, ideally.', note: 'helpful, deadpan on the last bit' },
+            { at: 16199, text: 'Everyone adds their gift. The easy way is to paste its Amazon link. White Elephant Jam fills in the photo, the name, and how big and heavy it is.', note: 'clear and friendly, a little proud of the trick' },
+            { at: 26215, text: 'The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.', note: 'reassuring and clear' },
+            { at: 35298, text: 'Nobody else can see your gift until it is opened.', note: 'clear, a little conspiratorial' },
+            { at: 38914, text: 'Once your gift is in, press I\'m ready. When everyone is ready, the host starts the game.', note: 'clear and friendly' },
+            { at: 45130, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
+        ],
+        beats: [
+            { at: 0, move: { kind: 'reset' } },
+            { at: 0, move: { kind: 'join', who: 'a' } },
+            { at: 9916, move: { kind: 'join', who: 'b' } },
+            { at: 11116, move: { kind: 'join', who: 'c' } },
+            { at: 12316, move: { kind: 'join', who: 'd' } },
+            { at: 17599, move: { kind: 'gift', who: 'c' } },
+            { at: 18799, move: { kind: 'gift', who: 'b' } },
+            { at: 25199, move: { kind: 'gift', who: 'a' } },
+            { at: 39414, move: { kind: 'gift', who: 'd' } },
+            { at: 40514, move: { kind: 'ready', who: 'c' } },
+            { at: 41814, move: { kind: 'ready', who: 'b' } },
+            { at: 43214, move: { kind: 'ready', who: 'd' } },
+        ],
+        ms: 53620,
     },
     {
         title: 'The pile',
         captions: [
-            { at: 0, text: 'Welcome, participant.' },
-            { at: 2600, text: 'You have brought one (1) wrapped gift. Thank you.' },
-            { at: 6000, text: 'It goes on the pile. Nobody knows what is inside. That is the point.' },
+            { at: 900, text: 'Here is the gift pile. Each of you knows exactly one of these: your own. Hover over any gift, or tap it, to see its size and shape.', say: 'Here is the gift pile. Each of you knows exactly one of these: your own. <short pause> Hover over any gift, or tap it, to see its size and shape.', note: 'brisk and helpful' },
         ],
         beats: [
-            { at: 300, emote: { who: 'others', kind: 'bounce' } },
-            { at: 3000, move: { kind: 'pile' } },
-            { at: 6200, emote: { who: 'b', kind: 'lookAround' } },
-            { at: 6600, emote: { who: 'd', kind: 'stretch' } },
+            { at: 0, move: { kind: 'pile' } },
+            { at: 0, emote: { who: 'others', kind: 'bounce' } },
+            { at: 10009, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 10409, emote: { who: 'd', kind: 'stretch' } },
         ],
-        ms: 10800,
+        ms: 11609,
     },
     {
         title: 'Taking turns',
         captions: [
-            { at: 0, text: 'Participants take turns, in a random order.' },
-            { at: 3000, text: "It is now Participant A's turn. Everyone else, please look at Participant A." },
+            { at: 0, text: 'Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. You can still try.', say: 'Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. <short pause> You can still try.', note: 'even and fair, dry on the last bit' },
+            { at: 8583, text: 'It is Gifter A\'s turn. Everyone else, please watch supportively. Less intensely. Thank you.', say: 'It is Gifter A\'s turn. Everyone else, please watch supportively. <short pause> Less intensely. <short pause> Thank you.', note: 'polite, gently correcting' },
         ],
-        beats: [{ at: 2800, move: { kind: 'turn', who: 'a' } }],
-        ms: 8300,
+        beats: [
+            { at: 7883, move: { kind: 'turn', who: 'a' } },
+        ],
+        ms: 17242,
+    },
+    {
+        title: 'Shaking gifts',
+        captions: [
+            { at: 300, text: 'Before you choose, size up the pile. Everyone can see how big each gift is, and its shape.', note: 'clear and curious' },
+            { at: 6650, text: 'On your turn, and only on your turn, pick one up and shake it. This is the good part.', say: 'On your turn, and only on your turn, pick one up and shake it. <short pause> This is the good part.', note: 'warm, a little excited' },
+            { at: 15997, text: 'Only you feel how heavy it is, and hear what is inside. Everyone else just sees it wobble.', note: 'clear, a little conspiratorial' },
+            { at: 26061, text: 'A rattle could be LEGO. It could also be four hundred loose screws. Choose wisely.', say: 'A rattle could be LEGO. <short pause> It could also be four hundred loose screws. <short pause> Choose wisely.', note: 'dry' },
+        ],
+        beats: [
+            { at: 0, emote: { who: 'a', kind: 'think' } },
+            { at: 12597, shake: { who: 'a', gift: 'g4', feel: 'It rattles, like a box of LEGO.' } },
+            { at: 22661, shake: { who: 'a', gift: 'g1', feel: 'Something slides, then thuds.' } },
+        ],
+        ms: 33140,
     },
     {
         title: 'Opening a gift',
         captions: [
-            { at: 0, text: 'On your turn, you may open a wrapped gift.' },
-            { at: 3600, text: 'Congratulations. It is yours.' },
-            { at: 5600, text: 'For now.' },
+            { at: 300, text: 'When you have decided, open it. No take-backs.', say: 'When you have decided, open it. <short pause> No take-backs.', note: 'brisk and clear' },
+            { at: 5941, text: 'Gifter A unwrapped a Yodeling Pickle. A genuine Yodeling Pickle. Someone chose this. On purpose.', say: 'Gifter A unwrapped a Yodeling Pickle. <short pause> A genuine Yodeling Pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'announcing it brightly, then dry' },
+            { at: 15096, text: 'Wonderful applause, gifters.', note: 'warm and sincere' },
+            { at: 19819, text: 'Everyone is on mute, but it is the thought that counts.', note: 'dry, kind' },
         ],
         beats: [
-            { at: 400, emote: { who: 'a', kind: 'think' } },
-            { at: 3000, move: { kind: 'open', who: 'a', gift: 'g1' } },
-            { at: 3100, emote: { who: 'a', kind: 'cheer' } },
-            { at: 3100, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 4441, move: { kind: 'open', who: 'a', gift: 'g1' } },
+            { at: 7041, emote: { who: 'a', kind: 'cheer' } },
+            { at: 15096, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 17419, crickets: true },
+            { at: 17419, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 7200,
+        ms: 25627,
     },
     {
         title: 'Stealing',
         captions: [
-            { at: 0, text: 'Participant B may open a new gift. Or B may steal a gift that is already open.' },
-            { at: 5800, text: 'This is allowed.' },
-            { at: 7600, text: 'This is, in fact, the game.' },
+            { at: 200, text: 'Gifter B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.', say: 'Gifter B may open a wrapped gift, or steal one that is already open. Even from a friend. <short pause> Especially from a friend.', note: 'clear, then a quiet aside on the last bit' },
+            { at: 10150, text: 'No hesitation at all. Interesting.', say: 'No hesitation at all. <short pause> Interesting.', note: 'mildly impressed, dry' },
+            { at: 13209, text: 'Gifter A, the Yodeling Pickle is still yodeling. Just not for you.', say: 'Gifter A, the Yodeling Pickle is still yodeling. <short pause> Just not for you.', note: 'kind, softly sympathetic' },
         ],
         beats: [
-            { at: 200, move: { kind: 'turn', who: 'b' } },
-            { at: 5600, move: { kind: 'steal', who: 'b', gift: 'g1' } },
-            { at: 5700, emote: { who: 'b', kind: 'sneak' } },
-            { at: 5700, emote: { who: 'a', kind: 'robbed' } },
-            { at: 5700, emote: { who: 'others', kind: 'gasp', toward: 'b', except: ['a', 'b'] } },
+            { at: 0, move: { kind: 'turn', who: 'b' } },
+            { at: 8350, move: { kind: 'steal', who: 'b', gift: 'g1' } },
         ],
-        ms: 9600,
+        ms: 18836,
     },
     {
         title: 'If you are robbed',
         captions: [
-            { at: 0, text: 'If your gift is stolen, you play again right away.' },
-            { at: 3500, text: 'You may not steal it straight back. Please do not try.' },
-            { at: 7200, text: 'Please do not take it personally.' },
+            { at: 200, text: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.', say: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. <short pause> You can be sad later.', note: 'clear and kind, brisk on the last bit' },
+            { at: 7950, text: 'Just not the gift that was taken from you. You cannot steal it straight back. No instant revenge.', say: 'Just not the gift that was taken from you. You cannot steal it straight back. <short pause> No instant revenge.', note: 'clear, then dry' },
+            { at: 16466, text: 'Gifter A unwrapped a Bob Ross Chia Pet. Bob Ross, as a Chia Pet. Personal growth.', say: 'Gifter A unwrapped a Bob Ross Chia Pet. <short pause> Bob Ross, as a Chia Pet. <short pause> Personal growth.', note: 'announcing it, then sincere approval' },
         ],
         beats: [
-            { at: 200, move: { kind: 'turn', who: 'a' } },
-            { at: 3700, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
-            { at: 6600, move: { kind: 'open', who: 'a', gift: 'g2' } },
-            { at: 6700, emote: { who: 'a', kind: 'cheer' } },
+            { at: 0, move: { kind: 'turn', who: 'a' } },
+            { at: 7950, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
+            { at: 14966, move: { kind: 'open', who: 'a', gift: 'g2' } },
+            { at: 17566, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 9600,
+        ms: 24889,
     },
     {
         title: 'Locked gifts',
         captions: [
-            { at: 0, text: 'Stealing continues. Some participants find this upsetting.' },
-            { at: 6400, text: `After ${STEALS_PER_GIFT} steals, a gift is locked. It stays where it is.` },
+            { at: 2500, text: 'The Yodeling Pickle is on the move again. At this point it is less a gift and more a tour.', say: 'The Yodeling Pickle is on the move again. <short pause> At this point it is less a gift and more a tour.', note: 'amused' },
+            { at: 11185, text: 'Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.', say: 'Gifter B unwrapped a cast iron skillet. <short pause> A cast iron skillet is the kind you whack a burglar with. <short pause> Please do not use it now.', note: 'announcing it, then a dry aside, then a quick polite warning' },
+            { at: 22235, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> The Yodeling Pickle has found its forever home.`, note: 'clear, then warm' },
+            { at: 32885, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Good news: a LEGO sunflower bouquet never needs watering.', note: 'announcing it, then dry' },
         ],
         beats: [
-            { at: 200, move: { kind: 'turn', who: 'c' } },
-            { at: 1200, move: { kind: 'steal', who: 'c', gift: 'g1' } },
-            { at: 1250, emote: { who: 'c', kind: 'sneak' } },
-            { at: 1250, emote: { who: 'b', kind: 'robbed' } },
-            { at: 2700, move: { kind: 'turn', who: 'b' } },
-            { at: 3000, move: { kind: 'open', who: 'b', gift: 'g3' } },
-            { at: 3050, emote: { who: 'b', kind: 'cheer' } },
-            { at: 4100, move: { kind: 'turn', who: 'd' } },
-            { at: 4300, move: { kind: 'steal', who: 'd', gift: 'g1' } },
-            { at: 4350, emote: { who: 'd', kind: 'sneak' } },
-            { at: 4350, emote: { who: 'c', kind: 'robbed' } },
-            { at: 4350, emote: { who: 'others', kind: 'gasp', toward: 'd', except: ['c', 'd'] } },
-            { at: 7500, move: { kind: 'turn', who: 'c' } },
-            { at: 7800, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 7850, emote: { who: 'c', kind: 'cheer' } },
+            { at: 0, move: { kind: 'turn', who: 'c' } },
+            { at: 700, move: { kind: 'steal', who: 'c', gift: 'g1' } },
+            { at: 9185, move: { kind: 'turn', who: 'b' } },
+            { at: 9685, move: { kind: 'open', who: 'b', gift: 'g3' } },
+            { at: 12285, emote: { who: 'b', kind: 'cheer' } },
+            { at: 19835, move: { kind: 'turn', who: 'd' } },
+            { at: 20435, move: { kind: 'steal', who: 'd', gift: 'g1' } },
+            { at: 30885, move: { kind: 'turn', who: 'c' } },
+            { at: 31385, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 33985, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 10400,
+        ms: 41972,
     },
     {
         title: 'The end',
         captions: [
-            { at: 0, text: 'When everyone has played, the first participant may make one last swap. Then the game ends.' },
-            { at: 6400, text: 'Whatever you are holding, you keep.' },
-            { at: 9000, text: 'Please do not become attached to your gift.' },
+            { at: 200, text: 'When everyone has played, the first gifter may make one last swap with any unlocked gift. Then the game ends.', note: 'clear and procedural' },
+            { at: 8054, text: 'Not the Yodeling Pickle, Gifter A. It is locked. Let it go.', say: 'Not the Yodeling Pickle, Gifter A. It is locked. <short pause> Let it go.', note: 'gentle, patient' },
+            { at: 14118, text: 'That is the game. You keep what you hold. Yes, even that.', say: 'That is the game. You keep what you hold. <short pause> Yes, even that.', note: 'warm, then dry' },
+            { at: 18994, text: 'Gifter B, please say thank you like you really wanted cast iron.', note: 'a gentle etiquette coach, to Gifter B' },
         ],
         beats: [
-            { at: 6400, emote: { who: 'others', kind: 'cheer' } },
-            { at: 9200, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 0, move: { kind: 'turn', who: 'a' } },
+            { at: 8054, emote: { who: 'a', kind: 'think' } },
+            { at: 14118, emote: { who: 'others', kind: 'cheer' } },
+            { at: 18994, emote: { who: 'b', kind: 'lookAround' } },
         ],
-        ms: 12000,
+        ms: 24581,
     },
     {
         title: 'Thank you',
         card: { kicker: 'End of orientation', title: 'Thank you for participating.', body: 'You may now begin.' },
-        captions: [],
+        captions: [
+            { at: 600, text: 'Remember, it is a game. The gifts are silly. The friendships are real. Mostly.', say: 'Remember, it is a game. The gifts are silly. The friendships are real. <short pause> Mostly.', note: 'warm, then dry' },
+            { at: 7048, text: 'Thank you, gifters. You may now begin. Please steal responsibly.', say: 'Thank you, gifters. You may now begin. <short pause> Please steal responsibly.', note: 'a warm, sincere sign-off' },
+        ],
         beats: [],
-        ms: 4000,
+        ms: 13762,
     },
 ];
 
@@ -178,13 +283,22 @@ export const CHAPTERS: Chapter[] = [
 export const CHAPTER_STARTS = CHAPTERS.reduce<number[]>((acc, _c, i) => [...acc, i ? acc[i - 1] + CHAPTERS[i - 1].ms : 0], []);
 export const FILM_MS = CHAPTER_STARTS[CHAPTER_STARTS.length - 1] + CHAPTERS[CHAPTERS.length - 1].ms;
 
+/** A film time as m:ss, like a player's clock (whole seconds, rounded down). */
+export const clock = (ms: number) => {
+    const s = Math.floor(Math.max(0, ms) / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
 /** Every beat in the film, at its time from the start. */
 export const BEATS: Array<Beat & { t: number }> = CHAPTERS.flatMap((c, i) => c.beats.map(b => ({ ...b, t: CHAPTER_STARTS[i] + b.at })));
 
-/** The table as the film starts: nobody's turn, the gifts not on it yet. */
-export type FilmTable = { gifts: Gift[]; activeId: string | null; onTable: boolean };
+/** The table as the film starts: nobody joined yet, no gifts in, nobody's turn, nothing on the table. */
+export type FilmTable = { gifts: Gift[]; seated: CastId[]; giftsIn: CastId[]; readyIn: CastId[]; activeId: string | null; onTable: boolean };
 export const START: FilmTable = {
     gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
+    seated: [],
+    giftsIn: [],
+    readyIn: [],
     activeId: null,
     onTable: false,
 };
@@ -194,7 +308,34 @@ export const START: FilmTable = {
  * tests catch a script that teaches something wrong).
  */
 export function play(t: FilmTable, m: Move): FilmTable {
-    if (m.kind === 'pile') return { ...t, onTable: true };
+    if (m.kind === 'reset') return START;
+    if (m.kind === 'join') {
+        if (t.seated.includes(m.who)) throw new Error(`${m.who} joined twice`);
+        // Seats in the cast's order, whoever came first.
+        return { ...t, seated: CAST.map(c => c.id).filter(id => id === m.who || t.seated.includes(id)) };
+    }
+    if (m.kind === 'gift') {
+        if (!t.seated.includes(m.who)) throw new Error(`${m.who} hasn't joined`);
+        if (t.onTable) throw new Error('gifts go in before the start');
+        if (t.giftsIn.includes(m.who)) throw new Error(`${m.who} added a gift twice`);
+        if (!t.gifts.some(g => g.submittedById === m.who)) throw new Error(`${m.who} brought no gift`);
+        return { ...t, giftsIn: [...t.giftsIn, m.who] };
+    }
+    if (m.kind === 'ready') {
+        if (m.who === HOST) throw new Error("the host doesn't ready up: pressing Start is how they say it");
+        if (!t.giftsIn.includes(m.who)) throw new Error(`${m.who} is ready before their gift is in`);
+        if (t.readyIn.includes(m.who)) throw new Error(`${m.who} readied twice`);
+        return { ...t, readyIn: [...t.readyIn, m.who] };
+    }
+    if (m.kind === 'pile') {
+        if (t.seated.length < 2) throw new Error('a game needs 2 or more players');
+        if (t.seated.some(id => !t.giftsIn.includes(id))) throw new Error('the game starts once every gift is in');
+        if (t.seated.some(id => id !== HOST && !t.readyIn.includes(id))) throw new Error('the game starts once everyone is ready');
+        if (t.gifts.some(g => !t.seated.includes(g.submittedById as CastId))) throw new Error("someone's gift has no player");
+        return { ...t, onTable: true };
+    }
+    if (!t.seated.includes(m.who)) throw new Error(`${m.who} isn't at the table`);
+    if (!t.onTable) throw new Error('the game has not started');
     if (m.kind === 'turn') return { ...t, activeId: m.who };
     if (t.activeId !== m.who) throw new Error(`${m.who} moved on ${t.activeId}'s turn`);
     const gift = t.gifts.find(g => g.id === m.gift);
@@ -220,6 +361,34 @@ export function captionAt(ms: number): string | null {
     const local = ms - CHAPTER_STARTS[i];
     const shown = CHAPTERS[i].captions.filter(c => c.at <= local);
     return shown.length ? shown[shown.length - 1].text : null;
+}
+
+/** Every narrator line in the film: a stable key (its chapter and place), what it says, and its slot. */
+export type Line = { key: string; text: string; say: string; note?: string; t: number; until: number };
+export const LINES: Line[] = CHAPTERS.flatMap((c, i) =>
+    c.captions.map((x, j) => ({
+        key: `${i}-${j}`,
+        text: x.text,
+        say: x.say ?? x.text,
+        note: x.note,
+        t: CHAPTER_STARTS[i] + x.at,
+        until: CHAPTER_STARTS[i] + (j + 1 < c.captions.length ? c.captions[j + 1].at : c.ms),
+    })),
+);
+
+/** A spoken line without its voice tags: what the caption shows. */
+export const unTag = (say: string) => say.replace(/\s*<[^>]+>\s*/g, ' ').replace(/\s+([,.?!])/g, '$1').replace(/\s+/g, ' ').trim();
+
+/**
+ * The line the narrator should be saying at `ms`, and how far into it (ms), given each clip's length;
+ * null between lines. Resuming or jumping mid-line picks it up where the film is.
+ */
+export function lineAt(ms: number, clipMs: (key: string) => number | undefined): { line: Line; offset: number } | null {
+    for (const line of LINES) {
+        const len = clipMs(line.key);
+        if (len !== undefined && ms >= line.t && ms < line.t + len) return { line, offset: ms - line.t };
+    }
+    return null;
 }
 
 export function chapterAt(ms: number): number {

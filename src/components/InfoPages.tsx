@@ -45,7 +45,8 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 export const HowToPlayPage = () => (
     <InfoPage title="How to Play">
         <p>
-            White Elephant is a gift exchange game. Each player brings one wrapped gift. Players take turns.
+            <a href="https://en.wikipedia.org/wiki/White_elephant_gift_exchange" target="_blank" rel="noopener noreferrer" data-testid="link-wikipedia" className="font-semibold text-gray-900 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">White Elephant<span className="sr-only"> (Wikipedia, opens in a new tab)</span></a>{' '}
+            is a gift exchange game. Each player brings one wrapped gift. Players take turns.
             On your turn, you open a new gift or steal a gift that someone opened before.
         </p>
         <OrientationFilm />
@@ -54,7 +55,8 @@ export const HowToPlayPage = () => (
                 <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>. You are the host. You can play too, or untick <span className="font-semibold text-gray-900">I'm playing too</span> to just run the game: no gift and no turn for you. You can change this in the lobby until the game starts.</li>
                 <li>Send the invite link to the players.</li>
                 <li>Each player adds a gift. Give the gift a short name, for example "A yodeling pickle". You can also paste the gift's shop link: the winner sees exactly what it is, with the shop's photo.</li>
-                <li>When all players have a gift in the pile, the host starts the game. You need 2 or more players (a host who is just hosting doesn't count).</li>
+                <li>Once your gift is in and final, press <span className="font-semibold text-gray-900">I'm ready</span>. Changing or taking back your gift takes your ready back.</li>
+                <li>When every player has a gift in the pile and has said they're ready, the host starts the game. You need 2 or more players (a host who is just hosting doesn't count). If someone isn't coming, the host can remove them, or use Force Start in Host tools.</li>
             </ol>
         </Section>
         <Section title="The rules">

@@ -1,22 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Pause, Play, RotateCcw } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Hand, Lock, MousePointer2, Pause, Play, RotateCcw } from 'lucide-react';
 import { layoutTable } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
 import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, tableAt } from './script';
+import { StealRing } from '../StealRing';
+import { SoundToggle } from '../../audio/SoundToggle';
+import * as sfx from '../../audio/sfx';
+import { createFilmSound, type FilmSound } from './narration';
+import { FilmLobby } from './FilmLobby';
+import { UnwrapReveal } from '../UnwrapReveal';
+import { StealReveal } from '../StealReveal';
+import { STEAL_SPEED, UNWRAP_SPEED, revealAt } from './filmReveals';
+import { along, cursorPhase, drift, type Pt } from './filmCursor';
+import { BEATS, CAST, CHAPTERS, CRICKETS_MS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
 
 const FLOOR = -0.9;
 const ORDER = CAST.map(c => c.id);
 /** The camera sits behind C, so A (the star) faces it from across the table. */
 const VIEWER = 'c';
 
-type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Array<{ id: string; x: number; y: number }> };
+type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Array<{ id: string; x: number; y: number }>; mine: { x: number; y: number } | null };
+/** The gift the viewer (C) brought: pointed out on the pile, since each gifter knows their own. */
+const MINE = PROPS.find(p => p.from === VIEWER)!.id;
+/** The reveals clear themselves on the film's clock, not their own. */
+const noop = () => undefined;
+const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
- * The orientation film: the real table and players acting out a whole game, with deadpan captions.
- * No sound (captions carry it). It starts paused on its title card; chapters can be picked.
+ * The orientation film: the real table and players acting out a whole game, narrated by a deadpan
+ * machine host over lounge music (captions show every line; the sound toggle silences it all).
+ * It starts paused on its title card; chapters can be picked.
  */
 export const OrientationFilm = () => {
     const boxRef = useRef<HTMLDivElement>(null);
@@ -27,9 +43,18 @@ export const OrientationFilm = () => {
     const [size, setSize] = useState({ w: 0, h: 0 });
     const [ms, setMs] = useState(0);
     const [playing, setPlaying] = useState(false);
-    const [overlay, setOverlay] = useState<Overlay>({ seats: [], items: [] });
+    const [overlay, setOverlay] = useState<Overlay>({ seats: [], items: [], mine: null });
+    // A shake: what the shaker felt, big on the table for a moment (the game's own card).
+    const [feel, setFeel] = useState<{ who: string; line: string; key: number } | null>(null);
+    useEffect(() => {
+        if (!feel) return;
+        const t = window.setTimeout(() => setFeel(f => (f?.key === feel.key ? null : f)), 3200);
+        return () => window.clearTimeout(t);
+    }, [feel]);
     // Emotes fire as the clock passes their beat (not when you jump to a chapter).
     const lastMs = useRef(0);
+    // Bumped on a jump or on Play, so a reveal on screen restarts at the right beat (they run on their own clocks).
+    const [epoch, setEpoch] = useState(0);
 
     // The 3D table loads on first Play (the page doesn't pay for it until then).
     const [started, setStarted] = useState(false);
@@ -53,6 +78,22 @@ export const OrientationFilm = () => {
             sceneRef.current = null;
         };
     }, [started]);
+
+    // The narrator and music follow the clock: they start with Play (a click, so the browser allows
+    // sound), stop on pause and pick up mid-line after a jump.
+    const soundRef = useRef<FilmSound | null>(null);
+    useEffect(() => {
+        if (!started) return;
+        soundRef.current ??= createFilmSound();
+        soundRef.current.sync(ms, playing);
+    }, [started, ms, playing]);
+    useEffect(() => () => soundRef.current?.dispose(), []);
+    // A hidden tab stops the picture (no frames), so stop the film rather than let the sound run on.
+    useEffect(() => {
+        const onHide = () => document.hidden && setPlaying(false);
+        document.addEventListener('visibilitychange', onHide);
+        return () => document.removeEventListener('visibilitychange', onHide);
+    }, []);
 
     useEffect(() => {
         const el = boxRef.current;
@@ -84,7 +125,8 @@ export const OrientationFilm = () => {
     // The table: rebuilt only when a move happens (which moves have happened is all that matters).
     const movesDone = BEATS.filter(b => b.move && b.t <= ms).length;
     const table = useMemo(() => tableAt(BEATS.filter(b => b.move)[movesDone - 1]?.t ?? -1), [movesDone]);
-    const layout = useMemo(() => layoutTable(CAST.map(c => ({ id: c.id })), ORDER, table.gifts, VIEWER), [table]);
+    // Only who has joined sits at the table (in the lobby they arrive one by one).
+    const layout = useMemo(() => layoutTable(table.seated.map(id => ({ id })), table.seated, table.gifts, VIEWER), [table]);
     const model = useMemo<SceneModel>(() => {
         const pile = new Map(layout.pile.map(p => [p.giftId, p]));
         const gifts: SceneModel['gifts'] = [];
@@ -111,6 +153,11 @@ export const OrientationFilm = () => {
                 const at = scene.worldOf(g.id);
                 return at ? [{ id: g.id, ...scene.project(at[0], at[1] + 1.1, at[2]) }] : [];
             }),
+            mine: (() => {
+                const g = table.gifts.find(x => x.id === MINE);
+                const at = g && table.onTable && !g.isUnwrapped ? scene.worldOf(MINE) : null;
+                return at ? scene.project(at[0], at[1] + 0.15, at[2]) : null;
+            })(),
         });
     }, [layout, table]);
 
@@ -124,36 +171,164 @@ export const OrientationFilm = () => {
         return () => cancelAnimationFrame(raf);
     }, [ready, model, size, reproject]);
 
+    // The active gifter's cursor, like other players' cursors in the game: it rests by their seat and
+    // reaches for the gift they open, steal or shake. Drawn straight onto its element every frame.
+    const cursorRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = cursorRef.current;
+        const scene = sceneRef.current;
+        if (!el) return;
+        const c = CHAPTERS[chapterAt(ms)];
+        const plan = !scene || !ready || c.card || c.lobby ? null : cursorPhase(ms, table.activeId);
+        if (!plan || !scene) { el.style.opacity = '0'; return; }
+        const who = plan.phase === 'rest' ? plan.who : plan.reach.who;
+        const seat = layout.seats.find(x => x.playerId === who);
+        if (!seat) { el.style.opacity = '0'; return; }
+        // Home: on the table's edge in front of their seat.
+        const home: Pt = scene.project(seat.x * 0.62, 0.35, seat.z * 0.62);
+        const seed = ORDER.indexOf(who as never);
+        const giftAt = (id: string): Pt => {
+            const w = scene.worldOf(id);
+            return w ? scene.project(w[0], w[1], w[2]) : home;
+        };
+        let p: Pt;
+        let holding = false;
+        if (plan.phase === 'rest') p = drift(home, ms, seed);
+        else if (plan.phase === 'to') p = along(drift(home, plan.reach.start, seed), giftAt(plan.reach.gift), plan.t, seed);
+        else if (plan.phase === 'at') {
+            const g = giftAt(plan.reach.gift);
+            holding = plan.reach.hold;
+            // A shake: the hand wiggles with the gift. A click: it stays put.
+            p = holding ? { x: g.x + 7 * Math.sin(plan.t * 40), y: g.y - 4 * Math.abs(Math.sin(plan.t * 40)) } : g;
+        } else p = along(giftAt(plan.reach.gift), drift(home, ms, seed), plan.t, seed + 1);
+        el.style.opacity = '1';
+        el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+        el.style.setProperty('--cursor', playerColor(seed));
+        el.dataset.holding = String(holding);
+        el.dataset.who = who;
+        const name = el.querySelector('[data-name]');
+        if (name) name.textContent = CAST.find(x => x.id === who)!.name;
+        // A click: a little press as it lands.
+        el.dataset.click = String(plan.phase === 'at' && !plan.reach.hold && plan.t < 0.6);
+    }, [ms, ready, table, layout]);
+
+    // On the pile the gifts are still landing: keep the "brought this" marker on its gift as it settles.
+    const onPile = CHAPTERS[chapterAt(ms)].title === 'The pile';
+    useEffect(() => {
+        if (!ready || !onPile) return;
+        const id = window.setInterval(reproject, 200);
+        return () => window.clearInterval(id);
+    }, [ready, onPile, reproject]);
+
     // Emotes whose beat the clock just passed.
     useEffect(() => {
         const scene = sceneRef.current;
         const from = lastMs.current;
         lastMs.current = ms;
         if (!scene || !ready || ms <= from) return;
+        let shook: { who: string; line: string; key: number } | null = null;
         for (const b of BEATS) {
-            if (!b.emote || b.t <= from || b.t > ms) continue;
+            if (b.t <= from || b.t > ms) continue;
+            if (b.shake) {
+                const sh = b.shake;
+                const wrap = PROPS.find(p => p.id === sh.gift)!.wrap;
+                scene.shake(sh.gift);
+                sfx.shakeInside(wrap.weight, wrap.shape, wrap.sound);
+                shook = { who: sh.who, line: sh.feel, key: b.t };
+            }
+            // A steal is acted out at the table: the thief runs over, grabs it and runs back (the others react).
+            const m = b.move;
+            if (m?.kind === 'steal') {
+                const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
+                if (from) scene.steal(m.gift, from, m.who);
+            }
+            if (b.crickets) sfx.crickets(CRICKETS_MS / 1000);
+            if (!b.emote) continue;
             const e = b.emote;
             const who = e.who === 'others' ? ORDER.filter(id => !(e.except ?? []).includes(id)) : [e.who];
             for (const id of who) scene.emote(id, e.kind, e.toward);
         }
         // Opened gifts glide to their holder: keep their emoji with them for a moment.
         const t = window.setTimeout(reproject, 900);
-        return () => window.clearTimeout(t);
+        const f = shook && window.setTimeout(() => setFeel(shook), 0);
+        return () => { window.clearTimeout(t); if (f) window.clearTimeout(f); };
     }, [ms, ready, reproject]);
 
     const chapter = chapterAt(ms);
     const card = CHAPTERS[chapter].card;
+    const lobby = !!CHAPTERS[chapter].lobby;
+    // The host presses Start at the lobby's last moment.
+    const pressing = lobby && ms > CHAPTER_STARTS[chapter] + CHAPTERS[chapter].ms - 900;
     const caption = captionAt(ms);
+    // The opening: once playing, the company mark fades up, the title card slowly pushes in, and the
+    // music has the room to itself for a few seconds before the host speaks.
+    const intro = chapter === 0 && ms > 0 ? {
+        logo: Math.min(1, ms / 900),
+        body: Math.min(1, Math.max(0, (ms - 1400) / 900)),
+        push: Math.min(1, ms / CHAPTERS[0].ms),
+    } : null;
     const ended = ms >= FILM_MS;
-    const seek = (i: number) => {
+    const reveal = revealAt(ms);
+    /** The unwrap and steal moments need about 600 by 560 px to lay out without cutting anything off. */
+    const revealFit = size.w && size.h ? Math.min(1, size.w / 600, size.h / 560) : 1;
+    /** Jump to any moment (the moves up to then are on the table; the emotes skipped over don't play). */
+    const seekTo = (to: number) => {
+        const t = Math.max(0, Math.min(FILM_MS - 1, Math.round(to)));
         setStarted(true);
-        lastMs.current = CHAPTER_STARTS[i];
-        setMs(CHAPTER_STARTS[i]);
+        soundRef.current?.cut();
+        lastMs.current = t;
+        setFeel(null);
+        setEpoch(e => e + 1);
+        setMs(t);
     };
+    const seek = (i: number) => seekTo(CHAPTER_STARTS[i]);
     const toggle = () => {
         setStarted(true);
         if (ended) { seek(0); setPlaying(true); return; }
+        if (!playing) setEpoch(e => e + 1);
         setPlaying(p => !p);
+    };
+
+    // Scrubbing: press or drag anywhere on the section bar to go to that moment. The film holds still
+    // while you drag (so the narrator isn't restarted on every move) and carries on when you let go.
+    const barRef = useRef<HTMLOListElement>(null);
+    const scrub = useRef<{ resume: boolean } | null>(null);
+    const msAtX = (x: number) => {
+        const items = Array.from(barRef.current?.children ?? []) as HTMLElement[];
+        for (let i = 0; i < items.length; i++) {
+            const r = items[i].getBoundingClientRect();
+            const next = items[i + 1]?.getBoundingClientRect();
+            // A gap between sections belongs to the one before it.
+            if (x < (next ? next.left : Infinity) || i === items.length - 1) {
+                const f = Math.max(0, Math.min(1, (x - r.left) / r.width));
+                return CHAPTER_STARTS[i] + f * CHAPTERS[i].ms;
+            }
+        }
+        return 0;
+    };
+    const onScrubDown = (e: React.PointerEvent<HTMLOListElement>) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        scrub.current = { resume: playing && !ended };
+        setPlaying(false);
+        seekTo(msAtX(e.clientX));
+    };
+    const onScrubMove = (e: React.PointerEvent<HTMLOListElement>) => {
+        if (scrub.current) seekTo(msAtX(e.clientX));
+    };
+    const onScrubUp = () => {
+        if (!scrub.current) return;
+        const { resume } = scrub.current;
+        scrub.current = null;
+        if (resume) setPlaying(true);
+    };
+    const onScrubKey = (e: React.KeyboardEvent) => {
+        const step = { ArrowLeft: -5000, ArrowRight: 5000, ArrowDown: -5000, ArrowUp: 5000 }[e.key];
+        if (step !== undefined) seekTo(ms + step);
+        else if (e.key === 'Home') seekTo(0);
+        else if (e.key === 'End') seekTo(FILM_MS - 1);
+        else return;
+        e.preventDefault();
     };
 
     return (
@@ -167,7 +342,7 @@ export const OrientationFilm = () => {
                 <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
                 {noGl && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">This film needs 3D graphics, which this browser has turned off.</p>}
 
-                {!card && overlay.seats.map(s => (
+                {!card && !lobby && overlay.seats.map(s => (
                     <span
                         key={s.id}
                         className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
@@ -177,41 +352,118 @@ export const OrientationFilm = () => {
                         <span className="hidden sm:inline">{CAST.find(c => c.id === s.id)!.name}</span>
                     </span>
                 ))}
-                {!card && overlay.items.map(it => {
+                {!card && !lobby && overlay.items.map(it => {
                     const g = table.gifts.find(x => x.id === it.id)!;
                     return (
-                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white border-2 border-[#2b2118] shadow-md flex items-center justify-center text-2xl" style={{ left: it.x, top: it.y }} title={g.description}>
-                            <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain p-0.5"
+                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white shadow-md p-1 flex items-center justify-center text-xl sm:text-2xl" style={{ left: it.x, top: it.y }} title={g.description}>
+                            <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                 fallback={<span aria-hidden>{PROPS.find(p => p.id === it.id)!.emoji}</span>} />
-                            {g.stealsLeft === 0 && (
-                                <span className="absolute left-1/2 top-full -translate-x-1/2 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-outline bg-paper px-1.5 py-0.5 text-[10px] font-bold text-gray-900" data-testid="film-locked">
-                                    <Lock className="w-3 h-3" aria-hidden /> Locked
-                                </span>
-                            )}
+                            {/* The same marks as the game's table: a ring of steals left, red with a lock once it's locked. */}
+                            <StealRing left={g.stealsLeft} selected={false} next={false} />
+                            {g.stealsLeft <= 0 && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-700 text-white" data-testid="film-locked" aria-label="Locked" />}
                         </span>
                     );
                 })}
 
+                <AnimatePresence>
+                    {feel && !card && !lobby && (
+                        <motion.div
+                            key={feel.key}
+                            data-testid="film-shake-feel"
+                            initial={{ opacity: 0, scale: 0.85, y: 8 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95 }}
+                            transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                            className="absolute inset-x-0 top-[14%] z-10 mx-auto w-fit max-w-[85%] pointer-events-none rounded-2xl bg-paper/95 shadow-xl ring-1 ring-black/5 px-5 py-3 text-center"
+                        >
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">{CAST.find(c => c.id === feel.who)!.name} shook it</p>
+                            <p className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">{feel.line}</p>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+                {/* The game's own unwrapping and steal moments, sped up and silent (the narrator talks over them). */}
+                <div className="absolute inset-0 z-20 pointer-events-none [&_button]:hidden">
+                    <AnimatePresence>
+                        {reveal && !card && !lobby && (
+                            // Both are laid out for a whole window: shrink them to fit the frame (a phone's is small).
+                            <motion.div
+                                key={`${reveal.reveal.beat}:${epoch}`}
+                                data-testid="film-reveal"
+                                className="absolute left-0 top-0 origin-top-left"
+                                style={{ width: `${100 / revealFit}%`, height: `${100 / revealFit}%`, transform: `scale(${revealFit})` }}
+                                exit={{ opacity: 0 }}
+                            >
+                            {reveal.reveal.kind === 'open' ? (
+                            <UnwrapReveal
+                                contained
+                                sound={false}
+                                speed={UNWRAP_SPEED}
+                                startAtMs={reveal.into}
+                                gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
+                                look={giftLookAt(table.gifts.findIndex(g => g.id === reveal.reveal.gift))}
+                                ownerName={CAST.find(c => c.id === reveal.reveal.who)!.name}
+                                isMine={false}
+                                onDone={noop}
+                            />
+                            ) : (
+                            <StealReveal
+                                contained
+                                sound={false}
+                                speed={STEAL_SPEED}
+                                startAtMs={reveal.into}
+                                gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
+                                thief={person(reveal.reveal.who)}
+                                victim={person(reveal.reveal.from)}
+                                stealsLeft={reveal.reveal.stealsLeft}
+                                onDone={noop}
+                            />
+                            )}
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+                {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} pressing={pressing} />}
+
+                {/* The active gifter's cursor (moved by the effect above): a pointer, or a hand while shaking. */}
+                <div
+                    ref={cursorRef}
+                    data-testid="film-cursor"
+                    aria-hidden
+                    className="group absolute left-0 top-0 z-10 pointer-events-none opacity-0 transition-opacity duration-300"
+                >
+                    <MousePointer2 className="w-5 h-5 drop-shadow group-data-[holding=true]:hidden group-data-[click=true]:scale-90 transition-transform" style={{ color: 'var(--cursor)', fill: 'var(--cursor)' }} />
+                    <Hand className="hidden group-data-[holding=true]:block w-6 h-6 -translate-x-1/2 -translate-y-1/2 drop-shadow" style={{ color: 'var(--cursor)', fill: 'white' }} />
+                    <span data-name className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: 'var(--cursor)' }} />
+                </div>
+
+                {/* On the pile, a marker over the viewer's own gift: the one gift each gifter knows. */}
+                {!card && !lobby && CHAPTERS[chapter].title === 'The pile' && overlay.mine && (
+                    <span
+                        data-testid="film-mine"
+                        className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
+                        style={{ left: overlay.mine.x, top: overlay.mine.y }}
+                    >
+                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You brought this</span>
+                        <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
+                    </span>
+                )}
+
                 {/* The chapter, like a training film's lower-third. */}
                 {!card && (
-                    <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
+                    <div className="absolute z-10 left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
                         Section {chapter} · {CHAPTERS[chapter].title}
-                    </div>
-                )}
-                {!card && caption && (
-                    <div className="absolute inset-x-3 bottom-3 flex justify-center pointer-events-none">
-                        <p className="max-w-xl rounded-lg bg-[#1f1813]/85 px-3 py-2 text-center text-sm sm:text-base font-medium text-white" aria-live="polite">
-                            {caption}
-                        </p>
                     </div>
                 )}
 
                 {card && (
                     <div className="absolute inset-0 flex items-center justify-center bg-cream p-6 text-center">
-                        <div className="max-w-md space-y-3">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>
+                        <div className="max-w-md space-y-3" style={intro ? { transform: `scale(${1 + 0.05 * intro.push})` } : undefined}>
+                            {chapter === 0 && (
+                                <img src="/favicon.svg" alt="" aria-hidden className="mx-auto w-12 h-12 sm:w-16 sm:h-16" style={intro ? { opacity: intro.logo } : undefined} />
+                            )}
+                            {card.kicker && <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>}
                             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
-                            <p className="text-sm text-gray-600">{card.body}</p>
+                            {card.body && <p className="text-sm text-gray-600" style={intro ? { opacity: intro.body } : undefined}>{card.body}</p>}
                             {ended && (
                                 <div className="flex flex-wrap justify-center gap-2 pt-1" onClick={e => e.stopPropagation()}>
                                     <a href="/" className="inline-flex items-center rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white hover:bg-festive-red-dark">Start a game</a>
@@ -230,6 +482,15 @@ export const OrientationFilm = () => {
                 )}
             </div>
 
+            {/* Subtitles sit under the picture, never over it, in a strip of fixed height (room for the
+                longest line) so the page never shifts as lines come and go. */}
+            <p
+                data-testid="film-caption"
+                aria-live="polite"
+                className="h-24 sm:h-20 overflow-hidden flex items-center justify-center rounded-lg bg-[#1f1813] px-3 py-1.5 text-center text-sm sm:text-base leading-snug font-medium text-white"
+            >
+                {caption && !ended ? caption : ''}
+            </p>
             <div className="flex items-center gap-2">
                 <button
                     type="button"
@@ -240,30 +501,64 @@ export const OrientationFilm = () => {
                 >
                     {ended ? <RotateCcw className="w-4 h-4" /> : playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                 </button>
-                <ol className="flex flex-1 gap-1" aria-label="Sections">
+                {/* The section bar is the scrubber: one stretch per section, as long as the section. */}
+                <ol
+                    ref={barRef}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label="Film position"
+                    aria-valuemin={0}
+                    aria-valuemax={Math.round(FILM_MS / 1000)}
+                    aria-valuenow={Math.floor(ms / 1000)}
+                    aria-valuetext={`${clock(ms)} of ${clock(FILM_MS)}, section ${chapter}: ${CHAPTERS[chapter].title}`}
+                    data-testid="film-scrubber"
+                    onPointerDown={onScrubDown}
+                    onPointerMove={onScrubMove}
+                    onPointerUp={onScrubUp}
+                    onPointerCancel={onScrubUp}
+                    onKeyDown={onScrubKey}
+                    className="flex flex-1 gap-1 py-2 cursor-pointer touch-none rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-festive-red"
+                >
                     {CHAPTERS.map((c, i) => {
                         const start = CHAPTER_STARTS[i];
                         const fill = Math.max(0, Math.min(1, (ms - start) / c.ms));
                         return (
-                            <li key={c.title} className="flex-1" style={{ flexGrow: c.ms }}>
-                                <button
-                                    type="button"
-                                    onClick={() => seek(i)}
-                                    className="block w-full py-2"
-                                    aria-label={`Section ${i}: ${c.title}`}
-                                    aria-current={i === chapter ? 'step' : undefined}
-                                    title={c.title}
-                                >
-                                    <span className="block h-1.5 rounded-full bg-gray-200 overflow-hidden">
-                                        <span className="block h-full bg-festive-red" style={{ width: `${fill * 100}%` }} />
-                                    </span>
-                                </button>
+                            <li key={c.title} className="flex-1 relative" style={{ flexGrow: c.ms }} title={c.title}>
+                                <span className="block h-1.5 rounded-full bg-gray-200 overflow-hidden">
+                                    <span className="block h-full bg-festive-red" style={{ width: `${fill * 100}%` }} />
+                                </span>
+                                {/* The playhead: a knob where the film is. */}
+                                {i === chapter && (
+                                    <span aria-hidden className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-festive-red ring-2 ring-paper" style={{ left: `${fill * 100}%` }} />
+                                )}
                             </li>
                         );
                     })}
                 </ol>
+                <span className="shrink-0 text-xs font-medium tabular-nums text-gray-600" data-testid="film-clock" aria-label={`${clock(ms)} of ${clock(FILM_MS)}`}>
+                    {clock(ms)} / {clock(FILM_MS)}
+                </span>
+                <SoundToggle />
             </div>
-            <figcaption className="sr-only">A short silent film with captions that shows how a round is played.</figcaption>
+            {/* Chapters: jump to any part of the film. */}
+            <nav aria-label="Chapters">
+                <ol className="flex flex-wrap gap-1.5" data-testid="film-chapters">
+                    {CHAPTERS.map((c, i) => (
+                        <li key={c.title}>
+                            <button
+                                type="button"
+                                onClick={() => { seek(i); setPlaying(true); }}
+                                aria-current={i === chapter ? 'true' : undefined}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
+                            >
+                                {c.title}
+                                <span className={`tabular-nums font-normal ${i === chapter ? 'text-white/80' : 'text-gray-500'}`}>{clock(CHAPTER_STARTS[i])}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ol>
+            </nav>
+            <figcaption className="sr-only">A short narrated film with captions that shows how a round is played.</figcaption>
         </figure>
     );
 };

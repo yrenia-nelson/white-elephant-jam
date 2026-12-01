@@ -180,7 +180,7 @@ describe('drop-out recovery (server)', () => {
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
         const cat = await open(stub, 'Cat');
-        for (const p of [host, bob, cat]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        for (const p of [host, bob, cat]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 3);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, cat.id, host.id] }));
         await until(() => [host, bob, cat].every(p => latest(p.msgs)?.status === 'PLAYING'));
@@ -771,8 +771,8 @@ describe('drop-out recovery (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('gift-icons'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Stanley cup', icon: '🥤' }));
-        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A thing', icon: '<script>' }));
+        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Stanley cup', icon: '🥤' })); host.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A thing', icon: '<script>' })); bob.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => latest(host.msgs)?.gifts.find((g: any) => g.description === 'Stanley cup')?.icon === '🥤'
             && latest(bob.msgs)?.gifts.some((g: any) => g.description === 'A thing' && g.icon === undefined));
         expect(latest(host.msgs).gifts.find((g: any) => g.description === 'Stanley cup').icon).toBe('🥤'); // the giver sees it
@@ -783,6 +783,8 @@ describe('drop-out recovery (server)', () => {
         bob.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId: bobGift.id, description: 'A thing', icon: '😂' }));
         await until(() => bob.msgs.length > seen26);
         expect(latest(bob.msgs).gifts.find((g: any) => g.id === bobGift.id).icon).toBe('😂');
+        bob.ws.send(JSON.stringify({ type: 'SET_READY' })); // changing a gift takes back "I'm ready"
+        await until(() => latest(host.msgs)?.notReadyIds?.length === 0);
         const seen27 = host.msgs.length;
         host.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => host.msgs.length > seen27);

@@ -1,0 +1,205 @@
+{
+    "recipe": {
+        "engine": "gemini-3.8-flash-tts",
+        "voice": "Kore",
+        "host": "A friendly, plain-spoken host showing friends how a party game works. Warm, clear and conversational, at a relaxed but brisk pace. Jokes are dry and understated: said straight, with a tiny pause before the punchline, never hammed up. Never sinister, never mean.",
+        "fx": "highpass=f=70,atempo=1.08,acompressor=threshold=-20dB:ratio=2:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=24000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.01"
+    },
+    "lines": {
+        "1-0": {
+            "text": "Okay, gifters! Welcome to White Elephant Jam. First, what is a white elephant gift exchange?",
+            "ms": 7169,
+            "file": "1-0-bf4d5dfc.mp3"
+        },
+        "1-1": {
+            "text": "It is a party game. Everyone brings one wrapped gift, and everyone goes home with one.",
+            "ms": 4984,
+            "file": "1-1-5c53ab79.mp3"
+        },
+        "1-2": {
+            "text": "On your turn, you open a gift, or steal one that is already open. Politely.",
+            "ms": 6246,
+            "file": "1-2-f06a21a2.mp3"
+        },
+        "1-3": {
+            "text": "Good gifts get stolen. Silly gifts get laughs. Both are the point.",
+            "ms": 5159,
+            "file": "1-3-2344057a.mp3"
+        },
+        "1-4": {
+            "text": "Here, you play it online, with friends anywhere. Let us start at the beginning.",
+            "ms": 4389,
+            "file": "1-4-4e618384.mp3"
+        },
+        "2-0": {
+            "text": "You might be the host, who makes the game. Or you were invited in. Hosts can play too, or just run things.",
+            "ms": 6704,
+            "file": "2-0-634cd2fb.mp3"
+        },
+        "2-1": {
+            "text": "The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. Your real one, ideally.",
+            "ms": 7387,
+            "file": "2-1-8e9b2c44.mp3"
+        },
+        "2-2": {
+            "text": "Everyone adds their gift. The easy way is to paste its Amazon link. White Elephant Jam fills in the photo, the name, and how big and heavy it is.",
+            "ms": 7685,
+            "file": "2-2-d2ba4f93.mp3"
+        },
+        "2-3": {
+            "text": "The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.",
+            "ms": 7629,
+            "file": "2-3-3dafaed5.mp3"
+        },
+        "2-4": {
+            "text": "Nobody else can see your gift until it is opened.",
+            "ms": 2906,
+            "file": "2-4-fa43fe0e.mp3"
+        },
+        "2-5": {
+            "text": "Once your gift is in, press I'm ready. When everyone is ready, the host starts the game.",
+            "ms": 5152,
+            "file": "2-5-80754072.mp3"
+        },
+        "2-6": {
+            "text": "Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.",
+            "ms": 7140,
+            "file": "2-6-c23a9f27.mp3"
+        },
+        "3-0": {
+            "text": "Here is the gift pile. Each of you knows exactly one of these: your own. Hover over any gift, or tap it, to see its size and shape.",
+            "ms": 8659,
+            "file": "3-0-a09839b7.mp3"
+        },
+        "4-0": {
+            "text": "Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. You can still try.",
+            "ms": 7098,
+            "file": "4-0-690773c4.mp3"
+        },
+        "4-1": {
+            "text": "It is Gifter A's turn. Everyone else, please watch supportively. Less intensely. Thank you.",
+            "ms": 7709,
+            "file": "4-1-84b810e2.mp3"
+        },
+        "5-0": {
+            "text": "Before you choose, size up the pile. Everyone can see how big each gift is, and its shape.",
+            "ms": 5651,
+            "file": "5-0-48152b0c.mp3"
+        },
+        "5-1": {
+            "text": "On your turn, and only on your turn, pick one up and shake it. This is the good part.",
+            "ms": 5597,
+            "file": "5-1-02ededf5.mp3"
+        },
+        "5-2": {
+            "text": "Only you feel how heavy it is, and hear what is inside. Everyone else just sees it wobble.",
+            "ms": 6314,
+            "file": "5-2-74efb253.mp3"
+        },
+        "5-3": {
+            "text": "A rattle could be LEGO. It could also be four hundred loose screws. Choose wisely.",
+            "ms": 6129,
+            "file": "5-3-0510dfc4.mp3"
+        },
+        "6-0": {
+            "text": "When you have decided, open it. No take-backs.",
+            "ms": 3491,
+            "file": "6-0-a477af0f.mp3"
+        },
+        "6-1": {
+            "text": "Gifter A unwrapped a Yodeling Pickle. A genuine Yodeling Pickle. Someone chose this. On purpose.",
+            "ms": 8705,
+            "file": "6-1-dbf9d8d5.mp3"
+        },
+        "6-2": {
+            "text": "Wonderful applause, gifters.",
+            "ms": 2073,
+            "file": "6-2-82242475.mp3"
+        },
+        "6-3": {
+            "text": "Everyone is on mute, but it is the thought that counts.",
+            "ms": 4758,
+            "file": "6-3-58edddf4.mp3"
+        },
+        "7-0": {
+            "text": "Gifter B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.",
+            "ms": 7490,
+            "file": "7-0-55dc620e.mp3"
+        },
+        "7-1": {
+            "text": "No hesitation at all. Interesting.",
+            "ms": 2609,
+            "file": "7-1-020be9b3.mp3"
+        },
+        "7-2": {
+            "text": "Gifter A, the Yodeling Pickle is still yodeling. Just not for you.",
+            "ms": 4577,
+            "file": "7-2-49709538.mp3"
+        },
+        "8-0": {
+            "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.",
+            "ms": 6941,
+            "file": "8-0-4ff814d0.mp3"
+        },
+        "8-1": {
+            "text": "Just not the gift that was taken from you. You cannot steal it straight back. No instant revenge.",
+            "ms": 6283,
+            "file": "8-1-cb09d7ed.mp3"
+        },
+        "8-2": {
+            "text": "Gifter A unwrapped a Bob Ross Chia Pet. Bob Ross, as a Chia Pet. Personal growth.",
+            "ms": 7373,
+            "file": "8-2-e8a6d416.mp3"
+        },
+        "9-0": {
+            "text": "The Yodeling Pickle is on the move again. At this point it is less a gift and more a tour.",
+            "ms": 6135,
+            "file": "9-0-04f72f96.mp3"
+        },
+        "9-1": {
+            "text": "Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.",
+            "ms": 7566,
+            "file": "9-1-aa73bf8e.mp3"
+        },
+        "9-2": {
+            "text": "After three steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.",
+            "ms": 8049,
+            "file": "9-2-e2d04eb5.mp3"
+        },
+        "9-3": {
+            "text": "Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.",
+            "ms": 7937,
+            "file": "9-3-23ef71dd.mp3"
+        },
+        "10-0": {
+            "text": "When everyone has played, the first gifter may make one last swap with any unlocked gift. Then the game ends.",
+            "ms": 7404,
+            "file": "10-0-6139a38f.mp3"
+        },
+        "10-1": {
+            "text": "Not the Yodeling Pickle, Gifter A. It is locked. Let it go.",
+            "ms": 5414,
+            "file": "10-1-5729a93f.mp3"
+        },
+        "10-2": {
+            "text": "That is the game. You keep what you hold. Yes, even that.",
+            "ms": 4426,
+            "file": "10-2-7695b2bc.mp3"
+        },
+        "10-3": {
+            "text": "Gifter B, please say thank you like you really wanted cast iron.",
+            "ms": 4437,
+            "file": "10-3-a1eb5064.mp3"
+        },
+        "11-0": {
+            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
+            "ms": 5498,
+            "file": "11-0-92c30cf5.mp3"
+        },
+        "11-1": {
+            "text": "Thank you, gifters. You may now begin. Please steal responsibly.",
+            "ms": 4964,
+            "file": "11-1-a7f43532.mp3"
+        }
+    }
+}

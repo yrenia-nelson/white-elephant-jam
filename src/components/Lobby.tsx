@@ -220,8 +220,18 @@ export const Lobby = () => {
     // Everyone brings a gift and takes turns, except a host who is just hosting.
     const gifters = gameState.players.filter(p => !p.hostOnly);
     const iJustHost = !!playerId && !!gameState.players.find(p => p.id === playerId)?.hostOnly;
-    const canStart = gifters.length >= 2 && gameState.gifts.length >= gifters.length;
     const canManage = isAdmin || isCoAdmin;
+    // A real game: everyone who brings a gift says "I'm ready" before the host can start. The server
+    // says who's left (never the host, nor a saved seat nobody has claimed); whoever presses Start
+    // counts as ready themselves.
+    const readyUp = !gameState.demoMode && Array.isArray(gameState.notReadyIds);
+    const notReady = new Set(readyUp ? gameState.notReadyIds : []);
+    const waitingOnReady = gifters.filter(p => p.id !== playerId && notReady.has(p.id));
+    const me = gameState.players.find(p => p.id === playerId);
+    // The host's own Start is their "ready"; co-hosts and everyone else press the button.
+    const iReadyUp = readyUp && !!me && !me.hostOnly && !isAdmin;
+    const giftsIn = gifters.length >= 2 && gameState.gifts.length >= gifters.length;
+    const canStart = giftsIn && waitingOnReady.length === 0;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
     // A guest demo: the countdown once your gift is in. (Bots still to come just walk in: no empty seats.)
@@ -258,12 +268,21 @@ export const Lobby = () => {
         if (canManage && offlineMissing.length > 0) {
             lobbyStatus += ` ${offlineMissing.length === 1 ? `${offlineMissing[0].name} is offline` : "Some of them are offline"}: not coming? Remove them from the player list, or use Force Start in Host tools.`;
         }
+    } else if (readyUp && iReadyUp && !me?.ready) {
+        lobbyStatus = "Your gift is in. Press I'm ready once it's final.";
+    } else if (readyUp && waitingOnReady.length > 0) {
+        const names = waitingOnReady.map(p => p.name);
+        lobbyStatus = `${iReadyUp ? "You're ready. " : ""}Waiting for ${names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} +${names.length - 3}`} to be ready.`;
+        const offlineNotReady = waitingOnReady.filter(p => !connectedPlayers.has(p.id));
+        if (canManage && offlineNotReady.length > 0) {
+            lobbyStatus += ` ${offlineNotReady.length === 1 ? `${offlineNotReady[0].name} is offline` : "Some of them are offline"}: not coming? Remove them from the player list, or use Force Start in Host tools.`;
+        }
     } else if (!canManage) {
-        lobbyStatus = "Ready. Waiting for the host to start...";
+        lobbyStatus = readyUp ? "Everyone's ready. Waiting for the host to start..." : "Ready. Waiting for the host to start...";
     }
     // "Play with a friend": the bot host waits until every person has a gift and says they're ready.
     const withFriends = !!gameState.demoLobby?.withFriends;
-    const readyIds = new Set(gameState.demoLobby?.readyIds ?? []);
+    const readyIds = new Set(withFriends ? gameState.demoLobby?.readyIds ?? [] : gameState.players.filter(p => p.ready).map(p => p.id));
     const amReady = !!playerId && readyIds.has(playerId);
     const canStartNow = !!gameState.demoLobby?.canStartNow;
     if (withFriends && playerId) {
@@ -292,7 +311,30 @@ export const Lobby = () => {
                     ? "Need 2+ players"
                     : missingGiftPlayers.length > 0
                         ? "Waiting on gifts"
-                        : "Start Game";
+                        : waitingOnReady.length > 0
+                            ? "Waiting for everyone to be ready"
+                            : "Start Game";
+    // The same button says "I'm ready" in a real game and in "Play with a friend".
+    const readyButton = (testId: string, onToggle: () => void) => (
+        <>
+            <button
+                type="button"
+                onClick={onToggle}
+                data-testid={testId}
+                aria-pressed={amReady}
+                disabled={actionsDisabled || (!amReady && missingMe)}
+                className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${actionsDisabled || (!amReady && missingMe)
+                    ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                    : amReady
+                        ? "bg-festive-green/15 text-festive-green ring-2 ring-festive-green"
+                        : "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
+                    }`}
+            >
+                {amReady ? <><Check className="w-6 h-6" aria-hidden /> Ready</> : missingMe ? "Add your gift first" : "I'm ready"}
+            </button>
+            {amReady && <p className="text-xs text-center text-gray-500">Changed your mind? Press it again.</p>}
+        </>
+    );
 
     return (
         <div className="relative min-h-screen p-4 md:p-8 flex flex-col items-center">
@@ -430,22 +472,7 @@ export const Lobby = () => {
 
                             {withFriends && playerId && demoStartsIn === null ? (
                                 <div className="space-y-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => sendAction({ type: "DEMO_READY", ready: !amReady })}
-                                        data-testid="demo-ready"
-                                        aria-pressed={amReady}
-                                        disabled={actionsDisabled || (!amReady && missingMe)}
-                                        className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all ${actionsDisabled || (!amReady && missingMe)
-                                            ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                                            : amReady
-                                                ? "bg-festive-green/15 text-festive-green ring-2 ring-festive-green"
-                                                : "bg-festive-green text-white shadow-xl hover:bg-festive-green-dark hover:-translate-y-1"
-                                            }`}
-                                    >
-                                        {amReady ? <><Check className="w-6 h-6" aria-hidden /> Ready</> : missingMe ? "Add your gift first" : "I'm ready"}
-                                    </button>
-                                    {amReady && <p className="text-xs text-center text-gray-500">Changed your mind? Press it again.</p>}
+                                    {readyButton("demo-ready", () => sendAction({ type: "DEMO_READY", ready: !amReady }))}
                                     {canStartNow && gameState.players.some(p => !p.isBot && p.id !== playerId) && (
                                         <button
                                             type="button"
@@ -458,7 +485,13 @@ export const Lobby = () => {
                                         </button>
                                     )}
                                 </div>
-                            ) : <button
+                            ) : <>
+                            {iReadyUp && (
+                                <div className="space-y-2">
+                                    {readyButton("ready-up", () => { clearActionError(); sendAction({ type: "SET_READY", ready: !amReady }); })}
+                                </div>
+                            )}
+                            {(canManage || !iReadyUp) && <button
                                 type="button"
                                 onClick={handleStart}
                                 data-testid="start-game"
@@ -470,6 +503,7 @@ export const Lobby = () => {
                             >
                                 {startButtonText}
                             </button>}
+                            </>}
 
                             {lobbyStatus && (
                                 <p role="status" className="text-sm text-center text-festive-red font-medium">
@@ -720,14 +754,14 @@ export const Lobby = () => {
                                                 {p.isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
                                                 {p.isCoAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Co-host</span>}
                                                 {p.isBot && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>}
-                                                {withFriends && readyIds.has(p.id) && <span data-testid="ready-badge" className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Ready</span>}
+                                                {(withFriends || readyUp) && readyIds.has(p.id) && <span data-testid="ready-badge" className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Ready</span>}
                                             </div>
                                             {/* Only what needs attention gets words: being online is the norm (the green dot). */}
                                             {(() => {
                                                 const notes = [
                                                     !p.isBot && !connectedPlayers.has(p.id) ? (p.invited ? "Invited" : "Offline") : null,
                                                     p.hostOnly ? "Just hosting (no gift, no turn)" : !p.hasGift ? "No gift yet" : null,
-                                                    withFriends && !p.isBot && p.hasGift && !readyIds.has(p.id) ? "Not ready" : null,
+                                                    (withFriends ? !p.isBot && !readyIds.has(p.id) : notReady.has(p.id)) && p.hasGift ? "Not ready" : null,
                                                 ].filter(Boolean);
                                                 return (
                                                     <p className="text-xs text-gray-500">

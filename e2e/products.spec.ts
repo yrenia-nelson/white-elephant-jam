@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { readyUp } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Gifts as real products: a giver pastes a shop link, the game reads the product's name and photo,
@@ -53,10 +54,12 @@ test('a pasted shop link brings the product name and photo, and the end screen s
         await maker.page.getByTestId('wrap-size').selectOption('huge');
         await expect(maker.page.getByTestId('wrap-from-shop')).toHaveCount(0);
         await maker.page.click('button:has-text("Add to Pile")');
+        await readyUp(maker.page);
         await expect(maker.page.getByText(/Gift submitted/)).toBeVisible();
 
         await guest.page.fill(GIFT_INPUT, 'Wool socks');
         await guest.page.click('button:has-text("Add to Pile")');
+        await readyUp(guest.page);
         // Guest says where their winnings should go, ahead of time.
         await guest.page.getByTestId('lobby-delivery').locator('summary').click();
         await guest.page.getByTestId('delivery-input').fill('Guest Person\n1 Elm St\nSpringfield');
