@@ -6,20 +6,60 @@ import { playerColor } from '../playerColor';
 import { ProductLinkField } from '../ProductLink';
 import { CAST, HOST, PROPS, type FilmTable } from './script';
 import { along, drift, type Pt } from './filmCursor';
-import { SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, soundOf } from '../../../shared/wrap';
+import { ChevronDown } from 'lucide-react';
+import { DEFAULT_WRAP, SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, WEIGHT_LABELS, soundOf, type Wrap } from '../../../shared/wrap';
 
 /** The lobby as seen by the host, who adds the cast iron skillet by pasting its shop link. */
 const MINE = PROPS.find(p => p.from === HOST)!;
 const SHOP_LINK = 'https://www.amazon.com/dp/B00006JSUA';
 const GIFT_NAME = 'Cast iron skillet';
-/** What the shop's listing says about it, as the gift form reads it out ("Wrapped as a heavy shoebox · flat · thuds"). */
-const WRAPPED = `heavy ${SIZE_LABELS[MINE.wrap.size].toLowerCase()} · ${SHAPE_LABELS[MINE.wrap.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(MINE.wrap)].toLowerCase()}`;
+const SHOP_WRAP: Wrap = { ...DEFAULT_WRAP, ...MINE.wrap };
+/** Read as the gift form reads it: "heavy shoebox · flat · thuds". */
+const WEIGHT_WORDS = { light: 'light', medium: 'medium-weight', heavy: 'heavy' } as const;
+const wrapped = (w: Wrap) => `${WEIGHT_WORDS[w.weight]} ${SIZE_LABELS[w.size].toLowerCase()} · ${SHAPE_LABELS[w.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(w)].toLowerCase()}`;
+/** What the host types when showing the gift without a link. */
+const MANUAL_NAME = 'A very nice pan';
+
 /**
- * The host's gift, in ms into the narrator's gift line: the link is pasted (all at once, as you'd paste
- * it from the shop's page; a "⌘V" flashes by the field), the shop is looked up, the
- * name, photo and wrapping come in, and Add to Pile is pressed (the script adds the gift at ADD).
+ * The host's gift, over three narrator lines (times in ms into each):
+ * - the gift line: the shop link is pasted (all at once, a "⌘V" by the field), looked up, and the
+ *   name, photo and wrapping come in from the shop;
+ * - the "link is optional" line: the link is cleared, a name typed by hand, and the wrapping opened
+ *   and changed (shape, then weight);
+ * - the "nobody else can see it" line: the shop link goes back in, and Add to Pile (the script adds
+ *   the gift at READD + 300), so the game plays with the skillet.
  */
-const PASTE = 2400, LOOKING = 2500, FOUND = 4000, ADD = 9000;
+const PASTE = 2400, LOOKING = 2500, FOUND = 4000;
+const CLEAR = 900, NAME_FROM = 1700, NAME_TO = 2900, CHANGE = 3300, SIZE_AT = 3800, SHAPE_AT = 4300, WEIGHT_AT = 4900, DONE = 6200;
+const REPASTE = 500, REFOUND = 1300, READD = 2300;
+
+type Form = { link: string; status: 'none' | 'looking' | 'found'; name: string; wrap: Wrap | null; fromShop: boolean; editing: boolean; pasting: boolean; adding: boolean };
+const EMPTY: Form = { link: '', status: 'none', name: '', wrap: null, fromShop: false, editing: false, pasting: false, adding: false };
+const SHOP: Form = { ...EMPTY, link: SHOP_LINK, status: 'found', name: GIFT_NAME, wrap: SHOP_WRAP, fromShop: true };
+const manualWrap = (into: number): Wrap => ({ ...DEFAULT_WRAP, ...(into >= SHAPE_AT ? { shape: 'flat' } : {}), ...(into >= WEIGHT_AT ? { weight: 'heavy' } : {}) });
+const MANUAL: Form = { ...EMPTY, name: MANUAL_NAME, wrap: manualWrap(Infinity) };
+
+/** The host's gift form at this moment: `line` is which of the three lines is being said (or before/after them). */
+function formAt(line: 'before' | 'gift' | 'optional' | 'nobody' | 'after', into: number, added: boolean): Form {
+    if (added || line === 'after') return SHOP;
+    if (line === 'gift') {
+        const pasting = into >= PASTE - 250 && into < PASTE + 650;
+        if (into < PASTE) return { ...EMPTY, pasting };
+        return into < FOUND ? { ...EMPTY, link: SHOP_LINK, status: into >= LOOKING ? 'looking' : 'none', pasting } : { ...SHOP, pasting };
+    }
+    if (line === 'optional') {
+        if (into < CLEAR) return SHOP;
+        const typed = MANUAL_NAME.slice(0, Math.max(0, Math.floor(((into - NAME_FROM) / (NAME_TO - NAME_FROM)) * MANUAL_NAME.length)));
+        return { ...EMPTY, name: typed, wrap: typed ? manualWrap(into) : null, editing: into >= CHANGE && into < DONE };
+    }
+    if (line === 'nobody') {
+        const pasting = into >= REPASTE - 250 && into < REPASTE + 650;
+        if (into < REPASTE) return { ...MANUAL, pasting };
+        if (into < REFOUND) return { ...MANUAL, link: SHOP_LINK, status: 'looking', pasting };
+        return { ...SHOP, pasting, adding: into >= READD - 50 && into < READD + 300 };
+    }
+    return EMPTY;
+}
 /** The width the small lobby is laid out at (like a laptop window), before it's scaled to the film. */
 const PAGE_W = 760;
 /** A phone's frame: the lobby in one column (as the game lays it out on a phone), so it isn't shrunk to nothing. */
@@ -33,17 +73,30 @@ const lineOf = (local: number, cues: Array<{ at: number }>) => {
     return { i, into: i < 0 ? local : local - cues[i].at };
 };
 
-type Spot = 'rest' | 'copy' | 'link' | 'add' | 'start';
+type Spot = 'rest' | 'copy' | 'link' | 'clear' | 'name' | 'change' | 'size' | 'shape' | 'weight' | 'done' | 'add' | 'start';
 /** The host's cursor: where it is at each moment (it travels between spots, and clicks some). */
 type Key = { t: number; at: Spot; click?: boolean };
 const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] => {
     const cue = (words: string) => cues.find(c => c.text.includes(words))?.at ?? -1;
     const invite = cue('invite link');
     const gift = cue('adds their gift');
+    const opt = cue('link is optional');
+    const nob = cue('Nobody else can see');
     const keys: Key[] = [
         { t: 0, at: 'rest' },
         { t: invite + 200, at: 'rest' }, { t: invite + 1100, at: 'copy', click: true }, { t: invite + 1500, at: 'copy' }, { t: invite + 2400, at: 'rest' },
-        { t: gift, at: 'rest' }, { t: gift + PASTE - 700, at: 'link', click: true }, { t: gift + ADD - 1100, at: 'link' }, { t: gift + ADD - 450, at: 'add', click: true }, { t: gift + ADD, at: 'add' }, { t: gift + ADD + 1200, at: 'rest' },
+        // Paste the shop link.
+        { t: gift, at: 'rest' }, { t: gift + PASTE - 700, at: 'link', click: true },
+        // Clear it, type a name, open the wrapping and change the shape and weight.
+        { t: opt + 200, at: 'link' }, { t: opt + CLEAR, at: 'clear', click: true }, { t: opt + CLEAR + 300, at: 'clear' },
+        { t: opt + NAME_FROM - 300, at: 'name', click: true }, { t: opt + NAME_TO + 100, at: 'name' },
+        { t: opt + CHANGE, at: 'change', click: true }, { t: opt + CHANGE + 200, at: 'change' }, { t: opt + SIZE_AT, at: 'size' },
+        { t: opt + SHAPE_AT, at: 'shape', click: true }, { t: opt + SHAPE_AT + 300, at: 'shape' },
+        { t: opt + WEIGHT_AT, at: 'weight', click: true }, { t: opt + WEIGHT_AT + 300, at: 'weight' },
+        { t: opt + DONE, at: 'done', click: true }, { t: opt + DONE + 300, at: 'done' },
+        // The shop link back in, and add it.
+        { t: nob + REPASTE - 600, at: 'link', click: true }, { t: nob + REPASTE + 300, at: 'link' },
+        { t: nob + READD, at: 'add', click: true }, { t: nob + READD + 300, at: 'add' }, { t: nob + READD + 1500, at: 'rest' },
         { t: end - 2000, at: 'rest' }, { t: end - 950, at: 'start', click: true },
     ];
     return keys.filter(k => k.t >= 0).sort((a, b) => a.t - b.t);
@@ -62,6 +115,12 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     const spots = useRef<Partial<Record<Spot, HTMLElement | null>>>({});
     const [fit, setFit] = useState<{ scale: number; narrow: boolean; giftTop: number; playersTop: number; at: Partial<Record<Spot, Pt>> }>({ scale: 1, narrow: false, giftTop: 0, playersTop: 0, at: {} });
     const pageW = fit.narrow ? NARROW_W : PAGE_W;
+    const { i, into } = lineOf(local, cues);
+    const lineIdx = (words: string) => cues.findIndex(c => c.text.includes(words));
+    const [gi, oi, ni] = [lineIdx('adds their gift'), lineIdx('link is optional'), lineIdx('Nobody else can see')];
+    const formLine = i < 0 || i < gi ? 'before' : i === gi ? 'gift' : i === oi ? 'optional' : i === ni ? 'nobody' : 'after';
+    const form = formAt(formLine, into, table.giftsIn.includes(HOST));
+    const hasWrap = !!form.wrap;
     useLayoutEffect(() => {
         const box = boxRef.current;
         if (!box) return;
@@ -74,8 +133,10 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
             const at: Partial<Record<Spot, Pt>> = {};
             for (const [k, el] of Object.entries(spots.current)) {
                 if (!el || !page) continue;
-                const r = el.getBoundingClientRect();
+                // The link's spot is its text box; its clear button sits at the box's right end.
+                const r = (k === 'link' ? el.querySelector('input') ?? el : el).getBoundingClientRect();
                 at[k as Spot] = { x: (r.left - page.left) / s + Math.min(r.width / s / 2, 60), y: (r.top - page.top) / s + r.height / s / 2 };
+                if (k === 'link') at.clear = { x: (r.right - page.left) / s - 18, y: at.link!.y };
             }
             setFit({ scale, narrow, giftTop: giftRef.current?.offsetTop ?? 0, playersTop: playersRef.current?.offsetTop ?? 0, at });
         };
@@ -85,7 +146,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
         const ro = new ResizeObserver(measure);
         ro.observe(box);
         return () => { ro.disconnect(); window.clearTimeout(again); };
-    }, [fit.narrow]);
+    }, [fit.narrow, form.editing, hasWrap]);
 
     const joined = CAST.filter(c => table.seated.includes(c.id));
     const giftsIn = joined.length >= 2 && joined.every(c => table.giftsIn.includes(c.id));
@@ -97,14 +158,9 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     const lobbyStatus = giftsIn && waitingOn.length > 0 ? `Waiting for ${waitingOn.map(c => c.name).join(', ')} to be ready.` : null;
     const mineIn = table.giftsIn.includes(HOST);
 
-    // The gift line (the 4th): scroll down to the gift form, type the shop link, the photo comes up.
-    const { i, into } = lineOf(local, cues);
+    // While the narrator talks about the gift (three lines), the view is down at the gift form.
     const inviteLine = cues.findIndex(c => c.text.includes('invite link'));
-    const onGift = i >= 0 && cues[i].text.includes('adds their gift');
-    const typed = mineIn || (onGift && into >= PASTE) ? SHOP_LINK : '';
-    const pasting = onGift && into >= PASTE - 250 && into < PASTE + 650;
-    const status = mineIn || (onGift && into > FOUND) ? 'found' : onGift && into > LOOKING ? 'looking' : 'none';
-    const name = status === 'found' ? GIFT_NAME : '';
+    const onGift = formLine === 'gift' || formLine === 'optional' || formLine === 'nobody';
     // In one column the player list is under the start button: go down to it while people join and ready up.
     const onPeople = i >= 0 && !onGift && (cues[i].text.includes('ready') || (i === inviteLine && into > 1800));
     const scrollY = onGift ? Math.max(0, fit.giftTop - 24) : fit.narrow && onPeople ? Math.max(0, fit.playersTop - 150) : 0;
@@ -173,10 +229,10 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                 <div className="space-y-3">
                                     {/* As in the game: the shop link first, and it fills in the name, the photo and the wrapping. */}
                                     <div ref={el => { spots.current.link = el; }} className="relative">
-                                        <ProductLinkField link={typed} onChange={() => undefined} photo={MINE.photo} status={status} disabled={false} />
+                                        <ProductLinkField link={form.link} onChange={() => undefined} photo={MINE.photo} status={form.status} disabled={false} />
                                         {/* The paste itself: the keys, for a moment, by the field. */}
                                         <AnimatePresence>
-                                            {pasting && (
+                                            {form.pasting && (
                                                 <motion.span
                                                     data-testid="film-lobby-paste"
                                                     initial={{ opacity: 0, y: 6, scale: 0.8 }}
@@ -189,16 +245,42 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                             )}
                                         </AnimatePresence>
                                     </div>
-                                    <p className="text-xs font-bold text-gray-600">{typed ? 'Name it (change it if you like)' : 'Or just type what it is'}</p>
-                                    <div className="input-field text-sm min-h-[2.75rem] flex items-center" data-testid="film-lobby-name">
-                                        {name || <span className="text-gray-400">e.g. A mystery cactus</span>}
+                                    <p className="text-xs font-bold text-gray-600">{form.link ? 'Name it (change it if you like)' : 'Or just type what it is'}</p>
+                                    <div ref={el => { spots.current.name = el; }} className="input-field text-sm min-h-[2.75rem] flex items-center" data-testid="film-lobby-name">
+                                        {form.name || <span className="text-gray-400">e.g. A mystery cactus</span>}
                                     </div>
-                                    {name && (
-                                        <p className="text-xs text-gray-500 pl-1" data-testid="film-lobby-wrap">
-                                            Wrapped as <span className="font-semibold text-gray-700">{WRAPPED}</span> (sized from the shop's listing)
+                                    {/* The wrapping, as the game's wrap picker shows it: a summary, or (after Change) a pick for each part. */}
+                                    <div className={`relative text-xs text-gray-500 pl-1 ${form.wrap ? '' : 'invisible'}`} data-testid="film-lobby-wrap">
+                                        <p className={form.editing ? 'invisible' : ''}>
+                                            Wrapped as <span className="font-semibold text-gray-700">{form.wrap ? wrapped(form.wrap) : ''}</span>
+                                            {form.fromShop && " (sized from the shop's listing)"}{' '}
+                                            <span ref={el => { spots.current.change = el; }} className="font-bold text-festive-red underline underline-offset-2">Change</span>
                                         </p>
-                                    )}
-                                    <div ref={el => { spots.current.add = el; }} className={`btn-secondary w-full text-center transition-transform ${onGift && into > ADD - 450 && into < ADD - 100 ? 'scale-95' : ''}`}>
+                                        <div className={`space-y-1.5 ${form.editing ? '' : 'invisible absolute inset-x-0 top-0'}`} data-testid="film-lobby-wrap-editor" data-open={form.editing}>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                {([
+                                                    ['size', SIZE_LABELS[(form.wrap ?? DEFAULT_WRAP).size]],
+                                                    ['shape', SHAPE_LABELS[(form.wrap ?? DEFAULT_WRAP).shape]],
+                                                    ['weight', WEIGHT_LABELS[(form.wrap ?? DEFAULT_WRAP).weight]],
+                                                    ['sound', SOUND_LABELS[soundOf(form.wrap ?? DEFAULT_WRAP)]],
+                                                ] as const).map(([k, label]) => (
+                                                    <span
+                                                        key={k}
+                                                        ref={el => { if (k !== 'sound') spots.current[k] = el; }}
+                                                        className="flex items-center justify-between gap-1 rounded-lg border border-gray-200 bg-paper px-2 py-1.5 text-sm font-semibold text-gray-700 min-w-0"
+                                                    >
+                                                        <span className="truncate">{label}</span>
+                                                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-gray-400" aria-hidden />
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            <p>
+                                                Everyone sees the size and shape. Players shake the gift to feel the weight and hear the sound.{' '}
+                                                <span ref={el => { spots.current.done = el; }} className="font-bold text-gray-700 underline underline-offset-2">Done</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div ref={el => { spots.current.add = el; }} className={`btn-secondary w-full text-center transition-transform ${form.adding ? 'scale-95' : ''}`}>
                                         {mineIn ? 'Save Changes' : 'Add to Pile'}
                                     </div>
                                     {mineIn && <p className="text-xs text-center text-festive-green font-semibold">Gift submitted. You can edit or retract it until the game starts.</p>}

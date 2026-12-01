@@ -140,6 +140,15 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await shot('2b-paste');
     await expect(lobby.getByTestId('gift-link-preview')).toBeVisible({ timeout: 10_000 });
     await shot('3-shop-link');
+    // The link is optional: it's cleared, a name typed by hand, and the wrapping picked by hand.
+    await expect(lobby.getByTestId('film-lobby-name')).toHaveText('A very nice pan', { timeout: 20_000 });
+    await expect(lobby.getByTestId('gift-link')).toHaveValue('');
+    await expect(lobby.getByTestId('film-lobby-wrap-editor')).toHaveAttribute('data-open', 'true', { timeout: 5_000 });
+    await shot('3b-manual');
+    await expect(lobby.getByTestId('film-lobby-wrap')).toContainText('heavy shoebox · flat', { timeout: 8_000 });
+    // Then the shop link goes back in, for the game.
+    await expect(lobby.getByTestId('gift-link')).toHaveValue('https://www.amazon.com/dp/B00006JSUA', { timeout: 10_000 });
+    await expect(lobby.getByTestId('film-lobby-name')).toHaveText('Cast iron skillet', { timeout: 5_000 });
     await expect(lobby.getByTestId('film-lobby-gifts')).toHaveText('3 / 4 gifts ready', { timeout: 15_000 });
     // The last gift is in, but Start waits until everyone says they're ready (the host doesn't need to).
     await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Waiting for everyone to be ready', { timeout: 45_000 });

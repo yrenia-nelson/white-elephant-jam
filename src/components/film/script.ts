@@ -137,7 +137,7 @@ export const CHAPTERS: Chapter[] = [
             { at: 12316, move: { kind: 'join', who: 'd' } },
             { at: 17599, move: { kind: 'gift', who: 'c' } },
             { at: 18799, move: { kind: 'gift', who: 'b' } },
-            { at: 25199, move: { kind: 'gift', who: 'a' } },
+            { at: 37898, move: { kind: 'gift', who: 'a' } },
             { at: 39414, move: { kind: 'gift', who: 'd' } },
             { at: 40514, move: { kind: 'ready', who: 'c' } },
             { at: 41814, move: { kind: 'ready', who: 'b' } },
