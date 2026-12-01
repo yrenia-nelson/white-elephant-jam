@@ -5,7 +5,7 @@ import {
 } from '../src/components/stealBeats';
 import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { faster, fasterTransition } from '../src/components/revealSpeed';
-import { THEFT_GRAB, THEFT_MS, theftAt } from '../src/components/table3d/theft';
+import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from '../src/components/table3d/theft';
 
 const m = (giftId: string, key: number, from: string, to: string): StolenMoment => ({ giftId, key, from, to });
 
@@ -131,5 +131,36 @@ describe('the theft at the table', () => {
     it('is quick: about two seconds', () => {
         expect(THEFT_MS).toBeGreaterThanOrEqual(1500);
         expect(THEFT_MS).toBeLessThanOrEqual(2000);
+    });
+});
+
+describe('the thief goes round the table, not over it', () => {
+    const hw = 3, hd = 2, clear = 0.5;
+    // Seats round a 6 x 4 table, about a step back from its edge.
+    const seats = Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * 2 * Math.PI;
+        const edge = 1 / Math.max(Math.abs(Math.cos(a)) / hw, Math.abs(Math.sin(a)) / hd);
+        return { x: Math.cos(a) * (edge + 1), z: Math.sin(a) * (edge + 1) };
+    });
+    it('stays outside the table every step of the way, from its seat to beside the one robbed', () => {
+        for (const seat of seats) for (const victim of seats) {
+            if (seat === victim) continue;
+            const reach = besideVictim(seat, victim, 1);
+            const start = aroundTable(seat, reach, 0, hw, hd, clear);
+            expect(start.x).toBeCloseTo(seat.x);
+            expect(start.z).toBeCloseTo(seat.z);
+            // It ends beside the one robbed (pushed out a little if that spot is near a corner).
+            const end = aroundTable(seat, reach, 1, hw, hd, clear);
+            expect(Math.hypot(end.x - reach.x, end.z - reach.z)).toBeLessThan(clear + 0.01);
+            for (let t = 0; t <= 1; t += 0.05) {
+                const p = aroundTable(seat, reach, t, hw, hd, clear);
+                expect(Math.abs(p.x) > hw + clear - 1e-6 || Math.abs(p.z) > hd + clear - 1e-6).toBe(true);
+            }
+        }
+    });
+    it('stops beside the one robbed, on the thief\'s side', () => {
+        const reach = besideVictim(seats[0], seats[2], 1);
+        const toThief = Math.hypot(reach.x - seats[0].x, reach.z - seats[0].z);
+        expect(toThief).toBeLessThan(Math.hypot(seats[2].x - seats[0].x, seats[2].z - seats[0].z));
     });
 });

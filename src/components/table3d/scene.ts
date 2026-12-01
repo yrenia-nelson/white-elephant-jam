@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
-import { THEFT_GRAB, THEFT_MS, theftAt } from './theft';
+import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 
@@ -1473,8 +1473,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!p) { thefts.delete(thiefId); continue; }
             const u = (t - th.t0) / THEFT_MS;
             const f = theftAt(u);
-            p.group.position.lerpVectors(th.seat, th.reach, f.travel);
-            const d = f.facing === 'seat' ? th.seat.clone().sub(th.reach) : th.reach.clone().sub(th.seat);
+            // Round the table (never over it), and facing the way it's going.
+            const at = (k: number) => aroundTable(th.seat, th.reach, k, tableHW, tableHD, 0.55 * p.group.scale.x);
+            const here = at(f.travel);
+            p.group.position.set(here.x, th.seat.y, here.z);
+            const ahead = f.facing === 'seat' ? at(f.travel - 0.02) : at(Math.min(1, f.travel + 0.02));
+            const victimPos = pawns.get(th.victimId)?.group.position;
+            const d = f.travel >= 0.99 && f.facing === 'victim' && victimPos
+                ? { x: victimPos.x - here.x, z: victimPos.z - here.z }
+                : { x: ahead.x - here.x, z: ahead.z - here.z };
             const spin = f.facing === 'table' ? 0 : turnTo(p.yaw, Math.atan2(d.x, d.z));
             applyPose(p, { ...f.pose, spin });
             if (!th.reacted && u >= THEFT_GRAB) {
@@ -1545,10 +1552,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 return;
             }
             const seat = thief.group.position.clone();
-            // Beside the one robbed, on the thief's side of them.
-            const away = seat.clone().sub(victim.group.position).setY(0);
-            const gap = Math.min(away.length() * 0.5, 1.15 * thief.group.scale.x);
-            const reach = victim.group.position.clone().add(away.normalize().multiplyScalar(gap));
+            // Beside the one robbed, a step round the table toward the thief's side of them.
+            const b = besideVictim({ x: seat.x, z: seat.z }, { x: victim.group.position.x, z: victim.group.position.z }, 1.15 * thief.group.scale.x);
+            const reach = new THREE.Vector3(b.x, seat.y, b.z);
             thief.emote = null;
             thief.queued = null;
             thefts.set(toId, { giftId, victimId: fromId, t0: performance.now(), seat, reach, giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false });

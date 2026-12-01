@@ -1,7 +1,8 @@
 import { REST, type Pose } from './emotes';
 
 /**
- * A steal, acted out at the table: the thief scurries round to the one being robbed, grabs the gift (it
+ * A steal, acted out at the table: the thief scurries round the table to the one being robbed (never over
+ * it), grabs the gift (it
  * lifts off their spot into the thief's hands), and dashes back with it held overhead. The one robbed is
  * bowled over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
  * (0 to 1), so it's plain numbers and easy to test; the scene moves the pawns and the gift by them.
@@ -10,9 +11,41 @@ export const THEFT_MS = 1800;
 /** When the thief's hands close on the gift: the robbed one topples, the others gasp, the gift lifts. */
 export const THEFT_GRAB = 0.42;
 const OUT_END = 0.36, BACK_START = 0.5, BACK_END = 0.86;
-/** How high the thief bounds, halfway across (the table top is 0.9 above the floor). */
-export const THEFT_LEAP = 1.5;
-const LEAP = THEFT_LEAP;
+
+type XZ = { x: number; z: number };
+/** The angle (around the table's middle) half way round the shorter way from `a` to `b`'s difference. */
+const shortestTurn = (from: number, to: number) => {
+    let d = to - from;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return d;
+};
+
+/**
+ * Where the thief is, `travel` (0..1) of the way from their seat to beside the one robbed: round the table,
+ * the shorter way, never across it. The table is `hw` by `hd` (half its width and depth) about the middle;
+ * the path keeps `clear` outside its edge.
+ */
+export function aroundTable(seat: XZ, reach: XZ, travel: number, hw: number, hd: number, clear: number): XZ {
+    const t = clamp01(travel);
+    const a0 = Math.atan2(seat.z, seat.x), a1 = Math.atan2(reach.z, reach.x);
+    const a = a0 + shortestTurn(a0, a1) * t;
+    const r0 = Math.hypot(seat.x, seat.z), r1 = Math.hypot(reach.x, reach.z);
+    const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    // How far the table's edge (plus the clearance) is from the middle, in this direction.
+    const edge = 1 / Math.max(c / (hw + clear), s / (hd + clear), 1e-6);
+    const r = Math.max(r0 + (r1 - r0) * t, edge);
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+}
+
+/** Beside the one robbed, a step round the table toward the thief's side (where the thief stops to grab). */
+export function besideVictim(seat: XZ, victim: XZ, step: number): XZ {
+    const av = Math.atan2(victim.z, victim.x);
+    const rv = Math.hypot(victim.x, victim.z) || 1;
+    const turn = shortestTurn(av, Math.atan2(seat.z, seat.x));
+    const a = av + Math.sign(turn || 1) * Math.min(Math.abs(turn) * 0.5, step / rv);
+    return { x: Math.cos(a) * rv, z: Math.sin(a) * rv };
+}
 
 /** Eases in and out. */
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -73,7 +106,5 @@ export function theftAt(u: number): TheftFrame {
         pose.squash = 1 - 0.3 * Math.sin(Math.PI * g) * (1 - g);
         pose.eyes = 0.35; // smug
     }
-    // A great bound over the table on the way (it's in the way), slapstick high.
-    pose.y += Math.sin(Math.PI * travel) * LEAP;
     return { travel, facing, carrying: u >= THEFT_GRAB, pose };
 }
