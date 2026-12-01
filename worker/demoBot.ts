@@ -186,10 +186,15 @@ export function planBotTurn(turn: BotTurn): BotDecision {
         };
     }
 
+    // A bot doesn't open the gift it brought (people may: it's allowed, just odd). If that's the only one
+    // left wrapped, it steals instead when it can, and opens its own only when there's nothing else to do.
+    const notMine = wrapped.filter(g => g.submittedById !== botId);
+    const openable = notMine.length ? notMine : wrapped;
+
     // More tempted as more of the pile is opened, and by gifts it really likes.
     const total = turn.gifts.length || 1;
     const openedFraction = turn.gifts.filter(g => g.isUnwrapped).length / total;
-    const steal = !!best && (wrapped.length === 0
+    const steal = !!best && (notMine.length === 0
         || random() < Math.min(0.85, Math.max(0.1, 0.2 + 0.55 * openedFraction + (appeal(botId, best, limit) - 0.5) * 0.6)));
 
     if (steal && best) {
@@ -208,11 +213,11 @@ export function planBotTurn(turn: BotTurn): BotDecision {
         };
     }
 
-    const choice = pick(wrapped, random);
+    const choice = pick(openable, random);
     return {
         kind: "unwrap", giftId: choice.id, ponder: [
             ...(best && random() < 0.8 ? [{ giftId: best.id, line: pick(botLines.consider(shortName(best.description), owner(best)), random) }] : []),
-            ...(!best && wrapped.length > 1 ? [{ giftId: pick(wrapped, random).id, line: pick(botLines.whichWrapped, random) }] : []),
+            ...(!best && openable.length > 1 ? [{ giftId: pick(openable, random).id, line: pick(botLines.whichWrapped, random) }] : []),
             { giftId: choice.id, line: pick(botLines.takeWrapped(wrappedName(choice)), random) },
         ],
     };

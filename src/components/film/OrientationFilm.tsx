@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Hand, Lock, MousePointer2, Pause, Play, RotateCcw } from 'lucide-react';
+import { Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
+import { Burglar } from '../Burglar';
 import { layoutTable } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
@@ -13,7 +14,8 @@ import { createFilmSound, type FilmSound } from './narration';
 import { FilmLobby } from './FilmLobby';
 import { UnwrapReveal } from '../UnwrapReveal';
 import { StealReveal } from '../StealReveal';
-import { STEAL_SPEED, UNWRAP_SPEED, revealAt } from './filmReveals';
+import { revealAt } from './filmReveals';
+import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
 
@@ -27,6 +29,18 @@ type Overlay = { seats: Array<{ id: string; x: number; y: number }>; items: Arra
 const MINE = PROPS.find(p => p.from === VIEWER)!.id;
 /** The reveals clear themselves on the film's clock, not their own. */
 const noop = () => undefined;
+/** The feed's little icon for each kind of event. */
+const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode> = {
+    join: p => <UserPlus {...p} aria-hidden />,
+    gift: p => <Gift {...p} aria-hidden />,
+    ready: p => <Check {...p} aria-hidden />,
+    start: p => <Play {...p} aria-hidden />,
+    turn: p => <ChevronDown {...p} aria-hidden />,
+    shake: p => <Vibrate {...p} aria-hidden />,
+    open: p => <PackageOpen {...p} aria-hidden />,
+    steal: p => <Burglar {...p} />,
+    lock: p => <Lock {...p} aria-hidden />,
+};
 const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
@@ -396,7 +410,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             <UnwrapReveal
                                 contained
                                 sound={false}
-                                speed={UNWRAP_SPEED}
+                                speed={reveal.reveal.speed}
                                 startAtMs={reveal.into}
                                 gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
                                 look={giftLookAt(table.gifts.findIndex(g => g.id === reveal.reveal.gift))}
@@ -408,7 +422,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             <StealReveal
                                 contained
                                 sound={false}
-                                speed={STEAL_SPEED}
+                                speed={reveal.reveal.speed}
                                 startAtMs={reveal.into}
                                 gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
                                 thief={person(reveal.reveal.who)}
@@ -445,6 +459,32 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                         <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You brought this</span>
                         <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
                     </span>
+                )}
+
+                {/* The activity feed, like a game's HUD: a line for each thing that happens, top right, straight on
+                    the picture (no box). Each fades after a few seconds. Not over the lobby, which has its own. */}
+                {!card && !lobby && (
+                    <ol data-testid="film-blotter" aria-hidden className="absolute z-30 right-2 top-2 sm:right-3 sm:top-3 flex flex-col items-end gap-0.5 sm:gap-1 max-w-[60%] pointer-events-none">
+                        <AnimatePresence initial={false}>
+                            {feedAt(ms).map(e => (
+                                <motion.li
+                                    key={`${e.t}:${e.kind}`}
+                                    data-testid="film-blotter-item"
+                                    data-kind={e.kind}
+                                    layout
+                                    initial={{ opacity: 0, x: 24 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, transition: { duration: 0.4 } }}
+                                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                    className="flex items-center gap-1.5 text-right text-[10px] sm:text-xs font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]"
+                                >
+                                    <span className="truncate">{e.text}</span>
+                                    {FEED_ICON[e.kind]({ className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' })}
+                                    {e.who && <span aria-hidden className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ring-1 ring-black/40" style={{ background: playerColor(ORDER.indexOf(e.who)) }} />}
+                                </motion.li>
+                            ))}
+                        </AnimatePresence>
+                    </ol>
                 )}
 
                 {/* The chapter, like a training film's lower-third. */}

@@ -1,5 +1,5 @@
 import { REACHES, along, cursorPhase, minJerk } from '../src/components/film/filmCursor';
-import { REVEALS, UNWRAP_FILM_MS, revealAt } from '../src/components/film/filmReveals';
+import { REVEALS, revealAt } from '../src/components/film/filmReveals';
 import { describe, expect, it } from 'vitest';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
@@ -181,7 +181,7 @@ describe('the sped-up reveals', () => {
     it('cheer only once the gift is out of its box (the cheering is behind the reveal otherwise)', () => {
         for (const r of REVEALS.filter(x => x.kind === 'open')) {
             const cheer = BEATS.find(b => b.t >= r.beat && b.emote?.who === r.who && b.emote.kind === 'cheer');
-            if (cheer) expect(cheer.t).toBeGreaterThanOrEqual(r.beat + UNWRAP_FILM_MS);
+            if (cheer) expect(cheer.t).toBeGreaterThanOrEqual(r.end);
         }
     });
 
@@ -189,5 +189,21 @@ describe('the sped-up reveals', () => {
         const r = REVEALS.find(x => x.kind === 'open')!;
         expect(revealAt(r.start + 500)).toEqual({ reveal: r, into: 500 });
         expect(revealAt(r.end)).toBeNull();
+    });
+});
+
+describe('the activity feed', () => {
+    it('has a line for every join, open, steal and shake, one lock, and shows at most a few at once', async () => {
+        const { FEED, FEED_MAX, feedAt } = await import('../src/components/film/filmFeed');
+        const count = (k: string) => FEED.filter(e => e.kind === k).length;
+        const moves = BEATS.filter(b => b.move).map(b => b.move!.kind);
+        expect(count('open')).toBe(moves.filter(k => k === 'open').length);
+        expect(count('steal')).toBe(moves.filter(k => k === 'steal').length);
+        expect(count('join')).toBe(moves.filter(k => k === 'join').length);
+        expect(count('shake')).toBe(BEATS.filter(b => b.shake).length);
+        expect(count('lock')).toBe(1);
+        expect(FEED.find(e => e.kind === 'lock')!.text).toBe('The Yodeling Pickle is locked');
+        expect(FEED.some(e => e.text === 'Gifter B stole a Yodeling Pickle from Gifter A')).toBe(true);
+        for (let ms = 0; ms < FILM_MS; ms += 500) expect(feedAt(ms).length).toBeLessThanOrEqual(FEED_MAX);
     });
 });

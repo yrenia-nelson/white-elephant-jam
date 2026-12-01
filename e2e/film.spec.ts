@@ -190,6 +190,8 @@ test('the shaking section: a player shakes a wrapped gift, it hops, and they are
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/5-shake.png` });
     // You hear it too (the game's shake sound), unless the sound is off.
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toContain('shakeInside');
+    // The feed in the corner says so too.
+    await expect(film.getByTestId('film-blotter')).toContainText('Gifter A shook a gift');
     await expect(feel).toContainText('Something slides, then thuds.', { timeout: 25_000 });
 });
 
@@ -255,6 +257,7 @@ test("opens and steals play the game's own unwrapping and steal moments, sped up
     await inside('steal-reveal');
     await expect(steal).toContainText('Gifter B stole');
     await expect(steal).toContainText('Gifter A has been robbed.');
+    await expect(film.getByTestId('film-blotter')).toContainText('Gifter B stole a Yodeling Pickle from Gifter A');
     await expect(steal).toHaveAttribute('data-stage', 'count', { timeout: 3_000 });
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/9-steal.png` });
     await expect(steal).toHaveCount(0, { timeout: 5_000 });

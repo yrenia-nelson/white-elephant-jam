@@ -225,12 +225,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                     {!reduced && (
                         <motion.div
                             aria-hidden
-                            className="absolute top-8 text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]"
+                            className="absolute top-8"
                             variants={v(BURGLAR)}
                             initial="rest"
                             animate={landed ? 'land' : past('snatch') ? 'snatch' : past('creep') ? 'creep' : 'rest'}
                         >
-                            <Burglar withSack className="w-16 h-16" />
+                            {/* On a gold badge with a dark edge: a bare silhouette gets lost against the blurred table. */}
+                            <span data-testid="steal-reveal-burglar" className="flex items-center justify-center w-[4.5rem] h-[4.5rem] rounded-full bg-festive-gold text-[#1f1813] ring-4 ring-[#1f1813] shadow-[0_6px_16px_rgba(0,0,0,0.55)]">
+                                <Burglar withSack className="w-14 h-14" />
+                            </span>
                         </motion.div>
                     )}
                 </div>

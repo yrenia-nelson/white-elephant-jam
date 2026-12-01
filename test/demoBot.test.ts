@@ -25,6 +25,22 @@ describe('demo bots', () => {
     const wrapped = [gift('w1', null, false), gift('w2', null, false), gift('w3', null, false)];
     const gifts = [...opened, ...wrapped];
 
+    it("never open the gift they brought, unless it's the only move left", () => {
+        const mine = { ...gift('mine', null, false), submittedById: 'bot' };
+        const pile = [mine, gift('w1', null, false), gift('w2', null, false)];
+        for (let seed = 1; seed <= 200; seed++) {
+            const d = planBotTurn({ botId: 'bot', gifts: [...opened, ...pile], stealable: opened, wrapped: pile, final: false, nameOf, random: seeded(seed) });
+            if (d.kind === 'unwrap') expect(d.giftId).not.toBe('mine');
+        }
+        // Only their own left wrapped: they steal if they can...
+        for (let seed = 1; seed <= 50; seed++) {
+            expect(planBotTurn({ botId: 'bot', gifts: [...opened, mine], stealable: opened, wrapped: [mine], final: false, nameOf, random: seeded(seed) }).kind).toBe('steal');
+        }
+        // ...and open it only with nothing to steal.
+        const d = planBotTurn({ botId: 'bot', gifts: [mine], stealable: [], wrapped: [mine], final: false, nameOf, random: seeded(1) });
+        expect(d).toMatchObject({ kind: 'unwrap', giftId: 'mine' });
+    });
+
     it('steal often mid-game, always the gift they like best, and think it over first', () => {
         let steals = 0;
         const favourite = [...opened].sort((a, b) => appeal('bot', b) - appeal('bot', a))[0];
