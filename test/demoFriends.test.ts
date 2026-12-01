@@ -1,4 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../worker/gameState';
 
@@ -17,7 +18,7 @@ describe('practice game with a friend', () => {
         ws.accept();
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name, ...(intent ? { intent } : {}) }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, ...(intent ? { intent } : {}) }));
         await until(() => msgs.some(m => m.type === 'JOINED'));
         return { ws, msgs, id: msgs.find(m => m.type === 'JOINED').playerId as string };
     };

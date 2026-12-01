@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameLogic } from '../worker/gameLogic';
 
@@ -159,7 +160,7 @@ describe('host who only hosts (server)', () => {
     };
     const join = async (stub: DurableObjectStub, name: string, extra: Record<string, unknown> = {}) => {
         const c = await open(stub);
-        c.ws.send(JSON.stringify({ type: 'JOIN', name, ...extra }));
+        c.ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, ...extra }));
         await until(() => c.msgs.some(m => m.type === 'JOINED'));
         return { ...c, id: c.msgs.find(m => m.type === 'JOINED').playerId as string };
     };

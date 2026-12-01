@@ -8,8 +8,8 @@
  */
 declare const __BUILD_ID__: string | undefined;
 export const BUILD_ID: string = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev";
-export const PROTOCOL = 1;
-export const MIN_CLIENT_PROTOCOL = 1;
+export const PROTOCOL = 2;
+export const MIN_CLIENT_PROTOCOL = 2;
 
 /** What `/version` answers. */
 export type VersionInfo = { build: string; protocol: number; minProtocol: number };

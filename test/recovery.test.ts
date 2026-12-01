@@ -1,4 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameLogic } from '../worker/gameLogic';
 import { GameState, detailsChangeLine } from '../worker/gameState';
@@ -168,7 +169,7 @@ describe('drop-out recovery (server)', () => {
         const closes: number[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.addEventListener('close', (e: any) => { closes.push(e.code); });
-        ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name, playerToken }));
         await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'), 1500);
         if (msgs.some(m => m.type === 'JOINED')) await until(() => latest(msgs));
         const joined = msgs.find(m => m.type === 'JOINED');

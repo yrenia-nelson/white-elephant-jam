@@ -1,4 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
+import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../worker/gameState';
 import { GIFT_ICONS } from '../shared/giftIcons';
@@ -12,7 +13,7 @@ describe('demo gifts', () => {
         ws.accept();
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
-        ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
         for (let i = 0; i < 300 && !msgs.some(m => m.type === 'JOINED'); i++) await new Promise(r => setTimeout(r, 10));
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
         for (let i = 0; i < 300 && !msgs.some(m => m.state?.status === 'PLAYING'); i++) await new Promise(r => setTimeout(r, 10));
