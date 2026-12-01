@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { tryUnwrapFromTable } from './tableActions';
+import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 // A host who runs the game without playing: no gift, no seat at the table, no turn, but every host tool.
 
@@ -28,6 +28,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
         test.setTimeout(90_000);
         const hostCtx = await browser.newContext({ colorScheme });
         const host = await hostCtx.newPage();
+        // The host is the first viewer with a name in the game but no seat at the table: nothing may throw.
+        const pageErrors: string[] = [];
+        host.on('pageerror', e => pageErrors.push(e.message));
         await host.goto('/');
         await host.fill(PLAYER_NAME_INPUT, 'Hana');
         const hostPlays = host.getByTestId('host-plays');
@@ -75,6 +78,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
         // Ann and Bob play it out; the host only watches it happen.
         const players = [ann, bob];
+        let stole = false; // one steal along the way, so the host's table shows a gift changing hands
         const deadline = Date.now() + 60_000;
         while (Date.now() < deadline && !(await host.getByText('The Exchange is Complete!').isVisible())) {
             await expect(host.getByText('Your Turn!')).toHaveCount(0);
@@ -84,14 +88,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
                 if (!up) continue;
                 const keep = page.getByRole('button', { name: /Keep My Gift/i });
                 if (await keep.isVisible()) await keep.click();
+                else if (!stole && await page.getByTestId('table-opened-gift').count() > 0 && await tryStealFromTable(page)) stole = true;
                 else await tryUnwrapFromTable(page);
             }
             await host.waitForTimeout(200);
         }
         await expect(host.getByText('The Exchange is Complete!')).toBeVisible();
         await expect(host.getByTestId('end-hosted')).toBeVisible();
-        await expect(host.getByText(/^2 players/)).toBeVisible();
+        await expect(host.getByText(/^2 players · .* · 1 steal$/)).toBeVisible();
         if (colorScheme === 'dark') await host.screenshot({ path: 'test-results/dark/host-only-end.png', fullPage: true });
+        expect(pageErrors).toEqual([]);
         await hostCtx.close();
         await ann.context().close();
         await bob.context().close();

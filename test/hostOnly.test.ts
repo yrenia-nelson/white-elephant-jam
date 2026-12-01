@@ -195,6 +195,34 @@ describe('host who only hosts (server)', () => {
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1).message).toMatch(/started/);
     });
 
+    it('mid-game, the host picks for a stuck player and votes on an away player\'s move', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('host-only-midgame'));
+        const host = await join(stub, 'Hana', { intent: 'create', hostPlays: false });
+        const ann = await join(stub, 'Ann');
+        const bob = await join(stub, 'Bob');
+        const cat = await join(stub, 'Cat');
+        for (const [c, gift] of [[ann, 'Mug'], [bob, 'Candle'], [cat, 'Socks']] as const) {
+            c.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: gift }));
+        }
+        await until(() => latest(host.msgs)?.gifts.length === 3);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [ann.id, bob.id, cat.id] }));
+        await until(() => latest(host.msgs)?.status === 'PLAYING');
+
+        // Ann is stuck: the host picks for her, and a gift is opened for her.
+        host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: ann.id }));
+        await until(() => latest(host.msgs)?.activePlayerId === bob.id);
+        expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === ann.id)).toBe(true);
+
+        // Bob is away: the people still here vote on his move, and the host is one of them.
+        host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));
+        await until(() => latest(host.msgs)?.vote);
+        const vote = latest(host.msgs).vote;
+        expect(vote.forPlayerId).toBe(bob.id);
+        expect(vote.canVote).toBe(true);
+        expect(vote.voterCount).toBe(3); // Hana, Ann and Cat
+        expect(latest(host.msgs).players.find((p: any) => p.id === host.id).autoPlay).toBeUndefined();
+    });
+
     it('a host can step out of play in the lobby (their gift goes) and back in', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('host-only-toggle'));
         const host = await join(stub, 'Hana', { intent: 'create' });
