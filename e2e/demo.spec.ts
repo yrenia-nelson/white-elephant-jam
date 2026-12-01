@@ -27,8 +27,8 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     // The guest's lobby: no host tools; bots arriving with their gifts.
     await expect(page.getByTestId('start-game')).toBeDisabled(); // guests see it, but only the host starts
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
-    // Seats for the bots who are not here yet.
-    await expect(page.getByTestId('waiting-seat')).toHaveCount(2);
+    // No empty seats: nobody can tell how many people will come, so bots still to come just walk in.
+    await expect(page.getByTestId('waiting-seat')).toHaveCount(0);
     await page.screenshot({ path: 'test-results/guest-lobby.png' });
 
     // Your gift goes on the pile; the bot host starts the game.
@@ -41,7 +41,6 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     await expect(page.getByTestId('demo-countdown')).toContainText(/The game starts in \d+ seconds?\./);
     await expect(page.locator(GIFT_INPUT)).toBeDisabled();
     await expect(page.getByTestId('lobby-bot-talk').first()).toBeVisible({ timeout: 5000 });
-    await expect(page.getByTestId('waiting-seat')).toHaveCount(0, { timeout: 9000 });
     await expect(page.getByText(/joined the game/).first()).toBeVisible();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/started the game/).first()).toBeVisible();

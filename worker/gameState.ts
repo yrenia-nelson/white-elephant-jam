@@ -1758,7 +1758,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "SET_DETAILS":
                     if (playerId) {
-                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the gift details.");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
                         const next = { budget: sanitizeBudget(action.budget), notes: sanitizeNotes(action.notes) };
                         if (next.budget === this.details.budget && next.notes === this.details.notes) return;
                         const before = this.details;
@@ -1772,9 +1772,9 @@ export class GameState extends DurableObject<Env> {
                 case "EDIT_DETAILS":
                     if (playerId) {
                         // Live editing: each field syncs as a host types, and others see who's typing where.
-                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the gift details.");
+                        if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the game details.");
                         const field: DetailsField | null = action.field === "budget" || action.field === "notes" ? action.field : null;
-                        if (!field) throw new Error("Gift details: unknown field");
+                        if (!field) throw new Error("Game details: unknown field");
                         const clean = field === "budget" ? sanitizeBudget : sanitizeNotes;
                         const current = this.detailsEditors[field];
                         if (typeof action.value === "string") {

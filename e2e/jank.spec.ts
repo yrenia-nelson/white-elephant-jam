@@ -315,12 +315,13 @@ test('Landing sanitizes stale invalid name from localStorage', async ({ page }) 
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeDisabled();
 });
 
-test('Landing offers two ways to try it, and says what each one does', async ({ page }) => {
+test('Landing has a Demos section, and says what each one does', async ({ page }) => {
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Demos' })).toBeVisible();
     await expect(page.getByTestId('demo-play')).toContainText('Play a round');
-    await expect(page.getByTestId('demo-play')).toContainText('Play now with bots.');
+    await expect(page.getByTestId('demo-play')).toContainText('Try an in-game round with preset gifts.');
     await expect(page.getByTestId('demo-as-guest')).toContainText('Join as a guest');
-    await expect(page.getByTestId('demo-as-guest')).toContainText('A bot is the host. It invites you.');
+    await expect(page.getByTestId('demo-as-guest')).toContainText('Check out the pre-game lobby experience.');
 });
 
 test('An invite offers only a practice round, in a new tab, so the invite stays open', async ({ page, context }) => {
@@ -810,4 +811,30 @@ test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, gam
     await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
     await page.getByTestId('drawer-open').click();
     await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
+});
+
+test('How it works in the lobby folds away and opens again, and remembers which', async ({ page }) => {
+    // Someone who closed it back when the X hid it for good gets it back, folded.
+    await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('white_elephant_lobby_rules_hidden', '1'); sessionStorage.setItem('seeded', '1'); } });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Folder');
+    await page.click('button:has-text("Create New Game")');
+    const rules = page.getByTestId('lobby-rules');
+    const toggle = page.getByTestId('lobby-rules-toggle');
+    await expect(toggle).toHaveText('How it works');
+    await expect(rules).not.toHaveAttribute('open');
+    await expect(page.getByText('Open a wrapped gift, or steal one')).toBeHidden();
+
+    await toggle.click();
+    await expect(rules).toHaveAttribute('open');
+    await expect(page.getByText('Open a wrapped gift, or steal one')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('lobby-rules')).toHaveAttribute('open');
+
+    // Fold it with the keyboard; it stays folded after a reload.
+    await page.getByTestId('lobby-rules-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('lobby-rules')).not.toHaveAttribute('open');
+    await page.reload();
+    await expect(page.getByTestId('lobby-rules')).not.toHaveAttribute('open');
 });

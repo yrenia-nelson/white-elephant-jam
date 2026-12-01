@@ -38,7 +38,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
         if (!saved.budget && !saved.notes) return null;
         return (
             <div className="section-flat space-y-2" data-testid="gift-details">
-                <h3 className="font-bold text-lg flex items-center gap-2">Gift details</h3>
+                <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
                 {saved.budget && <p className="text-sm text-gray-700"><span className="font-bold">Budget:</span> {saved.budget}</p>}
                 {saved.notes && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-bold">Handing gifts over:</span> {saved.notes}</p>}
             </div>
@@ -90,10 +90,10 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     return (
         <div className="section-flat space-y-3" data-testid="gift-details">
             <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-lg flex items-center gap-2">Gift details</h3>
+                <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
                 <span data-testid="details-status" className="text-[11px] font-semibold text-gray-500">{pending ? "Saving…" : "Saved"}</span>
             </div>
-            <p className="text-xs text-gray-500">Changes save as you type. Everyone sees these in the lobby, under "How it works" and on the results screen.</p>
+            <p className="text-xs text-gray-500">Everyone sees these in the lobby, under "How it works" and on the results screen.</p>
             <label className="block text-xs font-bold text-gray-600">
                 {FIELD_LABELS.budget}{editingNote("budget")}
                 <input
