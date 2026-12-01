@@ -35,13 +35,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
         host.on('pageerror', e => pageErrors.push(e.message));
         await host.goto('/');
         await host.fill(PLAYER_NAME_INPUT, 'Hana');
-        const hostPlays = host.getByTestId('host-plays');
-        await expect(hostPlays).toBeChecked();
-        await hostPlays.uncheck();
-        await expect(host.getByText('You just host: no gift, no turn.')).toBeVisible();
-        if (colorScheme === 'dark') await host.screenshot({ path: 'test-results/dark/host-only-landing.png', fullPage: true });
+        // No choice on the front page any more: the host plays unless they switch to just hosting in the lobby.
+        await expect(host.getByTestId('host-plays')).toHaveCount(0);
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        await host.getByTestId('host-just-host').click();
         const gameId = (host.url().match(/game=([^&]+)/) || [])[1]!;
 
         // No gift form for the host: a note that they're just hosting, with a way back in.
