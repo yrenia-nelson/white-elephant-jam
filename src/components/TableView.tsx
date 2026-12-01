@@ -13,6 +13,7 @@ import { SIZE_K, layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
+import { useBotCursor } from './table3d/useBotCursor';
 import * as sfx from '../audio/sfx';
 
 export type StealCheck = { can: boolean; why: string };
@@ -34,6 +35,7 @@ type Props = {
 };
 
 const FLOOR = -0.9;
+const TABLE_TOP = 0;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 type Overlay = {
@@ -310,6 +312,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         lookCloser.current = false;
     }, [ready, selectedId]);
 
+    // A tap: a ring where it landed.
+    const ripple = useCallback((playerId: string, p: [number, number, number]) => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        const at = scene.project(...p);
+        const key = Date.now() + Math.random();
+        setRipples(r => [...r.slice(-6), { key, playerId, x: at.x, y: at.y }]);
+        window.setTimeout(() => setRipples(r => r.filter(x => x.key !== key)), 900);
+    }, []);
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
         if (!scene || msg.playerId === playerId) return;
@@ -320,23 +331,28 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
         } else if (msg.p) {
             cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: Date.now() });
-            if (msg.kind === 'tap') {
-                const at = scene.project(...msg.p);
-                const key = Date.now() + Math.random();
-                setRipples(r => [...r.slice(-6), { key, playerId: msg.playerId, x: at.x, y: at.y }]);
-                window.setTimeout(() => setRipples(r => r.filter(x => x.key !== key)), 900);
-            }
+            if (msg.kind === 'tap') ripple(msg.playerId, msg.p);
         }
         projectCursors();
-    }), [onPresence, playerId, projectCursors]);
-    // A demo bot eyeing a gift: its pointer goes there (like a person's would), next to its thought.
-    useEffect(() => {
-        if (!botThought?.giftId) return;
-        const p = sceneRef.current?.worldOf(botThought.giftId);
-        if (!p) return;
-        cursorWorld.current.set(botThought.playerId, { p, pointer: 'mouse', holding: false, at: Date.now() });
-        projectCursors();
-    }, [botThought, projectCursors]);
+    }), [onPresence, playerId, projectCursors, ripple]);
+    // A demo bot's pointer moves like a person's: it reaches for the gifts it thinks about, shakes
+    // some, and taps to make its move (planned on this screen; see table3d/botCursor.ts).
+    const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
+    const inPlay = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
+    useBotCursor({
+        sceneRef, ready, botThought,
+        activeBotId: inPlay && activePlayer?.isBot && activePlayer.id !== playerId ? activePlayer.id : null,
+        homeOf: id => {
+            const spot = latest.current.layout.spots.get(id);
+            return spot ? [spot.x, TABLE_TOP + 0.05, spot.z] : null;
+        },
+        show: (id, at) => {
+            if (at) cursorWorld.current.set(id, { p: at.p, pointer: 'mouse', holding: at.holding, at: Date.now() });
+            else cursorWorld.current.delete(id);
+            projectCursors();
+        },
+        tap: ripple,
+    });
     // Idle cursors fade away.
     useEffect(() => {
         const t = window.setInterval(() => { if (cursorWorld.current.size) projectCursors(); }, 1000);
@@ -609,6 +625,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <div
                             key={c.playerId}
                             data-testid="remote-cursor"
+                            data-player-id={c.playerId}
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             className="absolute z-40 pointer-events-none transition-[left,top] duration-100 ease-linear"
@@ -631,6 +648,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <motion.span
                             key={r.key}
                             aria-hidden
+                            data-testid="tap-ripple"
+                            data-player-id={r.playerId}
                             initial={{ scale: 0.2, opacity: 0.9 }}
                             animate={{ scale: 1.6, opacity: 0 }}
                             transition={{ duration: 0.8, ease: "easeOut" }}

@@ -239,8 +239,13 @@ export type ServerMessage =
     | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
-    /** A demo bot thinking out loud on its turn: looking at a gift (or the pile) and muttering. */
-    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string }
+    /**
+     * A demo bot thinking out loud on its turn: looking at a gift (or the pile) and muttering. On its
+     * turn it also says roughly when its next beat comes (`nextMs`), whether it gives the gift a shake
+     * first, and, on its last thought, the move that follows (`act`): everyone's screen walks its
+     * pointer there in time, the way a person's would.
+     */
+    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string; nextMs?: number; shake?: true; act?: BotAct }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** Answers PREVIEW_LINK: the product's name and photo from the shop's page (null when it wouldn't say). */
@@ -256,6 +261,8 @@ export const UNWRAP_REVEAL_MS = 7_800;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 
+/** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
+export type BotAct = "unwrap" | "steal" | "keep";
 export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses";
 /**
  * A wrapped gift's place on the table: position and rotation (a quaternion). Whoever moves gifts runs

@@ -17,6 +17,7 @@ describe('demo bots at the table', () => {
         let botFromBot = 0;
         let thoughts = 0;
         let botMoves = 0;
+        let shakes = 0;
         for (let round = 0; round < 3; round++) {
             const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName(`demo-play-${round}`));
             const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
@@ -52,6 +53,7 @@ describe('demo bots at the table', () => {
             // Every bot move came after that bot shared a thought on that turn.
             const bots = new Set(latest(msgs).players.filter((p: any) => p.isBot).map((p: any) => p.id));
             const thought = new Set<string>();
+            const lastAct = new Map<string, string | undefined>();
             const seen = new Set<string>();
             for (const m of msgs) {
                 if (m.type === 'BOT_THINKING') {
@@ -59,6 +61,16 @@ describe('demo bots at the table', () => {
                     expect(m.line.length).toBeGreaterThan(2);
                     thought.add(m.playerId);
                     thoughts++;
+                    // Each thought says about when the next beat is (screens time the bot's pointer by it);
+                    // only a look at a wrapped gift may be a shake, and only the last thought says the move.
+                    expect(m.nextMs).toBeGreaterThanOrEqual(1300);
+                    expect(m.nextMs).toBeLessThanOrEqual(m.shake ? 3100 : 2100);
+                    if (m.shake) {
+                        expect(m.act).toBeUndefined();
+                        expect(m.nextMs).toBeGreaterThanOrEqual(2300);
+                        shakes++;
+                    }
+                    lastAct.set(m.playerId, m.act);
                 }
                 if (m.type !== 'STATE_UPDATE') continue;
                 for (const e of m.state.events) {
@@ -67,6 +79,7 @@ describe('demo bots at the table', () => {
                     if (!MOVES.has(e.type) || !bots.has(e.actorId)) continue;
                     botMoves++;
                     expect(thought.has(e.actorId)).toBe(true);
+                    expect(lastAct.get(e.actorId)).toBe(({ UNWRAPPED: 'unwrap', STOLEN: 'steal', SWAPPED: 'steal', PASSED_FINAL: 'keep' } as Record<string, string>)[e.type]);
                     thought.delete(e.actorId);
                     if (e.type === 'STOLEN' && [...bots].some(b => e.message.endsWith(`from ${m.state.players.find((p: any) => p.id === b)?.name}.`))) botFromBot++;
                 }
@@ -75,6 +88,7 @@ describe('demo bots at the table', () => {
         expect(botMoves).toBeGreaterThan(10);
         expect(thoughts).toBeGreaterThanOrEqual(botMoves);
         expect(botFromBot).toBeGreaterThan(0);
+        expect(shakes).toBeGreaterThan(0);
     }, 60_000);
 
     it('wait for an unwrap to finish showing before the next bot moves', async () => {

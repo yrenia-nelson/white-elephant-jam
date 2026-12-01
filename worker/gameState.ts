@@ -96,6 +96,10 @@ type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGi
 const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
 /** Between a bot's thoughts, and from its last thought to its move. */
 const DEMO_THOUGHT_MS: [number, number] = [1300, 2100];
+/** How often a bot looking at a wrapped gift (not the one it opens) picks it up and shakes it. */
+const BOT_SHAKE_CHANCE = 0.6;
+/** A shake's extra time, on top of the thought's (screens fit the reach and the shake in it). */
+const BOT_SHAKE_MS = 1000;
 const MIN_ALARM_DELAY_MS = 1000;
 // Per-socket action rate limit (token bucket) and max message size.
 const RATE_LIMIT_BURST = 20;
@@ -1268,7 +1272,18 @@ export class GameState extends DurableObject<Env> {
                 plan.next++;
                 const [lo, hi] = DEMO_THOUGHT_MS;
                 plan.at = this.now() + lo + Math.random() * (hi - lo);
-                const msg = JSON.stringify({ type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line } satisfies ServerMessage);
+                const last = plan.next === plan.decision.ponder.length;
+                // A wrapped gift it's only looking at (not its pick) sometimes gets picked up and shaken,
+                // which takes a moment longer.
+                const wrappedGift = this.game.gifts.some(g => g.id === thought.giftId && !g.isUnwrapped && !g.ownerId);
+                const shake = wrappedGift && !last && Math.random() < BOT_SHAKE_CHANCE;
+                if (shake) plan.at += BOT_SHAKE_MS;
+                const msg = JSON.stringify({
+                    type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line,
+                    nextMs: Math.round(plan.at - this.now()),
+                    ...(shake ? { shake: true as const } : {}),
+                    ...(last ? { act: plan.decision.kind } : {}),
+                } satisfies ServerMessage);
                 this.sendToWatchers(msg);
                 for (const session of this.sessions.values()) {
                     try { session.ws.send(msg); } catch { /* closing: it'll catch up */ }

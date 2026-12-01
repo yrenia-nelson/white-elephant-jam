@@ -64,6 +64,10 @@ export interface TableScene {
     setRestPoses(poses: GiftPose[]): void;
     /** Where a gift is on the table (wrapped or opened), in table coordinates. */
     worldOf(giftId: string): [number, number, number] | null;
+    /** Where a wrapped gift is and how it's turned right now (null: it isn't on the pile). */
+    poseOf(giftId: string): GiftPose | null;
+    /** Whether a wrapped gift is clear to lift and shake: nothing on it or pressed against it, nobody holding it. */
+    clearToLift(giftId: string): boolean;
     /**
      * A player acts something out (see emotes.ts): a hop when their turn starts, a topple when robbed.
      * `toward`: whom they turn to look at (the thief, say), for the emotes that look at someone.
@@ -1592,6 +1596,22 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 }
             }
             dirty = true;
+        },
+        clearToLift(giftId) {
+            const w = wrapped.get(giftId);
+            if (!w || grab?.giftId === giftId || remoteOwned.has(giftId) || mine.has(giftId)) return false;
+            const reach = (o: Wrapped) => Math.max(...BODY[o.shape].half.slice(0, 3).filter((_, i) => i !== 1)) * o.k;
+            for (const [id, o] of wrapped) {
+                if (id === giftId) continue;
+                const dx = o.body.position.x - w.body.position.x, dz = o.body.position.z - w.body.position.z;
+                // Footprints touching (with a little room for the shake's swing): it would knock it.
+                if (Math.hypot(dx, dz) < reach(w) + reach(o) + 0.2) return false;
+            }
+            return true;
+        },
+        poseOf(giftId) {
+            const b = wrapped.get(giftId)?.body;
+            return b ? poseOf(giftId, b, false) : null;
         },
         worldOf(giftId) {
             const w = wrapped.get(giftId);
