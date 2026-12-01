@@ -15,12 +15,12 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     page.on('pageerror', e => errors.push(String(e)));
     await page.goto('/how-to-play');
     const film = page.getByTestId('orientation-film');
-    await expect(film).toContainText('Gift Exchange Participant Orientation');
+    await expect(film).toContainText('White Elephant Jam Participant Orientation');
     await expect(film).toHaveAttribute('data-playing', 'false');
 
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
-    await expect(film).toContainText('This will only take a minute.');
+    await expect(film).toContainText('This orientation will only take a minute.');
     await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 15_000 });
     await expect(film).toContainText('Welcome, participant.');
 
@@ -38,7 +38,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
     await expect(film).toHaveAttribute('data-chapter', '0');
-    await expect(film).toContainText('Gift Exchange Participant Orientation');
+    await expect(film).toContainText('White Elephant Jam Participant Orientation');
     expect(errors).toEqual([]);
 });
 
@@ -81,7 +81,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
     const film = page.getByTestId('orientation-film');
     await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('film-play').click();
-    await expect(film).toContainText('This will only take a minute.', { timeout: 5000 });
+    await expect(film).toContainText('This orientation will only take a minute.', { timeout: 5000 });
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([]);
     expect(clips).toEqual([]);

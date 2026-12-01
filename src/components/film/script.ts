@@ -3,7 +3,7 @@ import { STEALS_PER_GIFT } from '../../../shared/protocol';
 import type { EmoteKind } from '../table3d/emotes';
 
 /**
- * "Gift Exchange Participant Orientation": a short, deadpan instructional film that teaches the rules
+ * "White Elephant Jam Participant Orientation": a short, deadpan instructional film that teaches the rules
  * with the real table and the real players acting them out. The joke is the tone: it is hosted by
  * the facility's orientation unit, a calm, polite and gently passive-aggressive machine. The rules
  * themselves are exactly the game's.
@@ -55,10 +55,10 @@ export const CHAPTERS: Chapter[] = [
         title: 'Welcome',
         card: {
             kicker: 'A short film',
-            title: 'Gift Exchange Participant Orientation',
+            title: 'White Elephant Jam Participant Orientation',
             body: 'Please watch the whole film. Thank you for your cooperation.',
         },
-        captions: [{ at: 500, text: 'Hello, and welcome to Gift Exchange Participant Orientation. This will only take a minute. Probably.' }],
+        captions: [{ at: 500, text: 'Hello, and welcome to White Elephant Jam. This orientation will only take a minute. Probably.' }],
         beats: [],
         ms: 8500,
     },
