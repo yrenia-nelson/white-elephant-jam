@@ -18,6 +18,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { EndAwards } from './EndAwards';
+import { TopicBanner, TopicEditor } from './TopicBanner';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -194,6 +195,7 @@ export const GameBoard = () => {
                     className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
                     <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><ThemeToggle /><SoundToggle /></div>
+                    <TopicBanner gameState={gameState} className="mb-6 text-left sm:mr-36" />
                     <motion.div
                         className="inline-flex mb-6"
                         initial={{ scale: 0, rotate: -30 }}
@@ -374,6 +376,7 @@ export const GameBoard = () => {
                                         data-testid="host-tools-panel"
                                         className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-paper shadow-xl p-3 flex flex-wrap items-center gap-2"
                                     >
+                                        <TopicEditor gameState={gameState} playerId={playerId} disabled={actionsDisabled} sendAction={sendAction} />
                                         <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
@@ -445,6 +448,7 @@ export const GameBoard = () => {
                     </div>
                 </div>
 
+                <TopicBanner gameState={gameState} className="max-w-7xl mx-auto mt-2" />
                 <StuckTurnBanner
                     gameState={gameState}
                     playerId={playerId}

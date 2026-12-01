@@ -159,7 +159,8 @@ export const TURN_TIMER_OPTIONS_MS = [0, 60_000, 120_000, 180_000, 300_000] as c
 /** What "+1 min" adds. */
 export const TURN_TIMER_EXTEND_MS = 60_000;
 
-export type DetailsField = "budget" | "notes";
+export type DetailsField = "budget" | "notes" | "topic";
+export const DETAILS_FIELDS: readonly DetailsField[] = ["budget", "notes", "topic"];
 
 export type DetailsEditor = {
     playerId: string;
@@ -175,6 +176,8 @@ export type GameDetails = {
     budget: string;
     /** How the real gifts get handed over, e.g. "Bring it wrapped to the office party on Dec 18". */
     notes: string;
+    /** One line everyone sees in a banner, e.g. where the call is ("Discord: https://discord.gg/abc"). */
+    topic: string;
 };
 
 /**

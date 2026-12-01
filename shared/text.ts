@@ -5,6 +5,7 @@ export const MAX_PLAYER_NAME_LEN = 24;
 export const MAX_GIFT_DESC_LEN = 120;
 export const MAX_BUDGET_LEN = 40;
 export const MAX_NOTES_LEN = 280;
+export const MAX_TOPIC_LEN = 140;
 
 // Control characters plus invisible formatting characters (zero-width space, bidi overrides,
 // byte-order mark) that could make two different names look identical or reorder text.
@@ -34,6 +35,12 @@ export function sanitizeBudget(raw: unknown): string {
 /** The host's notes on handing gifts over, e.g. "Bring it wrapped to the party on the 18th". */
 export function sanitizeNotes(raw: unknown): string {
     return cleanText(raw, MAX_NOTES_LEN);
+}
+
+/** The game's one-line topic, e.g. "Call's on Discord: https://discord.gg/abc". Links are only made when shown (shared/topic.ts). */
+export function sanitizeTopic(raw: unknown): string {
+    // Line breaks become spaces (not nothing), so a pasted "Call:\nhttps://…" keeps the link apart.
+    return cleanText(typeof raw === "string" ? raw.replace(/[\r\n\t\u2028\u2029]+/g, " ") : raw, MAX_TOPIC_LEN);
 }
 
 export const MAX_DELIVERY_LEN = 300;
