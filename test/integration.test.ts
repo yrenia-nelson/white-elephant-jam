@@ -61,7 +61,8 @@ describe('GameState Integration', () => {
 
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
 
-        const maxRetries = 80;
+        // A bot thinks out loud (2-3 thoughts of 2.2-3.2 s) before its first move.
+        const maxRetries = 200;
         let observedBotTurn = false;
         for (let i = 0; i < maxRetries; i++) {
             await wait(100);
@@ -80,7 +81,7 @@ describe('GameState Integration', () => {
         }
 
         expect(observedBotTurn).toBe(true);
-    }, 12000);
+    }, 30000);
 
     it('pauses demo bots while no human is connected and resumes when the host returns', async () => {
         const id = env.GAME_STATE.idFromName('test-game-demo-pause-on-disconnect');
