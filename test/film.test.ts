@@ -74,7 +74,7 @@ describe('the orientation film', () => {
         expect(clock(0)).toBe('0:00');
         expect(clock(9_999)).toBe('0:09');
         expect(clock(61_000)).toBe('1:01');
-        expect(clock(FILM_MS)).toMatch(/^[234]:\d\d$/); // a few minutes
+        expect(clock(FILM_MS)).toMatch(/^[2-5]:\d\d$/); // a few minutes
     });
 
     it('finds the chapter and caption at any time', () => {

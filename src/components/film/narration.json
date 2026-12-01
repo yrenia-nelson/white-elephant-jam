@@ -42,19 +42,29 @@
             "file": "2-1-8e9b2c44.mp3"
         },
         "2-2": {
-            "text": "Everyone adds their gift, usually by pasting its shop link. Nobody else can see it until it is opened.",
-            "ms": 6132,
-            "file": "2-2-45de3d8c.mp3"
+            "text": "Everyone adds their gift. The easy way is to paste its Amazon link. White Elephant Jam fills in the photo, the name, and how big and heavy it is.",
+            "ms": 7685,
+            "file": "2-2-d2ba4f93.mp3"
         },
         "2-3": {
-            "text": "Once your gift is in, press I'm ready. When everyone is ready, the host starts the game.",
-            "ms": 5321,
-            "file": "2-3-80754072.mp3"
+            "text": "The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.",
+            "ms": 7629,
+            "file": "2-3-3dafaed5.mp3"
         },
         "2-4": {
+            "text": "Nobody else can see your gift until it is opened.",
+            "ms": 2906,
+            "file": "2-4-fa43fe0e.mp3"
+        },
+        "2-5": {
+            "text": "Once your gift is in, press I'm ready. When everyone is ready, the host starts the game.",
+            "ms": 5152,
+            "file": "2-5-80754072.mp3"
+        },
+        "2-6": {
             "text": "Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.",
-            "ms": 5787,
-            "file": "2-4-c23a9f27.mp3"
+            "ms": 7140,
+            "file": "2-6-c23a9f27.mp3"
         },
         "3-0": {
             "text": "Here is the gift pile. Each of you knows exactly one of these: your own. Hover over any gift, or tap it, to see its size and shape.",
@@ -97,14 +107,19 @@
             "file": "6-0-a477af0f.mp3"
         },
         "6-1": {
-            "text": "Oh, look. A yodeling pickle. Someone chose this. On purpose.",
-            "ms": 5671,
-            "file": "6-1-d1b236e9.mp3"
+            "text": "Gifter A unwrapped a Yodeling Pickle. A genuine Yodeling Pickle. Someone chose this. On purpose.",
+            "ms": 8705,
+            "file": "6-1-dbf9d8d5.mp3"
         },
         "6-2": {
-            "text": "Wonderful applause, gifters. I can hear three of you doing math behind your eyes.",
-            "ms": 4796,
-            "file": "6-2-e9400c8a.mp3"
+            "text": "Wonderful applause, gifters.",
+            "ms": 2073,
+            "file": "6-2-82242475.mp3"
+        },
+        "6-3": {
+            "text": "Everyone is on mute, but it is the thought that counts.",
+            "ms": 4758,
+            "file": "6-3-58edddf4.mp3"
         },
         "7-0": {
             "text": "Gifter B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.",
@@ -117,9 +132,9 @@
             "file": "7-1-020be9b3.mp3"
         },
         "7-2": {
-            "text": "Gifter A, the pickle is still yodeling. Just not for you.",
-            "ms": 4829,
-            "file": "7-2-1be5e22d.mp3"
+            "text": "Gifter A, the Yodeling Pickle is still yodeling. Just not for you.",
+            "ms": 4577,
+            "file": "7-2-49709538.mp3"
         },
         "8-0": {
             "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.",
@@ -132,19 +147,29 @@
             "file": "8-1-cb09d7ed.mp3"
         },
         "8-2": {
-            "text": "Ah, a Bob Ross Chia Pet. Personal growth.",
-            "ms": 3802,
-            "file": "8-2-9f249c0e.mp3"
+            "text": "Gifter A unwrapped a Bob Ross Chia Pet. Bob Ross, as a Chia Pet. Personal growth.",
+            "ms": 7373,
+            "file": "8-2-e8a6d416.mp3"
         },
         "9-0": {
-            "text": "The pickle is on the move again. At this point it is less a gift and more a tour.",
-            "ms": 5714,
-            "file": "9-0-06530c75.mp3"
+            "text": "The Yodeling Pickle is on the move again. At this point it is less a gift and more a tour.",
+            "ms": 6135,
+            "file": "9-0-04f72f96.mp3"
         },
         "9-1": {
-            "text": "After three steals, a gift is locked. It stays with whoever has it. The pickle has found its forever home.",
-            "ms": 6901,
-            "file": "9-1-7f1d1f5c.mp3"
+            "text": "Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Please do not use it now.",
+            "ms": 7566,
+            "file": "9-1-aa73bf8e.mp3"
+        },
+        "9-2": {
+            "text": "After three steals, a gift is locked. It stays with whoever has it. The Yodeling Pickle has found its forever home.",
+            "ms": 8049,
+            "file": "9-2-e2d04eb5.mp3"
+        },
+        "9-3": {
+            "text": "Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.",
+            "ms": 7937,
+            "file": "9-3-23ef71dd.mp3"
         },
         "10-0": {
             "text": "When everyone has played, the first gifter may make one last swap with any unlocked gift. Then the game ends.",
@@ -152,9 +177,9 @@
             "file": "10-0-6139a38f.mp3"
         },
         "10-1": {
-            "text": "Not the pickle, Gifter A. The pickle is locked. Let it go.",
-            "ms": 3650,
-            "file": "10-1-4561d73c.mp3"
+            "text": "Not the Yodeling Pickle, Gifter A. It is locked. Let it go.",
+            "ms": 5414,
+            "file": "10-1-5729a93f.mp3"
         },
         "10-2": {
             "text": "That is the game. You keep what you hold. Yes, even that.",
@@ -162,9 +187,9 @@
             "file": "10-2-7695b2bc.mp3"
         },
         "10-3": {
-            "text": "Please say thank you like you really wanted cast iron.",
-            "ms": 3213,
-            "file": "10-3-1e54aed5.mp3"
+            "text": "Gifter B, please say thank you like you really wanted cast iron.",
+            "ms": 4437,
+            "file": "10-3-a1eb5064.mp3"
         },
         "11-0": {
             "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",

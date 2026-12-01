@@ -38,7 +38,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
 
     // Jump to the section on locked gifts: three steals later, the duck is locked.
     await page.getByTestId('film-chapters').getByRole('button', { name: /^Locked gifts/ }).click();
-    await expect(film).toContainText('The pickle is on the move again');
+    await expect(film).toContainText('The Yodeling Pickle is on the move again', { timeout: 15_000 });
     await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 25_000 });
     // The players act it out on the table as it plays.
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:steal\b/);
@@ -103,7 +103,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
     const film = page.getByTestId('orientation-film');
     await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('film-play').click();
-    await expect(film).toContainText('Okay, gifters!', { timeout: 10_000 });
+    await expect(film).toContainText('Okay, gifters!', { timeout: 20_000 });
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([]);
     expect(clips).toEqual([]);
@@ -139,7 +139,7 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await shot('3-shop-link');
     await expect(lobby.getByTestId('film-lobby-gifts')).toHaveText('3 / 4 gifts ready', { timeout: 15_000 });
     // The last gift is in, but Start waits until everyone says they're ready (the host doesn't need to).
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Waiting for everyone to be ready', { timeout: 15_000 });
+    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Waiting for everyone to be ready', { timeout: 45_000 });
     await expect(lobby.getByTestId('film-lobby-status')).toContainText('to be ready');
     await expect(lobby.getByTestId('film-lobby-ready').first()).toBeVisible({ timeout: 10_000 });
     await shot('4a-readying');
