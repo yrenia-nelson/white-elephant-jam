@@ -38,7 +38,7 @@ describe('ready-up before a real game starts', () => {
     const game = (name: string) => env.GAME_STATE.get(env.GAME_STATE.idFromName(name));
 
     /** Lets the countdown run out without waiting for it: the alarm finds it past due. */
-    const endCountdown = (stub: DurableObjectStub) => runInDurableObject(stub, async (instance: GameState) => {
+    const endCountdown = (stub: DurableObjectStub<GameState>) => runInDurableObject(stub, async (instance: GameState) => {
         expect(instance.lobbyStartsAt).not.toBeNull();
         instance.lobbyStartsAt = Date.now() - 1;
         await instance.alarm();
