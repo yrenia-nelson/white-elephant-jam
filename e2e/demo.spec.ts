@@ -38,6 +38,10 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     await expect(page.getByText(/joined the game/).first()).toBeVisible();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/started the game/).first()).toBeVisible();
+    // Everyone can see who plays when: one player up now, one up next.
+    await expect(page.getByTestId('turn-order-player')).toHaveCount(5);
+    await expect(page.locator('[data-testid="turn-order-player"][data-state="now"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="turn-order-player"][data-state="next"]')).toHaveCount(1);
     // The countdown was heard: a tick each early second, three beeps, then "go".
     const heard = await page.evaluate(() => (window as unknown as { heard: string[] }).heard);
     expect(heard.filter(h => h === 'countdownBeep').length).toBeGreaterThanOrEqual(3);

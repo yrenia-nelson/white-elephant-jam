@@ -31,6 +31,11 @@ describe('product links', () => {
         expect(cleanProductTitle('Lava Lamp 14.5&quot; Blue : Target', 'www.target.com')).toBe('Lava Lamp 14.5" Blue');
         expect(cleanProductTitle('Dog Ornament - Etsy', 'www.etsy.com')).toBe('Dog Ornament');
         expect(cleanProductTitle('Spaghetti Monster - Colander', 'shop.example.com')).toBe('Spaghetti Monster - Colander');
+        // "Amazon.com | ..." too, and a long list of selling points ends at its first break.
+        expect(cleanProductTitle('Amazon.com | Beer Belly Fanny Pack, 2Pcs Big Beer Belly Fanny Packs for Men, Funny Waist Bag', 'www.amazon.com')).toBe('Beer Belly Fanny Pack');
+        expect(cleanProductTitle('Lodge Pre-Seasoned Cast Iron Skillet, PFAS-Free, 10.25 Inches | Non-Toxic & Naturally Non-Stick Cast Iron Pan', 'www.amazon.com')).toBe('Lodge Pre-Seasoned Cast Iron Skillet');
+        expect(cleanProductTitle('The Fellowship Of The Ring: Being the First Part of The Lord of the Rings ― An Illustrated Edition', 'www.amazon.com')).toBe('The Fellowship Of The Ring');
+        expect(cleanProductTitle('Exploding Kittens Party Pack, Ages 7+, 2-10 Players', 'www.amazon.com')).toBe('Exploding Kittens Party Pack, Ages 7+, 2-10 Players');
     });
 
     it('reads the name and photo from Open Graph tags, falling back to the title', async () => {
@@ -170,5 +175,39 @@ describe('delivery details', () => {
         expect(sanitizeDelivery('a\nb\nc\nd\ne\nf\ng\nh').split('\n')).toHaveLength(6);
         expect(sanitizeDelivery('x'.repeat(500))).toHaveLength(300);
         expect(sanitizeDelivery(42)).toBe('');
+    });
+});
+
+describe('the site-wide link cache', () => {
+    it('keys every way of linking one Amazon product the same, by scraper version', async () => {
+        const { linkCacheKey, LINK_PREVIEW_VERSION } = await import('../worker/linkCache');
+        const key = `v${LINK_PREVIEW_VERSION}:amazon.com/dp/B00006JSUA`;
+        for (const url of [
+            'https://www.amazon.com/dp/B00006JSUA',
+            'https://amazon.com/dp/B00006JSUA?th=1&psc=1',
+            'https://smile.amazon.com/gp/product/B00006JSUA',
+            'https://www.amazon.com/Lodge-Skillet/dp/b00006jsua/ref=sr_1_3?keywords=cast+iron',
+        ]) expect(linkCacheKey(url)).toBe(key);
+        // Another country, or another language, is another page.
+        expect(linkCacheKey('https://www.amazon.de/dp/B00006JSUA')).toBe(`v${LINK_PREVIEW_VERSION}:amazon.de/dp/B00006JSUA`);
+        expect(linkCacheKey('https://www.amazon.com/-/es/dp/B00006JSUA')).toBe(`v${LINK_PREVIEW_VERSION}:amazon.com/-/es/dp/B00006JSUA`);
+        // Other shops: the link itself.
+        expect(linkCacheKey('https://www.target.com/p/x/-/A-1')).toBe(`v${LINK_PREVIEW_VERSION}:https://www.target.com/p/x/-/A-1`);
+    });
+
+    it('remembers answers across games, and forgets empty ones sooner', async () => {
+        const { env, runInDurableObject } = await import('cloudflare:test');
+        const { readLinkCache, writeLinkCache } = await import('../worker/linkCache');
+        const found = { title: 'Lodge Skillet', photo: 'https://m.media-amazon.com/images/I/x.jpg', wrap: { weight: 'heavy' as const } };
+        await writeLinkCache(env, 'https://www.amazon.com/dp/B00006JSUA?ref=a', found);
+        expect(await readLinkCache(env, 'https://amazon.com/gp/product/B00006JSUA')).toEqual(found);
+        await writeLinkCache(env, 'https://shop.example.com/blocked', { title: null, photo: null });
+        const stub = env.LINK_CACHE.get(env.LINK_CACHE.idFromName('global'));
+        await runInDurableObject(stub, async (_i, state) => {
+            const entries = await state.storage.list<{ expiresAt: number }>();
+            const ttl = (k: string) => [...entries].find(([key]) => key.endsWith(k))![1].expiresAt - Date.now();
+            expect(ttl('/dp/B00006JSUA')).toBeGreaterThan(6 * 24 * 3600 * 1000);
+            expect(ttl('blocked')).toBeLessThanOrEqual(3600 * 1000);
+        });
     });
 });

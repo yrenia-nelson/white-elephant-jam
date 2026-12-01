@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
+import { TurnOrder } from './TurnOrder';
 import type { Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
@@ -470,6 +471,8 @@ export const GameBoard = () => {
             <main className="max-w-7xl mx-auto px-4 md:px-6 pb-28 lg:pb-4 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
                 {/* Main Content Area */}
                 <div className="lg:col-span-3 space-y-8 md:space-y-12">
+                    <div className="space-y-2">
+                    <TurnOrder gameState={gameState} playerId={playerId} />
                     <TableView
                             gameState={gameState}
                             playerId={playerId}
@@ -484,6 +487,7 @@ export const GameBoard = () => {
                             shakeFeel={shakeFeel}
                             revealing={!!revealGift}
                         />
+                    </div>
                 </div>
 
                 {/* Desktop: a rail that stays in view, players on top and the running log filling the rest. */}

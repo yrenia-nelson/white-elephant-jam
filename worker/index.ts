@@ -35,3 +35,4 @@ app.get('/ws/game/:id', async (c) => {
 export default app
 export { GameState }
 export { AiBudget } from "./aiBudget"
+export { LinkCache } from "./linkCache"

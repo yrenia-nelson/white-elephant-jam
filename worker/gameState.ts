@@ -8,6 +8,7 @@ import { takeAiBudget } from "./aiBudget";
 import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
 import { fetchLinkPreview, type LinkPreview } from "./linkPreview";
+import { readLinkCache, writeLinkCache } from "./linkCache";
 import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { planBotTurn, type BotDecision } from "./demoBot";
@@ -899,6 +900,7 @@ export class GameState extends DurableObject<Env> {
         this.demoStartsAt = now + DEMO_COUNTDOWN_MS;
     }
 
+    /** Everyone in the room hears it, watchers included (they're like people who walked in). */
     private sayInLobby(playerId: string, line: string) {
         const msg = JSON.stringify({ type: "BOT_THINKING", playerId, giftId: null, line } satisfies ServerMessage);
         this.sendToWatchers(msg);
@@ -1483,15 +1485,17 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.status !== "LOBBY") return;
                         const url = sanitizeProductLink(action.url);
                         if (!url) return;
-                        let preview = this.linkPreviews.get(url);
+                        // This game's own memory first, then the site-wide cache; only then the shop itself.
+                        let preview = this.linkPreviews.get(url) ?? await readLinkCache(this.env, url) ?? undefined;
                         if (!preview) {
                             const asks = this.linkPreviewAsks.get(playerId) ?? 0;
                             if (asks >= 30) return;
                             this.linkPreviewAsks.set(playerId, asks + 1);
                             preview = await fetchLinkPreview(url);
-                            if (this.linkPreviews.size > 200) this.linkPreviews.clear();
-                            this.linkPreviews.set(url, preview);
+                            await writeLinkCache(this.env, url, preview);
                         }
+                        if (this.linkPreviews.size > 200) this.linkPreviews.clear();
+                        this.linkPreviews.set(url, preview);
                         this.send(ws, { type: "LINK_PREVIEW", url, title: preview.title, photo: preview.photo, ...(preview.wrap ? { wrap: preview.wrap } : {}) });
                     }
                     return;

@@ -48,9 +48,9 @@ const BAG_LINES: Record<WrapWeight, string[]> = {
 
 /** And what you hear. "Hardly a sound" says nothing more: the weight line already did. */
 const SOUND_LINES: Record<WrapSound, string[]> = {
-    rattle: ["Lots of little things rattle around.", "Clackety-clack. Pieces in there.", "It rattles!"],
-    slosh: ["Something sloshes.", "Is that... liquid?", "A slosh, and a glug."],
-    thud: ["One solid thing knocks the side.", "Thunk.", "Something slides, then thuds."],
+    rattle: ["Lots of little hard things rattle around.", "It rattles, like a box of LEGO.", "Rattle, rattle: like dice in a cup."],
+    slosh: ["Something sloshes, like a bottle.", "It sloshes. Is that liquid?", "A slosh and a glug, like a half-full bottle."],
+    thud: ["One solid thing knocks the side.", "Thunk: one solid thing inside.", "Something slides, then thuds."],
     rustle: [],
 };
 

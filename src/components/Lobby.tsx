@@ -3,6 +3,7 @@ import { ChevronDown, Gift } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
+import { LobbyRules } from './LobbyRules';
 import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
 import * as sfx from '../audio/sfx';
@@ -29,18 +30,19 @@ export const Lobby = () => {
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
-    const demoStartsIn = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
+    const [demoStartsIn, countdownSampled] = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
     // Every second of the countdown makes a sound, and "go" when it ends. The game usually starts
     // (and this lobby closes) before the count shows 0, so "go" also plays as the lobby closes.
     const lastCountRef = useRef<number | null>(null);
     useEffect(() => {
-        if (demoStartsIn === null) return;
+        // Only real readings (not the "10" shown before the first one), so someone arriving at 3 hears 3.
+        if (demoStartsIn === null || !countdownSampled) return;
         if (demoStartsIn !== lastCountRef.current) sfx.countdown(demoStartsIn);
         lastCountRef.current = demoStartsIn;
-    }, [demoStartsIn]);
+    }, [demoStartsIn, countdownSampled]);
     useEffect(() => () => {
         const last = lastCountRef.current;
-        if (last !== null && last > 0 && last <= 2) sfx.countdown(0);
+        if (last !== null && last > 0 && last <= 2) sfx.armCountdownGo();
     }, []);
     const mySubmittedGift = playerId ? gameState?.gifts.find(g => g.submittedById === playerId) : undefined;
     const myGiftId = mySubmittedGift?.id;
@@ -641,6 +643,7 @@ export const Lobby = () => {
                 </section>
 
                 <div className="md:col-span-2 order-3 space-y-8 min-w-0 md:border-r md:border-gray-200 md:pr-10">
+                    <LobbyRules />
                     <GiftDetailsCard
                         gameState={gameState}
                         playerId={playerId}
@@ -656,7 +659,7 @@ export const Lobby = () => {
 };
 
 /** Whole seconds until `startsAt` (server clock), ticking; null when there is no countdown. */
-function useDemoCountdown(startsAt: number | null, serverNow: number | undefined) {
+function useDemoCountdown(startsAt: number | null, serverNow: number | undefined): [number | null, boolean] {
     const [left, setLeft] = useState<{ startsAt: number; seconds: number } | null>(null);
     useEffect(() => {
         if (startsAt === null) return;
@@ -667,6 +670,6 @@ function useDemoCountdown(startsAt: number | null, serverNow: number | undefined
         const id = window.setInterval(update, 250);
         return () => { window.clearTimeout(first); window.clearInterval(id); };
     }, [startsAt, serverNow]);
-    if (startsAt === null) return null;
-    return left?.startsAt === startsAt ? left.seconds : 10; // the first tick lands in a moment
+    if (startsAt === null) return [null, false];
+    return left?.startsAt === startsAt ? [left.seconds, true] : [10, false]; // the first tick lands in a moment
 }

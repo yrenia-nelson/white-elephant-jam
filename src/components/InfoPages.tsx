@@ -49,7 +49,7 @@ export const HowToPlayPage = () => (
             <ol className="list-decimal pl-5 space-y-2">
                 <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>.</li>
                 <li>Send the invite link to the players.</li>
-                <li>Each player adds a gift. Give the gift a short name, for example "A mystery cactus".</li>
+                <li>Each player adds a gift. Give the gift a short name, for example "A yodeling pickle". You can also paste the gift's shop link: the winner sees exactly what it is, with the shop's photo.</li>
                 <li>When all players have a gift in the pile, the host starts the game. You need 2 or more players.</li>
             </ol>
         </Section>

@@ -10,6 +10,9 @@ export function useGameSounds(
     playerId: string | null,
     moments: Map<string, GiftMomentInfo>,
 ) {
+    // The game board just opened: if a lobby countdown led here, this is its "go".
+    useEffect(() => { sfx.fireCountdownGo(); }, []);
+
     // Unwrap / steal: each moment plays once, even though the map is re-created as it changes.
     const played = useRef(new Set<number>());
     const lastUnwrapAt = useRef(0);

@@ -4,6 +4,7 @@ import { layoutTable } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
 import { playerColor } from '../playerColor';
+import { ProductPhoto } from '../ProductLink';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, tableAt } from './script';
 
 const FLOOR = -0.9;
@@ -179,8 +180,9 @@ export const OrientationFilm = () => {
                 {!card && overlay.items.map(it => {
                     const g = table.gifts.find(x => x.id === it.id)!;
                     return (
-                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 text-2xl drop-shadow" style={{ left: it.x, top: it.y }} title={g.description}>
-                            {PROPS.find(p => p.id === it.id)!.emoji}
+                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white border-2 border-[#2b2118] shadow-md flex items-center justify-center text-2xl" style={{ left: it.x, top: it.y }} title={g.description}>
+                            <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain p-0.5"
+                                fallback={<span aria-hidden>{PROPS.find(p => p.id === it.id)!.emoji}</span>} />
                             {g.stealsLeft === 0 && (
                                 <span className="absolute left-1/2 top-full -translate-x-1/2 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#2b2118] bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-900" data-testid="film-locked">
                                     <Lock className="w-3 h-3" aria-hidden /> Locked

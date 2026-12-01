@@ -19,12 +19,13 @@ export const CAST = [
 ] as const;
 export type CastId = (typeof CAST)[number]['id'];
 
-/** The gifts on the pile, and what's in them. */
-export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: string; wrap: NonNullable<Gift['wrap']> }> = [
-    { id: 'g1', from: 'c', emoji: '🦆', what: 'A rubber duck', wrap: { size: 'shoebox', shape: 'box' } },
-    { id: 'g2', from: 'd', emoji: '🧦', what: 'Fuzzy socks', wrap: { size: 'pocket', shape: 'bag' } },
-    { id: 'g3', from: 'a', emoji: '🌵', what: 'A small cactus', wrap: { size: 'big', shape: 'lumpy' } },
-    { id: 'g4', from: 'b', emoji: '🕯️', what: 'A candle', wrap: { size: 'shoebox', shape: 'tube' } },
+/** The gifts on the pile, and what's in them: real products (the same ones as the demo), with the shop's photo. */
+const amazonPhoto = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
+export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: string; photo: string; wrap: NonNullable<Gift['wrap']> }> = [
+    { id: 'g1', from: 'c', emoji: '😂', what: 'A yodeling pickle', photo: amazonPhoto('71pXbbhMzCL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'tube' } },
+    { id: 'g2', from: 'd', emoji: '🪴', what: 'A Bob Ross Chia Pet', photo: amazonPhoto('81NQMackslL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'box' } },
+    { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat' } },
+    { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box' } },
 ];
 
 export type Move =
@@ -183,7 +184,7 @@ export const BEATS: Array<Beat & { t: number }> = CHAPTERS.flatMap((c, i) => c.b
 /** The table as the film starts: nobody's turn, the gifts not on it yet. */
 export type FilmTable = { gifts: Gift[]; activeId: string | null; onTable: boolean };
 export const START: FilmTable = {
-    gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
+    gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
     activeId: null,
     onTable: false,
 };

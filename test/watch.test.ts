@@ -69,6 +69,31 @@ describe('watching a game', () => {
         });
     });
 
+    it("lets watchers hear the bots' lobby trash talk, like anyone else in the room", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-smack'));
+        const guest = await open(stub);
+        guest.ws.send(JSON.stringify({ type: 'JOIN', name: 'Sam' }));
+        await until(() => guest.msgs.some(m => m.type === 'JOINED'));
+        guest.ws.send(JSON.stringify({ type: 'START_DEMO', as: 'guest' }));
+        await until(() => latest(guest.msgs)?.demoMode);
+        guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A secret yodeling pickle' }));
+        await until(() => latest(guest.msgs)?.gifts.some((g: any) => g.description === 'A secret yodeling pickle'));
+        const watcher = await open(stub);
+        watcher.ws.send(JSON.stringify({ type: 'WATCH' }));
+        await until(() => latest(watcher.msgs));
+        const names = await runInDurableObject(stub, async (instance: GameState) => {
+            const inst = instance as any;
+            for (let i = 0; i < 60; i++) inst.botSmackTalk();
+            return (inst.game.gifts as any[]).map(g => g.description.toLowerCase().slice(0, 12));
+        });
+        await wait(50);
+        const heard = (m: any[]) => m.filter(x => x.type === 'BOT_THINKING').map(x => String(x.line).toLowerCase());
+        expect(heard(watcher.msgs).length).toBeGreaterThanOrEqual(60);
+        // The same lines as the players, gift-naming jokes and all.
+        expect(heard(watcher.msgs).slice(-60)).toEqual(heard(guest.msgs).slice(-60));
+        expect(heard(watcher.msgs).some(l => names.some(n => l.includes(n)))).toBe(true);
+    });
+
     it("can't watch a game that doesn't exist", async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('watch-nothing'));
         const watcher = await open(stub);

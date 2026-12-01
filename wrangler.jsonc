@@ -35,6 +35,11 @@
       {
         "name": "AI_BUDGET",
         "class_name": "AiBudget"
+      },
+      {
+        // Shop-link previews, shared by every game (worker/linkCache.ts).
+        "name": "LINK_CACHE",
+        "class_name": "LinkCache"
       }
     ]
   },
@@ -47,6 +52,10 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["AiBudget"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["LinkCache"]
     }
   ]
 }

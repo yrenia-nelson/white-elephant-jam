@@ -57,14 +57,28 @@ export function photoSrc(photo: string): string {
 }
 
 /** A shop's page title, minus the shop's own name ("Stanley Cup : Amazon.com: Home" → "Stanley Cup"). */
+/**
+ * Shop titles are often a list of selling points ("Skillet, PFAS-Free, 10.25 Inches | Non-Toxic &
+ * ..."). A long one is cut at its first break once there's enough of a name, not mid-word.
+ */
+function shortName(t: string): string {
+    if (t.length <= 70) return t;
+    let cut = -1;
+    for (const sep of [" | ", " ― ", " — ", " – ", ": ", ", ", " - ", " ("]) {
+        const i = t.indexOf(sep, 12);
+        if (i > 0 && (cut < 0 || i < cut)) cut = i;
+    }
+    return cut > 0 ? t.slice(0, cut).trim() : t;
+}
+
 export function cleanProductTitle(raw: string, host: string): string {
     let t = raw
         .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
         .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/\s+/g, " ").trim();
-    // Amazon: "Amazon.com: <product> : <category>".
-    if (/^Amazon\.[a-z.]+\s*:\s*/i.test(t)) {
-        t = t.replace(/^Amazon\.[a-z.]+\s*:\s*/i, "");
+    // Amazon: "Amazon.com: <product> : <category>" (or "Amazon.com | <product>").
+    if (/^Amazon\.[a-z.]+\s*[:|]\s*/i.test(t)) {
+        t = t.replace(/^Amazon\.[a-z.]+\s*[:|]\s*/i, "");
         const i = t.lastIndexOf(" : ");
         if (i > 0) t = t.slice(0, i).trim();
     }
@@ -79,5 +93,5 @@ export function cleanProductTitle(raw: string, host: string): string {
     }
     const amazonTail = t.search(/\s*:\s*Amazon\.[a-z.]+.*$/i);
     if (amazonTail > 0) t = t.slice(0, amazonTail).trim();
-    return t;
+    return shortName(t);
 }

@@ -377,6 +377,16 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     if (shakeFeel?.line && felt[shakeFeel.giftId] !== shakeFeel.line) setFelt({ ...felt, [shakeFeel.giftId]: shakeFeel.line });
     // Your shake: you hear what's inside (only you: it's the weight you were just told).
     const shakeKey = shakeFeel?.key;
+    // What you felt, big in the middle of the table for a moment (it's the point of shaking).
+    const [bigFeel, setBigFeel] = useState<{ line: string; key: number } | null>(null);
+    useEffect(() => {
+        if (!shakeFeel?.line) return;
+        const key = shakeFeel.key;
+        const show = window.setTimeout(() => setBigFeel({ line: shakeFeel.line, key }), 0);
+        const hide = window.setTimeout(() => setBigFeel(f => (f?.key === key ? null : f)), 3200);
+        return () => { window.clearTimeout(show); window.clearTimeout(hide); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
+    }, [shakeKey]);
     useEffect(() => {
         if (!shakeFeel) return;
         sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape ?? 'box', shakeFeel.sound);
@@ -468,6 +478,23 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     className={`absolute inset-0 w-full h-full ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
                     aria-hidden
                 />
+                <AnimatePresence>
+                    {bigFeel && (
+                        <motion.div
+                            key={bigFeel.key}
+                            data-testid="shake-feel"
+                            role="status"
+                            initial={{ opacity: 0, scale: 0.85, y: 8 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95 }}
+                            transition={{ type: "spring", stiffness: 380, damping: 24 }}
+                            className="absolute inset-x-0 top-[14%] z-30 mx-auto w-fit max-w-[85%] pointer-events-none rounded-2xl bg-white/95 shadow-xl ring-1 ring-black/5 px-5 py-3 text-center"
+                        >
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">You shook it</p>
+                            <p className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">{bigFeel.line}</p>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
                 {hover && <HoverCard
                     hover={hover}
                     box={size}
