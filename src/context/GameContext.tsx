@@ -24,6 +24,12 @@ interface GameContextType {
     // Returns true if a new connection attempt was started (used to avoid URL/state desync on double-click).
     /** "create" for a brand-new game; "join" (default) refuses game IDs that don't exist. */
     connect: (gameId: string, name: string, intent?: "create" | "join") => boolean;
+    /** Watch a game from outside: see the table and the activity, without a seat. */
+    watchGame: (gameId: string) => boolean;
+    /** Watching (not playing): playerId stays null and moves are off. */
+    watching: boolean;
+    /** Stop watching, back to the game's invite page (to join it, say). */
+    stopWatching: () => void;
     createGame: () => Promise<string>;
     /** A demo with bots: as the host (straight into play), or as a guest (a bot hosts; add your gift first). */
     startDemoGame: (name: string, as?: "host" | "guest") => Promise<void>;
@@ -139,6 +145,8 @@ function generateGameId(): string {
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isConnected, setIsConnected] = useState(false);
+    const [watching, setWatching] = useState(false);
+    const watchingRef = useRef(false);
     const [isConnecting, setIsConnecting] = useState(false);
     const [connectionError, setConnectionError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -202,6 +210,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         joinedRef.current = false;
+        watchingRef.current = false;
+        setWatching(false);
         pendingStartDemoRef.current = false;
         reconnectAttemptsRef.current = 0;
         reconnectingRef.current = false;
@@ -294,7 +304,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const normalizedGameId = normalizeGameId(gameId);
         // With a personal link (stored token) the server knows who we are, so no name is needed.
         const hasStoredToken = !!getSeatToken(normalizedGameId);
-        if (!normalizedName && !hasStoredToken) {
+        if (!normalizedName && !hasStoredToken && !watchingRef.current) {
             setConnectionError("Enter a name to join.");
             return false;
         }
@@ -345,10 +355,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // "Connected" only once the server has seated us (JOINED), not when the socket merely opens.
             setIsConnecting(false);
             setConnectionError(null);
-            const storedToken = getSeatToken(normalizedGameId);
-            // Construct JOIN message
-            ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, protocol: PROTOCOL }));
-            if (!isDemoGame(normalizedGameId)) localStorage.setItem('white_elephant_name', normalizedName);
+            if (watchingRef.current) {
+                ws.send(JSON.stringify({ type: "WATCH", protocol: PROTOCOL }));
+            } else {
+                const storedToken = getSeatToken(normalizedGameId);
+                // Construct JOIN message
+                ws.send(JSON.stringify({ type: "JOIN", name: normalizedName, playerToken: storedToken, intent: joinIntentRef.current, protocol: PROTOCOL }));
+                if (!isDemoGame(normalizedGameId)) localStorage.setItem('white_elephant_name', normalizedName);
+            }
             lastHeardAt = Date.now();
             heartbeatRef.current = window.setInterval(() => {
                 if (!isCurrent()) return;
@@ -411,6 +425,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (gameIdRef.current) {
                         setSeatLink({ playerId: data.playerId, url: personalLinkUrl(gameIdRef.current, data.token) });
                     }
+                } else if (data.type === "WATCHING") {
+                    joinedRef.current = true;
+                    setIsConnected(true);
+                    setWatching(true);
+                    reconnectAttemptsRef.current = 0;
+                    if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                 } else if (data.type === "JOINED") {
                     setLocalPlayerId(data.playerId || null);
                     localPlayerIdRef.current = data.playerId || null;
@@ -546,7 +566,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const connect = (gameId: string, name: string, intent: "create" | "join" = "join") => {
         joinIntentRef.current = intent;
+        if (watchingRef.current) {
+            // From watching to playing: a fresh connection that takes a seat.
+            watchingRef.current = false;
+            setWatching(false);
+            return connectInternal(gameId, name, { force: true });
+        }
         return connectInternal(gameId, name);
+    };
+
+    const stopWatching = () => resetClientState();
+
+    const watchGame = (gameId: string) => {
+        joinIntentRef.current = "join";
+        watchingRef.current = true;
+        return connectInternal(gameId, "");
     };
 
     const createGame = async () => {
@@ -651,7 +685,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, watchGame, watching, stopWatching, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
             {children}
         </GameContext.Provider>
     );

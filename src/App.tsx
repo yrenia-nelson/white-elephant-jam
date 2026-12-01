@@ -5,6 +5,7 @@ import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
 import { SeatLinkDialog } from './components/SeatLinkDialog';
 import { UpdateBanner } from './components/UpdateBanner';
+import { WatchingBanner } from './components/WatchingBanner';
 import { AboutPage, HowToPlayPage, INFO_PATHS } from './components/InfoPages';
 
 const GameContainer = () => {
@@ -25,6 +26,7 @@ const GameContainer = () => {
         >
             {content}
             <SeatLinkDialog />
+            <WatchingBanner />
         </motion.div>
     );
 };

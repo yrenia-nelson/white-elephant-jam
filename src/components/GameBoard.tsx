@@ -20,6 +20,7 @@ import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Trophy } from 'lucide-react';
+import { ElephantMascot } from './ElephantMascot';
 
 const NO_GIFTS: never[] = [];
 
@@ -291,9 +292,7 @@ export const GameBoard = () => {
                 {/* One row: the game, whose turn it is, and a few quiet controls. */}
                 <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-7 h-7 bg-festive-red rounded-lg flex items-center justify-center text-white rotate-3 shrink-0" aria-hidden>
-                            <Trophy className="w-4 h-4" />
-                        </div>
+                        <ElephantMascot className="w-9 h-auto shrink-0 -rotate-3 drop-shadow-sm" />
                         {/* Phones: just the mark, so the controls fit on the same row. */}
                         <h2 className="text-lg font-black text-gray-800 tracking-tight whitespace-nowrap max-sm:sr-only">White Elephant <span className="text-festive-red">Jam</span></h2>
                         {gameState.demoMode && (

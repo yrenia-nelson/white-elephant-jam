@@ -7,6 +7,11 @@ const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 test('demo as a guest: a bot hosts, you add your gift, bots arrive during a countdown, you play without host tools', async ({ page }) => {
     test.setTimeout(60000);
     await page.setViewportSize({ width: 1280, height: 900 });
+    await page.addInitScript(() => {
+        const w = window as unknown as { heard: string[] };
+        w.heard = [];
+        window.addEventListener('sfx', e => w.heard.push((e as CustomEvent<string>).detail));
+    });
     await page.goto('/');
     await page.getByTestId('demo-as-guest').click();
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
@@ -33,6 +38,11 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     await expect(page.getByText(/joined the game/).first()).toBeVisible();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/started the game/).first()).toBeVisible();
+    // The countdown was heard: a tick each early second, three beeps, then "go".
+    const heard = await page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    expect(heard.filter(h => h === 'countdownBeep').length).toBeGreaterThanOrEqual(3);
+    expect(heard).toContain('countdownTick');
+    expect(heard).toContain('countdownGo');
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
 });
 

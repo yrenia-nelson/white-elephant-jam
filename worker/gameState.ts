@@ -73,31 +73,36 @@ const TURN_END_LANDING_MS = 5_000;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
-// Each brings a gift with the icon and wrapping a real giver would pick, so the demo looks like a real pile.
-type DemoGift = { gift: string; icon: string; wrap: Wrap };
-const w = (size: Wrap["size"], shape: Wrap["shape"], weight: Wrap["weight"]): Wrap => ({ size, shape, weight });
+// Each brings a real gift from Amazon (its link and photo), with the wrapping a real giver would
+// pick for it, so the demo looks like a real pile. The photos are Amazon's own; checked 2026-11-30.
+type DemoGift = { gift: string; icon: string; wrap: Wrap; link: string; photo: string };
+const w = (size: Wrap["size"], shape: Wrap["shape"], weight: Wrap["weight"], sound: NonNullable<Wrap["sound"]>): Wrap => ({ size, shape, weight, sound });
+const amazon = (asin: string) => `https://www.amazon.com/dp/${asin}`;
+const photo = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
 const DEMO_BOT_PROFILES: Array<{ name: string } & DemoGift> = [
-    { name: "Jordan", gift: "A karaoke microphone that only plays 80s power ballads", icon: "🎤", wrap: w("shoebox", "tube", "medium") },
-    { name: "Riley", gift: "A faux-fur blanket with dramatic pom-poms", icon: "🧶", wrap: w("big", "lumpy", "light") },
-    { name: "Morgan", gift: "A tiny disco ball and a battery-powered fog machine", icon: "🪩", wrap: w("big", "box", "heavy") },
-    { name: "Avery", gift: "A hot cocoa chemistry kit with edible glitter", icon: "🧪", wrap: w("shoebox", "box", "medium") },
-    { name: "Quinn", gift: "A snow globe that plays thunderously loud jingle bells", icon: "🔮", wrap: w("pocket", "box", "heavy") },
-    { name: "Rowan", gift: "A mystery cocktail shaker with disco recipe cards", icon: "🍸", wrap: w("shoebox", "tube", "heavy") },
-    { name: "Kai", gift: "A rhinestone-studded oven mitt set", icon: "🧤", wrap: w("shoebox", "flat", "light") },
-    { name: "Sasha", gift: "A plush wolf that howls when you clap", icon: "🐺", wrap: w("shoebox", "bag", "light") },
-    { name: "Emerson", gift: "A deluxe marshmallow toasting wand", icon: "🍡", wrap: w("big", "tube", "light") },
-    { name: "Noor", gift: "A wearable blanket shaped like a royal cape", icon: "👑", wrap: w("huge", "bag", "light") },
-    { name: "Ari", gift: "A doorbell that sings festive jingles", icon: "🔔", wrap: w("pocket", "box", "medium") },
-    { name: "Jamie", gift: "A retro vinyl of synthwave holiday covers", icon: "💿", wrap: w("big", "flat", "medium") },
+    { name: "Jordan", gift: "A yodeling pickle", icon: "😂", wrap: w("shoebox", "tube", "light", "thud"), link: amazon("B0DK42B48B"), photo: photo("71pXbbhMzCL._AC_SL1500_.jpg") },
+    { name: "Riley", gift: "A giant Squishmallow duck", icon: "🧸", wrap: w("big", "lumpy", "light", "rustle"), link: amazon("B09MTZN68F"), photo: photo("81fZZ6VzBYL._AC_SL1500_.jpg") },
+    { name: "Morgan", gift: "An Instant Pot", icon: "🍳", wrap: w("big", "box", "heavy", "thud"), link: amazon("B00FLYWNYQ"), photo: photo("71Z401LjFFL._AC_SL1500_.jpg") },
+    { name: "Avery", gift: "A Bob Ross Chia Pet", icon: "🪴", wrap: w("shoebox", "box", "medium", "rattle"), link: amazon("B0B4MJ197N"), photo: photo("81NQMackslL._AC_SL1500_.jpg") },
+    { name: "Quinn", gift: "A cast iron skillet", icon: "🍳", wrap: w("shoebox", "flat", "heavy", "thud"), link: amazon("B00006JSUA"), photo: photo("71iH2iNxTZL._AC_SL1500_.jpg") },
+    { name: "Rowan", gift: "A mini waffle maker", icon: "🍳", wrap: w("shoebox", "box", "medium", "thud"), link: amazon("B0GZLLQ31T"), photo: photo("51DvM4eBiYL._AC_SL1100_.jpg") },
+    { name: "Kai", gift: "Exploding Kittens Party Pack", icon: "🎲", wrap: w("shoebox", "box", "light", "thud"), link: amazon("B07CTXHNSL"), photo: photo("81foKuTvMML._AC_SL1500_.jpg") },
+    { name: "Sasha", gift: "A grumpy teddy bear in polka-dot undies", icon: "🧸", wrap: w("shoebox", "bag", "light", "rustle"), link: amazon("B0GYQ4L25L"), photo: photo("71sqIrATHlL._AC_SL1500_.jpg") },
+    { name: "Emerson", gift: "A LEGO sunflower bouquet", icon: "🧱", wrap: w("big", "box", "medium", "rattle"), link: amazon("B0FMYVGC26"), photo: photo("81PF+AqeRdL._AC_SL1500_.jpg") },
+    { name: "Noor", gift: "A beer belly fanny pack", icon: "😂", wrap: w("shoebox", "lumpy", "light", "rustle"), link: amazon("B0HHHLFN5D"), photo: photo("71fq23a3j1L._AC_SL1500_.jpg") },
+    { name: "Ari", gift: "Zombie Kittens, the card game", icon: "🎲", wrap: w("shoebox", "box", "light", "thud"), link: amazon("B09R3QNLR9"), photo: photo("712qbOAJoTL._AC_SL1500_.jpg") },
+    { name: "Jamie", gift: "A LEGO bouquet of pink roses", icon: "🧱", wrap: w("big", "box", "medium", "rattle"), link: amazon("B0DX3HTMV8"), photo: photo("81svhzezVjL._AC_SL1500_.jpg") },
 ];
 const DEMO_HUMAN_GIFTS: DemoGift[] = [
-    { gift: "a velvet mystery box with questionable rattling sounds", icon: "📦", wrap: w("shoebox", "box", "medium") },
-    { gift: "a premium snack crate labeled \"For Champions Only\"", icon: "🍿", wrap: w("big", "box", "medium") },
-    { gift: "a glow-in-the-dark puzzle no one asked for but everyone wants", icon: "🧩", wrap: w("shoebox", "flat", "medium") },
-    { gift: "a dramatic mug that changes color when filled with cocoa", icon: "☕", wrap: w("pocket", "box", "medium") },
-    { gift: "a fuzzy blanket burrito kit", icon: "🌯", wrap: w("huge", "lumpy", "light") },
-    { gift: "a tiny trophy for surviving family game night", icon: "🏆", wrap: w("pocket", "box", "heavy") },
+    { gift: "a dumpster fire Christmas ornament", icon: "🎄", wrap: w("pocket", "box", "light", "rattle"), link: amazon("B0H4FK4511"), photo: photo("81YbDYZT5rL._AC_SL1500_.jpg") },
+    { gift: "a tiny poop with a positive attitude", icon: "😂", wrap: w("pocket", "box", "light", "thud"), link: amazon("B0CC61BS96"), photo: photo("61JnTJVXFZL._AC_SL1500_.jpg") },
+    { gift: "a waffle maker that makes four mini waffles at once", icon: "🍳", wrap: w("shoebox", "box", "heavy", "thud"), link: amazon("B08P3RQ86F"), photo: photo("61+Ct0L56-L._AC_SL1200_.jpg") },
+    { gift: "A Game of Cat and Mouth", icon: "🎲", wrap: w("shoebox", "box", "medium", "rattle"), link: amazon("B08JKYR39Z"), photo: photo("71M0Fbb4TdL._AC_SL1500_.jpg") },
+    { gift: "a little LEGO flower bouquet", icon: "🧱", wrap: w("shoebox", "box", "light", "rattle"), link: amazon("B0DJXWGRV2"), photo: photo("81gf0assNmL._AC_SL1500_.jpg") },
+    { gift: "a pair of knitted nose warmers", icon: "🧣", wrap: w("pocket", "bag", "light", "rustle"), link: amazon("B0FF9HZR9T"), photo: photo("61+uPLa863L._AC_SL1500_.jpg") },
 ];
+/** For demos with more bots than profiles. */
+const DEMO_SPARE_GIFT: DemoGift = { gift: "Good vs. Evil, an Exploding Kittens card game", icon: "🎲", wrap: w("pocket", "box", "light", "thud"), link: amazon("B0C2R68W6T"), photo: photo("817FjV7Le0L._AC_SL1500_.jpg") };
 
 // Heartbeats are answered by the runtime without waking the Durable Object, so idle games
 // can hibernate. The exact request string must match what the client sends.
@@ -106,9 +111,14 @@ const HEARTBEAT_RESPONSE = JSON.stringify({ type: "PONG" });
 
 // Stored on each WebSocket so the player<->socket mapping survives hibernation.
 type SocketAttachment = {
-    playerId: string;
+    /** The seat this socket plays (absent for someone only watching). */
+    playerId?: string;
+    /** Someone watching the game from outside: they see what any non-player would, and can't act. */
+    watcher?: true;
     joinedAt: number;
 };
+/** Most people who can watch one game at once (each costs a message per update). */
+const MAX_WATCHERS = 50;
 
 type SessionInfo = {
     ws: WebSocket;
@@ -277,6 +287,16 @@ export class GameState extends DurableObject<Env> {
         });
     }
 
+    /** Sockets of people watching from outside (see the WATCH action). */
+    private watchers = new Set<WebSocket>();
+
+    /** Sends one already-encoded message to everyone watching. */
+    private sendToWatchers(msg: string) {
+        for (const ws of this.watchers) {
+            try { ws.send(msg); } catch { /* closing */ }
+        }
+    }
+
     /**
      * After hibernation the object is rebuilt from scratch but its WebSockets stay open.
      * Re-create the in-memory session map from the attachments stored on each socket.
@@ -288,6 +308,10 @@ export class GameState extends DurableObject<Env> {
                 attachment = ws.deserializeAttachment() as SocketAttachment | null;
             } catch {
                 attachment = null;
+            }
+            if (attachment?.watcher) {
+                this.watchers.add(ws);
+                continue;
             }
             if (!attachment || typeof attachment.playerId !== "string") continue;
             this.sessions.set(attachment.playerId, { ws, lastSeen: this.socketLastSeen(ws, attachment.joinedAt) });
@@ -320,6 +344,11 @@ export class GameState extends DurableObject<Env> {
     async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
         if (typeof message !== "string" || message.length > MAX_MESSAGE_BYTES) {
             this.sendRateLimitedError(ws, "Message rejected.");
+            return;
+        }
+        if (this.watchers.has(ws)) {
+            // Watching only: nothing a watcher sends changes the game (heartbeats are answered by the runtime).
+            if (!message.startsWith('{"type":"PRESENCE"')) this.sendRateLimitedError(ws, "You are watching this game, so you cannot make moves. To play, join the game.");
             return;
         }
         if (message.startsWith('{"type":"PRESENCE"')) {
@@ -421,6 +450,7 @@ export class GameState extends DurableObject<Env> {
             }
         }
         const msg = JSON.stringify(out);
+        this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
             if (pid === playerId) continue;
             try {
@@ -477,6 +507,7 @@ export class GameState extends DurableObject<Env> {
                 // Already closed.
             }
         }
+        this.watchers.delete(ws);
         // Remove from sessions Map
         for (const [id, session] of this.sessions) {
             if (session.ws === ws) {
@@ -690,6 +721,7 @@ export class GameState extends DurableObject<Env> {
             }
         }
         this.sessions.clear();
+        this.watchers.clear();
 
         // Delete persistent state so storage cost doesn't accumulate forever.
         await this.ctx.storage.deleteAll();
@@ -791,7 +823,7 @@ export class GameState extends DurableObject<Env> {
         const available = [...DEMO_BOT_PROFILES];
         return Array.from({ length: count }, (_, i) => available.length > 0
             ? available.splice(Math.floor(Math.random() * available.length), 1)[0]
-            : { name: `Chaos Elf ${i + 1}`, gift: "A suspiciously noisy mystery bundle", icon: "🎁", wrap: w("shoebox", "lumpy", "medium") });
+            : { name: `Chaos Elf ${i + 1}`, ...DEMO_SPARE_GIFT });
     }
 
     /** A demo bot joins and puts its gift on the pile. */
@@ -803,7 +835,7 @@ export class GameState extends DurableObject<Env> {
         const giftDescription = giftAlreadyExists ? `${profile.gift} (${botName})` : profile.gift;
         this.game.addPlayer(botId, botName, true);
         if (announce) this.game.recordEvent("JOINED", `${botName} joined the game.`, botId);
-        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap); // records "added a gift"
+        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap, { link: profile.link, photo: profile.photo }); // records "added a gift"
         return botId;
     }
 
@@ -869,6 +901,7 @@ export class GameState extends DurableObject<Env> {
 
     private sayInLobby(playerId: string, line: string) {
         const msg = JSON.stringify({ type: "BOT_THINKING", playerId, giftId: null, line } satisfies ServerMessage);
+        this.sendToWatchers(msg);
         for (const session of this.sessions.values()) {
             try { session.ws.send(msg); } catch { /* closing */ }
         }
@@ -938,7 +971,7 @@ export class GameState extends DurableObject<Env> {
         if (alreadySubmitted) return;
 
         const pick = this.randomItem(DEMO_HUMAN_GIFTS);
-        this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap);
+        this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap, { link: pick.link, photo: pick.photo });
     }
 
     private startDemo(requesterId: string, as: "host" | "guest" = "host") {
@@ -1091,6 +1124,7 @@ export class GameState extends DurableObject<Env> {
                 const [lo, hi] = DEMO_THOUGHT_MS;
                 plan.at = this.now() + lo + Math.random() * (hi - lo);
                 const msg = JSON.stringify({ type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line } satisfies ServerMessage);
+                this.sendToWatchers(msg);
                 for (const session of this.sessions.values()) {
                     try { session.ws.send(msg); } catch { /* closing: it'll catch up */ }
                 }
@@ -1175,6 +1209,29 @@ export class GameState extends DurableObject<Env> {
             }
 
             switch (action.type) {
+                case "WATCH": {
+                    const protocol = typeof action.protocol === "number" ? action.protocol : 1;
+                    if (protocol < MIN_CLIENT_PROTOCOL) {
+                        throw new GameError("UPDATE_REQUIRED", "This game has a new version. The page reloads now.");
+                    }
+                    if (this.game.players.size === 0) {
+                        throw new GameError("NO_SUCH_GAME", "There is no game with that code. Check the code with the host, or ask the host for the invite link.");
+                    }
+                    if (playerId) throw new Error("You are playing in this game already.");
+                    if (this.watchers.size >= MAX_WATCHERS) {
+                        throw new GameError("GAME_FULL", `Too many people are watching this game right now (${MAX_WATCHERS}). Try again later.`);
+                    }
+                    this.watchers.add(ws);
+                    ws.serializeAttachment({ watcher: true, joinedAt: this.now() } satisfies SocketAttachment);
+                    this.send(ws, { type: "WATCHING" });
+                    this.send(ws, { type: "STATE_UPDATE", state: this.stateFor(null) });
+                    const poses = [...this.restPoses.values()].filter(pose => {
+                        const gift = this.game.gifts.find(g => g.id === pose.id);
+                        return gift && !gift.isUnwrapped && !gift.ownerId;
+                    });
+                    if (poses.length) this.send(ws, { type: "POSES", poses });
+                    return;
+                }
                 case "JOIN": {
                     // Pages from before protocol numbers were sent speak protocol 1.
                     const protocol = typeof action.protocol === "number" ? action.protocol : 1;
@@ -1449,6 +1506,7 @@ export class GameState extends DurableObject<Env> {
                         const shape = this.game.gifts.find(g => g.id === giftId)?.wrap?.shape;
                         this.send(ws, { type: "SHAKE_RESULT", giftId, weight, sound, line: shakeLine(weight, giftId, shape, sound) });
                         // Everyone sees it wobble (like across the room), but only the shaker feels it.
+                        this.sendToWatchers(JSON.stringify({ type: "GIFT_SHAKEN", giftId, playerId } satisfies ServerMessage));
                         for (const session of this.sessions.values()) {
                             if (session.ws === ws) continue;
                             try {
@@ -1958,6 +2016,7 @@ export class GameState extends DurableObject<Env> {
                 console.error("Failed to send to a socket", e);
             }
         }
+        if (this.watchers.size) this.sendToWatchers(JSON.stringify({ type: "STATE_UPDATE", state: this.stateFor(null) } satisfies ServerMessage));
 
         // Handle end transition log
         const status = this.game.status;

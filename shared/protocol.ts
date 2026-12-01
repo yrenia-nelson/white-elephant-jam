@@ -207,6 +207,8 @@ export const STAND_IN_HOST_AFTER_MS = 120_000;
 export type ServerMessage =
     | { type: "STATE_UPDATE"; state: GameState }
     | { type: "JOINED"; playerId: string; playerToken: string; name: string }
+    /** Answers WATCH: this socket watches the game from outside (it gets STATE_UPDATEs, but holds no seat). */
+    | { type: "WATCHING" }
     /** A player's personal link token (the secret that is their identity in this game). */
     | { type: "SEAT_LINK"; playerId: string; token: string }
     /** A model's icon suggestion for a gift description (null: no idea). Sent only to whoever asked. */

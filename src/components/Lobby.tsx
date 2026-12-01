@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
 import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
+import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
@@ -29,6 +30,18 @@ export const Lobby = () => {
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
     const demoStartsIn = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
+    // Every second of the countdown makes a sound, and "go" when it ends. The game usually starts
+    // (and this lobby closes) before the count shows 0, so "go" also plays as the lobby closes.
+    const lastCountRef = useRef<number | null>(null);
+    useEffect(() => {
+        if (demoStartsIn === null) return;
+        if (demoStartsIn !== lastCountRef.current) sfx.countdown(demoStartsIn);
+        lastCountRef.current = demoStartsIn;
+    }, [demoStartsIn]);
+    useEffect(() => () => {
+        const last = lastCountRef.current;
+        if (last !== null && last > 0 && last <= 2) sfx.countdown(0);
+    }, []);
     const mySubmittedGift = playerId ? gameState?.gifts.find(g => g.submittedById === playerId) : undefined;
     const myGiftId = mySubmittedGift?.id;
     const myGiftDescription = mySubmittedGift?.description;
@@ -153,7 +166,7 @@ export const Lobby = () => {
         }
         // Leaving the lobby frees your seat, so a wrong name or a change of plans doesn't leave a
         // ghost player holding up the start. (The host keeps theirs: it's their game.)
-        if (!isAdmin) sendAction({ type: "LEAVE_LOBBY" });
+        if (!isAdmin && playerId) sendAction({ type: "LEAVE_LOBBY" });
         leaveGame();
     };
 
@@ -323,7 +336,7 @@ export const Lobby = () => {
                                     If nobody uses this game for 3 weeks, it closes.
                                 </p>
                             )}
-                            <button
+                            {playerId && <button
                                 type="button"
                                 onClick={() => playerId && requestSeatLink(playerId)}
                                 disabled={!playerId || actionsDisabled}
@@ -331,7 +344,7 @@ export const Lobby = () => {
                                 className="text-xs font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
                             >
                                 Your personal link (play from another device)
-                            </button>
+                            </button>}
                             {copyError && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-festive-red font-semibold">
                                     {copyError}
@@ -433,7 +446,8 @@ export const Lobby = () => {
                         </div>
                     </section>
 
-                    <section className="section-flat">
+                    {/* Someone watching from outside has no gift to add. */}
+                    {playerId && <section className="section-flat">
                         <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
                             <Gift className="w-5 h-5 text-festive-red" aria-hidden />
                             Add Your Gift
@@ -523,7 +537,7 @@ export const Lobby = () => {
                                 </motion.p>
                             </div>
                         </div>
-                    </section>
+                    </section>}
                 </div>
 
                 {/* Right Column: Player List */}

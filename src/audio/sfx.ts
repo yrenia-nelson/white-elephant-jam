@@ -250,6 +250,35 @@ export function tick() {
     tone(ac, { freq: 1800, duration: 0.05, type: 'square', volume: 0.06 });
 }
 
+/**
+ * The countdown to the game starting, one call per second. The early seconds are a soft wood-block
+ * tock; the last three are rising beeps; at 0 a bright "go" chord.
+ */
+export function countdown(secondsLeft: number) {
+    const ac = audio();
+    if (!ac) return;
+    if (secondsLeft <= 0) {
+        played('countdownGo');
+        [C5, E5, G5, C6].forEach((f, i) => tone(ac, { freq: f, start: i * 0.015, duration: 0.55, type: 'triangle', volume: 0.22 }));
+        tone(ac, { freq: C6, endFreq: 2 * C6, start: 0.05, duration: 0.35, type: 'sine', volume: 0.08 });
+        noise(ac, { start: 0.02, duration: 0.4, from: 5000, to: 9000, volume: 0.07, q: 0.6 });
+        return;
+    }
+    if (secondsLeft <= 3) {
+        played('countdownBeep');
+        // 3, 2, 1: each a step higher, like a race start.
+        const freq = [0, G5, E5 * 1.335, C6][4 - secondsLeft] || G5;
+        tone(ac, { freq, duration: 0.16, type: 'square', volume: 0.09 });
+        tone(ac, { freq: freq * 2, duration: 0.12, type: 'sine', volume: 0.05 });
+        return;
+    }
+    played('countdownTick');
+    // A wood block: a short knock, alternating tick and tock.
+    const high = secondsLeft % 2 === 0;
+    tone(ac, { freq: high ? 1100 : 820, endFreq: high ? 900 : 680, duration: 0.07, type: 'sine', volume: 0.18 });
+    noise(ac, { duration: 0.03, from: 2500, to: 1800, volume: 0.06, q: 4 });
+}
+
 /** Little confirmation chime. */
 export function chime() {
     const ac = audio();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Hand, Lock, MousePointer2 } from 'lucide-react';
-import type { GameState, Gift } from '../../shared/protocol';
+import { STEALS_PER_GIFT, type GameState, type Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
@@ -550,10 +550,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: inView(at, 0) ? 1 : 0 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl"} ${selectedId === g.id ? "border-festive-gold ring-4 ring-festive-gold/40" : locked ? "border-red-500" : "border-[#2b2118]"}`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-festive-gold/40" : ""}`}
                             style={at && inView(at, 0) ? { left: at.x, top: at.y } : { left: 0, top: 0, visibility: "hidden" }}
                         >
-                            <span aria-hidden>{giftEmoji(g)}</span>
+                            {g.photo
+                                ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
+                                    fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
+                                : <span aria-hidden>{giftEmoji(g)}</span>}
+                            <StealRing left={g.stealsLeft} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
                             {locked && !layout.dense && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-500 text-white" aria-hidden />}
                         </motion.button>
                     );
@@ -691,7 +695,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
-                                : "Not your turn: tap any gift for a closer look."}
+                                : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
                         </motion.p>
                     )}
                 </AnimatePresence>
@@ -741,13 +745,16 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
     const nameOf = (id: string | null) => (id === playerId ? "You" : gameState.players.find(p => p.id === id)?.name ?? "Someone");
     let title = "";
     const lines: string[] = [];
+    // An opened gift's shop photo, shown big in the card.
+    let photo: { src: string; fallback: string } | null = null;
     const gift = hover.giftId ? gameState.gifts.find(g => g.id === hover.giftId) : undefined;
     if (gift && !gift.isUnwrapped) {
         title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
         if (gift.submittedById === playerId) lines.push("You brought this one.");
         lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : isMyTurn ? "Pick it up and shake it to feel how heavy it is." : "On your turn, you can shake it to feel how heavy it is.");
     } else if (gift) {
-        title = `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
+        title = gift.photo ? displayGiftText(gift.description) : `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
+        if (gift.photo) photo = { src: gift.photo, fallback: giftEmoji(gift) };
         lines.push(gift.ownerId === playerId ? "You have it." : `${nameOf(gift.ownerId)} has it.`);
         lines.push(gift.stealsLeft <= 0 ? "Locked: nobody can steal it now." : `Players can steal it ${gift.stealsLeft} more time${gift.stealsLeft === 1 ? "" : "s"}.`);
         if (isMyTurn && gift.ownerId !== playerId) {
@@ -763,12 +770,13 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
         if (p.id === gameState.activePlayerId && p.id === playerId) lines.push("Your turn now.");
         else if (status) lines.push(status);
         const holding = gameState.gifts.find(g => g.isUnwrapped && g.ownerId === p.id);
-        lines.push(holding ? `Has: ${giftEmoji(holding)} ${displayGiftText(holding.description)}` : "No gift yet.");
+        lines.push(holding ? `Has: ${holding.photo ? "" : `${giftEmoji(holding)} `}${displayGiftText(holding.description)}` : "No gift yet.");
+        if (holding?.photo) photo = { src: holding.photo, fallback: giftEmoji(holding) };
     } else return null;
     // Beside the pointer, kept inside the table's frame.
     const W = 240;
     const left = hover.x + 16 + W > box.w ? Math.max(8, hover.x - 16 - W) : hover.x + 16;
-    const top = Math.min(Math.max(8, hover.y + 14), Math.max(8, box.h - 110));
+    const top = Math.min(Math.max(8, hover.y + 14), Math.max(8, box.h - (photo ? 330 : 110)));
     return (
         <div
             data-testid="hover-card"
@@ -776,8 +784,46 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
             className="absolute z-50 pointer-events-none rounded-xl bg-white/95 shadow-lg ring-1 ring-black/5 px-3 py-2 text-left"
             style={{ left, top, width: W }}
         >
+            {photo && (
+                <ProductPhoto photo={photo.src} alt="" className="mb-2 w-full h-52 rounded-lg object-contain bg-white"
+                    fallback={<span className="block text-4xl text-center mb-2" aria-hidden>{photo.fallback}</span>} />
+            )}
             <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">{title}</p>
             {lines.map(l => <p key={l} className="text-xs text-gray-500 mt-0.5 [overflow-wrap:anywhere]">{l}</p>)}
         </div>
+    );
+};
+
+/**
+ * The ring round an opened gift's bubble: one arc per steal it has left. Each steal empties an arc;
+ * once they're all gone the ring turns red (the gift is locked with its owner). While you're about
+ * to steal it, the arc your steal would use pulses.
+ */
+const StealRing = ({ left, selected, next }: { left: number; selected: boolean; next: boolean }) => {
+    const r = 16;
+    const c = 2 * Math.PI * r;
+    const gap = 3.2;
+    const seg = c / STEALS_PER_GIFT - gap;
+    const locked = left <= 0;
+    return (
+        <svg data-testid="steal-ring" data-steals-left={Math.max(0, left)} viewBox="0 0 36 36" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible" aria-hidden>
+            {Array.from({ length: STEALS_PER_GIFT }, (_, i) => {
+                const full = i < left;
+                const color = locked ? "#ef4444" : !full ? "#d6cfc4" : selected ? "#d4a017" : "#2b2118";
+                return (
+                    <circle
+                        key={i}
+                        cx="18" cy="18" r={r}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth={full || locked ? 3 : 2}
+                        strokeLinecap="round"
+                        strokeDasharray={locked ? undefined : `${seg} ${c - seg}`}
+                        transform={`rotate(${-90 + (i * 360) / STEALS_PER_GIFT + ((gap / 2) / c) * 360} 18 18)`}
+                        className={next && i === left - 1 ? "animate-pulse" : undefined}
+                    />
+                );
+            })}
+        </svg>
     );
 };

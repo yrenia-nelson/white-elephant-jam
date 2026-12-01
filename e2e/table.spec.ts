@@ -477,12 +477,15 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
 
         await unwrapFromTable(first);
         for (const p of [first, second]) await expect.poll(() => heard(p), { timeout: 8000 }).toEqual(expect.arrayContaining(['unwrap']));
+        // Each opened gift's ring shows the steals it has left.
+        await expect(second.getByTestId('steal-ring').first()).toHaveAttribute('data-steals-left', '3', { timeout: 10000 });
 
         await expect.poll(() => myTurn(second), { timeout: 10000 }).toBe(true);
         await expect.poll(() => tryStealFromTable(second), { timeout: 10000 }).toBe(true);
         await expect.poll(() => heard(second), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'gotIt']));
         await expect.poll(() => heard(first), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'robbed']));
         expect(await heard(second)).not.toContain('robbed');
+        await expect(first.getByTestId('steal-ring').first()).toHaveAttribute('data-steals-left', '2', { timeout: 8000 });
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

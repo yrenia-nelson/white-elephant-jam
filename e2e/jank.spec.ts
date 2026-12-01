@@ -239,7 +239,7 @@ test('Invite detected makes Join the primary action (prevents accidental new gam
     const guest = await page.context().newPage();
     await guest.goto(`/?game=${gameId}`);
     await expect(guest.getByTestId('invite-detected')).toBeVisible();
-    await expect(guest.getByTestId('primary-help-copy')).toHaveText('Invite ready. Enter your name to join this game.');
+    await expect(guest.getByTestId('primary-help-copy')).toHaveText('Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing.');
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
 
     await guest.getByRole('button', { name: 'Join Game' }).click();

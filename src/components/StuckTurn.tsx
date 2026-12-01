@@ -35,7 +35,8 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
     let show = false;
     let elapsed = 0;
     const offline = !!active && !(gameState.connectedPlayerIds ?? []).includes(active.id);
-    if (inPlay && active && clock !== null && startedAt !== null && active.id !== playerId && !active.isBot && !active.autoPlay) {
+    // Only players can move a stuck game along (someone watching from outside can't).
+    if (playerId && inPlay && active && clock !== null && startedAt !== null && active.id !== playerId && !active.isBot && !active.autoPlay) {
         elapsed = clock - startedAt;
         const hostSees = elapsed >= STALL_PROMPT_MS || (offline && elapsed >= OFFLINE_PROMPT_MS);
         show = canManage ? hostSees : elapsed >= ANYONE_CAN_NUDGE_MS;

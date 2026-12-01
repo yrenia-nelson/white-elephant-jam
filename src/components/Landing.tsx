@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Plus, ChevronRight, Play, Mail } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail, Eye } from 'lucide-react';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
 
@@ -63,7 +63,7 @@ function isValidGameId(raw: string): boolean {
 }
 
 export const Landing = () => {
-    const { connect, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
+    const { connect, watchGame, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
     const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
     // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
     // different game. (Left empty, Join still goes to the invite's game.)
@@ -273,9 +273,21 @@ export const Landing = () => {
                                 {isConnecting ? "Connecting..." : "Create New Game"}
                             </button>
                         )}
+                        {inviteDetected && (
+                            <button
+                                type="button"
+                                data-testid="watch-game"
+                                onClick={() => { clearConnectionError(); setValidationError(null); watchGame(urlGameId); }}
+                                disabled={isConnecting}
+                                className="btn-secondary w-full"
+                            >
+                                <Eye className="w-5 h-5" />
+                                Just watch
+                            </button>
+                        )}
                         <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed">
                             {inviteDetected
-                                ? "Invite ready. Enter your name to join this game."
+                                ? "Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing."
                                 : "Create a game and send the invite link. Start when every player adds a gift. You need 2 or more players."}
                         </p>
                         {inviteDetected && (
