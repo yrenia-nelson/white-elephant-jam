@@ -523,7 +523,11 @@ export const Lobby = () => {
                             <p className="text-xs text-gray-600 -mt-2 mb-3" data-testid="budget-hint">Budget: <span className="font-bold">{gameState.details.budget}</span></p>
                         )}
                         <div className="space-y-3">
-                            <label htmlFor="gift-description" className="sr-only">Gift description</label>
+                            {/* The link first: it fills in the name and photo. Typing is for no link, or to change the name. */}
+                            <ProductLinkField link={giftLink} onChange={setGiftLink} photo={giftPhoto} status={linkStatus} disabled={giftDisabled} />
+                            <label htmlFor="gift-description" className="block text-xs font-bold text-gray-600">
+                                {safeLink ? "Name it (change it if you like)" : "Or just type what it is"}
+                            </label>
                             <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={giftDisabled}>
                             <input
                                     id="gift-description"
@@ -549,7 +553,6 @@ export const Lobby = () => {
                                     Reconnecting. You can play again when the connection is back.
                                 </p>
                             )}
-                            <ProductLinkField link={giftLink} onChange={setGiftLink} photo={giftPhoto} status={linkStatus} disabled={giftDisabled} />
                             <button
                                 onClick={handleSaveGift}
                                 disabled={giftDisabled || !safeGiftDesc || !hasGiftChanges}

@@ -35,7 +35,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
 }) => (
     <div className="space-y-2">
         <label htmlFor="gift-link" className="flex items-center gap-1.5 text-xs font-bold text-gray-600">
-            <Link2 className="w-3.5 h-3.5" aria-hidden /> Link to it in a shop
+            <Link2 className="w-3.5 h-3.5" aria-hidden /> Paste a shop link
         </label>
         <div className="relative">
             <input
@@ -44,7 +44,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
                 type="url"
                 inputMode="url"
                 className="input-field pr-9 text-sm disabled:bg-gray-100 disabled:text-gray-500"
-                placeholder="https://… (Amazon, Target, Etsy, anywhere)"
+                placeholder="https://www.amazon.com/…"
                 value={link}
                 maxLength={600}
                 disabled={disabled}
@@ -57,7 +57,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
                 </button>
             )}
         </div>
-        {status === 'none' && <p id="gift-link-why" className="text-xs text-gray-500">Optional. The winner sees exactly what it is, with the shop's photo.</p>}
+        {status === 'none' && <p id="gift-link-why" className="text-xs text-gray-500">We fill in the name and photo, and the winner sees exactly what it is. No link? Type it below.</p>}
         {status === 'looking' && <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">Looking up the product on {hostOf(link)}…</p>}
         {status === 'nothing' && (
             <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">

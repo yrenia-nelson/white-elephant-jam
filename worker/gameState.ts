@@ -5,6 +5,7 @@ import type { GameState as PublicGameState, ServerMessage } from "../shared/prot
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
 import { takeAiBudget } from "./aiBudget";
+import { extractProduct } from "./linkExtract";
 import { shakeLine, type Wrap } from "../shared/wrap";
 import { aiIconKey } from "../shared/aiIcon";
 import { fetchLinkPreview, type LinkPreview } from "./linkPreview";
@@ -1594,7 +1595,10 @@ export class GameState extends DurableObject<Env> {
                             const asks = this.linkPreviewAsks.get(playerId) ?? 0;
                             if (asks >= 30) return;
                             this.linkPreviewAsks.set(playerId, asks + 1);
-                            preview = await fetchLinkPreview(url);
+                            // Pages our parser can't fully read get a second look from Clairic (capped daily, like all AI).
+                            preview = await fetchLinkPreview(url, fetch, this.env.AI
+                                ? async (html, pageUrl) => (await takeAiBudget(this.env)) ? extractProduct(this.env.AI, html, pageUrl) : { title: null, photo: null }
+                                : undefined);
                             await writeLinkCache(this.env, url, preview);
                         }
                         if (this.linkPreviews.size > 200) this.linkPreviews.clear();
