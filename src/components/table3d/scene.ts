@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
+import { Gaze, giftNear, lookFromPresence, type Aim, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 
 export type SceneGift = {
@@ -73,6 +74,13 @@ export interface TableScene {
      * wait, and play when the hold is let go. Idle fidgets are skipped meanwhile.
      */
     holdReactions(on: boolean): void;
+    /**
+     * Where a player is looking (see gaze.ts): a gift they're eyeing, or a point; null looks away.
+     * Presence (hovers, taps, pick-ups) feeds it; anything else (a bot thinking) can too.
+     */
+    setLookTarget(playerId: string, target: LookTarget | null): void;
+    /** How far a player's look has them turned and leaning right now (null: not looking at anything). */
+    lookOf(playerId: string): (Aim & { weight: number }) | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
     /** Back to the starting view. */
@@ -553,8 +561,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         emote: { kind: EmoteKind; t0: number; toward?: string } | null;
         /** Up next, once this one's done (robbed, and then it's your turn). */
         queued: EmoteKind | null;
+        /** Eyeing a gift (gaze.ts): how far to turn, nod and lean this frame. */
+        look?: (Aim & { weight: number }) | null;
     };
     const pawns = new Map<string, Pawn>();
+    const looks = new Map<string, Gaze>();
     let faces = true;
     const eyeWhite = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const eyeDark = new THREE.MeshBasicMaterial({ color: OUTLINE });
@@ -730,9 +741,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         p.rig.position.y = pose.y;
         const w = 1 / Math.sqrt(pose.squash);
         p.rig.scale.set(w, pose.squash, w);
-        p.rig.rotation.set(pose.lean, 0, pose.tilt);
-        p.neck.rotation.set(pose.nod, pose.headTurn + p.gaze * 0.6, pose.headTilt);
-        placeEyes(p, p.gaze * 0.25, pose.eyes * blinkOf(p, performance.now()));
+        // Eyeing a gift wins over the usual glance (but not over acting out a reaction).
+        const l = p.look && !(p.emote && !FIDGETS.includes(p.emote.kind)) ? p.look : null;
+        const lw = l?.weight ?? 0;
+        const turn = pose.headTurn + p.gaze * 0.6;
+        p.rig.rotation.set(pose.lean + (l ? l.lean * lw : 0), 0, pose.tilt + (l ? l.tilt * lw : 0));
+        p.neck.rotation.set(pose.nod + (l ? l.pitch * lw : 0), turn + (l ? (l.yaw - turn) * lw : 0), pose.headTilt);
+        placeEyes(p, p.gaze * 0.25 + (l ? (l.yaw * 0.2 - p.gaze * 0.25) * lw : 0), pose.eyes * blinkOf(p, performance.now()));
         // Up in the air, the shadow shrinks.
         p.shadow.scale.setScalar(0.6 / (1 + pose.y * 0.6));
     };
@@ -752,9 +767,22 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return u >= 0 && u < 1 ? 1 - Math.sin(Math.PI * u) : 1;
     };
     /** Moves everyone who's acting something out, blinking or glancing; true while anyone is. */
+    let lastPawnT = 0;
+    const lookAt = (target: LookTarget): Vec3 | null => {
+        const w = target.giftId ? wrapped.get(target.giftId) : undefined;
+        if (w) return [w.body.position.x, w.body.position.y, w.body.position.z];
+        const o = target.giftId ? opened.get(target.giftId) : undefined;
+        if (o?.group.visible) return [o.group.position.x, o.group.position.y + 0.3, o.group.position.z];
+        return target.p ?? null;
+    };
     const animatePawns = (t: number) => {
         let any = false;
-        for (const p of pawns.values()) {
+        const dt = Math.min(0.1, Math.max(0, (t - (lastPawnT || t)) / 1000));
+        lastPawnT = t;
+        for (const [id, p] of pawns) {
+            const g = looks.get(id);
+            const was = !!p.look;
+            p.look = g?.step(t, dt, { x: p.group.position.x, z: p.group.position.z, yaw: p.yaw, scale: p.group.scale.x, floor: FLOOR }, lookAt, reducedMotion) ?? null;
             // Everyone blinks on their own clock, now and then twice in a row.
             if (t >= p.blinkAt) {
                 p.blinkT0 = t;
@@ -771,8 +799,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 }
             }
             if (p.emote) applyPose(p, poseAt(p.emote.kind, Math.max(0, (t - p.emote.t0) / EMOTES[p.emote.kind].ms), reducedMotion), p.emote.toward);
-            else if (blinking || glancing || p.live) applyPose(p, REST);
-            p.live = !!p.emote || blinking || glancing;
+            else if (blinking || glancing || p.live || p.look || was) applyPose(p, REST);
+            p.live = !!p.emote || blinking || glancing || !!p.look;
             if (p.live) any = true;
         }
         return any;
@@ -782,7 +810,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const fidget = (t: number) => {
         if (t < nextFidget || reducedMotion || document.hidden) return;
         nextFidget = t + 1800 + Math.random() * 3200;
-        const idle = [...pawns.entries()].filter(([, p]) => !p.emote);
+        const idle = [...pawns.entries()].filter(([id, p]) => !p.emote && !looks.get(id)?.busy);
         if (!idle.length) return;
         const [id, p] = idle[Math.floor(Math.random() * idle.length)];
         startEmote(id, p.active && Math.random() < 0.5 ? 'think' : FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
@@ -856,6 +884,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 body.position.y = 0.57;
                 const neck = new THREE.Group();
                 neck.position.y = 1.08;
+                neck.rotation.order = 'YXZ'; // turn, then nod (as a head does), so looking aside and down stays level
                 const head = mesh(new THREE.IcosahedronGeometry(0.37, 1), s.color, 1.07);
                 head.position.y = 0.3;
                 // The face: a cream window with a dark rim, set into the front of the head, and two
@@ -1451,6 +1480,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 for (const [id, kind, toward] of waiting) startEmote(id, kind, toward);
             }
         },
+        setLookTarget(playerId, target) {
+            if (!pawns.has(playerId)) return; // watchers have no seat
+            let g = looks.get(playerId);
+            if (!g) looks.set(playerId, (g = new Gaze()));
+            g.set(target, performance.now());
+            dirty = true;
+        },
+        lookOf(playerId) {
+            return pawns.get(playerId)?.look ?? null;
+        },
         setFaces(on) {
             faces = on;
             for (const p of pawns.values()) p.neck.traverse(c => { if (c.userData.face) c.visible = on; });
@@ -1496,6 +1535,14 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             dirty = true;
         },
         remote(playerId, msg) {
+            // Where they point is where they look: at the gift under it, or loosely toward the point.
+            const look = lookFromPresence(msg);
+            if (look !== undefined) {
+                const gifts = [...wrapped].map(([id, w]): [string, number, number] => [id, w.body.position.x, w.body.position.z])
+                    .concat([...opened].filter(([, o]) => o.group.visible).map(([id, o]) => [id, o.group.position.x, o.group.position.z]));
+                const giftId = look?.giftId ?? (look?.p ? giftNear(look.p, gifts) : undefined);
+                api.setLookTarget(playerId, look && { ...look, giftId, loose: !giftId });
+            }
             // They're moving it now: their screen runs it (unless it's in your hands).
             const claim = (id: string) => (grab?.giftId === id ? null : holdForRemote(id, playerId));
             if (msg.kind === 'grab' && msg.giftId) claim(msg.giftId);

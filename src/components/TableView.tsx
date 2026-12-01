@@ -231,7 +231,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
     }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
     // ?faces=0 shows the players without eyes; and in development, window.__emote(kind, playerId?)
-    // acts one out on demand (yours by default), to try them without playing a whole game.
+    // acts one out on demand (yours by default), to try them without playing a whole game, and
+    // window.__lookOf(playerId) says where someone's looking.
     useEffect(() => {
         const scene = sceneRef.current;
         if (!ready || !scene) return;
@@ -240,9 +241,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         // `who` and `toward`: a player id, or a seat number (0 is you, then around the table).
         const seatIds = layout.seats.map(s => s.playerId);
         const id = (x?: string | number) => (typeof x === 'number' ? seatIds[x] : x);
-        const w = window as unknown as { __emote?: (kind: string, who?: string | number, toward?: string | number) => void };
+        const w = window as unknown as { __emote?: (kind: string, who?: string | number, toward?: string | number) => void; __lookOf?: (who: string | number) => unknown };
         w.__emote = (kind, who, toward) => scene.emote(id(who) ?? playerId ?? '', kind as EmoteKind, id(toward));
-        return () => { delete w.__emote; };
+        // How someone's head is turned and leaning to look at a gift right now (tests read it).
+        w.__lookOf = who => scene.lookOf(id(who) ?? '');
+        return () => { delete w.__emote; delete w.__lookOf; };
     }, [ready, playerId, layout]);
 
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
