@@ -7,19 +7,19 @@
     },
     "lines": {
         "0-0": {
-            "text": "Hello. Welcome to Gift Exchange Participant Orientation. This film is mandatory. Enjoyment is optional.",
-            "ms": 7496,
-            "file": "0-0-de85b354.mp3"
+            "text": "Hello, and welcome to Gift Exchange Participant Orientation. This will only take a minute. Probably.",
+            "ms": 6542,
+            "file": "0-0-87efaed5.mp3"
         },
         "1-0": {
-            "text": "Welcome, participant. Your attendance has been noted.",
-            "ms": 3187,
-            "file": "1-0-2e65ae84.mp3"
+            "text": "Welcome, participant. We are so glad you could make it.",
+            "ms": 3205,
+            "file": "1-0-7caa451e.mp3"
         },
         "1-1": {
-            "text": "You have brought one wrapped gift. Thank you. It has been logged.",
-            "ms": 3418,
-            "file": "1-1-5a968f7e.mp3"
+            "text": "You have brought one wrapped gift. How thoughtful. Thank you.",
+            "ms": 2978,
+            "file": "1-1-55b76a3c.mp3"
         },
         "1-2": {
             "text": "It goes on the pile. Nobody knows what is inside. That is the point.",
@@ -27,9 +27,9 @@
             "file": "1-2-c3f5b432.mp3"
         },
         "2-0": {
-            "text": "Participants take turns, in a random order. I randomized it myself. You are welcome.",
-            "ms": 5513,
-            "file": "2-0-8622d7e6.mp3"
+            "text": "Participants take turns, in a random order. Your patience is appreciated.",
+            "ms": 4779,
+            "file": "2-0-1a106146.mp3"
         },
         "2-1": {
             "text": "It is now Participant A's turn. Everyone else, please look at Participant A.",
@@ -72,24 +72,24 @@
             "file": "5-0-4c78e129.mp3"
         },
         "5-1": {
-            "text": "You may not steal it straight back. Please do not try. I will be watching.",
-            "ms": 4104,
-            "file": "5-1-583386c3.mp3"
+            "text": "You may not steal it straight back. We did think of that.",
+            "ms": 2841,
+            "file": "5-1-063eaf34.mp3"
         },
         "5-2": {
-            "text": "Please do not take it personally. It is procedure.",
-            "ms": 2936,
-            "file": "5-2-cf7ba61b.mp3"
+            "text": "Please do not take it personally. It happens to the best of us.",
+            "ms": 3560,
+            "file": "5-2-71f76057.mp3"
         },
         "6-0": {
-            "text": "Stealing continues. Some participants find this upsetting. That has been noted in your file.",
-            "ms": 5504,
-            "file": "6-0-5401e2ac.mp3"
+            "text": "Stealing continues. Some participants find this upsetting. That is perfectly normal.",
+            "ms": 5149,
+            "file": "6-0-96498de8.mp3"
         },
         "6-1": {
-            "text": "After three steals, a gift is locked. It stays where it is. Permanently.",
-            "ms": 4457,
-            "file": "6-1-f7a9698f.mp3"
+            "text": "After three steals, a gift is locked. It stays where it is. It has been through enough.",
+            "ms": 5186,
+            "file": "6-1-7afca7be.mp3"
         },
         "7-0": {
             "text": "When everyone has played, the first participant may make one last swap. Then the game ends.",
@@ -102,14 +102,14 @@
             "file": "7-1-bf460797.mp3"
         },
         "7-2": {
-            "text": "Please do not become attached to your gift. I never do.",
-            "ms": 3108,
-            "file": "7-2-c660b273.mp3"
+            "text": "We hope you love it. If not, there is always next year.",
+            "ms": 3061,
+            "file": "7-2-70a5b00f.mp3"
         },
         "8-0": {
-            "text": "Thank you for participating. You may now begin. Please have fun. It is required.",
-            "ms": 5190,
-            "file": "8-0-09e5fae8.mp3"
+            "text": "Thank you for participating. You may now begin. Have fun, and play nice. Mostly.",
+            "ms": 5201,
+            "file": "8-0-d4dfad7a.mp3"
         }
     }
 }

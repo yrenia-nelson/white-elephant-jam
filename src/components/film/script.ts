@@ -5,7 +5,7 @@ import type { EmoteKind } from '../table3d/emotes';
 /**
  * "Gift Exchange Participant Orientation": a short, deadpan instructional film that teaches the rules
  * with the real table and the real players acting them out. The joke is the tone: it is hosted by
- * the facility's orientation unit, a calm, polite and faintly passive-aggressive machine. The rules
+ * the facility's orientation unit, a calm, polite and gently passive-aggressive machine. The rules
  * themselves are exactly the game's.
  *
  * The film is a list of chapters. Each has its captions and its beats: moves on the table (open,
@@ -58,15 +58,15 @@ export const CHAPTERS: Chapter[] = [
             title: 'Gift Exchange Participant Orientation',
             body: 'Please watch the whole film. Thank you for your cooperation.',
         },
-        captions: [{ at: 500, text: 'Hello. Welcome to Gift Exchange Participant Orientation. This film is mandatory. Enjoyment is optional.' }],
+        captions: [{ at: 500, text: 'Hello, and welcome to Gift Exchange Participant Orientation. This will only take a minute. Probably.' }],
         beats: [],
         ms: 8500,
     },
     {
         title: 'The pile',
         captions: [
-            { at: 0, text: 'Welcome, participant. Your attendance has been noted.' },
-            { at: 4300, text: 'You have brought one wrapped gift. Thank you. It has been logged.' },
+            { at: 0, text: 'Welcome, participant. We are so glad you could make it.' },
+            { at: 4300, text: 'You have brought one wrapped gift. How thoughtful. Thank you.' },
             { at: 9300, text: 'It goes on the pile. Nobody knows what is inside. That is the point.' },
         ],
         beats: [
@@ -80,7 +80,7 @@ export const CHAPTERS: Chapter[] = [
     {
         title: 'Taking turns',
         captions: [
-            { at: 0, text: 'Participants take turns, in a random order. I randomized it myself. You are welcome.' },
+            { at: 0, text: 'Participants take turns, in a random order. Your patience is appreciated.' },
             { at: 6500, text: "It is now Participant A's turn. Everyone else, please look at Participant A." },
         ],
         beats: [{ at: 6300, move: { kind: 'turn', who: 'a' } }],
@@ -121,22 +121,22 @@ export const CHAPTERS: Chapter[] = [
         title: 'If you are robbed',
         captions: [
             { at: 0, text: 'If your gift is stolen, you play again right away.' },
-            { at: 4000, text: 'You may not steal it straight back. Please do not try. I will be watching.' },
-            { at: 9600, text: 'Please do not take it personally. It is procedure.' },
+            { at: 4000, text: 'You may not steal it straight back. We did think of that.' },
+            { at: 7800, text: 'Please do not take it personally. It happens to the best of us.' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'a' } },
             { at: 4200, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
-            { at: 9000, move: { kind: 'open', who: 'a', gift: 'g2' } },
-            { at: 9100, emote: { who: 'a', kind: 'cheer' } },
+            { at: 7200, move: { kind: 'open', who: 'a', gift: 'g2' } },
+            { at: 7300, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 13800,
+        ms: 12000,
     },
     {
         title: 'Locked gifts',
         captions: [
-            { at: 0, text: 'Stealing continues. Some participants find this upsetting. That has been noted in your file.' },
-            { at: 7100, text: `After ${NUMBER_WORDS[STEALS_PER_GIFT] ?? STEALS_PER_GIFT} steals, a gift is locked. It stays where it is. Permanently.` },
+            { at: 0, text: 'Stealing continues. Some participants find this upsetting. That is perfectly normal.' },
+            { at: 7100, text: `After ${NUMBER_WORDS[STEALS_PER_GIFT] ?? STEALS_PER_GIFT} steals, a gift is locked. It stays where it is. It has been through enough.` },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'c' } },
@@ -162,7 +162,7 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 0, text: 'When everyone has played, the first participant may make one last swap. Then the game ends.' },
             { at: 7200, text: 'Whatever you are holding, you keep.' },
-            { at: 10200, text: 'Please do not become attached to your gift. I never do.' },
+            { at: 10200, text: 'We hope you love it. If not, there is always next year.' },
         ],
         beats: [
             { at: 7200, emote: { who: 'others', kind: 'cheer' } },
@@ -173,7 +173,7 @@ export const CHAPTERS: Chapter[] = [
     {
         title: 'Thank you',
         card: { kicker: 'End of orientation', title: 'Thank you for participating.', body: 'You may now begin.' },
-        captions: [{ at: 400, text: 'Thank you for participating. You may now begin. Please have fun. It is required.' }],
+        captions: [{ at: 400, text: 'Thank you for participating. You may now begin. Have fun, and play nice. Mostly.' }],
         beats: [],
         ms: 7000,
     },
