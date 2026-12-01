@@ -609,6 +609,8 @@ test('Desktop lobby activity is its own full-width box under the lobby', async (
     expect(activity!.y).toBeGreaterThanOrEqual(lobby!.y + lobby!.height);
     expect(Math.abs(activity!.width - lobby!.width)).toBeLessThan(2);
     await expect(page.getByTestId('lobby-activity').getByText('Lobby Activity')).toBeVisible();
+    // Times to the second: in a lobby, lots happens within the same minute.
+    await expect(page.getByTestId('lobby-activity').locator('time').first()).toHaveText(/\d:\d\d:\d\d/);
 });
 
 test('The table hint does not mislead non-active players', async ({ page }) => {
