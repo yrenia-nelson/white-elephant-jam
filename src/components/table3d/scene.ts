@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import type { WrapShape } from '../../../shared/wrap';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
+import { isDarkTheme, subscribeTheme } from '../../theme';
 
 export type SceneGift = {
     id: string;
@@ -202,11 +203,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let builtTable = '';
     const steelMat = new THREE.MeshLambertMaterial({ color: '#7f848b', flatShading: true });
     const underMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.1, depthWrite: false });
-    // Dark mode (the system setting) is an evening room: the rug, which fills most of the view,
-    // goes dark green. The table, pawns and gifts keep their colours, so they read the same.
-    const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+    // The dark theme is an evening room: the rug, which fills most of the view, goes dark green.
+    // The table, pawns and gifts keep their colours, so they read the same.
     const buildRoom = (hw: number, hd: number) => {
-        const dark = !!darkQuery?.matches;
+        const dark = isDarkTheme();
         const key = `${hw.toFixed(3)}|${hd.toFixed(3)}|${dark}`;
         if (key === builtTable) return;
         builtTable = key;
@@ -1318,7 +1318,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (!first) buildRoom(tableHW, tableHD);
         dirty = true;
     };
-    darkQuery?.addEventListener('change', onScheme);
+    const stopThemeWatch = subscribeTheme(onScheme);
     let viewChanged = true;
     let wasMoving = false;
     let last = 0;
@@ -1588,7 +1588,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         dispose() {
             renderer.setAnimationLoop(null);
-            darkQuery?.removeEventListener('change', onScheme);
+            stopThemeWatch();
             controls.dispose();
             canvas.removeEventListener('pointerdown', onDown, { capture: true });
             canvas.removeEventListener('pointerleave', onLeave);

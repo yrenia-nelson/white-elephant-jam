@@ -15,6 +15,7 @@ import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
+import { ThemeToggle } from './ThemeToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { EndAwards } from './EndAwards';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
@@ -192,7 +193,7 @@ export const GameBoard = () => {
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
                     className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
-                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><SoundToggle /></div>
+                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} compact /><ThemeToggle /><SoundToggle /></div>
                     <motion.div
                         className="inline-flex mb-6"
                         initial={{ scale: 0, rotate: -30 }}
@@ -428,6 +429,7 @@ export const GameBoard = () => {
                             </div>
                         )}
                         <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
                             type="button"

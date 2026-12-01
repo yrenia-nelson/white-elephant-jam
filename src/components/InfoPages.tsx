@@ -4,6 +4,7 @@ import { ANYONE_CAN_NUDGE_MS, VOTE_MS } from '../../shared/protocol';
 import { PatternBackdrop } from './fx';
 import { RULES } from './rules';
 import { OrientationFilm } from './film/OrientationFilm';
+import { ThemeToggle } from './ThemeToggle';
 
 export const INFO_PATHS = { howToPlay: '/how-to-play', about: '/about' } as const;
 
@@ -22,9 +23,12 @@ const InfoPage = ({ title, children }: { title: string; children: ReactNode }) =
     <div className="relative min-h-screen flex justify-center p-4 sm:py-10">
         <PatternBackdrop />
         <main className="relative z-10 w-full max-w-2xl panel-solid self-start space-y-8 text-gray-700">
-            <a href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-festive-red">
-                <ArrowLeft className="w-4 h-4" aria-hidden /> Back to start
-            </a>
+            <div className="flex items-center justify-between">
+                <a href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-festive-red">
+                    <ArrowLeft className="w-4 h-4" aria-hidden /> Back to start
+                </a>
+                <ThemeToggle quiet className="-my-2" />
+            </div>
             <h1 className="text-4xl font-extrabold text-festive-red-dark">{title}</h1>
             {children}
         </main>
