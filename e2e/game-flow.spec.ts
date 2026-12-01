@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
@@ -57,14 +57,15 @@ async function addGifts(pages: Page[], gifts: string[]): Promise<void> {
     }
 }
 
-async function addGift(page: Page, gift: string, mode: 'click' | 'enter' = 'click'): Promise<void> {
+/** Adds a gift and says "I'm ready" (pass `ready: false` to hold off: once everyone is ready, the game starts). */
+async function addGift(page: Page, gift: string, mode: 'click' | 'enter' = 'click', { ready = true } = {}): Promise<void> {
     await page.fill(GIFT_INPUT, gift);
     if (mode === 'enter') {
         await page.press(GIFT_INPUT, 'Enter');
     } else {
         await page.click('button:has-text("Add to Pile")');
     }
-    await readyUp(page);
+    if (ready) await readyUp(page);
 }
 
 async function expectGiftProgress(pages: Page[], current: number, total: number): Promise<void> {
@@ -75,7 +76,7 @@ async function expectGiftProgress(pages: Page[], current: number, total: number)
 }
 
 async function startAdventure(hostPage: Page, pages: Page[]): Promise<void> {
-    await hostPage.getByTestId('start-game').click();
+    await startGame(hostPage);
     for (const page of pages) {
         await expect(page.locator(BOARD_TITLE)).toBeVisible();
     }
@@ -358,11 +359,10 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestTwoPage, 'Guest Gift - Puzzle', 'click');
             await expectGiftProgress(pages, 3, 3);
 
-            await expect(hostPage.getByTestId('start-game')).toBeEnabled();
-            await expect(guestOnePage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
-            await expect(guestTwoPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
-            await expect(guestTwoPage.getByText("Everyone's ready. Waiting for the host to start...")).toBeVisible();
-            await expect(guestOnePage.getByText("Everyone's ready. Waiting for the host to start...")).toBeVisible();
+            // Nobody presses Start: everyone said they're ready, so the game counts down and starts by itself.
+            for (const page of pages) await expect(page.getByTestId('start-game')).toHaveCount(0);
+            for (const page of pages) await expect(page.getByTestId('lobby-countdown')).toContainText(/The game starts in \d seconds?\./);
+            for (const page of pages) await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15_000 });
         } finally {
             await closeContexts(contexts);
         }
@@ -377,7 +377,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(hostPage, 'Maker Gift');
             await addGift(coAdminPage, 'CoAdmin Gift');
 
-            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
+            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // everyone says "I'm ready" instead
             await expect(guestPage.getByText('Add your gift to start.')).toBeVisible();
 
             await expect(hostPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
@@ -394,7 +394,7 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
-    test('Only admin can assign co-admin, then co-admin can start', async ({ browser }) => {
+    test('Only admin can assign co-admin, who then gets host tools', async ({ browser }) => {
         const playerNames = ['Maker', 'Helper', 'Guest'];
         const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
         const [hostPage, helperPage, guestPage] = pages;
@@ -402,15 +402,16 @@ test.describe('White Elephant Game Flow', () => {
         try {
             await addGift(hostPage, 'Maker Gift');
             await addGift(helperPage, 'Helper Gift');
-            await addGift(guestPage, 'Guest Gift');
+            await addGift(guestPage, 'Guest Gift', 'click', { ready: false });
 
-            await expect(helperPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
+            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByRole('menuitem', { name: 'Make co-host' }).click();
             await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
-            await expect(helperPage.getByTestId('start-game')).toBeEnabled();
+            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
+            await expect(helperPage.getByTestId('start-game')).toHaveCount(0); // co-hosts say they're ready like everyone
 
-            await helperPage.getByTestId('start-game').click();
+            await startGame(guestPage);
             for (const page of pages) {
                 await expect(page.locator(BOARD_TITLE)).toBeVisible();
             }
@@ -492,18 +493,18 @@ test.describe('White Elephant Game Flow', () => {
         try {
             await addGift(hostPage, 'Maker Gift');
             await addGift(helperPage, 'Helper Gift');
-            await addGift(guestPage, 'Guest Gift');
+            await addGift(guestPage, 'Guest Gift', 'click', { ready: false });
 
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByTestId('toggle-coadmin').click();
             await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
-            await expect(helperPage.getByTestId('start-game')).toBeEnabled();
+            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
 
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByRole('menuitem', { name: 'Remove co-host' }).click();
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await expect(hostPage.getByRole('menuitem', { name: 'Make co-host' })).toBeVisible();
-            await expect(helperPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
+            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
         } finally {
             await closeContexts(contexts);
         }
@@ -635,7 +636,7 @@ test.describe('White Elephant Game Flow', () => {
             const gameId = getGameIdFromUrl(hostPage.url());
             await addGift(hostPage, 'Early Host Gift', 'click');
             await expectGiftProgress([hostPage], 1, 1);
-            await expect(hostPage.getByTestId('start-game')).toBeDisabled();
+            await expect(hostPage.getByTestId('start-game')).toHaveCount(0);
 
             const guestContext = await browser.newContext();
             contexts.push(guestContext);
@@ -648,11 +649,11 @@ test.describe('White Elephant Game Flow', () => {
             await expect(guestPage.locator(LOBBY_TITLE)).toBeVisible();
 
             await expectGiftProgress(pages, 1, 2);
-            await expect(hostPage.getByTestId('start-game')).toBeDisabled();
+            await expect(hostPage.getByTestId('start-game')).toHaveCount(0);
 
             await addGift(guestPage, 'Late Guest Gift', 'click');
             await expectGiftProgress(pages, 2, 2);
-            await expect(hostPage.getByTestId('start-game')).toBeEnabled();
+            await expect(hostPage.getByTestId('lobby-countdown')).toBeVisible();
         } finally {
             await closeContexts(contexts);
         }
@@ -691,21 +692,20 @@ test.describe('White Elephant Game Flow', () => {
         const [hostPage, guestPage] = pages;
 
         try {
-            await expect(hostPage.getByTestId('start-game')).toBeDisabled();
+            await expect(hostPage.getByTestId('start-game')).toHaveCount(0);
             await expect(hostPage.getByText('Add your gift. Waiting on: Guest.')).toBeVisible();
-            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
+            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // everyone says "I'm ready" instead
             await expect(guestPage.getByText('Add your gift. Waiting on: Maker.')).toBeVisible();
 
             await addGift(hostPage, 'Only Host Gift', 'click');
-            await expect(hostPage.getByTestId('start-game')).toBeDisabled();
+            await expect(hostPage.getByTestId('start-game')).toHaveCount(0);
             await expect(hostPage.getByText('Waiting on gifts from: Guest.')).toBeVisible();
-            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
+            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // everyone says "I'm ready" instead
             await expect(guestPage.getByText('Add your gift to start.')).toBeVisible();
 
             await addGift(guestPage, 'Guest Gift', 'click');
-            await expect(hostPage.getByTestId('start-game')).toBeEnabled();
-            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // players get "I'm ready" instead
-            await expect(guestPage.getByText("Everyone's ready. Waiting for the host to start...")).toBeVisible();
+            await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // everyone says "I'm ready" instead
+            await expect(hostPage.getByTestId('lobby-countdown')).toBeVisible();
 
             await startAdventure(hostPage, pages);
         } finally {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
@@ -49,7 +49,7 @@ test('a host sets gifts to lock after 1 steal, and the first steal locks one', a
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         await expect.poll(async () => (await myTurn(host)) || (await myTurn(guest)), { timeout: 15000 }).toBe(true);
         const [opener, thief] = (await myTurn(host)) ? [host, guest] : [guest, host];
 

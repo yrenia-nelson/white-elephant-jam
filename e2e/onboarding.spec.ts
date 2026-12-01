@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Onboarding: rules are reachable from every screen; hosts can pre-add people and set gift details.
@@ -120,7 +120,7 @@ test('gift details set by the host show up for guests, in the rules, and on the 
             await page.click('button:has-text("Add to Pile")');
             await readyUp(page);
         }
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
         await host.getByRole('button', { name: 'Host tools' }).click();
         host.once('dialog', d => d.accept());
@@ -199,7 +199,7 @@ test('the giver picks their gift\'s icon (our guess is pre-selected), and the re
         await host.click('button:has-text("Add to Pile")');
         await readyUp(host);
 
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
         const first = (await host.getByText('Your Turn!').isVisible()) ? host : guest;
         const other = first === host ? guest : host;
@@ -263,7 +263,7 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
         await guest.fill(GIFT_INPUT, 'a candle');
         await guest.click('button:has-text("Add to Pile")');
         await readyUp(guest);
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         await expect(guest.locator('h2:has-text("White Elephant")')).toBeVisible();
 
         // The huge flat box is on the pile for everyone to see; whoever's turn it is can shake it.

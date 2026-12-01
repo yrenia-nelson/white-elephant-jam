@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 
 // The host's one-line topic (where the call is): set in the lobby, changed mid-game from Host
 // tools, and shown to everyone (watchers too) as a slim banner with a real, safe link.
@@ -102,8 +102,7 @@ test('the host sets a topic in the lobby, changes it mid-game, and everyone sees
     await expect(watcher.getByTestId('topic-banner')).toContainText('discord.gg/jamparty');
 
     for (const [p, gift] of [[host, 'Yodeling pickle'], [guest, 'Fuzzy socks'], [phone, 'Desk cactus']] as const) await addGift(p, gift);
-    await expect(host.getByTestId('start-game')).toBeEnabled();
-    await host.getByTestId('start-game').click();
+    await startGame(host);
     for (const p of [host, guest, phone, watcher]) await expect(p.locator(BOARD_TITLE)).toBeVisible();
     await expect(guest.getByTestId('topic-banner')).toContainText('discord.gg/jamparty');
 

@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 // A host who runs the game without playing: no gift, no seat at the table, no turn, but every host tool.
@@ -50,22 +50,24 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(host.locator('[data-testid="player-row"][data-player-name="Hana"]')).toContainText('Just hosting');
 
         const ann = await joinAs(browser, gameId, 'Ann', colorScheme);
-        await expect(host.getByTestId('start-game')).toHaveText('Need 2+ players');
+        await expect(host.getByTestId('start-game')).toHaveCount(0); // real games start once everyone is ready
         const bob = await joinAs(browser, gameId, 'Bob', colorScheme);
         await addGift(ann, 'Fuzzy socks');
         await addGift(bob, 'Desk cactus');
 
-        // Two players with gifts is enough: the host isn't waited on.
+        // Two players with gifts is enough; the host says they're ready too, with no gift.
         await expect(host.getByText(/2\s*\/\s*2\s*gifts ready/)).toBeVisible();
-        await expect(host.getByTestId('start-game')).toBeEnabled();
+        await expect(host.getByTestId('ready-up')).toHaveText("I'm ready");
+        await expect(host.getByRole('status').filter({ hasText: "Press I'm ready when you want the game to start." })).toBeVisible();
         await expect(ann.getByText('2 players + host')).toBeVisible();
         if (colorScheme === 'dark') await host.screenshot({ path: 'test-results/dark/host-only-lobby.png', fullPage: true });
 
         // Playing too puts the gift form back (and the start waits for the host's gift)...
         await host.getByTestId('host-play-too').click();
         await expect(host.locator(GIFT_INPUT)).toBeVisible();
-        await expect(host.getByTestId('start-game')).toHaveText('Waiting on gifts');
-        await addGift(host, 'Yodeling pickle');
+        await expect(host.getByTestId('ready-up')).toHaveText('Add your gift first');
+        await host.fill(GIFT_INPUT, 'Yodeling pickle'); // not ready yet: the countdown would start
+        await host.click('button:has-text("Add to Pile")');
         await expect(host.getByText(/3\s*\/\s*3\s*gifts ready/)).toBeVisible();
         // ...and going back to just hosting takes that gift off the pile.
         host.once('dialog', d => d.accept());
@@ -73,7 +75,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(host.getByTestId('just-hosting')).toBeVisible();
         await expect(host.getByText(/2\s*\/\s*2\s*gifts ready/)).toBeVisible();
 
-        await host.getByTestId('start-game').click();
+        await startGame(host);
         for (const page of [host, ann, bob]) await expect(page.locator(BOARD_TITLE)).toBeVisible();
         // The host has no seat at the table and never gets a turn.
         await expect(host.getByText("You're hosting: tap any gift for a closer look.")).toBeVisible();

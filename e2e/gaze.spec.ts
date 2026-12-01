@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { mkdirSync } from 'node:fs';
 
 // Eyeing gifts: whoever hovers over a gift (their turn or not), their avatar on everyone else's
@@ -47,7 +47,7 @@ test('hovering a far gift turns your head toward it on the other screen, and you
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         for (const p of [a, b]) {
             await expect(p.getByTestId('table-wrapped-gift')).toHaveCount(2);
             await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });

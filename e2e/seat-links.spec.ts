@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 
 // Personal links: a secret URL is a player's identity. Hosts can hand them out and replace them.
 
@@ -64,7 +64,7 @@ test.describe('Personal links', () => {
                 await page.click('button:has-text("Add to Pile")');
                 await readyUp(page);
             }
-            await host.getByTestId('start-game').click();
+            await startGame(host);
             await expect(guest.locator(BOARD_TITLE)).toBeVisible();
 
             await guest.locator('[data-testid="player-row"][data-player-name="Guest"]:visible').getByTestId('player-menu').click();

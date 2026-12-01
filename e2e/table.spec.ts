@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 // The table (3D): the pile in the middle, everyone around it, opened gifts in front of their holders.
@@ -28,7 +28,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         for (const p of [a, b]) {
             await expect(p.locator(BOARD_TITLE)).toBeVisible();
             await expect(p.getByTestId('table-view')).toBeVisible();
@@ -114,7 +114,7 @@ test('on your turn, grab a wrapped gift and wiggle it to shake it; off your turn
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const [up, waiting] = (await myTurn(a)) ? [a, b] : [b, a];
@@ -186,7 +186,7 @@ test('everyone sees where others point, and a gift someone picks up swings on th
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const [up, other] = (await myTurn(a)) ? [a, b] : [b, a];
@@ -241,7 +241,7 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // The player whose turn it is handles the gifts; the other one waits.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const up = (await myTurn(a)) ? a : b;
@@ -287,7 +287,7 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const [up, other] = (await myTurn(a)) ? [a, b] : [b, a];
@@ -352,7 +352,7 @@ test('hovering with a mouse shows what is known about a gift', async ({ browser 
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const up = (await myTurn(a)) ? a : b;
@@ -418,7 +418,7 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const up = (await myTurn(a)) ? a : b;
@@ -485,7 +485,7 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
         const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
 
@@ -522,7 +522,7 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const up = (await myTurn(a)) ? a : b;
@@ -559,7 +559,7 @@ test('clicking a gift looks closer at it, even off your turn; letting go goes ba
             await p.click('button:has-text("Add to Pile")');
             await readyUp(p);
         }
-        await a.getByTestId('start-game').click();
+        await startGame(a);
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const waiting = (await myTurn(a)) ? b : a;
         const canvas = waiting.getByTestId('table-canvas');

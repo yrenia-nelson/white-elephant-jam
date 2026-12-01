@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, startGame } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = '#player-name';
@@ -638,8 +638,7 @@ test('The table hint does not mislead non-active players', async ({ page }) => {
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
     await readyUp(guest);
 
-    await expect(page.getByTestId('start-game')).toBeEnabled();
-    await page.getByTestId('start-game').click();
+    await startGame(page);
     await expect(page.getByTestId('table-view')).toBeVisible();
     await expect(guest.getByTestId('table-view')).toBeVisible();
 
@@ -718,8 +717,7 @@ test('Opened gift owner label truncates long names on mobile', async ({ page }) 
     await guest.getByRole('button', { name: 'Add to Pile' }).click();
     await readyUp(guest);
 
-    await expect(page.getByTestId('start-game')).toBeEnabled();
-    await page.getByTestId('start-game').click();
+    await startGame(page);
     await expect(page.getByTestId('table-view')).toBeVisible();
     await expect(guest.getByTestId('table-view')).toBeVisible();
 

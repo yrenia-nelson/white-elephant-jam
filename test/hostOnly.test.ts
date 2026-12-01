@@ -183,6 +183,8 @@ describe('host who only hosts (server)', () => {
         ann.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Mug' })); ann.ws.send(JSON.stringify({ type: 'SET_READY' }));
         bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Candle' })); bob.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => latest(host.msgs)?.gifts.length === 2);
+        // A host who only hosts says they're ready too: no gift needed.
+        host.ws.send(JSON.stringify({ type: 'SET_READY' }));
         host.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => latest(host.msgs)?.status === 'PLAYING');
         const state = latest(host.msgs);
@@ -206,6 +208,7 @@ describe('host who only hosts (server)', () => {
             c.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: gift })); c.ws.send(JSON.stringify({ type: 'SET_READY' }));
         }
         await until(() => latest(host.msgs)?.gifts.length === 3);
+        host.ws.send(JSON.stringify({ type: 'SET_READY' }));
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [ann.id, bob.id, cat.id] }));
         await until(() => latest(host.msgs)?.status === 'PLAYING');
 
