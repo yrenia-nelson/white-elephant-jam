@@ -9,6 +9,8 @@
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
     "deploy:www": "wrangler deploy --config wrangler.www.jsonc",
+    "deploy:staging": "node scripts/deploy-staging.mjs",
+    "smoke:staging": "playwright test --config smoke/playwright.config.ts",
     "deploy:dry-run": "npm run build && wrangler deploy --dry-run",
     "typecheck": "tsc -b",
     "lint": "eslint .",

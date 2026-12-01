@@ -17,6 +17,7 @@ const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
 /** A demo bot's thought on its turn (see BOT_THINKING): what it looks at and says, and what comes next. */
 export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; act?: BotAct };
 import { requestAppUpdate } from '../appUpdate';
+import { openTestSocket } from './testNet';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
@@ -345,7 +346,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const wsUrl = resolveWsUrl(normalizedGameId);
         let ws: WebSocket;
         try {
-            ws = new WebSocket(wsUrl);
+            // Dev builds only (e2e/lag.spec.ts): lag and dropped connections, when a test asks for them.
+            ws = import.meta.env.DEV && window.__wejNet ? openTestSocket(wsUrl) : new WebSocket(wsUrl);
         } catch {
             setIsConnecting(false);
             setConnectionError("Could not start a connection. Try refreshing the page.");

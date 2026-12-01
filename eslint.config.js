@@ -30,7 +30,7 @@ export default defineConfig([
   },
   {
     // Playwright tests and tooling configs (Node).
-    files: ['e2e/**/*.ts', '*.ts', 'scripts/**/*.mjs', '*.js'],
+    files: ['e2e/**/*.ts', 'smoke/**/*.ts', '*.ts', 'scripts/**/*.mjs', '*.js'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: { ecmaVersion: 2022, globals: globals.node },
   },
