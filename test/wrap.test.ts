@@ -81,6 +81,9 @@ describe('gift wrapping (rules)', () => {
 
 describe('gift wrapping (server)', () => {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const until = async (check: () => unknown, timeoutMs = 3000) => {
+        for (const start = Date.now(); !check() && Date.now() - start < timeoutMs;) await wait(20);
+    };
     const latest = (m: any[]) => [...m].reverse().find(x => x.type === 'STATE_UPDATE')?.state;
     const open = async (stub: DurableObjectStub, name: string) => {
         const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
@@ -89,7 +92,7 @@ describe('gift wrapping (server)', () => {
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.send(JSON.stringify({ type: 'JOIN', name }));
-        await wait(80);
+        await until(() => msgs.some(m => m.type === 'JOINED'));
         return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
     };
 
@@ -99,15 +102,15 @@ describe('gift wrapping (server)', () => {
         const bob = await open(stub, 'Bob');
         host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy', sound: 'thud' } }));
         bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a candle' }));
-        await wait(80);
+        await until(() => latest(bob.msgs)?.gifts?.length === 2 && latest(host.msgs)?.gifts?.length === 2);
         // Bob goes first: only the player whose turn it is can shake.
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, host.id] }));
-        await wait(80);
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
         const skillet = latest(bob.msgs).gifts.find((g: any) => g.wrap?.size === 'big');
         expect(skillet.wrap).toEqual({ size: 'big', shape: 'lumpy' });
 
         bob.ws.send(JSON.stringify({ type: 'SHAKE', giftId: skillet.id }));
-        await wait(80);
+        await until(() => bob.msgs.some(m => m.type === 'SHAKE_RESULT') && host.msgs.some(m => m.type === 'GIFT_SHAKEN'));
         const felt = bob.msgs.filter(m => m.type === 'SHAKE_RESULT');
         expect(felt).toHaveLength(1);
         expect(felt[0]).toMatchObject({ giftId: skillet.id, weight: 'heavy', sound: 'thud' });
@@ -115,9 +118,11 @@ describe('gift wrapping (server)', () => {
         expect(host.msgs.filter(m => m.type === 'GIFT_SHAKEN')).toEqual([{ type: 'GIFT_SHAKEN', giftId: skillet.id, playerId: bob.id }]);
         expect(host.msgs.some(m => m.type === 'SHAKE_RESULT')).toBe(false);
 
-        // Shaking as fast as you can click counts once a second or so.
+        // Shaking as fast as you can click counts once a second or so. A later action proves the
+        // second shake was handled (and ignored), not merely that we looked too soon.
         bob.ws.send(JSON.stringify({ type: 'SHAKE', giftId: skillet.id }));
-        await wait(80);
+        bob.ws.send(JSON.stringify({ type: 'SET_DELIVERY', text: 'shake-limit' }));
+        await until(() => latest(bob.msgs)?.delivery?.mine === 'shake-limit');
         expect(bob.msgs.filter(m => m.type === 'SHAKE_RESULT')).toHaveLength(1);
     });
 

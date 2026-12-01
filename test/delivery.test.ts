@@ -66,7 +66,9 @@ describe('getting the gifts delivered', () => {
         const addr = (p: typeof host) => `${p.id.slice(0, 4)} Street\nTown ${p === host ? 'H' : p === bob ? 'B' : 'C'}`;
         for (const p of players) send(p, { type: 'ADD_GIFT', description: `from ${p.id}`, product: LAMP });
         for (const p of players) send(p, { type: 'SET_DELIVERY', text: addr(p) });
-        await until(() => players.every(p => latest(p.msgs)?.delivery?.mine === addr(p)) && latest(host.msgs)?.gifts.length === 3);
+        await until(() => players.every(p => latest(p.msgs)?.delivery?.mine === addr(p)) && players.every(p => latest(p.msgs)?.gifts?.some((g: any) => g.submittedById === p.id)));
+        // Real ids, while still in the lobby (once the game starts, other players' gifts hide who brought them).
+        const brought = new Map(players.map(p => [p.id, latest(p.msgs).gifts.find((g: any) => g.submittedById === p.id).id as string]));
         // In the lobby each player sees only their own.
         for (const p of players) {
             const mine = latest(p.msgs).delivery;
@@ -76,11 +78,17 @@ describe('getting the gifts delivered', () => {
 
         send(host, { type: 'START_GAME', turnOrder: [bob.id, cat.id, host.id] });
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        // Cross them, so a gift always goes to someone else (add order is not the turn order).
+        const cross = new Map<string, string>([
+            [bob.id, brought.get(host.id)!],
+            [cat.id, brought.get(bob.id)!],
+            [host.id, brought.get(cat.id)!],
+        ]);
         for (const p of [bob, cat, host]) {
             await until(() => latest(p.msgs)?.activePlayerId === p.id);
-            const wrapped = latest(p.msgs).gifts.find((x: any) => !x.isUnwrapped);
-            send(p, { type: 'UNWRAP', giftId: wrapped.id });
-            await until(() => latest(p.msgs)?.gifts.some((x: any) => x.id === wrapped.id && x.isUnwrapped));
+            const giftId = cross.get(p.id)!;
+            send(p, { type: 'UNWRAP', giftId });
+            await until(() => latest(p.msgs)?.gifts.some((x: any) => x.id === giftId && x.isUnwrapped));
             await runInDurableObject(stub, async (instance: GameState) => { (instance as any).revealUntil = 0; });
         }
         await until(() => latest(bob.msgs)?.status === 'FINAL_STEAL');
@@ -139,8 +147,8 @@ describe('getting the gifts delivered', () => {
         // Asked again: answered from memory, not fetched twice. A link that points inward is never fetched.
         send(bob, { type: 'PREVIEW_LINK', url: 'https://www.target.com/p/lava' });
         send(bob, { type: 'PREVIEW_LINK', url: 'http://127.0.0.1/admin' });
-        await until(() => bob.msgs.some(m => m.type === 'LINK_PREVIEW'));
-        await wait(100);
+        send(bob, { type: 'ADD_GIFT', description: 'probe' });
+        await until(() => latest(bob.msgs)?.gifts?.some((g: any) => g.submittedById === bob.id));
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(bob.msgs.filter(m => m.type === 'LINK_PREVIEW')).toHaveLength(1);
         host.ws.close();

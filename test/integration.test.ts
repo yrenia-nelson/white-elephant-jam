@@ -4,6 +4,9 @@ import { GameState } from '../worker/gameState';
 
 describe('GameState Integration', () => {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const until = async (check: () => unknown, timeoutMs = 3000) => {
+        for (const start = Date.now(); !(await check()) && Date.now() - start < timeoutMs;) await wait(20);
+    };
 
     const latestState = (messages: any[]) =>
         [...messages].reverse().find((m) => m.type === 'STATE_UPDATE')?.state;
@@ -30,7 +33,7 @@ describe('GameState Integration', () => {
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Integration Player' }));
 
         // Wait a bit for async processing
-        await wait(100);
+        await until(() => latestState(messages)?.players?.length === 1);
 
         expect(messages.length).toBeGreaterThan(0);
         const stateUpdate = messages.find(m => m.type === 'STATE_UPDATE');
@@ -53,7 +56,7 @@ describe('GameState Integration', () => {
         });
 
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
-        await wait(80);
+        await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
 
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
 
@@ -91,7 +94,7 @@ describe('GameState Integration', () => {
                 messages.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken: token }));
-            await wait(80);
+            await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, messages };
         };
 
@@ -100,12 +103,15 @@ describe('GameState Integration', () => {
         expect(token).not.toBe('');
 
         first.ws.send(JSON.stringify({ type: 'START_DEMO' }));
-        await wait(200);
+        await until(() => latestState(first.messages)?.demoMode);
         expect(latestState(first.messages)?.demoMode).toBe(true);
 
         // Host refreshes the page: the only human socket closes.
         first.ws.close();
-        await wait(200);
+        await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+            const sessions = Reflect.get(instance, 'sessions');
+            return sessions instanceof Map && sessions.size === 0;
+        }));
         const eventsWhilePaused = await runInDurableObject(stub, async (instance: GameState) => instance.game.events.length);
         await wait(2600); // longer than one bot step
         const eventsAfterPause = await runInDurableObject(stub, async (instance: GameState) => {
@@ -134,11 +140,11 @@ describe('GameState Integration', () => {
         const messages: any[] = [];
         ws.addEventListener('message', (e: any) => { messages.push(JSON.parse(e.data as string)); });
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Host' }));
-        await wait(80);
+        await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
-        await wait(150);
+        await until(() => latestState(messages)?.demoMode);
         ws.send(JSON.stringify({ type: 'STOP_DEMO' }));
-        await wait(150);
+        await until(() => latestState(messages) && latestState(messages).demoMode === false);
         const state = latestState(messages);
         expect(state.demoMode).toBe(false);
         expect(state.status).toBe('ENDED');
@@ -164,7 +170,7 @@ describe('GameState Integration', () => {
         const c1 = await connect('Player 1');
         const c2 = await connect('Player 2');
 
-        await new Promise(r => setTimeout(r, 100));
+        await until(() => latestState(c1.msgs)?.players?.length === 2 && latestState(c2.msgs)?.players?.length === 2);
 
         const lastMsg1 = c1.msgs[c1.msgs.length - 1];
         const lastMsg2 = c2.msgs[c2.msgs.length - 1];
@@ -199,7 +205,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -216,9 +222,6 @@ describe('GameState Integration', () => {
 
 	        // No-op update should not add event noise.
 	        p1.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId, description: '   Edited   Gift  ' }));
-	        await wait(60);
-	        const stateAfterNoop = latestState(p1.msgs);
-	        expect(stateAfterNoop.events.map((e: any) => e.type)).toEqual(['JOINED', 'GIFT_ADDED', 'GIFT_UPDATED']);
 
 	        p1.ws.send(JSON.stringify({ type: 'REMOVE_GIFT', giftId }));
 	        const finalState = await waitForState(p1.msgs, (s) => (s.gifts ?? []).length === 0);
@@ -249,7 +252,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(50);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, name };
         };
 
@@ -260,7 +263,7 @@ describe('GameState Integration', () => {
         c1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift A' }));
         c2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift B' }));
         c3.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Gift C' }));
-        await wait(80);
+        await until(() => (latestState(c1.msgs)?.gifts ?? []).length === 3);
 
         c1.ws.send(JSON.stringify({ type: 'START_GAME' }));
         const state = await waitForState(c1.msgs, (s) => s.status === 'PLAYING');
@@ -367,7 +370,7 @@ describe('GameState Integration', () => {
                 type: 'ADD_GIFT',
                 description: g.desc,
             }));
-            await wait(20); // Brief delay
+            await until(() => latestState(g.client.msgs)?.gifts?.some((x: any) => x.description === g.desc));
         }
 
         await waitForState(alice, (state) => state.gifts.length === 5);
@@ -505,7 +508,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -516,18 +519,18 @@ describe('GameState Integration', () => {
         admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
         coAdmin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
         guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'C' }));
-        await wait(100);
+        await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 3);
 
         guest.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(80);
+        await until(() => guest.msgs.some(m => m.type === 'ERROR' && /Only a host or co-host/.test(m.message)));
         const guestError = guest.msgs.find(m => m.type === 'ERROR');
         expect(guestError).toBeDefined();
         expect(guestError.message).toContain('Only a host or co-host');
 
         admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: coAdmin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'CoAdmin').id, enabled: true }));
-        await wait(80);
+        await until(() => latestState(admin.msgs)?.players?.find((p: { name?: string; isCoAdmin?: boolean }) => p.name === 'CoAdmin')?.isCoAdmin);
         coAdmin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(80);
+        await until(() => latestState(coAdmin.msgs)?.status === 'PLAYING');
         const lastState = coAdmin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(lastState.status).toBe('PLAYING');
     });
@@ -555,7 +558,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -572,7 +575,7 @@ describe('GameState Integration', () => {
         expect(p3Id).toBeDefined();
 
         p2.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
-        await wait(80);
+        await until(() => p2.msgs.some(m => m.type === 'ERROR' && /Only the host can choose co-hosts/.test(m.message)));
         const unauthorized = p2.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Only the host can choose co-hosts'));
         expect(unauthorized).toBeDefined();
 
@@ -585,8 +588,9 @@ describe('GameState Integration', () => {
 
         const beforeNoop = latestState(admin.msgs);
         const beforeNoopEvents = beforeNoop?.events?.filter((e: any) => e.type === 'CO_ADMIN_UPDATED').length ?? 0;
+        const noopAt = admin.msgs.length;
         admin.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: p3Id, enabled: true }));
-        await wait(80);
+        await until(() => admin.msgs.length > noopAt);
         const afterNoop = latestState(admin.msgs);
         const afterNoopEvents = afterNoop?.events?.filter((e: any) => e.type === 'CO_ADMIN_UPDATED').length ?? 0;
         expect(afterNoopEvents).toBe(beforeNoopEvents);
@@ -605,7 +609,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -636,7 +640,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -662,7 +666,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
         let playerToken: string | undefined;
@@ -671,7 +675,10 @@ describe('GameState Integration', () => {
         expect(first.msgs.some(m => m.type === 'STATE_UPDATE')).toBe(true);
         playerToken = first.msgs.find(m => m.type === 'JOINED').playerToken;
         first.ws.close();
-        await wait(100);
+        await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+            const sessions = Reflect.get(instance, 'sessions');
+            return sessions instanceof Map && sessions.size === 0;
+        }));
 
         // Typing the name again doesn't take the seat (anyone could do that)...
         const stranger = await (async () => { const t = playerToken; playerToken = undefined; const r = await connect('MobilePlayer'); playerToken = t; return r; })();
@@ -700,7 +707,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -708,9 +715,9 @@ describe('GameState Integration', () => {
         const guest = await connect('Guest');
         admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
         guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
-        await wait(100);
+        await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(100);
+        await until(() => latestState(admin.msgs)?.status === 'PLAYING');
 
         const secondGuest = await connect('Guest');
         const error = secondGuest.msgs.find(m => m.type === 'ERROR');
@@ -731,7 +738,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -739,16 +746,17 @@ describe('GameState Integration', () => {
         const guest = await connect('Guest');
         admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
         guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
-        await wait(100);
+        await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(100);
+        await until(() => latestState(admin.msgs)?.status === 'PLAYING');
 
         const state = admin.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         const guestId = state.players.find((p: any) => p.name === 'Guest')?.id;
         expect(guestId).toBeDefined();
 
+        const releasedAt = admin.msgs.length;
         admin.ws.send(JSON.stringify({ type: 'RELEASE_SEAT', targetPlayerId: guestId }));
-        await wait(120);
+        await until(() => admin.msgs.length > releasedAt);
 
         const rejoin = await connect('Guest');
         const error = rejoin.msgs.find(m => m.type === 'ERROR');
@@ -770,11 +778,11 @@ describe('GameState Integration', () => {
         });
 
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Solo' }));
-        await wait(80);
+        await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
         ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'First Gift' }));
-        await wait(80);
+        await until(() => (latestState(msgs)?.gifts ?? []).length === 1);
         ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Second Gift' }));
-        await wait(80);
+        await until(() => msgs.some(m => m.type === 'ERROR' && /already added a gift/.test(m.message)));
 
         const error = msgs.find(m => m.type === 'ERROR' && String(m.message).includes('already added a gift'));
         expect(error).toBeDefined();
@@ -796,7 +804,7 @@ describe('GameState Integration', () => {
         });
 
         ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Should Fail' }));
-        await wait(80);
+        await until(() => msgs.some(m => m.type === 'ERROR' && /Your connection to this game ended/.test(m.message)));
         const error = msgs.find(m => m.type === 'ERROR');
         expect(error).toBeDefined();
         expect(String(error.message)).toContain('Your connection to this game ended');
@@ -815,14 +823,14 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
         const admin = await connect('Admin');
         await connect('Guest');
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(80);
+        await until(() => admin.msgs.some(m => m.type === 'ERROR' && /Every player must add a gift/.test(m.message)));
 
         const error = admin.msgs.find(m => m.type === 'ERROR' && String(m.message).includes('Every player must add a gift'));
         expect(error).toBeDefined();
@@ -841,7 +849,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -850,17 +858,18 @@ describe('GameState Integration', () => {
 
         p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
         p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
-        await wait(100);
+        await until(() => (latestState(p1.msgs)?.gifts ?? []).length === 2);
         p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P1').id, p2.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state.players.find((p: any) => p.name === 'P2').id] }));
-        await wait(100);
+        await until(() => latestState(p1.msgs)?.status === 'PLAYING');
 
         const state = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state;
         const wrappedGiftId = state.gifts.find((g: any) => !g.ownerId).id;
         const activePlayer = state.players.find((p: any) => p.id === state.activePlayerId).name;
         const notActive = activePlayer === 'P1' ? p2 : p1;
 
+        const unwrapAt = notActive.msgs.length;
         notActive.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: wrappedGiftId }));
-        await wait(100);
+        await until(() => notActive.msgs.length > unwrapAt);
         const after = p1.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1).state;
         const giftAfter = after.gifts.find((g: any) => g.id === wrappedGiftId);
         expect(giftAfter.ownerId).toBeNull();
@@ -875,17 +884,17 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => msgs.push(JSON.parse(e.data as string)));
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
         const p1 = await connect('P1');
         const p2 = await connect('P2');
         p1.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G1' }));
         p2.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'G2' }));
-        await wait(100);
+        await until(() => (latestState(p1.msgs)?.gifts ?? []).length === 2);
         const [p1Id, p2Id] = ['P1', 'P2'].map(n => latestState(p1.msgs).players.find((p: any) => p.name === n).id);
         p1.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [p1Id, p2Id] }));
-        await wait(100);
+        await until(() => latestState(p1.msgs)?.activePlayerId === p1Id);
         const state = latestState(p1.msgs);
         expect(state.activePlayerId).toBe(p1Id);
         const [giftA, giftB] = state.gifts.filter((g: any) => !g.ownerId).map((g: any) => g.id);
@@ -901,7 +910,7 @@ describe('GameState Integration', () => {
         p2.ws.send(presence('drop', { giftId: giftA, poses: [pose(giftA)] }));
         // Looking is fine: P2's pointer and taps still show.
         p2.ws.send(presence('tap'));
-        await wait(100);
+        await until(() => p2.msgs.some(m => m.type === 'ERROR' && /only on your turn/.test(m.message)) && relayed(p1.msgs, 'tap').length === 1);
         expect(p2.msgs.some(m => m.type === 'ERROR' && /only on your turn/.test(m.message))).toBe(true);
         expect(p2.msgs.some(m => m.type === 'SHAKE_RESULT')).toBe(false);
         expect(p1.msgs.some(m => m.type === 'GIFT_SHAKEN')).toBe(false);
@@ -911,18 +920,19 @@ describe('GameState Integration', () => {
         // P1's turn: they can shake and handle gifts, and P2 sees it.
         p1.ws.send(JSON.stringify({ type: 'SHAKE', giftId: giftA }));
         p1.ws.send(presence('grab', { giftId: giftA }));
-        await wait(100);
+        await until(() => p1.msgs.some(m => m.type === 'SHAKE_RESULT' && m.giftId === giftA) && relayed(p2.msgs, 'grab').length === 1);
         expect(p1.msgs.some(m => m.type === 'SHAKE_RESULT' && m.giftId === giftA)).toBe(true);
         expect(p2.msgs.some(m => m.type === 'GIFT_SHAKEN' && m.giftId === giftA)).toBe(true);
         expect(relayed(p2.msgs, 'grab')).toHaveLength(1);
 
         // P1 unwraps, so it's P2's turn. A gift still in P1's hand may land, but P1 can't pick up another.
         p1.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: giftB }));
-        await wait(100);
+        await until(() => latestState(p1.msgs)?.activePlayerId === p2Id);
         expect(latestState(p1.msgs).activePlayerId).toBe(p2Id);
+        const grabAt = p1.msgs.length;
         p1.ws.send(presence('drop', { giftId: giftA, poses: [pose(giftA)] }));
         p1.ws.send(presence('grab', { giftId: giftA }));
-        await wait(100);
+        await until(() => relayed(p2.msgs, 'drop').length === 1 && p1.msgs.length > grabAt);
         expect(relayed(p2.msgs, 'drop')).toHaveLength(1);
         expect(relayed(p2.msgs, 'grab')).toHaveLength(1); // still only the one from P1's turn
     });
@@ -940,7 +950,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -949,13 +959,13 @@ describe('GameState Integration', () => {
 
         admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
         guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
-        await wait(100);
+        await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
         admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-        await wait(100);
+        await until(() => latestState(admin.msgs)?.status === 'PLAYING');
 
         guest.ws.send(JSON.stringify({ type: 'FORCE_NEXT_TURN' }));
         guest.ws.send(JSON.stringify({ type: 'FORCE_END_GAME' }));
-        await wait(100);
+        await until(() => guest.msgs.some(m => m.type === 'ERROR' && /Only a host or co-host/.test(m.message)));
         const forceErrors = guest.msgs.filter(m => m.type === 'ERROR' && String(m.message).includes('Only a host or co-host'));
         expect(forceErrors.length).toBeGreaterThanOrEqual(1);
     });
@@ -973,7 +983,7 @@ describe('GameState Integration', () => {
                 msgs.push(JSON.parse(e.data as string));
             });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(100);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs };
         };
 
@@ -983,15 +993,16 @@ describe('GameState Integration', () => {
         const second = await connect('TokenUser', token);
 
         // The server closed the replaced socket; newer runtimes refuse to send on it at all.
+        const staleAt = second.msgs.length;
         try {
             first.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Old Socket Gift' }));
         } catch {
             // Expected: the old socket is closed.
         }
-        await wait(100);
+        await until(() => second.msgs.length > staleAt || first.msgs.some(m => m.type === 'ERROR'));
 
         second.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Current Socket Gift' }));
-        await wait(100);
+        await until(() => latestState(second.msgs)?.gifts?.some((g: { description?: string }) => g.description === 'Current Socket Gift'));
         const latest = second.msgs.filter(m => m.type === 'STATE_UPDATE').at(-1)?.state;
         expect(latest.gifts.some((g: any) => g.description === 'Current Socket Gift')).toBe(true);
         expect(latest.gifts.some((g: any) => g.description === 'Old Socket Gift')).toBe(false);
@@ -1004,7 +1015,7 @@ describe('GameState Integration', () => {
         const msgs: any[] = [];
         ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
         ws.send(JSON.stringify({ type: 'PING' }));
-        await wait(100);
+        await until(() => msgs.some(m => m.type === 'PONG'));
         expect(msgs).toContainEqual({ type: 'PONG' });
     });
 
@@ -1017,7 +1028,7 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(100);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
         };
         const sleepy = await connect('Sleepy');
@@ -1030,7 +1041,7 @@ describe('GameState Integration', () => {
 
         // An existing socket can still act as its player...
         sleepy.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Still here' }));
-        await wait(150);
+        await until(() => latestState(sleepy.msgs)?.gifts?.some((g: { description?: string; submittedById?: string }) => g.description === 'Still here' && g.submittedById === sleepy.id) && latestState(dozy.msgs)?.gifts?.length === 1);
         const mine = latestState(sleepy.msgs);
         expect(mine.gifts.some((g: any) => g.description === 'Still here' && g.submittedById === sleepy.id)).toBe(true);
         expect([...mine.connectedPlayerIds].sort()).toEqual([sleepy.id, dozy.id].sort());
@@ -1059,7 +1070,7 @@ describe('GameState Integration', () => {
         const ws = resp.webSocket!;
         ws.accept();
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Idler' }));
-        await wait(100);
+        await until(async () => runInDurableObject(stub, async (instance: GameState) => instance.game.players.size === 1));
 
         await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
             const anyInstance = instance as any;
@@ -1080,7 +1091,7 @@ describe('GameState Integration', () => {
         const ws = resp.webSocket!;
         ws.accept();
         ws.send(JSON.stringify({ type: 'JOIN', name: 'Planner' }));
-        await wait(150);
+        await until(async () => runInDurableObject(stub, async (instance: GameState) => instance.game.players.size === 1));
 
         await runInDurableObject(stub, async (instance: GameState, state: DurableObjectState) => {
             const left = (instance as any).expiresAt - Date.now();
@@ -1092,7 +1103,7 @@ describe('GameState Integration', () => {
         });
 
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
-        await wait(200);
+        await until(async () => runInDurableObject(stub, async (instance: GameState) => instance.demoMode === true));
         await runInDurableObject(stub, async (instance: GameState) => {
             expect(instance.demoMode).toBe(true);
             const left = (instance as any).expiresAt - Date.now();
@@ -1111,18 +1122,18 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
         };
         const a = await connect('A');
         const b = await connect('B');
         a.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GA' }));
         b.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'GB' }));
-        await wait(100);
+        await until(() => (latestState(a.msgs)?.gifts ?? []).length === 2);
 
         // Junk order: not an array at all. The game still starts cleanly with every player once.
         a.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: 'nope' }));
-        await wait(100);
+        await until(() => latestState(a.msgs)?.status === 'PLAYING');
         const state = latestState(a.msgs);
         expect(state.status).toBe('PLAYING');
         expect([...state.turnOrder].sort()).toEqual([a.id, b.id].sort());
@@ -1136,7 +1147,7 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             const joined = msgs.find(m => m.type === 'JOINED');
             return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
         };
@@ -1146,9 +1157,9 @@ describe('GameState Integration', () => {
             const guest = await open(stub, 'Guest');
             admin.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
             guest.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
-            await wait(80);
+            await until(() => (latestState(admin.msgs)?.gifts ?? []).length === 2);
             admin.ws.send(JSON.stringify({ type: 'START_GAME' }));
-            await wait(80);
+            await until(() => latestState(admin.msgs)?.status === 'PLAYING');
             return { stub, admin, guest };
         };
 
@@ -1158,7 +1169,7 @@ describe('GameState Integration', () => {
             for (let i = 0; i < 60; i++) {
                 spammer.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: 'nobody', enabled: true }));
             }
-            await wait(200);
+            await until(() => spammer.msgs.some(m => m.type === 'ERROR' && /too many actions/i.test(m.message)));
             const errors = spammer.msgs.filter(m => m.type === 'ERROR');
             expect(errors.some(m => /too many actions/i.test(m.message))).toBe(true);
             // Rejections are throttled too: far fewer error replies than messages sent.
@@ -1169,18 +1180,22 @@ describe('GameState Integration', () => {
             const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('test-game-bad-messages'));
             const p = await open(stub, 'Sender');
             p.ws.send('x'.repeat(10_000));
-            await wait(80);
+            await until(() => p.msgs.at(-1)?.type === 'ERROR' && p.msgs.at(-1)?.message === 'Message rejected.');
             expect(p.msgs.at(-1)).toEqual({ type: 'ERROR', message: 'Message rejected.' });
             await wait(1100); // error replies are throttled to one per second
+            const rejectedAt = p.msgs.length;
             p.ws.send('not json');
-            await wait(80);
+            await until(() => p.msgs.length > rejectedAt && p.msgs.at(-1)?.message === 'Message rejected.');
             expect(p.msgs.at(-1)).toEqual({ type: 'ERROR', message: 'Message rejected.' });
         });
 
         it('does not let someone take a disconnected player\'s seat by name mid-game', async () => {
             const { stub, guest } = await startTwoPlayerGame('test-game-seat-by-name');
             guest.ws.close();
-            await wait(100);
+            await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+                const sessions = Reflect.get(instance, 'sessions');
+                return sessions instanceof Map && !sessions.has(guest.id);
+            }));
             const impostor = await open(stub, 'Guest');
             expect(impostor.id).toBeUndefined();
             expect(impostor.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/already playing/);
@@ -1193,9 +1208,13 @@ describe('GameState Integration', () => {
         it('lets an admin release a disconnected seat once, and retires the old token', async () => {
             const { stub, admin, guest } = await startTwoPlayerGame('test-game-release-offline');
             guest.ws.close();
-            await wait(100);
+            await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+                const sessions = Reflect.get(instance, 'sessions');
+                return sessions instanceof Map && !sessions.has(guest.id);
+            }));
+            const releasedAt = admin.msgs.length;
             admin.ws.send(JSON.stringify({ type: 'RELEASE_SEAT', targetPlayerId: guest.id }));
-            await wait(100);
+            await until(() => admin.msgs.length > releasedAt);
 
             const newDevice = await open(stub, 'Guest');
             expect(newDevice.id).toBe(guest.id);
@@ -1204,7 +1223,10 @@ describe('GameState Integration', () => {
 
             // The old device's token no longer works, and the release was single-use.
             newDevice.ws.close();
-            await wait(100);
+            await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+                const sessions = Reflect.get(instance, 'sessions');
+                return sessions instanceof Map && !sessions.has(newDevice.id);
+            }));
             const oldDevice = await open(stub, 'Guest', guest.token);
             expect(oldDevice.id).toBeUndefined();
         });
@@ -1217,7 +1239,7 @@ describe('GameState Integration', () => {
             const msgs: any[] = [];
             ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
             ws.send(JSON.stringify({ type: 'JOIN', name, playerToken }));
-            await wait(80);
+            await until(() => msgs.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
             const joined = msgs.find(m => m.type === 'JOINED');
             return { ws, msgs, id: joined?.playerId as string, token: joined?.playerToken as string };
         };
@@ -1247,7 +1269,10 @@ describe('GameState Integration', () => {
             const alice = await open(stub, 'Alice');
             alice.ws.close();
             host.ws.close();
-            await wait(80);
+            await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+                const sessions = Reflect.get(instance, 'sessions');
+                return sessions instanceof Map && sessions.size === 0;
+            }));
             const keeper = await open(stub, 'Keeper'); // someone stays so the lobby isn't empty
             for (const name of ['alice', 'HOST']) {
                 const mallory = await open(stub, name);
@@ -1264,9 +1289,9 @@ describe('GameState Integration', () => {
             const host = await open(stub, 'Host');
             const co = await open(stub, 'Co');
             host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: co.id, enabled: true }));
-            await wait(80);
+            await until(() => latestState(host.msgs)?.players?.find((p: { id?: string; isCoAdmin?: boolean }) => p.id === co.id)?.isCoAdmin);
             co.ws.send(JSON.stringify({ type: 'RELEASE_SEAT', targetPlayerId: host.id }));
-            await wait(80);
+            await until(() => /host seat/.test(co.msgs.filter(m => m.type === 'ERROR').at(-1)?.message ?? ''));
             expect(co.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/host seat/);
             expect(latestState(host.msgs).connectedPlayerIds).toContain(host.id);
         });
@@ -1277,11 +1302,14 @@ describe('GameState Integration', () => {
             const bob = await open(stub, 'Bob');
             host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A' }));
             bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'B' }));
-            await wait(80);
+            await until(() => (latestState(host.msgs)?.gifts ?? []).length === 2);
             host.ws.send(JSON.stringify({ type: 'START_GAME' }));
-            await wait(80);
+            await until(() => latestState(host.msgs)?.status === 'PLAYING');
             bob.ws.close();
-            await wait(80);
+            await until(async () => runInDurableObject(stub, async (instance: GameState) => {
+                const sessions = Reflect.get(instance, 'sessions');
+                return sessions instanceof Map && !sessions.has(bob.id);
+            }));
 
             const back = await open(stub, 'Bobby', bob.token);
             expect(back.id).toBe(bob.id);

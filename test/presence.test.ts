@@ -26,13 +26,12 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const bob = await open(stub, 'Bob');
         const send = (m: object) => host.ws.send(JSON.stringify({ type: 'PRESENCE', ...m }));
 
-        // Not in the lobby.
+        // Not in the lobby. The gift add is after the presence on this socket, so it has been handled.
         send({ kind: 'move', pointer: 'mouse', p: [1, 0, 1] });
-        await wait(100);
-        expect(presence(bob.msgs)).toHaveLength(0);
-
         for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
         await until(() => latest(host.msgs)?.gifts.length === 2);
+        expect(presence(bob.msgs)).toHaveLength(0);
+
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
         const giftId = latest(bob.msgs).gifts[0].id;
@@ -46,7 +45,6 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         send({ kind: 'move', pointer: 'mouse', p: [0, 'x', 0] });
         send({ kind: 'grab', pointer: 'mouse', giftId: 'nope', p: [0, 0, 0] });
         await until(() => presence(bob.msgs).length >= 4);
-        await wait(100);
         const got = presence(bob.msgs);
         expect(got.map(m => m.kind)).toEqual(['move', 'grab', 'hold', 'drop']);
         expect(got[0]).toEqual({ type: 'PRESENCE', playerId: host.id, kind: 'move', pointer: 'mouse', p: [1.235, 0, -2] });
@@ -68,7 +66,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
         for (let i = 0; i < 80; i++) host.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'move', pointer: 'mouse', p: [i / 40, 0, 0] }));
-        await wait(300);
+        await until(() => { const n = presence(bob.msgs).length; return n > 40 && n < 65; });
         const n = presence(bob.msgs).length;
         // A burst of 45, then 30 a second (a pointer and the gifts it moves, ~12 a second each).
         expect(n).toBeGreaterThan(40);
@@ -98,7 +96,6 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         send({ kind: 'poses', pointer: 'mouse', poses: [{ id: g1, p: [0.5, 0.4, 0.5], q, rest: true }] });
         send({ kind: 'poses', pointer: 'mouse', poses: [{ id: 'nope', p: [0, 0, 0], q }] }); // nothing valid: not sent
         await until(() => presence(bob.msgs).length >= 2);
-        await wait(100);
         const got = presence(bob.msgs);
         expect(got).toHaveLength(2);
         expect(got[0].poses).toEqual([{ id: g1, p: [0.123, 1.2, 0], q }, { id: g2, p: [1, 0.4, 0], q: [0, 0, 0, 1] }]);

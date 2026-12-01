@@ -1196,21 +1196,27 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
         const animating = acting || [...opened.values()].some(o => o.anim);
+        const writeRest = () => {
+            canvas.dataset.settled = 'true';
+            canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
+            // The most any resting gift leans, in degrees (tests check they all stand upright).
+            canvas.dataset.maxTilt = String(Math.round(Math.max(0, ...[...wrapped.values()].map(w => {
+                const up = w.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+                return (Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI;
+            }))));
+            // Where each wrapped gift came to rest (tests compare players' tables).
+            canvas.dataset.pile = JSON.stringify(Object.fromEntries([...wrapped].map(([id, w]) => [id, [round(w.body.position.x, 100), round(w.body.position.z, 100)]])));
+        };
         if (wasMoving !== moving) {
             // Everything settled (or started moving): overlays catch up, and tests can wait on it.
-            canvas.dataset.settled = moving ? 'false' : 'true';
-            if (!moving) {
-                canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
-                // The most any resting gift leans, in degrees (tests check they all stand upright).
-                canvas.dataset.maxTilt = String(Math.round(Math.max(0, ...[...wrapped.values()].map(w => {
-                    const up = w.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
-                    return (Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI;
-                }))));
-                // Where each wrapped gift came to rest (tests compare players' tables).
-                canvas.dataset.pile = JSON.stringify(Object.fromEntries([...wrapped].map(([id, w]) => [id, [round(w.body.position.x, 100), round(w.body.position.z, 100)]])));
-            }
+            if (moving) canvas.dataset.settled = 'false';
+            else writeRest();
             if (!moving) { viewChanged = true; dirty = true; }
             wasMoving = moving;
+        } else if (!moving && dirty && wrapped.size > 0) {
+            // A rest pose can arrive after the pile already settled (a reload, a late update).
+            // Refresh the hook, or tests keep the place gifts first stopped.
+            writeRest();
         }
         if (!moving && !animating && !dirty) {
             lastPhysics = t;
