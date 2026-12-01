@@ -30,6 +30,13 @@ export const Lobby = () => {
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
     const demoStartsIn = useDemoCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow);
+    const demoCue = demoStartsIn === null || demoStartsIn <= 0
+        ? ""
+        : demoStartsIn > 5
+            ? "The game starts in 10 seconds."
+            : demoStartsIn > 1
+                ? "The game starts in 5 seconds."
+                : "The game starts in 1 second.";
     // Every second of the countdown makes a sound, and "go" when it ends. The game usually starts
     // (and this lobby closes) before the count shows 0, so "go" also plays as the lobby closes.
     const lastCountRef = useRef<number | null>(null);
@@ -302,7 +309,7 @@ export const Lobby = () => {
                                         <input
                                             data-testid="invite-link-value"
                                             ref={inviteInputRef}
-                                            className="w-full bg-transparent font-mono text-sm text-gray-800 truncate outline-none"
+                                            className="w-full bg-transparent font-mono text-sm text-gray-800 truncate"
                                             value={inviteUrl || "(missing)"}
                                             readOnly
                                             aria-label="Invite link"
@@ -328,6 +335,7 @@ export const Lobby = () => {
                                             {copied ? "Copied" : "Copy"}
                                         </span>
                                     </button>
+                                    {copied && <p className="sr-only" role="status">Invite link copied.</p>}
                                 </div>
                             </div>
                             {!gameState.demoMode && (
@@ -378,7 +386,7 @@ export const Lobby = () => {
                             </button>
 
                             {lobbyStatus && (
-                                <p className="text-sm text-center text-festive-red font-medium">
+                                <p role="status" className="text-sm text-center text-festive-red font-medium">
                                     {lobbyStatus}
                                 </p>
                             )}
@@ -390,13 +398,14 @@ export const Lobby = () => {
                                         onClick={() => setHostToolsOpen(v => !v)}
                                         disabled={actionsDisabled}
                                         aria-expanded={hostToolsOpen}
+                                        aria-controls="lobby-host-tools"
                                         className="inline-flex items-center gap-1 text-sm font-bold text-gray-600 hover:text-gray-900 disabled:text-gray-400 disabled:cursor-not-allowed"
                                     >
                                         Host tools
                                         <ChevronDown className={`w-4 h-4 transition-transform ${hostToolsOpen ? "rotate-180" : ""}`} aria-hidden />
                                     </button>
                                     {hostToolsOpen && (
-                                        <div className="mt-2 space-y-2">
+                                        <div id="lobby-host-tools" className="mt-2 space-y-2">
                                             <div className="flex flex-col items-center gap-2 py-1">
                                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                                 <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
@@ -430,13 +439,16 @@ export const Lobby = () => {
                                 </div>
                             )}
                             {gameState.demoMode && (
-                                <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-800 font-semibold">
-                                    {canManage
-                                        ? "Demo mode is active. Bots will take turns automatically."
-                                        : demoStartsIn !== null
-                                            ? <span data-testid="demo-countdown" role="timer">The game starts in {demoStartsIn} {demoStartsIn === 1 ? "second" : "seconds"}.</span>
-                                            : "Demo: you are a guest, and a bot is the host. Add your gift. Then the game starts in 10 seconds."}
-                                </p>
+                                <>
+                                    {demoCue && <p className="sr-only" role="status">{demoCue}</p>}
+                                    <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-800 font-semibold">
+                                        {canManage
+                                            ? "Demo mode is active. Bots will take turns automatically."
+                                            : demoStartsIn !== null
+                                                ? <span data-testid="demo-countdown" role="timer" aria-live="off">The game starts in {demoStartsIn} {demoStartsIn === 1 ? "second" : "seconds"}.</span>
+                                                : "Demo: you are a guest, and a bot is the host. Add your gift. Then the game starts in 10 seconds."}
+                                    </p>
+                                </>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (
                                 <p className="text-xs text-center text-amber-800 font-semibold">
@@ -529,6 +541,7 @@ export const Lobby = () => {
                                 </div>
                                 <motion.p
                                     key={`${gameState.gifts.length}/${gameState.players.length}`}
+                                    role="status"
                                     initial={{ scale: 1.15, opacity: 0.6 }}
                                     animate={{ scale: 1, opacity: 1 }}
                                     className="text-xs text-center text-gray-500"

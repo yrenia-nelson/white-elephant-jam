@@ -49,7 +49,6 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                 <motion.div
                     key={`stuck-${active.id}-${startedAt}`}
                     data-testid="stuck-turn"
-                    role="status"
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
@@ -57,12 +56,19 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">
                         <p className="text-xs font-bold text-amber-900 flex items-center gap-2">
-                            <Hourglass className="w-4 h-4 shrink-0" />
+                            <Hourglass className="w-4 h-4 shrink-0" aria-hidden />
                             <span>
-                                {active.name} has been up for {formatElapsed(elapsed)}{offline ? " and is offline" : ""}.
-                                {canManage
-                                    ? " Keep things moving?"
-                                    : " The host did not act, so any player can move the game forward."}
+                                <span className="sr-only" role="status">
+                                    {active.name} has been up{offline ? " and is offline" : ""}.
+                                    {canManage ? " Keep things moving?" : " Any player can move the game forward."}
+                                </span>
+                                <span aria-hidden>
+                                    {active.name} has been up for {formatElapsed(elapsed)}{offline ? " and is offline" : ""}.
+                                    {canManage
+                                        ? " Keep things moving?"
+                                        : " The host did not act, so any player can move the game forward."}
+                                </span>
+                                <span role="timer" aria-live="off" className="sr-only">{formatElapsed(elapsed)} elapsed</span>
                             </span>
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -82,7 +88,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                                 data-testid="stuck-autoplay"
                                 disabled={actionsDisabled}
                                 onClick={() => sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: active.id, enabled: true })}
-                                className="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50"
+                                className="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-800 text-white hover:bg-amber-900 disabled:opacity-50"
                             >
                                 Mark {active.name} away
                             </button>
@@ -110,7 +116,7 @@ export const AutoPlayNotice = ({ gameState, playerId, actionsDisabled, sendActio
                     type="button"
                     disabled={actionsDisabled}
                     onClick={() => sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: false })}
-                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
+                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-800 text-white hover:bg-sky-900 disabled:opacity-50"
                 >
                     I'm back
                 </button>
@@ -146,10 +152,16 @@ export const AwayVotePanel = ({ gameState, actionsDisabled, sendAction }: Omit<P
         >
             <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 space-y-2">
                 <p className="text-xs font-bold text-sky-900 flex items-center gap-2">
-                    <Vote className="w-4 h-4 shrink-0" />
+                    <Vote className="w-4 h-4 shrink-0" aria-hidden />
                     <span>
-                        {forName} is away. {vote.canVote ? "What should they do?" : "The other players are choosing their move."}
-                        {" "}({voted}/{vote.voterCount} voted{secondsLeft !== null ? `, ${secondsLeft}s left` : ""})
+                        <span className="sr-only" role="status">
+                            {forName} is away. {vote.canVote ? "What should they do?" : "The other players are choosing their move."} {voted} of {vote.voterCount} voted.
+                        </span>
+                        <span>
+                            {forName} is away. {vote.canVote ? "What should they do?" : "The other players are choosing their move."}
+                            {" "}({voted}/{vote.voterCount} voted{secondsLeft !== null ? `, ${secondsLeft}s left` : ""})
+                        </span>
+                        {secondsLeft !== null && <span role="timer" aria-live="off" className="sr-only">{secondsLeft} seconds left</span>}
                     </span>
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -165,7 +177,7 @@ export const AwayVotePanel = ({ gameState, actionsDisabled, sendAction }: Omit<P
                                 disabled={!vote.canVote || actionsDisabled}
                                 onClick={() => sendAction({ type: "VOTE", voteId: vote.id, optionId: option.id })}
                                 className={`text-xs font-bold px-3 py-1.5 rounded-lg border max-w-full text-left break-words ${mine
-                                    ? "bg-sky-600 border-sky-600 text-white"
+                                    ? "bg-sky-800 border-sky-800 text-white"
                                     : "bg-white border-sky-300 text-sky-900 hover:bg-sky-100"
                                     } disabled:cursor-not-allowed ${!vote.canVote ? "opacity-70" : ""}`}
                             >

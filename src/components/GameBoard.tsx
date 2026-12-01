@@ -202,7 +202,7 @@ export const GameBoard = () => {
                             y: { duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: 1 },
                         }}
                     >
-                        <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" />
+                        <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" aria-hidden />
                     </motion.div>
                     <h1 className="text-4xl sm:text-5xl font-black mb-6 text-shimmer">The Exchange is Complete!</h1>
                     <EndAwards gameState={gameState} playerId={playerId} />
@@ -215,6 +215,7 @@ export const GameBoard = () => {
                     )}
 
                     {/* Who took home what: a plain two-column list with rules between the rows, not a box per gift. */}
+                    <h2 className="sr-only">Who took what</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 border-t border-gray-200">
                         {gameState.gifts.map((g, idx) => {
                             const owner = gameState.players.find(p => p.id === g.ownerId);
@@ -315,7 +316,7 @@ export const GameBoard = () => {
                             transition={{ type: "spring", stiffness: 420, damping: isMyTurn ? 14 : 26 }}
                             className={`flex items-center gap-2 px-4 py-1 rounded-full ${isMyTurn ? "bg-festive-gold/15 ring-2 ring-festive-gold animate-glow" : "bg-gray-100"}`}
                         >
-                            <span className={`text-base font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
+                            <span role="status" aria-atomic="true" className={`text-base font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
                                 {turnLabel}
                             </span>
                             <TurnCountdown gameState={gameState} isMine={isMyTurn} />
@@ -356,6 +357,7 @@ export const GameBoard = () => {
                                     onClick={() => setHostToolsOpen(v => !v)}
                                     disabled={actionsDisabled}
                                     aria-expanded={hostToolsOpen}
+                                    aria-controls="host-tools-panel"
                                     className={`text-xs font-bold px-2.5 py-2 rounded-xl ${hostToolsOpen ? "bg-gray-100 text-gray-800" : "text-gray-600 hover:bg-gray-100"} disabled:text-gray-400`}
                                 >
                                     Host tools
@@ -363,6 +365,7 @@ export const GameBoard = () => {
                                 {hostToolsOpen && (
                                     // Floats over the page instead of pushing the table down.
                                     <div
+                                        id="host-tools-panel"
                                         data-testid="host-tools-panel"
                                         className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-white shadow-xl p-3 flex flex-wrap items-center gap-2"
                                     >
@@ -378,7 +381,7 @@ export const GameBoard = () => {
                                     title="The current player goes to the back of the line and plays later."
                                     className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled || isFinalTurn
                                         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                        : "border-festive-gold/40 text-festive-gold hover:bg-festive-gold/10"
+                                        : "border-amber-800 text-amber-900 hover:bg-amber-50"
                                         }`}
                                 >
                                     Let current player go last
@@ -456,12 +459,12 @@ export const GameBoard = () => {
                 />
                 {/* Only when it says something the turn label doesn't. */}
                 {isMyTurn && isFinalTurn && (
-                    <p className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
+                    <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
                         Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.
                     </p>
                 )}
                 {isMyTurn && gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId && (
-                    <p className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
+                    <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-xs font-semibold text-festive-red-dark">
                         Someone stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.
                     </p>
                 )}

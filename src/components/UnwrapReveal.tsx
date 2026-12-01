@@ -107,6 +107,9 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
 
     const past = (s: Stage) => ORDER.indexOf(stage) >= ORDER.indexOf(s);
     const opened = stage === 'open';
+    const announced = opened
+        ? `${who.isMine ? "You got" : `${who.ownerName} got`} ${displayGiftText(gift.description)}${who.giverLine ? `. ${who.giverLine}` : ""}.`
+        : who.isMine ? "You are opening a gift." : `${who.ownerName} is opening a gift.`;
 
     return (
         <motion.div
@@ -119,9 +122,8 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.4 } }}
             transition={{ duration: 0.6 }}
-            role="status"
-            aria-live="polite"
         >
+            <p className="sr-only" role="status">{announced}</p>
             {/* The flash as it opens. */}
             {opened && !reduced && (
                 <motion.div aria-hidden className="absolute inset-0 bg-white" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
@@ -223,6 +225,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             <motion.div
                                 key="inside"
                                 data-testid="unwrap-reveal-emoji"
+                                aria-hidden
                                 className="text-[7.5rem] leading-none select-none drop-shadow-xl"
                                 variants={reduced ? undefined : ITEM}
                                 initial={reduced ? { opacity: 0 } : 'hidden'}
@@ -230,7 +233,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             >
                                 {gift.photo
                                     ? <span className="block w-44 h-44 sm:w-52 sm:h-52 rounded-3xl bg-white p-3 shadow-2xl">
-                                        <ProductPhoto photo={gift.photo} alt={displayGiftText(gift.description)} className="w-full h-full object-contain"
+                                        <ProductPhoto photo={gift.photo} alt="" className="w-full h-full object-contain"
                                             fallback={<span className="flex w-full h-full items-center justify-center">{giftEmoji(gift)}</span>} />
                                     </span>
                                     : giftEmoji(gift)}
@@ -271,7 +274,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     type="button"
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
-                    className="pointer-events-auto mt-6 text-xs font-bold text-white/80 hover:text-white px-3 py-1 rounded-full border border-white/30"
+                    className="pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
                 >
                     Skip
                 </button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pause, Timer } from 'lucide-react';
 import { TURN_TIMER_OPTIONS_MS, type GameState } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
@@ -28,6 +28,11 @@ export const TurnCountdown = ({ gameState, isMine }: { gameState: GameState; isM
     const left = useTimeLeft(gameState);
     const seconds = left ? Math.ceil(left.ms / 1000) : null;
     const lastTicked = useRef<number | null>(null);
+    const [cue, setCue] = useState("");
+    const cueRef = useRef("");
+    const pausedRef = useRef(false);
+    const warnedRef = useRef(false);
+    const lateRef = useRef(false);
 
     useEffect(() => {
         if (!isMine || !left || left.paused || seconds === null || seconds > TICK_FROM_S || seconds <= 0) return;
@@ -36,29 +41,58 @@ export const TurnCountdown = ({ gameState, isMine }: { gameState: GameState; isM
         tick();
     }, [isMine, left, seconds]);
 
+    // Announce the turn timer only when it pauses, resumes, or crosses a threshold. Not every second.
+    useEffect(() => {
+        if (!left || seconds === null) {
+            pausedRef.current = false;
+            return;
+        }
+        let next = "";
+        if (left.paused) next = "Turn timer paused";
+        else if (pausedRef.current) next = "Turn timer resumed";
+        else if (seconds <= 15 && seconds > 5 && !warnedRef.current) {
+            warnedRef.current = true;
+            next = `${seconds} seconds left this turn`;
+        } else if (seconds <= 5 && seconds > 0 && !lateRef.current) {
+            lateRef.current = true;
+            next = `${seconds} seconds left this turn`;
+        }
+        pausedRef.current = left.paused;
+        if (seconds > 15) warnedRef.current = false;
+        if (seconds > 5) lateRef.current = false;
+        if (!next || next === cueRef.current) return;
+        cueRef.current = next;
+        setCue(next);
+    }, [left, seconds]);
+
     if (!left) return null;
     const urgent = !left.paused && left.ms <= WARN_MS;
     return (
-        <span
-            data-testid="turn-countdown"
-            aria-label={left.paused ? "Turn timer paused" : `${format(left.ms)} left this turn`}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm font-bold tabular-nums ${left.paused
-                ? "bg-gray-100 text-gray-500"
-                : urgent
-                    ? "bg-festive-red text-white animate-pulse"
-                    : "bg-gray-100 text-gray-700"
-                }`}
-        >
-            {left.paused ? <Pause className="w-3.5 h-3.5" /> : <Timer className="w-3.5 h-3.5" />}
-            {format(left.ms)}
-        </span>
+        <>
+            <span className="sr-only" role="status">{cue}</span>
+            <span
+                data-testid="turn-countdown"
+                role="timer"
+                aria-live="off"
+                aria-label={left.paused ? "Turn timer paused" : `${format(left.ms)} left this turn`}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm font-bold tabular-nums ${left.paused
+                    ? "bg-gray-100 text-gray-700"
+                    : urgent
+                        ? "bg-festive-red text-white animate-pulse"
+                        : "bg-gray-100 text-gray-700"
+                    }`}
+            >
+                {left.paused ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <Timer className="w-3.5 h-3.5" aria-hidden />}
+                {format(left.ms)}
+            </span>
+        </>
     );
 };
 
 /** Hosts pick the per-turn limit (lobby and game). */
 export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => (
     <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
-        <Timer className="w-4 h-4" />
+        <Timer className="w-4 h-4" aria-hidden />
         Turn timer
         <select
             data-testid="turn-timer-select"
