@@ -63,6 +63,8 @@ export interface TableScene {
     setRestPoses(poses: GiftPose[]): void;
     /** Where a gift is on the table (wrapped or opened), in table coordinates. */
     worldOf(giftId: string): [number, number, number] | null;
+    /** Where a wrapped gift is and how it's turned right now (null: it isn't on the pile). */
+    poseOf(giftId: string): GiftPose | null;
     /**
      * A player acts something out (see emotes.ts): a hop when their turn starts, a topple when robbed.
      * `toward`: whom they turn to look at (the thief, say), for the emotes that look at someone.
@@ -1521,6 +1523,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 }
             }
             dirty = true;
+        },
+        poseOf(giftId) {
+            const b = wrapped.get(giftId)?.body;
+            return b ? poseOf(giftId, b, false) : null;
         },
         worldOf(giftId) {
             const w = wrapped.get(giftId);
