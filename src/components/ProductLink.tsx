@@ -57,7 +57,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
                 </button>
             )}
         </div>
-        {status === 'none' && <p id="gift-link-why" className="text-xs text-gray-500">We fill in the name and photo, and the winner sees exactly what it is. No link? Type it below.</p>}
+        {status === 'none' && <p id="gift-link-why" className="text-xs text-gray-500">We fill in the name and photo, and the winner sees exactly what it is.</p>}
         {status === 'looking' && <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">Looking up the product on {hostOf(link)}…</p>}
         {status === 'nothing' && (
             <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">
