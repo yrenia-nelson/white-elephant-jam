@@ -295,22 +295,27 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
             const ids = Object.keys(pa);
             return ids.length === 2 && ids.every(id => pb[id] && Math.hypot(pa[id][0] - pb[id][0], pa[id][1] - pb[id][1]) < 0.05);
         };
-        const before = await pile(a);
+        const before = await pile(up);
 
-        // Whoever is up carries a gift across, through the other one, and drops it.
+        // Whoever is up carries a gift through the other one, then across, and drops it.
+        // (Turn order is shuffled, so the mover is not always the host. Read their pile.)
         const canvas = up.getByTestId('table-canvas');
         const box = (await canvas.boundingBox())!;
         const target = up.getByTestId('table-wrapped-gift').first();
         const id = (await target.getAttribute('data-gift-id'))!;
+        const otherGift = up.getByTestId('table-wrapped-gift').nth(1);
         const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
+        const [ox, oy] = (await otherGift.getAttribute('data-screen'))!.split(',').map(Number);
         await up.mouse.move(box.x + gx, box.y + gy);
         await up.mouse.down();
-        await up.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.45, { steps: 15 });
-        await up.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 15 });
+        await up.mouse.move(box.x + ox, box.y + oy, { steps: 12 });
+        await up.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.55, { steps: 12 });
         await up.mouse.up();
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
-        const after = await pile(a);
-        expect(Math.hypot(after[id][0] - before[id][0], after[id][1] - before[id][1])).toBeGreaterThan(0.5); // it did move
+        await expect.poll(async () => {
+            const after = await pile(up);
+            return after[id] ? Math.hypot(after[id][0] - before[id][0], after[id][1] - before[id][1]) : 0;
+        }, { timeout: 15000 }).toBeGreaterThan(0.5); // it did move
 
         // The other player's table shows exactly where it all ended up.
         await expect.poll(same, { timeout: 15000 }).toBe(true);
