@@ -8,6 +8,7 @@ import { ProductPhoto } from './ProductLink';
 import { photoSrc } from '../../shared/product';
 import { displayGiftText } from '../../shared/text';
 import * as sfx from '../audio/sfx';
+import { faster, fasterTransition } from './revealSpeed';
 
 type Stage = 'present' | 'untie' | 'paper' | 'lid' | 'open';
 const ORDER: Stage[] = ['present', 'untie', 'paper', 'lid', 'open'];
@@ -70,7 +71,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0 }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -78,9 +79,23 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     /** "From Priya" (or "You brought this one!"), shown after the item when the host names givers on opening. */
     giverLine?: string | null;
     onDone: () => void;
+    /** Fill the nearest positioned parent instead of the window (the how-to-play film plays it in its frame). */
+    contained?: boolean;
+    /** Faster (2: twice as fast): the stages, and every move in them. The film plays it sped up. */
+    speed?: number;
+    /** false: no sound (the film has its own narrator and music). */
+    sound?: boolean;
+    /** Where to start, in ms of this (sped up) reveal: it jumps to the stage playing then (for a seek). */
+    startAtMs?: number;
 }) => {
     const reduced = !!useReducedMotion();
-    const [timed, setStage] = useState<Stage>('present');
+    const [timed, setStage] = useState<Stage>(() => {
+        let s: Stage = 'present';
+        for (const x of ORDER) if (at(x) / speed <= startAtMs) s = x;
+        return s;
+    });
+    const v = <T,>(x: T) => faster(x, speed);
+    const tr = <T,>(x: T) => fasterTransition(x, speed);
     // Reduced motion: no stages, straight to what's inside.
     const stage: Stage = reduced ? 'open' : timed;
     // Who opened it, as of the start: a steal mid-reveal doesn't rename the moment.
@@ -91,14 +106,16 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
 
     useEffect(() => {
         const timers: number[] = [];
-        const stop = sfx.unwrapCeremony(reduced);
-        if (!reduced) for (const s of ORDER.slice(1)) timers.push(window.setTimeout(() => setStage(s), at(s)));
-        timers.push(window.setTimeout(onDone, reduced ? 2400 : REVEAL_TOTAL_MS));
+        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(reduced, speed);
+        const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
+        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
+        timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
         return () => {
             timers.forEach(t => window.clearTimeout(t));
             stop();
         };
-    }, [gift.id, reduced, onDone]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
+    }, [gift.id, reduced, onDone, sound, speed]);
 
     // Fetch the shop's photo while the paper comes off, so it's there the moment the lid flies.
     useEffect(() => {
@@ -117,22 +134,22 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
             data-stage={stage}
             // Clicks pass through: the reveal is a show, never a wall in front of the next turn.
             // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it.
-            className={`pointer-events-none fixed inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-black/55 backdrop-blur-[3px]' : 'bg-black/70 backdrop-blur-md'}`}
+            className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-black/55 backdrop-blur-[3px]' : 'bg-black/70 backdrop-blur-md'}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.4 } }}
-            transition={{ duration: 0.6 }}
+            transition={tr({ duration: 0.6 })}
         >
             <p className="sr-only" role="status">{announced}</p>
             {/* The flash as it opens. */}
             {opened && !reduced && (
-                <motion.div aria-hidden className="absolute inset-0 bg-paper" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+                <motion.div aria-hidden className="absolute inset-0 bg-paper" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={tr({ duration: 0.5, ease: 'easeOut' })} />
             )}
             <div className="relative flex flex-col items-center text-center">
                 <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
                     {opened ? '' : who.isMine ? 'You are opening a gift' : `${who.ownerName} is opening a gift`}
                 </p>
-                <motion.div className="relative w-72 h-72 flex items-center justify-center" variants={STAGE} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
+                <motion.div className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
                     {/* The spotlight from above. */}
                     <motion.div
                         aria-hidden
@@ -140,7 +157,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                         style={{ background: 'radial-gradient(ellipse 50% 60% at 50% 100%, rgba(255,244,214,0.38), rgba(255,244,214,0) 70%)', clipPath: 'polygon(38% 0, 62% 0, 100% 100%, 0 100%)' }}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: opened ? 0.5 : 1 }}
-                        transition={{ duration: 1 }}
+                        transition={tr({ duration: 1 })}
                     />
                     {/* A pool of light on the floor. */}
                     <motion.div
@@ -148,7 +165,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                         className="absolute bottom-2 left-1/2 -translate-x-1/2 w-56 h-10 rounded-[50%] bg-[#fffbeb]/25 blur-md"
                         initial={{ opacity: 0, scaleX: 0.4 }}
                         animate={{ opacity: 1, scaleX: 1 }}
-                        transition={{ duration: 1 }}
+                        transition={tr({ duration: 1 })}
                     />
                     {/* Light rays once it opens, slowly turning. */}
                     {opened && !reduced && (
@@ -162,7 +179,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             }}
                             initial={{ opacity: 0, scale: 0.3, rotate: 0 }}
                             animate={{ opacity: [0, 1, 0.75], scale: [0.3, 1.15, 1], rotate: 40 }}
-                            transition={{ duration: 3.5, ease: 'easeOut', times: [0, 0.2, 1] }}
+                            transition={tr({ duration: 3.5, ease: 'easeOut', times: [0, 0.2, 1] })}
                         />
                     )}
                     {opened && !reduced && (
@@ -171,7 +188,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             className="absolute inset-16 rounded-full border-[6px] border-white/80"
                             initial={{ scale: 0.3, opacity: 1 }}
                             animate={{ scale: 2.6, opacity: 0 }}
-                            transition={{ duration: 0.75, ease: 'easeOut' }}
+                            transition={tr({ duration: 0.75, ease: 'easeOut' })}
                         />
                     )}
                     {opened && (
@@ -181,7 +198,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             style={{ background: paper.ribbon }}
                             initial={{ opacity: 0, scale: 0.4 }}
                             animate={{ opacity: [0.95, 0.4], scale: [0.5, 1.5] }}
-                            transition={{ duration: 1.2 }}
+                            transition={tr({ duration: 1.2 })}
                         />
                     )}
 
@@ -190,12 +207,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                             className="relative w-64 h-64"
                             initial={{ y: 90, opacity: 0, scale: 0.85 }}
                             animate={{ y: 0, opacity: 1, scale: 1 }}
-                            transition={{ duration: 1, ease: [0.2, 0.8, 0.3, 1] }}
+                            transition={tr({ duration: 1, ease: [0.2, 0.8, 0.3, 1] })}
                         >
                             {/* The plain box under the paper: it strains at its lid, then the lid comes off. */}
                             {past('paper') && (
-                                <motion.div className="absolute inset-0" style={{ scale: boxScale, transformOrigin: '50% 88%' }} variants={BOX} initial="on" animate={opened ? 'off' : 'on'}>
-                                    <KraftBox stage={stage} glow={paper.ribbon} />
+                                <motion.div className="absolute inset-0" style={{ scale: boxScale, transformOrigin: '50% 88%' }} variants={v(BOX)} initial="on" animate={opened ? 'off' : 'on'}>
+                                    <KraftBox stage={stage} glow={paper.ribbon} speed={speed} />
                                 </motion.div>
                             )}
                             {/* The paper, in two halves that part and fall away. */}
@@ -204,16 +221,16 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                                     key={side}
                                     className="absolute inset-0"
                                     style={{ clipPath: side === 'left' ? TEAR_LEFT : TEAR_RIGHT, transformOrigin: side === 'left' ? '42% 92%' : '58% 92%' }}
-                                    variants={side === 'left' ? PAPER_LEFT : PAPER_RIGHT}
+                                    variants={v(side === 'left' ? PAPER_LEFT : PAPER_RIGHT)}
                                     animate={past('paper') ? 'off' : 'on'}
                                 >
                                     <WrappedGiftArt look={look} wrap={gift.wrap} layer="paper" className="w-full h-full" />
                                 </motion.div>
                             ))}
-                            {stage === 'paper' && <Scraps colors={[paper.bg, paper.fg, paper.bg]} />}
+                            {stage === 'paper' && <Scraps colors={[paper.bg, paper.fg, paper.bg]} speed={speed} />}
                             {/* The ribbon: it loosens, lifts, and drifts off. */}
                             {!past('paper') && (
-                                <motion.div className="absolute inset-0" variants={RIBBON} animate={past('untie') ? 'off' : 'on'}>
+                                <motion.div className="absolute inset-0" variants={v(RIBBON)} animate={past('untie') ? 'off' : 'on'}>
                                     <WrappedGiftArt look={look} wrap={gift.wrap} layer="ribbon" className="w-full h-full" />
                                 </motion.div>
                             )}
@@ -221,13 +238,13 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     )}
 
                     {opened && (
-                        <motion.div className="absolute" style={{ perspective: 600 }} animate={reduced ? undefined : FLOAT}>
+                        <motion.div className="absolute" style={{ perspective: 600 }} animate={reduced ? undefined : v(FLOAT)}>
                             <motion.div
                                 key="inside"
                                 data-testid="unwrap-reveal-emoji"
                                 aria-hidden
                                 className="text-[7.5rem] leading-none select-none drop-shadow-xl"
-                                variants={reduced ? undefined : ITEM}
+                                variants={reduced ? undefined : v(ITEM)}
                                 initial={reduced ? { opacity: 0 } : 'hidden'}
                                 animate={reduced ? { opacity: 1 } : 'shown'}
                             >
@@ -241,12 +258,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                         </motion.div>
                     )}
                     {opened && <ConfettiBurst burstKey={`reveal-${gift.id}`} count={40} spread={280} />}
-                    {opened && !reduced && <Sparkles />}
+                    {opened && !reduced && <Sparkles speed={speed} />}
                 </motion.div>
                 <motion.p
                     className="mt-1 text-white/90 font-bold text-lg min-h-7 max-w-md [overflow-wrap:anywhere]"
                     animate={{ opacity: opened ? 1 : 0 }}
-                    transition={{ delay: opened ? 0.3 : 0, duration: 0.5 }}
+                    transition={tr({ delay: opened ? 0.3 : 0, duration: 0.5 })}
                 >
                     {who.isMine ? 'You got…' : `${who.ownerName} got…`}
                 </motion.p>
@@ -255,7 +272,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     className="mt-1 max-w-md font-display font-black text-3xl sm:text-4xl text-white drop-shadow-lg break-words [overflow-wrap:anywhere]"
                     initial={{ opacity: 0, y: 10 }}
                     animate={opened ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-                    transition={{ duration: 0.7, delay: opened ? 0.6 : 0, ease: 'easeOut' }}
+                    transition={tr({ duration: 0.7, delay: opened ? 0.6 : 0, ease: 'easeOut' })}
                 >
                     {opened ? displayGiftText(gift.description) : ' '}
                 </motion.p>
@@ -265,7 +282,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                         className="mt-2 max-w-md text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
                         initial={{ opacity: 0, y: 6 }}
                         animate={opened ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
-                        transition={{ duration: 0.5, delay: opened ? 1.3 : 0, ease: 'easeOut' }}
+                        transition={tr({ duration: 0.5, delay: opened ? 1.3 : 0, ease: 'easeOut' })}
                     >
                         {opened ? who.giverLine : ' '}
                     </motion.p>
@@ -289,7 +306,8 @@ const quad = (pts: Array<[number, number, number]>) => pts.map(p => P(...p)).joi
 const H = 24, Z = 28, L = 25.5, LZ = 7;
 
 /** The plain cardboard box that was under the paper, with a lid that can lift. */
-const KraftBox = ({ stage, glow }: { stage: Stage; glow: string }) => {
+const KraftBox = ({ stage, glow, speed }: { stage: Stage; glow: string; speed: number }) => {
+    const v = <T,>(x: T) => faster(x, speed);
     const lid = stage === 'open' ? 'off' : stage === 'lid' ? 'strain' : 'rest';
     return (
         <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible drop-shadow-md" aria-hidden data-testid="reveal-box">
@@ -304,11 +322,11 @@ const KraftBox = ({ stage, glow }: { stage: Stage; glow: string }) => {
                 points={quad([[-H, -H, Z], [H, -H, Z], [H, H, Z], [-H, H, Z]])}
                 fill="#fff6d8"
                 style={{ filter: `drop-shadow(0 0 6px ${glow})` }}
-                variants={GLOW}
+                variants={v(GLOW)}
                 initial="rest"
                 animate={lid}
             />
-            <motion.g style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }} variants={LID} initial="rest" animate={lid}>
+            <motion.g style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }} variants={v(LID)} initial="rest" animate={lid}>
                 <polygon points={quad([[L, -L, Z - 2], [L, L, Z - 2], [L, L, Z - 2 + LZ], [L, -L, Z - 2 + LZ]])} fill="#c08d55" />
                 <polygon points={quad([[-L, L, Z - 2], [L, L, Z - 2], [L, L, Z - 2 + LZ], [-L, L, Z - 2 + LZ]])} fill="#d8a96f" />
                 <polygon points={quad([[-L, -L, Z - 2 + LZ], [L, -L, Z - 2 + LZ], [L, L, Z - 2 + LZ], [-L, L, Z - 2 + LZ]])} fill="#e3b77e" />
@@ -320,7 +338,7 @@ const KraftBox = ({ stage, glow }: { stage: Stage; glow: string }) => {
 };
 
 /** Bits of paper that fly off where it tears. */
-const Scraps = ({ colors }: { colors: string[] }) => (
+const Scraps = ({ colors, speed }: { colors: string[]; speed: number }) => (
     <div aria-hidden className="pointer-events-none absolute inset-0">
         {Array.from({ length: 12 }, (_, i) => {
             const dir = i % 2 ? 1 : -1, k = ((i * 37) % 11) / 10;
@@ -331,7 +349,7 @@ const Scraps = ({ colors }: { colors: string[] }) => (
                     style={{ top: `${32 + ((i * 23) % 40)}%`, width: 7 + k * 6, height: 4 + k * 4, background: colors[i % colors.length], boxShadow: '0 0 0 1px rgba(0,0,0,0.12)' }}
                     initial={{ x: 0, y: 0, rotate: 0, opacity: 0 }}
                     animate={{ x: dir * (30 + k * 70), y: [0, -30 - k * 40, 110], rotate: dir * (200 + k * 300), opacity: [0, 1, 1, 0] }}
-                    transition={{ duration: 1.1, delay: 0.15 + (i % 4) * 0.04, ease: 'easeOut', times: [0, 0.35, 1] }}
+                    transition={fasterTransition({ duration: 1.1, delay: 0.15 + (i % 4) * 0.04, ease: 'easeOut', times: [0, 0.35, 1] }, speed)}
                 />
             );
         })}
@@ -339,7 +357,7 @@ const Scraps = ({ colors }: { colors: string[] }) => (
 );
 
 /** Little stars that keep twinkling around what's inside. */
-const Sparkles = () => (
+const Sparkles = ({ speed }: { speed: number }) => (
     <div aria-hidden className="pointer-events-none absolute inset-0">
         {[[18, 22], [80, 18], [12, 62], [86, 58], [30, 8], [70, 74]].map(([x, y], i) => (
             <motion.span
@@ -348,7 +366,7 @@ const Sparkles = () => (
                 style={{ left: `${x}%`, top: `${y}%`, fontSize: 14 + (i % 3) * 6 }}
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: [0, 1, 0], opacity: [0, 1, 0], rotate: [0, 90] }}
-                transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.5 + (i % 3) * 0.3, delay: 0.3 + i * 0.22 }}
+                transition={fasterTransition({ duration: 1.1, repeat: Infinity, repeatDelay: 0.5 + (i % 3) * 0.3, delay: 0.3 + i * 0.22 }, speed)}
             >
                 ✦
             </motion.span>
