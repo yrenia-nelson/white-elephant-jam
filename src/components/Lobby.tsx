@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
 import { PatternBackdrop } from './fx';
 import { SoundToggle } from '../audio/SoundToggle';
+import { ThemeToggle } from './ThemeToggle';
 import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
@@ -274,6 +275,7 @@ export const Lobby = () => {
                     </div>
                     <div className="flex items-center gap-1">
                         <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} quiet />
+                        <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
                             type="button"

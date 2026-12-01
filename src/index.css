@@ -9,7 +9,7 @@
     --color-festive-white: #f8f9fa;
     --color-festive-surface: #ffffff;
 
-    /* Theme surfaces and inks. Each has a dark value in the prefers-color-scheme block below. */
+    /* Theme surfaces and inks. Each has a dark value in the data-theme="dark" block below. */
     --color-paper: #ffffff; /* panels, cards, dialogs, menus, inputs (photo frames stay bg-white) */
     --color-ink: oklch(21% 0.034 264.665); /* dark chips under white text (light: gray-900) */
     --color-ink-hover: oklch(37.3% 0.034 259.733);
@@ -233,107 +233,106 @@
     }
 }
 
-/* Dark theme: follows the system setting. Unlayered, so these win over the theme defaults. Most
-   of the app is themed from here: the gray scale is mirrored (gray-900 text becomes near white,
-   gray-100 fills become dark), surfaces become dark, and red/green *text* gets lighter while the
-   red/green button fills keep white text at AA. Product photos keep their white frames (bg-white
-   is never remapped), since shop photos sit on white. */
-@media (prefers-color-scheme: dark) {
-    :root {
-        color-scheme: dark;
+/* Dark theme. public/theme.js sets <html data-theme="dark"> before the first paint, when the player
+   picks Dark, or picks System (the default) and their device is in dark mode. Unlayered, so these
+   win over the theme defaults. Most of the app is themed from here: the gray scale is mirrored
+   (gray-900 text becomes near white, gray-100 fills become dark), surfaces become dark, and
+   red/green *text* gets lighter while the red/green button fills keep white text at AA. Product
+   photos keep their white frames (bg-white is never remapped), since shop photos sit on white. */
+:root[data-theme="dark"] {
+    color-scheme: dark;
 
-        --color-festive-white: #15171c;
-        --color-festive-surface: #15171c;
-        --color-paper: #1f2229;
-        --color-ink: #3b404c;
-        --color-ink-hover: #4b5160;
-        --color-on-gold: oklch(21% 0.034 264.665);
-        --color-outline: #6b5a48;
-        --color-outline-drop: #050403;
-        --color-room: #2a2620;
-        --color-film-room: #1f2a22;
-        --color-cream: #1f2229;
-        --color-glow: rgb(21 23 28 / 0.9);
+    --color-festive-white: #15171c;
+    --color-festive-surface: #15171c;
+    --color-paper: #1f2229;
+    --color-ink: #3b404c;
+    --color-ink-hover: #4b5160;
+    --color-on-gold: oklch(21% 0.034 264.665);
+    --color-outline: #6b5a48;
+    --color-outline-drop: #050403;
+    --color-room: #2a2620;
+    --color-film-room: #1f2a22;
+    --color-cream: #1f2229;
+    --color-glow: rgb(21 23 28 / 0.9);
 
-        --color-gray-50: #262a32;
-        --color-gray-100: #2b3039;
-        --color-gray-200: #3a404b;
-        --color-gray-300: #4f5664;
-        --color-gray-400: #878e9c;
-        --color-gray-500: #a6adb9;
-        --color-gray-600: #bdc2cb;
-        --color-gray-700: #d2d6dc;
-        --color-gray-800: #e2e5e9;
-        --color-gray-900: #eef0f3;
-        --color-gray-950: #f7f8f9;
+    --color-gray-50: #262a32;
+    --color-gray-100: #2b3039;
+    --color-gray-200: #3a404b;
+    --color-gray-300: #4f5664;
+    --color-gray-400: #878e9c;
+    --color-gray-500: #a6adb9;
+    --color-gray-600: #bdc2cb;
+    --color-gray-700: #d2d6dc;
+    --color-gray-800: #e2e5e9;
+    --color-gray-900: #eef0f3;
+    --color-gray-950: #f7f8f9;
 
-        --text-color-festive-red: #ff8a85;
-        --text-color-festive-red-dark: #ffb3ae;
-        --text-color-festive-green: #6fd394;
-        --text-color-festive-green-dark: #a6e8bd;
+    --text-color-festive-red: #ff8a85;
+    --text-color-festive-red-dark: #ffb3ae;
+    --text-color-festive-green: #6fd394;
+    --text-color-festive-green-dark: #a6e8bd;
 
-        --background-color-amber-50: color-mix(in oklab, var(--color-amber-950) 45%, var(--color-paper));
-        --background-color-amber-100: color-mix(in oklab, var(--color-amber-950) 75%, var(--color-paper));
-        --background-color-amber-200: var(--color-amber-900);
-        --border-color-amber-200: var(--color-amber-800);
-        --border-color-amber-300: var(--color-amber-700);
-        --border-color-amber-400: var(--color-amber-600);
-        --text-color-amber-600: var(--color-amber-400);
-        --text-color-amber-700: var(--color-amber-300);
-        --text-color-amber-800: var(--color-amber-200);
-        --text-color-amber-900: var(--color-amber-100);
-        --background-color-sky-50: color-mix(in oklab, var(--color-sky-950) 45%, var(--color-paper));
-        --background-color-sky-100: color-mix(in oklab, var(--color-sky-950) 75%, var(--color-paper));
-        --background-color-sky-200: var(--color-sky-900);
-        --border-color-sky-200: var(--color-sky-800);
-        --border-color-sky-300: var(--color-sky-700);
-        --border-color-sky-400: var(--color-sky-600);
-        --text-color-sky-600: var(--color-sky-400);
-        --text-color-sky-700: var(--color-sky-300);
-        --text-color-sky-800: var(--color-sky-200);
-        --text-color-sky-900: var(--color-sky-100);
-        --background-color-red-50: color-mix(in oklab, var(--color-red-950) 45%, var(--color-paper));
-        --background-color-red-100: color-mix(in oklab, var(--color-red-950) 75%, var(--color-paper));
-        --background-color-red-200: var(--color-red-900);
-        --border-color-red-200: var(--color-red-800);
-        --border-color-red-300: var(--color-red-700);
-        --border-color-red-400: var(--color-red-600);
-        --text-color-red-600: var(--color-red-400);
-        --text-color-red-700: var(--color-red-300);
-        --text-color-red-800: var(--color-red-200);
-        --text-color-red-900: var(--color-red-100);
-        --background-color-green-50: color-mix(in oklab, var(--color-green-950) 45%, var(--color-paper));
-        --background-color-green-100: color-mix(in oklab, var(--color-green-950) 75%, var(--color-paper));
-        --background-color-green-200: var(--color-green-900);
-        --border-color-green-200: var(--color-green-800);
-        --border-color-green-300: var(--color-green-700);
-        --border-color-green-400: var(--color-green-600);
-        --text-color-green-600: var(--color-green-400);
-        --text-color-green-700: var(--color-green-300);
-        --text-color-green-800: var(--color-green-200);
-        --text-color-green-900: var(--color-green-100);
-        --background-color-orange-50: color-mix(in oklab, var(--color-orange-950) 45%, var(--color-paper));
-        --background-color-orange-100: color-mix(in oklab, var(--color-orange-950) 75%, var(--color-paper));
-        --background-color-orange-200: var(--color-orange-900);
-        --border-color-orange-200: var(--color-orange-800);
-        --border-color-orange-300: var(--color-orange-700);
-        --border-color-orange-400: var(--color-orange-600);
-        --text-color-orange-600: var(--color-orange-400);
-        --text-color-orange-700: var(--color-orange-300);
-        --text-color-orange-800: var(--color-orange-200);
-        --text-color-orange-900: var(--color-orange-100);
-    }
+    --background-color-amber-50: color-mix(in oklab, var(--color-amber-950) 45%, var(--color-paper));
+    --background-color-amber-100: color-mix(in oklab, var(--color-amber-950) 75%, var(--color-paper));
+    --background-color-amber-200: var(--color-amber-900);
+    --border-color-amber-200: var(--color-amber-800);
+    --border-color-amber-300: var(--color-amber-700);
+    --border-color-amber-400: var(--color-amber-600);
+    --text-color-amber-600: var(--color-amber-400);
+    --text-color-amber-700: var(--color-amber-300);
+    --text-color-amber-800: var(--color-amber-200);
+    --text-color-amber-900: var(--color-amber-100);
+    --background-color-sky-50: color-mix(in oklab, var(--color-sky-950) 45%, var(--color-paper));
+    --background-color-sky-100: color-mix(in oklab, var(--color-sky-950) 75%, var(--color-paper));
+    --background-color-sky-200: var(--color-sky-900);
+    --border-color-sky-200: var(--color-sky-800);
+    --border-color-sky-300: var(--color-sky-700);
+    --border-color-sky-400: var(--color-sky-600);
+    --text-color-sky-600: var(--color-sky-400);
+    --text-color-sky-700: var(--color-sky-300);
+    --text-color-sky-800: var(--color-sky-200);
+    --text-color-sky-900: var(--color-sky-100);
+    --background-color-red-50: color-mix(in oklab, var(--color-red-950) 45%, var(--color-paper));
+    --background-color-red-100: color-mix(in oklab, var(--color-red-950) 75%, var(--color-paper));
+    --background-color-red-200: var(--color-red-900);
+    --border-color-red-200: var(--color-red-800);
+    --border-color-red-300: var(--color-red-700);
+    --border-color-red-400: var(--color-red-600);
+    --text-color-red-600: var(--color-red-400);
+    --text-color-red-700: var(--color-red-300);
+    --text-color-red-800: var(--color-red-200);
+    --text-color-red-900: var(--color-red-100);
+    --background-color-green-50: color-mix(in oklab, var(--color-green-950) 45%, var(--color-paper));
+    --background-color-green-100: color-mix(in oklab, var(--color-green-950) 75%, var(--color-paper));
+    --background-color-green-200: var(--color-green-900);
+    --border-color-green-200: var(--color-green-800);
+    --border-color-green-300: var(--color-green-700);
+    --border-color-green-400: var(--color-green-600);
+    --text-color-green-600: var(--color-green-400);
+    --text-color-green-700: var(--color-green-300);
+    --text-color-green-800: var(--color-green-200);
+    --text-color-green-900: var(--color-green-100);
+    --background-color-orange-50: color-mix(in oklab, var(--color-orange-950) 45%, var(--color-paper));
+    --background-color-orange-100: color-mix(in oklab, var(--color-orange-950) 75%, var(--color-paper));
+    --background-color-orange-200: var(--color-orange-900);
+    --border-color-orange-200: var(--color-orange-800);
+    --border-color-orange-300: var(--color-orange-700);
+    --border-color-orange-400: var(--color-orange-600);
+    --text-color-orange-600: var(--color-orange-400);
+    --text-color-orange-700: var(--color-orange-300);
+    --text-color-orange-800: var(--color-orange-200);
+    --text-color-orange-900: var(--color-orange-100);
+}
 
-    body {
-        background-image:
-            radial-gradient(circle at 20% 20%, rgba(212, 36, 38, 0.08) 0%, transparent 40%),
-            radial-gradient(circle at 80% 80%, rgba(22, 91, 51, 0.12) 0%, transparent 40%);
-    }
+[data-theme="dark"] body {
+    background-image:
+        radial-gradient(circle at 20% 20%, rgba(212, 36, 38, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 80% 80%, rgba(22, 91, 51, 0.12) 0%, transparent 40%);
+}
 
-    /* The light gradient's deep reds are unreadable on a dark page. */
-    .text-shimmer {
-        background-image: linear-gradient(90deg, #ff9c96, #ff6b66, var(--color-festive-gold), #ff6b66, #ff9c96);
-    }
+/* The light gradient's deep reds are unreadable on a dark page. */
+[data-theme="dark"] .text-shimmer {
+    background-image: linear-gradient(90deg, #ff9c96, #ff6b66, var(--color-festive-gold), #ff6b66, #ff9c96);
 }
 
 /* Custom scrollbar */

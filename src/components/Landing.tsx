@@ -5,6 +5,7 @@ import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Plus, ChevronRight, Play, Mail, Eye } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
 
@@ -206,12 +207,13 @@ export const Landing = () => {
                     >
                         White Elephant <span className="text-shimmer">Jam</span>
                     </motion.h1>
-                    <div className="flex justify-center mt-4">
+                    <div className="flex items-center justify-center mt-4">
                         <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
                             <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
                             <a href={INFO_PATHS.about} data-testid="link-about" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
                             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub</a>
                         </nav>
+                        <ThemeToggle quiet className="ml-2 -my-2" />
                     </div>
                 </div>
 
