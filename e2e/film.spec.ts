@@ -114,7 +114,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
         .toEqual(expect.arrayContaining(['film-music', 'film-voice:1-0']));
 });
 
-test('the lobby section: gifters join, the host pastes a shop link, everyone readies, and Start lights up', async ({ page }) => {
+test('the lobby section: gifters join, the host pastes a shop link, everyone readies (the host too), and the game counts itself in', async ({ page }) => {
     test.setTimeout(120_000);
     const shots = process.env.FILM_SHOTS; // a folder: saves a picture of each step, to look at
     const shot = async (name: string) => { if (shots) await page.getByTestId('orientation-film').screenshot({ path: `${shots}/${name}.png` }); };
@@ -125,7 +125,7 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await expect(lobby).toBeVisible();
     // The host is first in; the start waits on more players.
     await expect(lobby.getByTestId('film-lobby-player')).toHaveCount(1);
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Need 2+ players');
+    await expect(lobby.getByTestId('film-lobby-ready-button')).toHaveText('Add your gift first');
     await shot('1-host');
     // Everyone joins with the invite link.
     await expect(lobby.getByTestId('film-lobby-player')).toHaveCount(4, { timeout: 40_000 });
@@ -150,16 +150,17 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await expect(lobby.getByTestId('gift-link')).toHaveValue('https://www.amazon.com/dp/B00006JSUA', { timeout: 10_000 });
     await expect(lobby.getByTestId('film-lobby-name')).toHaveText('Cast iron skillet', { timeout: 5_000 });
     await expect(lobby.getByTestId('film-lobby-gifts')).toHaveText('3 / 4 gifts ready', { timeout: 15_000 });
-    // The last gift is in, but Start waits until everyone says they're ready (the host doesn't need to).
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Waiting for everyone to be ready', { timeout: 45_000 });
-    await expect(lobby.getByTestId('film-lobby-status')).toContainText('to be ready');
-    await expect(lobby.getByTestId('film-lobby-ready').first()).toBeVisible({ timeout: 10_000 });
+    // Every gift is in; now everyone says they're ready, the host too. There's no Start button.
+    await expect(lobby.getByTestId('film-lobby-ready-button')).toHaveText("I'm ready", { timeout: 45_000 });
+    await expect(lobby.getByTestId('film-lobby-ready').first()).toBeVisible({ timeout: 15_000 });
     await shot('4a-readying');
-    // Everyone's ready: Start lights up, the host presses it, and the gifts land on the table.
     await expect(lobby.getByTestId('film-lobby-ready')).toHaveCount(3, { timeout: 15_000 });
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveAttribute('data-ready', 'true');
+    await expect(lobby.getByTestId('film-lobby-status')).toHaveText("Everyone else is ready. Press I'm ready and the game starts.");
+    // The host readies last, and the game counts itself in.
+    await expect(lobby.getByTestId('film-lobby-ready-button')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+    await expect(lobby.getByTestId('film-lobby-ready')).toHaveCount(4);
+    await expect(lobby.getByTestId('film-lobby-countdown')).toContainText("Everyone's ready! The game starts in");
     await expect(lobby.getByTestId('film-lobby-status')).toHaveCount(0);
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Start Game');
     await shot('4-ready');
     await expect(film).toHaveAttribute('data-chapter', '3', { timeout: 30_000 });
     await expect(lobby).toHaveCount(0);

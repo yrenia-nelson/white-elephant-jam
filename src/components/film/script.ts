@@ -37,7 +37,7 @@ export type Move =
     | { kind: 'reset' } // back to an empty table (after the opening's quick look at a whole game)
     | { kind: 'join'; who: CastId } // a player joins the lobby with the invite link
     | { kind: 'gift'; who: CastId } // they add their gift (in the lobby, before the start)
-    | { kind: 'ready'; who: CastId } // they press I'm ready (once their gift is in; the host's Start is theirs)
+    | { kind: 'ready'; who: CastId } // they press I'm ready once their gift is in (the host too: the game starts once everyone is)
     | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
@@ -103,6 +103,7 @@ export const CHAPTERS: Chapter[] = [
             { at: 0, move: { kind: 'ready', who: 'b' } },
             { at: 0, move: { kind: 'ready', who: 'c' } },
             { at: 0, move: { kind: 'ready', who: 'd' } },
+            { at: 0, move: { kind: 'ready', who: 'a' } },
             { at: 0, move: { kind: 'pile' } },
             { at: 9419, move: { kind: 'turn', who: 'a' } },
             { at: 9919, move: { kind: 'open', who: 'a', gift: 'g2' } },
@@ -126,8 +127,8 @@ export const CHAPTERS: Chapter[] = [
             { at: 16199, text: 'Everyone adds their gift. The easy way is to paste its Amazon link. White Elephant Jam fills in the photo, the name, and how big and heavy it is.', note: 'clear and friendly, a little proud of the trick' },
             { at: 26215, text: 'The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.', note: 'reassuring and clear' },
             { at: 35298, text: 'Nobody else can see your gift until it is opened.', note: 'clear, a little conspiratorial' },
-            { at: 38914, text: 'Once your gift is in, press I\'m ready. When everyone is ready, the host starts the game.', note: 'clear and friendly' },
-            { at: 45130, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
+            { at: 38914, text: 'Once your gift is in, press I\'m ready. The host too. When everyone is ready, the game starts by itself.', note: 'clear and friendly' },
+            { at: 47089, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
         ],
         beats: [
             { at: 0, move: { kind: 'reset' } },
@@ -142,8 +143,9 @@ export const CHAPTERS: Chapter[] = [
             { at: 40514, move: { kind: 'ready', who: 'c' } },
             { at: 41814, move: { kind: 'ready', who: 'b' } },
             { at: 43214, move: { kind: 'ready', who: 'd' } },
+            { at: 50489, move: { kind: 'ready', who: 'a' } },
         ],
-        ms: 53620,
+        ms: 55579,
     },
     {
         title: 'The pile',
@@ -323,7 +325,6 @@ export function play(t: FilmTable, m: Move): FilmTable {
         return { ...t, giftsIn: [...t.giftsIn, m.who] };
     }
     if (m.kind === 'ready') {
-        if (m.who === HOST) throw new Error("the host doesn't ready up: pressing Start is how they say it");
         if (!t.giftsIn.includes(m.who)) throw new Error(`${m.who} is ready before their gift is in`);
         if (t.readyIn.includes(m.who)) throw new Error(`${m.who} readied twice`);
         return { ...t, readyIn: [...t.readyIn, m.who] };
@@ -331,7 +332,7 @@ export function play(t: FilmTable, m: Move): FilmTable {
     if (m.kind === 'pile') {
         if (t.seated.length < 2) throw new Error('a game needs 2 or more players');
         if (t.seated.some(id => !t.giftsIn.includes(id))) throw new Error('the game starts once every gift is in');
-        if (t.seated.some(id => id !== HOST && !t.readyIn.includes(id))) throw new Error('the game starts once everyone is ready');
+        if (t.seated.some(id => !t.readyIn.includes(id))) throw new Error('the game starts once everyone is ready');
         if (t.gifts.some(g => !t.seated.includes(g.submittedById as CastId))) throw new Error("someone's gift has no player");
         return { ...t, onTable: true };
     }

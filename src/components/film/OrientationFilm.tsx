@@ -257,8 +257,6 @@ export const OrientationFilm = () => {
     const chapter = chapterAt(ms);
     const card = CHAPTERS[chapter].card;
     const lobby = !!CHAPTERS[chapter].lobby;
-    // The host presses Start at the lobby's last moment.
-    const pressing = lobby && ms > CHAPTER_STARTS[chapter] + CHAPTERS[chapter].ms - 900;
     const caption = captionAt(ms);
     // The opening: once playing, the company mark fades up, the title card slowly pushes in, and the
     // music has the room to itself for a few seconds before the host speaks.
@@ -422,7 +420,7 @@ export const OrientationFilm = () => {
                         )}
                     </AnimatePresence>
                 </div>
-                {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} pressing={pressing} />}
+                {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} />}
 
                 {/* The active gifter's cursor (moved by the effect above): a pointer, or a hand while shaking. */}
                 <div

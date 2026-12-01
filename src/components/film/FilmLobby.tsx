@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gift, MousePointer2 } from 'lucide-react';
+import { Check, Gift, MousePointer2 } from 'lucide-react';
 import { PersonAvatar } from '../PersonAvatar';
 import { playerColor } from '../playerColor';
 import { ProductLinkField } from '../ProductLink';
@@ -97,7 +97,8 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
         // The shop link back in, and add it.
         { t: nob + REPASTE - 600, at: 'link', click: true }, { t: nob + REPASTE + 300, at: 'link' },
         { t: nob + READD, at: 'add', click: true }, { t: nob + READD + 300, at: 'add' }, { t: nob + READD + 1500, at: 'rest' },
-        { t: end - 2000, at: 'rest' }, { t: end - 950, at: 'start', click: true },
+        // The host's own I'm ready, as the countdown's five seconds before the end (the script readies them then).
+        { t: end - 6300, at: 'rest' }, { t: end - 5150, at: 'start', click: true }, { t: end - 4700, at: 'start' }, { t: end - 3400, at: 'rest' },
     ];
     return keys.filter(k => k.t >= 0).sort((a, b) => a.t - b.t);
 };
@@ -107,7 +108,7 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
  * gift form and player list). The cast joins and adds gifts; the view scrolls to whatever the
  * narrator is talking about, and the host pastes a shop link for their gift.
  */
-export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTable; local: number; cues: Array<{ at: number; text: string }>; end: number; pressing: boolean }) => {
+export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local: number; cues: Array<{ at: number; text: string }>; end: number }) => {
     const boxRef = useRef<HTMLDivElement>(null);
     const giftRef = useRef<HTMLElement>(null);
     const playersRef = useRef<HTMLElement>(null);
@@ -151,11 +152,16 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     const joined = CAST.filter(c => table.seated.includes(c.id));
     const giftsIn = joined.length >= 2 && joined.every(c => table.giftsIn.includes(c.id));
     // As in a real game: everyone but the host presses I'm ready (the host's Start is theirs).
-    const isReady = (id: string) => id === HOST || table.readyIn.includes(id as never);
-    const waitingOn = joined.filter(c => !isReady(c.id));
-    const ready = giftsIn && waitingOn.length === 0;
-    const startText = ready ? 'Start Game' : joined.length < 2 ? 'Need 2+ players' : !giftsIn ? 'Waiting on gifts' : 'Waiting for everyone to be ready';
-    const lobbyStatus = giftsIn && waitingOn.length > 0 ? `Waiting for ${waitingOn.map(c => c.name).join(', ')} to be ready.` : null;
+    // As in a real game: everyone presses I'm ready, the host too, and then the game starts by itself
+    // after a short countdown (here it runs out as the lobby section ends).
+    const isReady = (id: string) => table.readyIn.includes(id as never);
+    const hostReady = isReady(HOST);
+    const others = joined.filter(c => c.id !== HOST && !isReady(c.id));
+    const ready = giftsIn && joined.every(c => isReady(c.id));
+    const startsIn = ready ? Math.max(1, Math.min(5, Math.ceil((end - local) / 1000))) : null;
+    const lobbyStatus = !giftsIn || ready || !table.giftsIn.includes(HOST) ? null
+        : !hostReady ? (others.length === 0 ? "Everyone else is ready. Press I'm ready and the game starts." : "Your gift is in. Press I'm ready once it's final.")
+            : `You're ready. Waiting for ${others.map(c => c.name).join(', ')} to be ready.`;
     const mineIn = table.giftsIn.includes(HOST);
 
     // While the narrator talks about the gift (three lines), the view is down at the gift form.
@@ -211,14 +217,22 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                         <span className={`shrink-0 text-xs font-bold ${copied ? 'text-green-600' : 'text-amber-700'}`} ref={el => { spots.current.copy = el; }}>{copied ? 'Copied' : 'Copy'}</span>
                                     </div>
                                 </div>
+                                {/* The game's own I'm ready button (no Start button: the game starts once everyone is ready). */}
                                 <div
                                     ref={el => { spots.current.start = el; }}
-                                    data-testid="film-lobby-start"
-                                    data-ready={ready}
-                                    className={`w-full py-4 rounded-2xl text-center font-bold text-xl transition-all duration-300 ${ready ? 'bg-festive-green text-white shadow-xl' : 'bg-gray-200 text-gray-400'} ${pressing ? 'scale-95 ring-4 ring-festive-gold' : ''}`}
+                                    data-testid="film-lobby-ready-button"
+                                    data-ready={hostReady}
+                                    className={`w-full py-4 rounded-2xl font-bold text-xl flex items-center justify-center gap-3 transition-all duration-300 ${!table.giftsIn.includes(HOST)
+                                        ? 'bg-gray-200 text-gray-400'
+                                        : hostReady ? 'bg-festive-green/15 text-festive-green ring-2 ring-festive-green' : 'bg-festive-green text-white shadow-xl'}`}
                                 >
-                                    {startText}
+                                    {hostReady ? <><Check className="w-6 h-6" aria-hidden /> Ready</> : table.giftsIn.includes(HOST) ? "I'm ready" : 'Add your gift first'}
                                 </div>
+                                {startsIn !== null && (
+                                    <p data-testid="film-lobby-countdown" className="text-center font-bold text-lg text-festive-green">
+                                        Everyone's ready! The game starts in {startsIn} {startsIn === 1 ? 'second' : 'seconds'}.
+                                    </p>
+                                )}
                                 {lobbyStatus && <p className="text-sm text-center text-festive-red font-medium" data-testid="film-lobby-status">{lobbyStatus}</p>}
                             </section>
 
@@ -321,7 +335,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                                     </span>
                                                     {c.id === HOST && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
                                                     <AnimatePresence>
-                                                        {c.id !== HOST && isReady(c.id) && (
+                                                        {isReady(c.id) && (
                                                             <motion.span
                                                                 data-testid="film-lobby-ready"
                                                                 initial={{ scale: 0.4, opacity: 0 }}
