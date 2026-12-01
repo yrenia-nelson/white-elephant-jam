@@ -676,7 +676,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
                         {wrapped.map(g => {
                             const at = pilePos.get(g.id);
-                            const placed = !!at && !noGl;
+                            // Only over a gift that's in view; one off the edge stays a screen-reader-only button.
+                            const placed = !!at && !noGl && inView({ ...at, behind: false }, 0);
                             return (
                                 <button
                                     key={g.id}
@@ -690,7 +691,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
                                     className={noGl ? `rounded-xl border-2 bg-white px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
-                                    style={placed ? { left: `${Math.round(at.x)}%`, top: `${Math.round(at.y)}%` } : undefined}
+                                    style={placed ? { left: Math.round(at.x), top: Math.round(at.y) } : undefined}
                                 >
                                     {noGl
                                         ? <><span aria-hidden>🎁 </span>{g.wrap ? `${SIZE_LABELS[g.wrap.size]} · ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}</>
