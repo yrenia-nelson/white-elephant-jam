@@ -1,7 +1,7 @@
 import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Hand, Lock, MousePointer2 } from 'lucide-react';
+import { ChevronDown, Hand, Lock, MousePointer2 } from 'lucide-react';
 import { STEALS_PER_GIFT, type GameState, type Gift } from '../../shared/protocol';
 import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
@@ -336,6 +336,36 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const t = window.setInterval(() => { if (cursorWorld.current.size) projectCursors(); }, 1000);
         return () => window.clearInterval(t);
     }, [projectCursors]);
+
+    // Over the gift you brought, while it's still wrapped: a tag only you see (the server tells no one
+    // else who brought what). Gifts tumble and get shaken without the camera moving, so it follows its
+    // gift every frame while it's up, straight on the element rather than through a re-render.
+    const myGiftId = playerId ? wrapped.find(g => g.submittedById === playerId)?.id ?? null : null;
+    const mineRef = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        if (!ready || noGl || !myGiftId) return;
+        let raf = 0;
+        let last = '';
+        const follow = () => {
+            raf = requestAnimationFrame(follow);
+            const el = mineRef.current;
+            const at = sceneRef.current?.screenOf(myGiftId);
+            const box = boxRef.current;
+            if (!el || !box) return;
+            const shown = !!at && at.bowX > 0 && at.bowX < box.clientWidth && at.bowY > 0 && at.bowY < box.clientHeight;
+            const next = shown ? `${Math.round(at!.bowX)},${Math.round(at!.bowY - 4)}` : '';
+            if (next === last) return;
+            last = next;
+            el.style.visibility = shown ? 'visible' : 'hidden';
+            if (shown) {
+                el.style.left = `${Math.round(at!.bowX)}px`;
+                el.style.top = `${Math.round(at!.bowY - 4)}px`;
+            }
+            el.dataset.screen = next;
+        };
+        follow();
+        return () => cancelAnimationFrame(raf);
+    }, [ready, noGl, myGiftId]);
 
     // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
     const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
@@ -673,6 +703,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         </motion.div>
                     )}
                 </AnimatePresence>
+
+                {/* The gift you brought, marked for you alone (as in the how-to film). */}
+                {ready && !noGl && myGiftId && (
+                    <span
+                        ref={mineRef}
+                        data-testid="table-mine"
+                        data-gift-id={myGiftId}
+                        aria-hidden
+                        className="absolute z-10 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
+                        style={{ visibility: 'hidden' }}
+                    >
+                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold shadow">You brought this</span>
+                        <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
+                    </span>
+                )}
 
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
                 {wrapped.length > 0 && (
