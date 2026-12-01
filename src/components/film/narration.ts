@@ -1,7 +1,7 @@
 import { output, played } from '../../audio/sfx';
 import { startMusic } from '../../audio/filmMusic';
 import manifest from './narration.json';
-import { FILM_MS, lineAt } from './script';
+import { FILM_MS, LINES, lineAt } from './script';
 
 /**
  * The film's sound: the narrator (one small pre-rendered clip per caption, under public/film/voice,
@@ -12,7 +12,9 @@ import { FILM_MS, lineAt } from './script';
 
 export type Clip = { text: string; ms: number; file: string };
 export const CLIPS: Record<string, Clip> = manifest.lines;
-export const clipMs = (key: string): number | undefined => CLIPS[key]?.ms;
+/** A line's clip length, if it has a clip of these exact words (a reworded line stays silent until it's re-rendered). */
+const TEXT = new Map(LINES.map(l => [l.key, l.text]));
+export const clipMs = (key: string): number | undefined => (CLIPS[key] && CLIPS[key].text === TEXT.get(key) ? CLIPS[key].ms : undefined);
 
 export type FilmSound = {
     /** Call with the film's clock on every frame (and on pause, seek or end). */
@@ -35,6 +37,7 @@ export function createFilmSound(): FilmSound {
         loading = true;
         // In film order, so the first lines are ready first.
         for (const [key, clip] of Object.entries(CLIPS)) {
+            if (clipMs(key) === undefined) continue;
             fetch(`/film/voice/${clip.file}`)
                 .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
                 .then(b => ac.decodeAudioData(b))
