@@ -268,8 +268,8 @@ export const OrientationFilm = () => {
     } : null;
     const ended = ms >= FILM_MS;
     const reveal = revealAt(ms);
-    /** The steal moment needs about 540px of height. */
-    const stealFit = size.h ? Math.min(1, size.h / 540) : 1;
+    /** The unwrap and steal moments need about 600 by 560 px to lay out without cutting anything off. */
+    const revealFit = size.w && size.h ? Math.min(1, size.w / 600, size.h / 560) : 1;
     /** Jump to any moment (the moves up to then are on the table; the emotes skipped over don't play). */
     const seekTo = (to: number) => {
         const t = Math.max(0, Math.min(FILM_MS - 1, Math.round(to)));
@@ -383,9 +383,17 @@ export const OrientationFilm = () => {
                 {/* The game's own unwrapping and steal moments, sped up and silent (the narrator talks over them). */}
                 <div className="absolute inset-0 z-20 pointer-events-none [&_button]:hidden">
                     <AnimatePresence>
-                        {reveal && !card && !lobby && (reveal.reveal.kind === 'open' ? (
-                            <UnwrapReveal
+                        {reveal && !card && !lobby && (
+                            // Both are laid out for a whole window: shrink them to fit the frame (a phone's is small).
+                            <motion.div
                                 key={`${reveal.reveal.beat}:${epoch}`}
+                                data-testid="film-reveal"
+                                className="absolute left-0 top-0 origin-top-left"
+                                style={{ width: `${100 / revealFit}%`, height: `${100 / revealFit}%`, transform: `scale(${revealFit})` }}
+                                exit={{ opacity: 0 }}
+                            >
+                            {reveal.reveal.kind === 'open' ? (
+                            <UnwrapReveal
                                 contained
                                 sound={false}
                                 speed={UNWRAP_SPEED}
@@ -396,14 +404,7 @@ export const OrientationFilm = () => {
                                 isMine={false}
                                 onDone={noop}
                             />
-                        ) : (
-                            // The steal is laid out for a whole window: shrink it to fit the frame.
-                            <motion.div
-                                key={`${reveal.reveal.beat}:${epoch}`}
-                                className="absolute left-0 top-0 origin-top-left"
-                                style={{ width: `${100 / stealFit}%`, height: `${100 / stealFit}%`, transform: `scale(${stealFit})` }}
-                                exit={{ opacity: 0 }}
-                            >
+                            ) : (
                             <StealReveal
                                 contained
                                 sound={false}
@@ -415,8 +416,9 @@ export const OrientationFilm = () => {
                                 stealsLeft={reveal.reveal.stealsLeft}
                                 onDone={noop}
                             />
+                            )}
                             </motion.div>
-                        ))}
+                        )}
                     </AnimatePresence>
                 </div>
                 {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} pressing={pressing} />}

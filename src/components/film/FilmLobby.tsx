@@ -6,13 +6,24 @@ import { playerColor } from '../playerColor';
 import { ProductLinkField } from '../ProductLink';
 import { CAST, HOST, PROPS, type FilmTable } from './script';
 import { along, drift, type Pt } from './filmCursor';
+import { SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, soundOf } from '../../../shared/wrap';
 
 /** The lobby as seen by the host, who adds the cast iron skillet by pasting its shop link. */
 const MINE = PROPS.find(p => p.from === HOST)!;
 const SHOP_LINK = 'https://www.amazon.com/dp/B00006JSUA';
 const GIFT_NAME = 'Cast iron skillet';
+/** What the shop's listing says about it, as the gift form reads it out ("Wrapped as a heavy shoebox · flat · thuds"). */
+const WRAPPED = `heavy ${SIZE_LABELS[MINE.wrap.size].toLowerCase()} · ${SHAPE_LABELS[MINE.wrap.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(MINE.wrap)].toLowerCase()}`;
+/**
+ * The host's gift, in ms into the narrator's gift line: the link is typed, the shop is looked up, the
+ * name, photo and wrapping come in, and Add to Pile is pressed (the script adds the gift at ADD).
+ */
+const TYPE_FROM = 1200, TYPE_TO = 3200, LOOKING = 3300, FOUND = 4300, ADD = 9000;
 /** The width the small lobby is laid out at (like a laptop window), before it's scaled to the film. */
 const PAGE_W = 760;
+/** A phone's frame: the lobby in one column (as the game lays it out on a phone), so it isn't shrunk to nothing. */
+const NARROW_W = 380;
+const NARROW_BELOW = 480;
 
 /** Which narrator line of the lobby chapter is being said (by the captions' start times), and how far into it. */
 const lineOf = (local: number, cues: Array<{ at: number }>) => {
@@ -31,7 +42,7 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
     const keys: Key[] = [
         { t: 0, at: 'rest' },
         { t: invite + 200, at: 'rest' }, { t: invite + 1100, at: 'copy', click: true }, { t: invite + 1500, at: 'copy' }, { t: invite + 2400, at: 'rest' },
-        { t: gift, at: 'rest' }, { t: gift + 500, at: 'link', click: true }, { t: gift + 3900, at: 'link' }, { t: gift + 4550, at: 'add', click: true }, { t: gift + 5000, at: 'add' }, { t: gift + 6200, at: 'rest' },
+        { t: gift, at: 'rest' }, { t: gift + TYPE_FROM - 500, at: 'link', click: true }, { t: gift + ADD - 1100, at: 'link' }, { t: gift + ADD - 450, at: 'add', click: true }, { t: gift + ADD, at: 'add' }, { t: gift + ADD + 1200, at: 'rest' },
         { t: end - 2000, at: 'rest' }, { t: end - 950, at: 'start', click: true },
     ];
     return keys.filter(k => k.t >= 0).sort((a, b) => a.t - b.t);
@@ -45,30 +56,35 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
 export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTable; local: number; cues: Array<{ at: number; text: string }>; end: number; pressing: boolean }) => {
     const boxRef = useRef<HTMLDivElement>(null);
     const giftRef = useRef<HTMLElement>(null);
+    const playersRef = useRef<HTMLElement>(null);
     const pageRef = useRef<HTMLDivElement>(null);
     const spots = useRef<Partial<Record<Spot, HTMLElement | null>>>({});
-    const [fit, setFit] = useState<{ scale: number; giftTop: number; at: Partial<Record<Spot, Pt>> }>({ scale: 1, giftTop: 0, at: {} });
+    const [fit, setFit] = useState<{ scale: number; narrow: boolean; giftTop: number; playersTop: number; at: Partial<Record<Spot, Pt>> }>({ scale: 1, narrow: false, giftTop: 0, playersTop: 0, at: {} });
+    const pageW = fit.narrow ? NARROW_W : PAGE_W;
     useLayoutEffect(() => {
         const box = boxRef.current;
         if (!box) return;
         const measure = () => {
-            const scale = box.clientWidth / PAGE_W;
+            const narrow = box.clientWidth < NARROW_BELOW;
+            const scale = box.clientWidth / (narrow ? NARROW_W : PAGE_W);
             // Each spot's place on the page (unscaled, unscrolled): where the host's cursor goes.
             const page = pageRef.current?.getBoundingClientRect();
-            const s = pageRef.current ? pageRef.current.getBoundingClientRect().width / PAGE_W : scale;
+            const s = pageRef.current ? page!.width / pageRef.current.offsetWidth : scale;
             const at: Partial<Record<Spot, Pt>> = {};
             for (const [k, el] of Object.entries(spots.current)) {
                 if (!el || !page) continue;
                 const r = el.getBoundingClientRect();
                 at[k as Spot] = { x: (r.left - page.left) / s + Math.min(r.width / s / 2, 60), y: (r.top - page.top) / s + r.height / s / 2 };
             }
-            setFit({ scale, giftTop: giftRef.current?.offsetTop ?? 0, at });
+            setFit({ scale, narrow, giftTop: giftRef.current?.offsetTop ?? 0, playersTop: playersRef.current?.offsetTop ?? 0, at });
         };
         measure();
+        // A switch to one column lays out after this: measure again once it has.
+        const again = window.setTimeout(measure, 60);
         const ro = new ResizeObserver(measure);
         ro.observe(box);
-        return () => ro.disconnect();
-    }, []);
+        return () => { ro.disconnect(); window.clearTimeout(again); };
+    }, [fit.narrow]);
 
     const joined = CAST.filter(c => table.seated.includes(c.id));
     const waiting = CAST.length - joined.length;
@@ -85,10 +101,12 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     const { i, into } = lineOf(local, cues);
     const inviteLine = cues.findIndex(c => c.text.includes('invite link'));
     const onGift = i >= 0 && cues[i].text.includes('adds their gift');
-    const typed = mineIn || (onGift && into > 2600) ? SHOP_LINK : onGift ? SHOP_LINK.slice(0, Math.max(0, Math.floor(((into - 500) / 2100) * SHOP_LINK.length))) : '';
-    const status = mineIn || (onGift && into > 3300) ? 'found' : onGift && into > 2600 ? 'looking' : 'none';
+    const typed = mineIn || (onGift && into > TYPE_TO) ? SHOP_LINK : onGift ? SHOP_LINK.slice(0, Math.max(0, Math.floor(((into - TYPE_FROM) / (TYPE_TO - TYPE_FROM)) * SHOP_LINK.length))) : '';
+    const status = mineIn || (onGift && into > FOUND) ? 'found' : onGift && into > LOOKING ? 'looking' : 'none';
     const name = status === 'found' ? GIFT_NAME : '';
-    const scrollY = onGift ? Math.max(0, fit.giftTop - 24) : 0;
+    // In one column the player list is under the start button: go down to it while people join and ready up.
+    const onPeople = i >= 0 && !onGift && (cues[i].text.includes('ready') || (i === inviteLine && into > 1800));
+    const scrollY = onGift ? Math.max(0, fit.giftTop - 24) : fit.narrow && onPeople ? Math.max(0, fit.playersTop - 150) : 0;
     const copied = i === inviteLine && into > 1100;
 
     // The host's own cursor: travels between spots, clicks a few of them.
@@ -96,7 +114,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
     let k = 0;
     while (k + 1 < keys.length && keys[k + 1].t <= local) k++;
     const from = keys[k], to = keys[k + 1];
-    const pt = (s: Spot): Pt => fit.at[s] ?? fit.at.rest ?? { x: PAGE_W / 2, y: 200 };
+    const pt = (s: Spot): Pt => fit.at[s] ?? fit.at.rest ?? { x: pageW / 2, y: 200 };
     const cursor: Pt = !to || from.at === to.at
         ? drift(pt(from.at), local, 2)
         : along(drift(pt(from.at), from.t, 2), pt(to.at), (local - from.t) / (to.t - from.t), k);
@@ -107,7 +125,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
             <div
                 ref={pageRef}
                 className="relative origin-top-left transition-transform duration-700 ease-in-out"
-                style={{ width: PAGE_W, transform: `scale(${fit.scale}) translateY(${-scrollY}px)` }}
+                style={{ width: pageW, transform: `scale(${fit.scale}) translateY(${-scrollY}px)` }}
             >
                 {/* The host's own mouse pointer. */}
                 <MousePointer2
@@ -117,17 +135,18 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                     style={{ left: cursor.x, top: cursor.y, color: 'white', fill: '#1f1813' }}
                     aria-hidden
                 />
-                <div className="px-6 pt-14 pb-10">
-                    <div className="rounded-3xl border-2 border-outline bg-paper p-7 grid grid-cols-5 gap-x-8">
-                        <header className="col-span-5 mb-6 flex items-baseline gap-3 pb-3 border-b-2 border-festive-red/15">
+                <div className={fit.narrow ? 'px-3 pt-12 pb-10' : 'px-6 pt-14 pb-10'}>
+                    <div className={`rounded-3xl border-2 border-outline bg-paper grid ${fit.narrow ? 'p-4 grid-cols-1 gap-y-5' : 'p-7 grid-cols-5 gap-x-8'}`}>
+                        <header className={`${fit.narrow ? 'order-0' : 'col-span-5 mb-6'} flex items-baseline gap-3 pb-3 border-b-2 border-festive-red/15`}>
                             <p className="text-3xl font-extrabold text-festive-red">Game Lobby</p>
                             <span className="text-sm font-bold text-gray-500" data-testid="film-lobby-count">
                                 {joined.length} {joined.length === 1 ? 'player' : 'players'}
                             </span>
                         </header>
 
-                        <div className="col-span-2 space-y-6 min-w-0 border-r border-gray-200 pr-6">
-                            <section className="space-y-4">
+                        {/* One column: this column's two parts go either side of the player list. */}
+                        <div className={fit.narrow ? 'contents' : 'col-span-2 space-y-6 min-w-0 border-r border-gray-200 pr-6'}>
+                            <section className="space-y-4 order-1">
                                 <div>
                                     <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                     <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
@@ -146,16 +165,23 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                 {lobbyStatus && <p className="text-sm text-center text-festive-red font-medium" data-testid="film-lobby-status">{lobbyStatus}</p>}
                             </section>
 
-                            <section ref={giftRef}>
+                            <section ref={giftRef} className="order-3">
                                 <p className="font-bold text-xl mb-4 flex items-center gap-2">
                                     <Gift className="w-5 h-5 text-festive-red" aria-hidden /> Add Your Gift
                                 </p>
                                 <div className="space-y-3">
-                                    <div className="input-field text-sm min-h-[2.75rem] flex items-center">
+                                    {/* As in the game: the shop link first, and it fills in the name, the photo and the wrapping. */}
+                                    <div ref={el => { spots.current.link = el; }}><ProductLinkField link={typed} onChange={() => undefined} photo={MINE.photo} status={status} disabled={false} /></div>
+                                    <p className="text-xs font-bold text-gray-600">{typed ? 'Name it (change it if you like)' : 'Or just type what it is'}</p>
+                                    <div className="input-field text-sm min-h-[2.75rem] flex items-center" data-testid="film-lobby-name">
                                         {name || <span className="text-gray-400">e.g. A mystery cactus</span>}
                                     </div>
-                                    <div ref={el => { spots.current.link = el; }}><ProductLinkField link={typed} onChange={() => undefined} photo={MINE.photo} status={status} disabled={false} /></div>
-                                    <div ref={el => { spots.current.add = el; }} className={`btn-secondary w-full text-center transition-transform ${onGift && into > 4550 && into < 4900 ? 'scale-95' : ''}`}>
+                                    {name && (
+                                        <p className="text-xs text-gray-500 pl-1" data-testid="film-lobby-wrap">
+                                            Wrapped as <span className="font-semibold text-gray-700">{WRAPPED}</span> (sized from the shop's listing)
+                                        </p>
+                                    )}
+                                    <div ref={el => { spots.current.add = el; }} className={`btn-secondary w-full text-center transition-transform ${onGift && into > ADD - 450 && into < ADD - 100 ? 'scale-95' : ''}`}>
                                         {mineIn ? 'Save Changes' : 'Add to Pile'}
                                     </div>
                                     {mineIn && <p className="text-xs text-center text-festive-green font-semibold">Gift submitted. You can edit or retract it until the game starts.</p>}
@@ -174,7 +200,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                             </section>
                         </div>
 
-                        <section className="col-span-3 min-w-0">
+                        <section ref={playersRef} className={fit.narrow ? 'order-2 min-w-0' : 'col-span-3 min-w-0'}>
                             <p className="text-xl font-bold mb-2" ref={el => { spots.current.rest = el; }}>Players</p>
                             <div className="divide-y divide-gray-100">
                                 <AnimatePresence initial={false}>

@@ -26,7 +26,7 @@ const amazonPhoto = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
 export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: string; photo: string; wrap: NonNullable<Gift['wrap']> }> = [
     { id: 'g1', from: 'c', emoji: '😂', what: 'A yodeling pickle', photo: amazonPhoto('71pXbbhMzCL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'tube', weight: 'light', sound: 'thud' } },
     { id: 'g2', from: 'd', emoji: '🪴', what: 'A Bob Ross Chia Pet', photo: amazonPhoto('81NQMackslL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'box' } },
-    { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat' } },
+    { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat', weight: 'heavy', sound: 'thud' } },
     { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box', weight: 'medium', sound: 'rattle' } },
 ];
 
@@ -119,9 +119,10 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 700, text: 'You might be the host, who makes the game. Or you were invited in. Hosts can play too, or just run things.', say: 'You might be the host, who makes the game. <short pause> Or you were invited in. Hosts can play too, or just run things.', note: 'friendly and clear' },
             { at: 8116, text: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. Your real one, ideally.', say: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. <short pause> Your real one, ideally.', note: 'helpful, deadpan on the last bit' },
-            { at: 16199, text: 'Everyone adds their gift, usually by pasting its shop link. Nobody else can see it until it is opened.', note: 'clear and friendly' },
-            { at: 23349, text: 'Once your gift is in, press I\'m ready. When everyone is ready, the host starts the game.', note: 'clear and friendly' },
-            { at: 29565, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
+            { at: 16199, text: 'Everyone adds their gift. The easy way is to paste its Amazon link. White Elephant Jam fills in the photo, the name, and how big and heavy it is.', note: 'clear and friendly, a little proud of the trick' },
+            { at: 27524, text: 'Nobody else can see your gift until it is opened.', note: 'clear, a little conspiratorial' },
+            { at: 31649, text: 'Once your gift is in, press I\'m ready. When everyone is ready, the host starts the game.', note: 'clear and friendly' },
+            { at: 38699, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
         ],
         beats: [
             { at: 0, move: { kind: 'reset' } },
@@ -131,13 +132,13 @@ export const CHAPTERS: Chapter[] = [
             { at: 12316, move: { kind: 'join', who: 'd' } },
             { at: 17599, move: { kind: 'gift', who: 'c' } },
             { at: 18799, move: { kind: 'gift', who: 'b' } },
-            { at: 21199, move: { kind: 'gift', who: 'a' } },
-            { at: 23849, move: { kind: 'gift', who: 'd' } },
-            { at: 24949, move: { kind: 'ready', who: 'c' } },
-            { at: 26249, move: { kind: 'ready', who: 'b' } },
-            { at: 27649, move: { kind: 'ready', who: 'd' } },
+            { at: 25199, move: { kind: 'gift', who: 'a' } },
+            { at: 32149, move: { kind: 'gift', who: 'd' } },
+            { at: 33249, move: { kind: 'ready', who: 'c' } },
+            { at: 34549, move: { kind: 'ready', who: 'b' } },
+            { at: 35949, move: { kind: 'ready', who: 'd' } },
         ],
-        ms: 37681,
+        ms: 47774,
     },
     {
         title: 'The pile',
@@ -182,15 +183,15 @@ export const CHAPTERS: Chapter[] = [
         title: 'Opening a gift',
         captions: [
             { at: 300, text: 'When you have decided, open it. No take-backs.', say: 'When you have decided, open it. <short pause> No take-backs.', note: 'brisk and clear' },
-            { at: 5941, text: 'Oh, look. A yodeling pickle. Someone chose this. On purpose.', say: 'Oh, look. A yodeling pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'pleasant, then dry' },
-            { at: 12262, text: 'Wonderful applause, gifters. I can hear three of you doing math behind your eyes.', say: 'Wonderful applause, gifters. <short pause> I can hear three of you doing math behind your eyes.', note: 'sunny and perceptive' },
+            { at: 5941, text: 'Gifter A unwrapped a yodeling pickle. Someone chose this. On purpose.', say: 'Gifter A unwrapped a yodeling pickle. <short pause> Someone chose this. <short pause> On purpose.', note: 'announcing it brightly, then dry' },
+            { at: 11766, text: 'Wonderful applause, gifters. I can hear three of you doing math behind your eyes.', say: 'Wonderful applause, gifters. <short pause> I can hear three of you doing math behind your eyes.', note: 'sunny and perceptive' },
         ],
         beats: [
             { at: 4441, move: { kind: 'open', who: 'a', gift: 'g1' } },
             { at: 7041, emote: { who: 'a', kind: 'cheer' } },
             { at: 7041, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 18612,
+        ms: 18116,
     },
     {
         title: 'Stealing',
@@ -210,7 +211,7 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 200, text: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.', say: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one. <short pause> You can be sad later.', note: 'clear and kind, brisk on the last bit' },
             { at: 7950, text: 'Just not the gift that was taken from you. You cannot steal it straight back. No instant revenge.', say: 'Just not the gift that was taken from you. You cannot steal it straight back. <short pause> No instant revenge.', note: 'clear, then dry' },
-            { at: 16466, text: 'Ah, a Bob Ross Chia Pet. Personal growth.', say: 'Ah, a Bob Ross Chia Pet. <short pause> Personal growth.', note: 'sincere approval' },
+            { at: 16466, text: 'Gifter A unwrapped a Bob Ross Chia Pet. Personal growth.', say: 'Gifter A unwrapped a Bob Ross Chia Pet. <short pause> Personal growth.', note: 'announcing it, then sincere approval' },
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'a' } },
@@ -218,13 +219,15 @@ export const CHAPTERS: Chapter[] = [
             { at: 14966, move: { kind: 'open', who: 'a', gift: 'g2' } },
             { at: 17566, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 21318,
+        ms: 21716,
     },
     {
         title: 'Locked gifts',
         captions: [
             { at: 2500, text: 'The pickle is on the move again. At this point it is less a gift and more a tour.', say: 'The pickle is on the move again. <short pause> At this point it is less a gift and more a tour.', note: 'amused' },
-            { at: 14464, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. The pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> The pickle has found its forever home.`, note: 'clear, then warm' },
+            { at: 10764, text: 'Gifter B unwrapped a cast iron skillet.', note: 'announcing it, pleasantly' },
+            { at: 16639, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. The pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> The pickle has found its forever home.`, note: 'clear, then warm' },
+            { at: 27739, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Some assembly required.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Some assembly required.', note: 'announcing it, then dry' },
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'c' } },
@@ -232,13 +235,13 @@ export const CHAPTERS: Chapter[] = [
             { at: 8764, move: { kind: 'turn', who: 'b' } },
             { at: 9264, move: { kind: 'open', who: 'b', gift: 'g3' } },
             { at: 11864, emote: { who: 'b', kind: 'cheer' } },
-            { at: 12064, move: { kind: 'turn', who: 'd' } },
-            { at: 12664, move: { kind: 'steal', who: 'd', gift: 'g1' } },
-            { at: 22514, move: { kind: 'turn', who: 'c' } },
-            { at: 23014, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 25614, emote: { who: 'c', kind: 'cheer' } },
+            { at: 14239, move: { kind: 'turn', who: 'd' } },
+            { at: 14839, move: { kind: 'steal', who: 'd', gift: 'g1' } },
+            { at: 25739, move: { kind: 'turn', who: 'c' } },
+            { at: 26239, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 28839, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 26814,
+        ms: 33989,
     },
     {
         title: 'The end',
