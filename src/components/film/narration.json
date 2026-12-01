@@ -157,9 +157,9 @@
             "file": "9-2-7c6806b4.mp3"
         },
         "9-3": {
-            "text": "After three steals, a gift is locked, and it stays with whoever has it. The host can change how many. The Yodeling Pickle has found its forever home.",
-            "ms": 9079,
-            "file": "9-3-98898332.mp3"
+            "text": "After three steals, a gift is locked, and it stays with whoever has it. The host can change how many. The Yodeling Pickle has found its forever home with Gifter D.",
+            "ms": 9852,
+            "file": "9-3-d163a33a.mp3"
         },
         "9-4": {
             "text": "Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.",
@@ -187,14 +187,19 @@
             "file": "10-3-a1eb5064.mp3"
         },
         "11-0": {
-            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
-            "ms": 5498,
-            "file": "11-0-92c30cf5.mp3"
+            "text": "Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.",
+            "ms": 6033,
+            "file": "11-0-a2824996.mp3"
         },
         "11-1": {
+            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
+            "ms": 6369,
+            "file": "11-1-92c30cf5.mp3"
+        },
+        "11-2": {
             "text": "Thank you, gifters. You may now begin. Please steal responsibly.",
-            "ms": 4964,
-            "file": "11-1-a7f43532.mp3"
+            "ms": 4841,
+            "file": "11-2-a7f43532.mp3"
         }
     }
 }

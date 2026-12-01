@@ -229,8 +229,8 @@ export const CHAPTERS: Chapter[] = [
             { at: 2500, text: 'The Yodeling Pickle is on the move again. At this point it is less a gift and more a tour.', say: 'The Yodeling Pickle is on the move again. <short pause> At this point it is less a gift and more a tour.', note: 'amused' },
             { at: 9185, text: 'See the ring around each opened gift? It counts the steals it has left, like lives in a video game. The Yodeling Pickle is down to its last one.', say: 'See the ring around each opened gift? It counts the steals it has left, like lives in a video game. <short pause> The Yodeling Pickle is down to its last one.', note: 'clear and helpful, then a little ominous' },
             { at: 21235, text: 'Gifter B unwrapped a cast iron skillet. A cast iron skillet is the kind you whack a burglar with. Gifter B, please do not use it on Gifter C.', say: 'Gifter B unwrapped a cast iron skillet. <short pause> A cast iron skillet is the kind you whack a burglar with. <short pause> Gifter B, please do not use it on Gifter C.', note: 'announcing it, then a dry aside, then a quick polite warning' },
-            { at: 33485, text: `After ${STEAL_WORD} steals, a gift is locked, and it stays with whoever has it. The host can change how many. The Yodeling Pickle has found its forever home.`, say: `After ${STEAL_WORD} steals, a gift is locked, and it stays with whoever has it. The host can change how many. <short pause> The Yodeling Pickle has found its forever home.`, note: 'clear, then warm' },
-            { at: 46401, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Good news: a LEGO sunflower bouquet never needs watering.', note: 'announcing it, then dry' },
+            { at: 33485, text: `After ${STEAL_WORD} steals, a gift is locked, and it stays with whoever has it. The host can change how many. The Yodeling Pickle has found its forever home with Gifter D.`, say: `After ${STEAL_WORD} steals, a gift is locked, and it stays with whoever has it. The host can change how many. <short pause> The Yodeling Pickle has found its forever home with Gifter D.`, note: 'clear, then warm' },
+            { at: 47335, text: 'Gifter C unwrapped a LEGO sunflower bouquet. Good news: a LEGO sunflower bouquet never needs watering.', say: 'Gifter C unwrapped a LEGO sunflower bouquet. <short pause> Good news: a LEGO sunflower bouquet never needs watering.', note: 'announcing it, then dry' },
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'c' } },
@@ -240,11 +240,11 @@ export const CHAPTERS: Chapter[] = [
             { at: 22335, emote: { who: 'b', kind: 'cheer' } },
             { at: 31085, move: { kind: 'turn', who: 'd' } },
             { at: 31685, move: { kind: 'steal', who: 'd', gift: 'g1' } },
-            { at: 44401, move: { kind: 'turn', who: 'c' } },
-            { at: 44901, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 47501, emote: { who: 'c', kind: 'cheer' } },
+            { at: 45335, move: { kind: 'turn', who: 'c' } },
+            { at: 45835, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 48435, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 54301,
+        ms: 55235,
     },
     {
         title: 'The end',
@@ -266,11 +266,12 @@ export const CHAPTERS: Chapter[] = [
         title: 'Thank you',
         card: { kicker: 'End of orientation', title: 'Thank you for participating.', body: 'You may now begin.' },
         captions: [
-            { at: 600, text: 'Remember, it is a game. The gifts are silly. The friendships are real. Mostly.', say: 'Remember, it is a game. The gifts are silly. The friendships are real. <short pause> Mostly.', note: 'warm, then dry' },
-            { at: 7048, text: 'Thank you, gifters. You may now begin. Please steal responsibly.', say: 'Thank you, gifters. You may now begin. <short pause> Please steal responsibly.', note: 'a warm, sincere sign-off' },
+            { at: 600, text: 'Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.', note: 'friendly and helpful' },
+            { at: 8116, text: 'Remember, it is a game. The gifts are silly. The friendships are real. Mostly.', say: 'Remember, it is a game. The gifts are silly. The friendships are real. <short pause> Mostly.', note: 'warm, then dry' },
+            { at: 15435, text: 'Thank you, gifters. You may now begin. Please steal responsibly.', say: 'Thank you, gifters. You may now begin. <short pause> Please steal responsibly.', note: 'a warm, sincere sign-off' },
         ],
         beats: [],
-        ms: 13762,
+        ms: 22026,
     },
 ];
 
