@@ -114,7 +114,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
         .toEqual(expect.arrayContaining(['film-music', 'film-voice:1-0']));
 });
 
-test('the lobby section: gifters join, the host pastes a shop link, and Start lights up once every gift is in', async ({ page }) => {
+test('the lobby section: gifters join, the host pastes a shop link, everyone readies, and Start lights up', async ({ page }) => {
     test.setTimeout(120_000);
     const shots = process.env.FILM_SHOTS; // a folder: saves a picture of each step, to look at
     const shot = async (name: string) => { if (shots) await page.getByTestId('orientation-film').screenshot({ path: `${shots}/${name}.png` }); };
@@ -138,8 +138,15 @@ test('the lobby section: gifters join, the host pastes a shop link, and Start li
     await expect(lobby.getByTestId('gift-link-preview')).toBeVisible({ timeout: 10_000 });
     await shot('3-shop-link');
     await expect(lobby.getByTestId('film-lobby-gifts')).toHaveText('3 / 4 gifts ready', { timeout: 15_000 });
-    // The last gift: Start is ready, the host presses it, and the gifts land on the table.
-    await expect(lobby.getByTestId('film-lobby-start')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+    // The last gift is in, but Start waits until everyone says they're ready (the host doesn't need to).
+    await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Waiting for everyone to be ready', { timeout: 15_000 });
+    await expect(lobby.getByTestId('film-lobby-status')).toContainText('to be ready');
+    await expect(lobby.getByTestId('film-lobby-ready').first()).toBeVisible({ timeout: 10_000 });
+    await shot('4a-readying');
+    // Everyone's ready: Start lights up, the host presses it, and the gifts land on the table.
+    await expect(lobby.getByTestId('film-lobby-ready')).toHaveCount(3, { timeout: 15_000 });
+    await expect(lobby.getByTestId('film-lobby-start')).toHaveAttribute('data-ready', 'true');
+    await expect(lobby.getByTestId('film-lobby-status')).toHaveCount(0);
     await expect(lobby.getByTestId('film-lobby-start')).toHaveText('Start Game');
     await shot('4-ready');
     await expect(film).toHaveAttribute('data-chapter', '3', { timeout: 30_000 });

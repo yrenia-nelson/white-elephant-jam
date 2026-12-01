@@ -30,10 +30,14 @@ export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: strin
     { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box', weight: 'medium', sound: 'rattle' } },
 ];
 
+/** Gifter A hosts the film's game (and plays too). */
+export const HOST = 'a';
+
 export type Move =
     | { kind: 'reset' } // back to an empty table (after the opening's quick look at a whole game)
     | { kind: 'join'; who: CastId } // a player joins the lobby with the invite link
     | { kind: 'gift'; who: CastId } // they add their gift (in the lobby, before the start)
+    | { kind: 'ready'; who: CastId } // they press I'm ready (once their gift is in; the host's Start is theirs)
     | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
@@ -92,6 +96,9 @@ export const CHAPTERS: Chapter[] = [
             { at: 0, move: { kind: 'gift', who: 'b' } },
             { at: 0, move: { kind: 'gift', who: 'c' } },
             { at: 0, move: { kind: 'gift', who: 'd' } },
+            { at: 0, move: { kind: 'ready', who: 'b' } },
+            { at: 0, move: { kind: 'ready', who: 'c' } },
+            { at: 0, move: { kind: 'ready', who: 'd' } },
             { at: 0, move: { kind: 'pile' } },
             { at: 9150, move: { kind: 'turn', who: 'a' } },
             { at: 9650, move: { kind: 'open', who: 'a', gift: 'g2' } },
@@ -113,7 +120,8 @@ export const CHAPTERS: Chapter[] = [
             { at: 700, text: 'You might be the host, who makes the game. Or you were invited in. Hosts can play too, or just run things.', say: 'You might be the host, who makes the game. <short pause> Or you were invited in. Hosts can play too, or just run things.', note: 'friendly and clear' },
             { at: 9100, text: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. Your real one, ideally.', say: 'The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. <short pause> Your real one, ideally.', note: 'helpful, deadpan on the last bit' },
             { at: 18250, text: 'Everyone adds their gift, usually by pasting its shop link. Nobody else can see it until it is opened.', note: 'clear and friendly' },
-            { at: 26350, text: 'When every gift is in, the host starts the game. Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'When every gift is in, the host starts the game. Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
+            { at: 26350, text: 'Once your gift is in, press I\'m ready. When everyone is ready, the host starts the game.', note: 'clear and friendly' },
+            { at: 33400, text: 'Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.', say: 'Two gifters is enough to start, so a few of you can try it out first. <short pause> But a party needs, well, a party.', note: 'matter-of-fact, dry punchline' },
         ],
         beats: [
             { at: 0, move: { kind: 'reset' } },
@@ -124,9 +132,12 @@ export const CHAPTERS: Chapter[] = [
             { at: 19650, move: { kind: 'gift', who: 'c' } },
             { at: 20850, move: { kind: 'gift', who: 'b' } },
             { at: 23250, move: { kind: 'gift', who: 'a' } },
-            { at: 27850, move: { kind: 'gift', who: 'd' } },
+            { at: 26850, move: { kind: 'gift', who: 'd' } },
+            { at: 27950, move: { kind: 'ready', who: 'c' } },
+            { at: 29250, move: { kind: 'ready', who: 'b' } },
+            { at: 30650, move: { kind: 'ready', who: 'd' } },
         ],
-        ms: 39100,
+        ms: 42475,
     },
     {
         title: 'The pile',
@@ -271,11 +282,12 @@ export const clock = (ms: number) => {
 export const BEATS: Array<Beat & { t: number }> = CHAPTERS.flatMap((c, i) => c.beats.map(b => ({ ...b, t: CHAPTER_STARTS[i] + b.at })));
 
 /** The table as the film starts: nobody joined yet, no gifts in, nobody's turn, nothing on the table. */
-export type FilmTable = { gifts: Gift[]; seated: CastId[]; giftsIn: CastId[]; activeId: string | null; onTable: boolean };
+export type FilmTable = { gifts: Gift[]; seated: CastId[]; giftsIn: CastId[]; readyIn: CastId[]; activeId: string | null; onTable: boolean };
 export const START: FilmTable = {
     gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
     seated: [],
     giftsIn: [],
+    readyIn: [],
     activeId: null,
     onTable: false,
 };
@@ -298,9 +310,16 @@ export function play(t: FilmTable, m: Move): FilmTable {
         if (!t.gifts.some(g => g.submittedById === m.who)) throw new Error(`${m.who} brought no gift`);
         return { ...t, giftsIn: [...t.giftsIn, m.who] };
     }
+    if (m.kind === 'ready') {
+        if (m.who === HOST) throw new Error("the host doesn't ready up: pressing Start is how they say it");
+        if (!t.giftsIn.includes(m.who)) throw new Error(`${m.who} is ready before their gift is in`);
+        if (t.readyIn.includes(m.who)) throw new Error(`${m.who} readied twice`);
+        return { ...t, readyIn: [...t.readyIn, m.who] };
+    }
     if (m.kind === 'pile') {
         if (t.seated.length < 2) throw new Error('a game needs 2 or more players');
         if (t.seated.some(id => !t.giftsIn.includes(id))) throw new Error('the game starts once every gift is in');
+        if (t.seated.some(id => id !== HOST && !t.readyIn.includes(id))) throw new Error('the game starts once everyone is ready');
         if (t.gifts.some(g => !t.seated.includes(g.submittedById as CastId))) throw new Error("someone's gift has no player");
         return { ...t, onTable: true };
     }

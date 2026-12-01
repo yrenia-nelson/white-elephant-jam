@@ -44,7 +44,13 @@ describe('the orientation film', () => {
         expect(() => play(all, { kind: 'turn', who: 'a' })).toThrow(/not started/);
         const three = (['a', 'b', 'c'] as const).reduce((t, who) => play(t, { kind: 'gift', who }), all);
         expect(() => play(three, { kind: 'pile' })).toThrow(/every gift/);
-        const started = play(play(three, { kind: 'gift', who: 'd' }), { kind: 'pile' });
+        // Everyone but the host says they're ready (once their gift is in); the host's Start is theirs.
+        expect(() => play(three, { kind: 'ready', who: 'd' })).toThrow(/before their gift/);
+        expect(() => play(three, { kind: 'ready', who: 'a' })).toThrow(/host/);
+        const gifts = play(three, { kind: 'gift', who: 'd' });
+        const twoReady = (['b', 'c'] as const).reduce((t, who) => play(t, { kind: 'ready', who }), gifts);
+        expect(() => play(twoReady, { kind: 'pile' })).toThrow(/everyone is ready/);
+        const started = play(play(twoReady, { kind: 'ready', who: 'd' }), { kind: 'pile' });
         expect(() => play(started, { kind: 'gift', who: 'a' })).toThrow(/before the start/);
         const t = play(play(started, { kind: 'turn', who: 'a' }), { kind: 'open', who: 'a', gift: 'g1' });
         expect(() => play(t, { kind: 'open', who: 'b', gift: 'g2' })).toThrow(/turn/);

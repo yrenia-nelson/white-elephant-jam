@@ -4,10 +4,9 @@ import { Gift, MousePointer2 } from 'lucide-react';
 import { PersonAvatar } from '../PersonAvatar';
 import { playerColor } from '../playerColor';
 import { ProductLinkField } from '../ProductLink';
-import { CAST, PROPS, type FilmTable } from './script';
+import { CAST, HOST, PROPS, type FilmTable } from './script';
 import { along, drift, type Pt } from './filmCursor';
 
-const HOST = CAST[0].id;
 /** The lobby as seen by the host, who adds the cast iron skillet by pasting its shop link. */
 const MINE = PROPS.find(p => p.from === HOST)!;
 const SHOP_LINK = 'https://www.amazon.com/dp/B00006JSUA';
@@ -73,8 +72,13 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
 
     const joined = CAST.filter(c => table.seated.includes(c.id));
     const waiting = CAST.length - joined.length;
-    const ready = joined.length >= 2 && joined.every(c => table.giftsIn.includes(c.id));
-    const startText = ready ? 'Start Game' : joined.length < 2 ? 'Need 2+ players' : 'Waiting on gifts';
+    const giftsIn = joined.length >= 2 && joined.every(c => table.giftsIn.includes(c.id));
+    // As in a real game: everyone but the host presses I'm ready (the host's Start is theirs).
+    const isReady = (id: string) => id === HOST || table.readyIn.includes(id as never);
+    const waitingOn = joined.filter(c => !isReady(c.id));
+    const ready = giftsIn && waitingOn.length === 0;
+    const startText = ready ? 'Start Game' : joined.length < 2 ? 'Need 2+ players' : !giftsIn ? 'Waiting on gifts' : 'Waiting for everyone to be ready';
+    const lobbyStatus = giftsIn && waitingOn.length > 0 ? `Waiting for ${waitingOn.map(c => c.name).join(', ')} to be ready.` : null;
     const mineIn = table.giftsIn.includes(HOST);
 
     // The gift line (the 4th): scroll down to the gift form, type the shop link, the photo comes up.
@@ -139,6 +143,7 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                 >
                                     {startText}
                                 </div>
+                                {lobbyStatus && <p className="text-sm text-center text-festive-red font-medium" data-testid="film-lobby-status">{lobbyStatus}</p>}
                             </section>
 
                             <section ref={giftRef}>
@@ -190,8 +195,21 @@ export const FilmLobby = ({ table, local, cues, end, pressing }: { table: FilmTa
                                                         {c.name} {c.id === HOST && '(You)'}
                                                     </span>
                                                     {c.id === HOST && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
+                                                    <AnimatePresence>
+                                                        {c.id !== HOST && isReady(c.id) && (
+                                                            <motion.span
+                                                                data-testid="film-lobby-ready"
+                                                                initial={{ scale: 0.4, opacity: 0 }}
+                                                                animate={{ scale: 1, opacity: 1 }}
+                                                                transition={{ type: 'spring', stiffness: 420, damping: 18 }}
+                                                                className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase"
+                                                            >
+                                                                Ready
+                                                            </motion.span>
+                                                        )}
+                                                    </AnimatePresence>
                                                 </div>
-                                                <p className="text-xs text-gray-500">{table.giftsIn.includes(c.id) ? '' : 'No gift yet'}</p>
+                                                <p className="text-xs text-gray-500">{!table.giftsIn.includes(c.id) ? 'No gift yet' : isReady(c.id) ? '' : 'Not ready'}</p>
                                             </div>
                                         </motion.div>
                                     ))}
