@@ -30,19 +30,21 @@ const noop = () => undefined;
 const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
- * The orientation film: the real table and players acting out a whole game, narrated by a deadpan
- * machine host over lounge music (captions show every line; the sound toggle silences it all).
- * It starts paused on its title card; chapters can be picked.
+ * The orientation film: the real table and players acting out a whole game, narrated by a friendly
+ * host over lounge music (captions show every line; the sound toggle silences it all).
+ * It starts paused on its title card; chapters can be picked. `autoplay` starts it playing at once,
+ * at `startChapter` (for a click that opens it, such as the front page's "Watch how it works").
  */
-export const OrientationFilm = () => {
+export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autoplay?: boolean; startChapter?: number } = {}) => {
+    const startMs = autoplay ? CHAPTER_STARTS[startChapter] ?? 0 : 0;
     const boxRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneRef = useRef<TableScene | null>(null);
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
     const [size, setSize] = useState({ w: 0, h: 0 });
-    const [ms, setMs] = useState(0);
-    const [playing, setPlaying] = useState(false);
+    const [ms, setMs] = useState(startMs);
+    const [playing, setPlaying] = useState(autoplay);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], items: [], mine: null });
     // A shake: what the shaker felt, big on the table for a moment (the game's own card).
     const [feel, setFeel] = useState<{ who: string; line: string; key: number } | null>(null);
@@ -52,12 +54,12 @@ export const OrientationFilm = () => {
         return () => window.clearTimeout(t);
     }, [feel]);
     // Emotes fire as the clock passes their beat (not when you jump to a chapter).
-    const lastMs = useRef(0);
+    const lastMs = useRef(startMs);
     // Bumped on a jump or on Play, so a reveal on screen restarts at the right beat (they run on their own clocks).
     const [epoch, setEpoch] = useState(0);
 
     // The 3D table loads on first Play (the page doesn't pay for it until then).
-    const [started, setStarted] = useState(false);
+    const [started, setStarted] = useState(autoplay);
     useEffect(() => {
         if (!started) return;
         let alive = true;

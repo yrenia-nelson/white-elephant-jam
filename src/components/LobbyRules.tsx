@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { INFO_PATHS } from './InfoPages';
+import { WatchFilmButton } from './FilmDialog';
 
 /** Remembers that you folded it away (the old key is from when closing it hid it for good). */
 const CLOSED_KEY = 'white_elephant_lobby_rules_closed';
@@ -44,9 +45,14 @@ export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT }: { stealsPerGift?
                         </li>
                     ))}
                 </ol>
-                <a href={INFO_PATHS.howToPlay} target="_blank" rel="noopener" className="inline-block mt-3 text-sm font-bold text-festive-red underline underline-offset-2">
-                    Full rules and a short film
-                </a>
+                <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    <WatchFilmButton testId="lobby-watch-film" className="font-bold text-festive-red underline underline-offset-2">
+                        New here? Watch how it works
+                    </WatchFilmButton>
+                    <a href={INFO_PATHS.howToPlay} target="_blank" rel="noopener" className="font-bold text-festive-red underline underline-offset-2">
+                        Full rules
+                    </a>
+                </p>
             </div>
         </details>
     );

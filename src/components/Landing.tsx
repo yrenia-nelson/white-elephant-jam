@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Plus, ChevronRight, Play, Mail, Eye, Users } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail, Eye, Users, Clapperboard } from 'lucide-react';
+import { WatchFilmButton } from './FilmDialog';
 import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
@@ -315,8 +316,8 @@ export const Landing = () => {
                             {inviteDetected
                                 ? "Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing."
                                 : hostPlays
-                                    ? "Create a game and send the invite link. Start when every player adds a gift. You need 2 or more players."
-                                    : "Create a game and send the invite link. You run it: start it, and keep it moving. Start when every player adds a gift. You need 2 or more players, not counting you."}
+                                    ? "Create a game and send the invite link. Once everyone adds a gift and says they're ready, it starts. You need 2 or more players."
+                                    : "Create a game and send the invite link. You run it and keep it moving. Once everyone adds a gift and says they're ready, it starts. You need 2 or more players, not counting you."}
                         </p>
                         {inviteDetected && (
                             <>
@@ -343,13 +344,25 @@ export const Landing = () => {
                                 >
                                     Try a practice round first.<span className="sr-only"> Opens in a new tab.</span>
                                 </a>
-                                {" "}It opens in a new tab.
+                                {" "}It opens in a new tab. Or{" "}
+                                <WatchFilmButton testId="watch-film" className="font-bold text-festive-red underline underline-offset-2">
+                                    watch how it works
+                                </WatchFilmButton>.
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="pt-2">
                                 <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
                                 {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
                                 <div className="divide-y divide-gray-200 border-y border-gray-200">
+                                    {/* The orientation film, in a dialog: it opens on a 30-second look at a whole game. */}
+                                    <WatchFilmButton testId="watch-film" className="group w-full text-left flex items-start gap-3 py-3 transition-colors">
+                                        <Clapperboard className="w-5 h-5 mt-0.5 text-festive-red shrink-0" aria-hidden />
+                                        <span className="flex-1 min-w-0">
+                                            <span className="block font-bold text-gray-800 group-hover:text-festive-red">Watch how it works</span>
+                                            <span className="block text-xs text-gray-500 leading-snug mt-0.5">A narrated tour of a whole game. The first 30 seconds give you the gist.</span>
+                                        </span>
+                                        <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
+                                    </WatchFilmButton>
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },
                                         { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "Check out the pre-game lobby experience." },
