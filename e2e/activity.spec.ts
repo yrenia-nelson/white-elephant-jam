@@ -13,13 +13,14 @@ async function startDemo(page: import('@playwright/test').Page) {
 }
 
 test('desktop: the log stays in view while scrolling, and "Moves only" hides housekeeping', async ({ page }) => {
+    test.setTimeout(90_000); // demo bots look over a few gifts before they open one
     await page.setViewportSize({ width: 1440, height: 900 });
     await startDemo(page);
     const rail = page.getByTestId('desktop-rail');
     await expect(rail).toBeVisible();
     await expect(page.getByTestId('drawer-open')).toBeHidden();
     // Bots move every couple of seconds; wait for a move to show up.
-    await expect(rail.locator('[data-testid="log-entry"][data-event-type="UNWRAPPED"]').first()).toBeVisible({ timeout: 15000 });
+    await expect(rail.locator('[data-testid="log-entry"][data-event-type="UNWRAPPED"]').first()).toBeVisible({ timeout: 45000 }); // bots look over a few gifts first
 
     // Once it locks under the header, scrolling the page doesn't move it.
     const top = async () => (await rail.boundingBox())!.y;
@@ -92,12 +93,13 @@ test('reading older entries isn\'t interrupted: new ones show as a "N new" pill 
 });
 
 test('unwrapping is a moment: everyone sees the gift pop open, then it gets out of the way', async ({ page }) => {
+    test.setTimeout(90_000); // demo bots look over a few gifts before they open one
     await page.setViewportSize({ width: 1280, height: 860 });
     await startDemo(page);
 
     // The newest reveal (an older one can still be fading out for a moment when bots move fast).
     const reveal = page.getByTestId('unwrap-reveal');
-    await expect(reveal.last()).toBeVisible({ timeout: 15000 }); // a bot unwraps
+    await expect(reveal.last()).toBeVisible({ timeout: 45000 }); // a bot unwraps (after looking over a few gifts)
     // It takes its time: the ribbon, the paper, the lid, and only then what's inside (which grows from
     // nothing, so on a busy machine a frame can still have it at zero size: check it's there).
     await expect(reveal.last()).not.toHaveAttribute('data-stage', 'open');

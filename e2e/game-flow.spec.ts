@@ -827,6 +827,29 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
+    test('Wrong click at the end: the host takes back the last move on the results screen, asked on the page', async ({ browser }) => {
+        test.setTimeout(90000);
+        const playerNames = ['Holly', 'Ivy'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [host] = pages;
+        try {
+            await addGifts(pages, ['Snow globe', 'Mug']);
+            await startAdventure(host, pages);
+            expect(await playUntilComplete(pages, host, { maxDurationMs: 60000, maxTurns: 20, preferSteal: false })).toBe(true);
+            // No browser pop-up (one can be blocked, which cancels it silently): it asks right there.
+            let popups = 0;
+            host.on('dialog', d => { popups++; void d.dismiss(); });
+            await host.getByTestId('undo-move').click();
+            await host.getByTestId('undo-confirm').click();
+            for (const page of pages) await expect(page.getByText('The Exchange is Complete!')).toHaveCount(0, { timeout: 10000 });
+            expect(popups).toBe(0);
+            // Only hosts are offered it.
+            expect(await pages[1].getByTestId('undo-move').count()).toBe(0);
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Max Chaos Scenario (Steals & Dead Gifts)', async ({ browser }) => {
         test.setTimeout(90000);
 

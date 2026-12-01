@@ -74,7 +74,7 @@ test('dark screenshots: info pages, film, lobby, game, reveal, end', async ({ pa
     await page.waitForTimeout(1500);
     await page.screenshot({ path: 'test-results/dark/game.png', fullPage: true });
     const reveal = page.getByTestId('unwrap-reveal-description');
-    await expect(reveal.last()).toBeVisible({ timeout: 15000 });
+    await expect(reveal.last()).toBeVisible({ timeout: 45000 }); // a bot looks over a few gifts first
     await page.waitForTimeout(600);
     await page.screenshot({ path: 'test-results/dark/reveal.png' });
     await page.waitForTimeout(4000);

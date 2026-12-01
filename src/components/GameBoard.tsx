@@ -61,6 +61,8 @@ export const GameBoard = () => {
     // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
+    // The end screen's undo asks on the page (a browser pop-up can be blocked, which cancels it silently).
+    const [confirmEndUndo, setConfirmEndUndo] = useState(false);
     const [revealedKey, setRevealedKey] = useState(0);
     const newestMoment = newestSteal && (!newestUnwrap || newestSteal.key > newestUnwrap.key) ? newestSteal : newestUnwrap;
     if (newestMoment && newestMoment.key > revealedKey) {
@@ -220,6 +222,8 @@ export const GameBoard = () => {
         if (gift.submittedById === gift.ownerId) return name === "you" ? "Your own gift!" : `${name}'s own gift!`;
         return name === "you" ? "You brought this one!" : `From ${name}`;
     };
+    const lastMove = [...(gameState.events ?? [])].reverse().find(e => ["UNWRAPPED", "STOLEN", "SWAPPED", "PASSED_FINAL"].includes(e.type));
+    const lastMoveByBot = !!lastMove?.actorId && !!gameState.players.find(p => p.id === lastMove.actorId)?.isBot;
     if (gameState.status === "ENDED") {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
@@ -245,7 +249,9 @@ export const GameBoard = () => {
                     >
                         <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" aria-hidden />
                     </motion.div>
-                    <h1 className="text-4xl sm:text-5xl font-black mb-6 text-shimmer">The Exchange is Complete!</h1>
+                    {/* Room below the line: the shimmer paints the letters with a background clipped to the
+                        line box, which cut off the g's tail. */}
+                    <h1 className="text-4xl sm:text-5xl font-black leading-[1.2] pb-[0.15em] mb-5 text-shimmer">The Exchange is Complete!</h1>
                     <EndAwards gameState={gameState} playerId={playerId} />
 
                     {gameState.players.find(p => p.id === playerId)?.hostOnly && (
@@ -284,18 +290,47 @@ export const GameBoard = () => {
                         })}
                     </div>
 
-                    {canManage && gameState.undoLabel && (
-                        <p className="mt-10 text-sm text-gray-500">
-                            Wrong click at the end?{" "}
-                            <button
-                                type="button"
-                                data-testid="undo-move"
-                                onClick={handleUndo}
-                                className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900"
-                            >
-                                Undo: {gameState.undoLabel}
+                    {/* Taking back the move that ended it (a person's: a bot would only make its move again). */}
+                    {canManage && gameState.undoLabel && !lastMoveByBot && (
+                        <div className="mt-10 text-sm text-gray-500" data-testid="end-undo">
+                            {!confirmEndUndo ? (
+                                <p>
+                                    Wrong click at the end?{" "}
+                                    <button
+                                        type="button"
+                                        data-testid="undo-move"
+                                        onClick={() => { clearActionError(); setConfirmEndUndo(true); }}
+                                        className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900"
+                                    >
+                                        Undo: {gameState.undoLabel}
+                                    </button>
+                                </p>
+                            ) : (
+                                <p className="flex flex-wrap items-center justify-center gap-2">
+                                    <span>Undo it for everyone? The game goes back to the last turn.</span>
+                                    <button
+                                        type="button"
+                                        data-testid="undo-confirm"
+                                        onClick={() => { setConfirmEndUndo(false); sendAction({ type: "UNDO", expectLabel: gameState.undoLabel ?? undefined }); }}
+                                        className="font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-full px-3 py-1"
+                                    >
+                                        Yes, undo
+                                    </button>
+                                    <button type="button" onClick={() => setConfirmEndUndo(false)} className="font-bold text-gray-700 underline underline-offset-2">
+                                        Cancel
+                                    </button>
+                                </p>
+                            )}
+                        </div>
+                    )}
+                    {/* Why an undo (or anything else) didn't happen: the game screen has this banner; the end needs it too. */}
+                    {actionError && (
+                        <div className="mt-4 mx-auto max-w-xl flex items-start justify-between gap-3 text-left text-sm font-semibold text-festive-red bg-festive-red/10 border border-festive-red/30 rounded-xl px-3 py-2">
+                            <p role="status" aria-live="polite">{actionError}</p>
+                            <button type="button" onClick={clearActionError} className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-paper/60" aria-label="Dismiss error">
+                                Dismiss
                             </button>
-                        </p>
+                        </div>
                     )}
                     <button
                         onClick={() => window.location.href = '/'}
