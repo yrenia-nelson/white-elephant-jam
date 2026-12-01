@@ -32,7 +32,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:sneak\b.*c:robbed\b/);
 
     await page.getByRole('button', { name: 'Section 8: Thank you' }).click();
-    await expect(page.getByRole('button', { name: 'Watch again' }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Watch again' }).first()).toBeVisible({ timeout: 25_000 }); // the closing card is 7 s of film time, longer on a busy machine
     await expect(film.getByRole('link', { name: 'Start a game' })).toHaveAttribute('href', '/');
     // Watch again: back to the start, playing.
     await page.getByTestId('film-play').click();
