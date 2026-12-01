@@ -55,9 +55,12 @@ find nothing).
 Two of Chrome's own tools turned out not to do what they promise for the game's socket, so the spec
 doesn't rely on them:
 
-- **Chrome's throttling** (`Network.emulateNetworkConditions` over CDP, 800 ms latency) left the
-  ping round trip at a few milliseconds, on the socket already open and on one opened afterwards.
-  (Measured against the local dev server; the `cdp` test prints it.)
+- **Chrome's throttling** (`Network.emulateNetworkConditions` over CDP): its `latency` setting slows
+  HTTP (a `/health` fetch went from ~120 to ~805 ms at 800 ms) but not WebSocket messages. Pings
+  stayed at 4–140 ms, on the socket already open and on one opened afterwards. A bandwidth cap
+  (50 kbit/s) does slow socket messages (~400–530 ms a ping), on open and new sockets alike, but it's
+  a throughput limit, not a delay you can set. (Measured against the local dev server; the `cdp` test
+  prints `[lag] cdp` lines.)
 - **`context.setOffline(true)`** doesn't close an open WebSocket. Its messages stall, then all arrive
   on the same socket once back online. It does refuse new connections. So the offline test also
   drops the socket, which is what a real outage eventually does.
@@ -98,8 +101,8 @@ npm run deploy                                               # then production
 - `/robots.txt` allows indexing only on `whiteelephantjam.com`. Staging, the workers.dev addresses
   and local dev all answer `Disallow: /` (`worker/robots.ts`).
 - The smoke test (`smoke/staging.smoke.ts`, its own Playwright config, never part of `npm test`) plays
-  a whole game with a real shop link, a reload mid-game and a quiet spell long enough for the Durable
-  Object to hibernate. It also runs a practice game, whose countdown and bots run on alarms. It prints
+  a whole game with a real shop link, a reload mid-game and a quiet spell (only the 20 s presence
+  alarm wakes the Durable Object then). It also runs a practice game, whose countdown and bots run on alarms. It prints
   `[smoke]` lines with what it measured. `STAGING_URL`, `SMOKE_LINK` and `SMOKE_IDLE_MS` change the
   target, the shop link and the quiet spell.
 

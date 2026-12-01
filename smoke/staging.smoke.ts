@@ -4,8 +4,10 @@ import { STAGING_URL } from './playwright.config';
 
 /**
  * Staging smoke: three people play one whole real game on the deployed staging Worker, with a shop
- * link (a real link preview, fetched by Cloudflare), a reconnect mid-game and a quiet spell long
- * enough for the Durable Object to hibernate. Then a practice game, whose countdown and bots run on
+ * link (a real link preview, fetched by Cloudflare), a reconnect mid-game and a quiet spell. (Heartbeats
+ * don't wake the Durable Object, but during play its presence alarm does, every 20 s, so this checks
+ * the game survives idle wake-ups; it can't prove the object hibernated in between.)
+ * Then a practice game, whose countdown and bots run on
  * Durable Object alarms. It prints what it measured ([smoke] lines): latency, wake-up, alarm timing,
  * what the shop and Workers AI said.
  *
@@ -137,8 +139,8 @@ test('three people play a whole game on staging, with a shop link, a reconnect a
         await expect(cy.page.locator('[data-testid="player-row"][data-player-name="Cy"]').first()).toBeVisible();
         console.log(`[smoke] reconnect after reload: back at the table in ${Date.now() - reloadAt}ms`);
 
-        // A quiet spell: nobody acts, so the Durable Object can hibernate (heartbeats are answered
-        // without waking it). The next move must find the game exactly where it was.
+        // A quiet spell: nobody acts. Heartbeats are answered without waking the Durable Object; only
+        // its presence alarm (every 20 s) does. The next move must find the game exactly where it was.
         const quietStateCount = ana.frames.messages.filter(m => m.data.type === 'STATE_UPDATE').length;
         await ana.page.waitForTimeout(IDLE_MS);
         const wakeAt = Date.now();

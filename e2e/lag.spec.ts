@@ -422,13 +422,21 @@ test.describe('Practice lobby under lag', () => {
 
 /**
  * Chrome's own throttling (Network.emulateNetworkConditions over CDP): does it slow the game's
- * socket? Chrome's docs say WebSockets are throttled since Chrome 99. Measured here with a PING
- * (answered by the Durable Object runtime with a PONG) on the socket that was already open when
- * throttling began, then on a fresh socket opened after it.
- * RESULT (see the console line `[lag] cdp`): recorded in the commit and the README section.
+ * socket? Chrome's docs say WebSockets are throttled since Chrome 99. Measured with a PING (answered
+ * by the Durable Object runtime with a PONG) on the socket that was open when throttling began, a
+ * reconnect under throttling, and the socket that reconnect opened; with an HTTP fetch as the control
+ * that shows the throttle is on. The `[lag] cdp` lines print the numbers.
+ *
+ * MEASURED against the local dev server (Dec 2026, two runs):
+ *   none:                     http 115-358ms, ping 6-220ms (open socket), 6-28ms (new)
+ *   latency 800ms:            http 806ms,     ping 4-6ms (open),          25-142ms (new)
+ *   latency 800 + 50 kbit/s:  http 943-1798ms, ping 386-523ms (open),     454-528ms (new)
+ * So `latency` does NOT delay WebSocket messages at all, on open or new sockets (only HTTP, and the
+ * handshake at most). The bandwidth cap does slow messages, on open sockets too. For a set delay per
+ * message, use the __wejNet hook instead. (Noise in "none" is a loaded machine.)
  */
 test('Chrome network throttling: measured on the open socket and on a new one', async ({ browser }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     const t = await openTable(browser, [['Hana', FAST], ['Ivo', FAST]]);
     try {
         const page = t.pages[1];
@@ -440,32 +448,54 @@ test('Chrome network throttling: measured on the open socket and on a new one', 
         await expect.poll(() => openedOf(page), { timeout: 15000 }).toBeGreaterThan(opened);
         await converged(t.pages);
 
-        const rtt = async () => {
+        // A ping's round trip, or null if no PONG comes back within 15s.
+        const rtt = async (): Promise<number | null> => {
             const n = pongs.length;
             const sent = Date.now();
             await page.evaluate(() => (window as unknown as WejWindow).__wejNet.send({ type: 'PING' }));
-            await expect.poll(() => pongs.length, { timeout: 10000 }).toBeGreaterThan(n);
-            return pongs[n] - sent;
+            const ok = await expect.poll(() => pongs.length, { timeout: 15000 }).toBeGreaterThan(n).then(() => true, () => false);
+            return ok ? pongs[n] - sent : null;
         };
-        const median = async () => {
+        const median = async (): Promise<string> => {
             const xs: number[] = [];
-            for (let i = 0; i < 5; i++) xs.push(await rtt());
-            return xs.sort((a, b) => a - b)[2];
+            for (let i = 0; i < 3; i++) {
+                const x = await rtt();
+                if (x === null) return 'no PONG within 15s';
+                xs.push(x);
+            }
+            return `${xs.sort((a, b) => a - b)[1]}ms`;
         };
 
-        const base = await median();
+        const http = async () => page.evaluate(async () => {
+            const t0 = performance.now();
+            await (await fetch(`/health?${Math.random()}`, { cache: 'no-store' })).text();
+            return Math.round(performance.now() - t0);
+        });
+        const measure = async () => {
+            const httpMs = await http();
+            const openSocket = await median();
+            // Stalled frames would arrive later and confuse the next count: a fresh socket either way.
+            pongs.length = 0;
+            const before = await openedOf(page);
+            const droppedAt = Date.now();
+            await drop(page);
+            await expect.poll(() => openedOf(page), { timeout: 30000 }).toBeGreaterThan(before);
+            const back = await converged(t.pages, 60000).then(() => `${Date.now() - droppedAt}ms`, () => 'not back in sync within 60s');
+            pongs.length = 0;
+            const newSocket = await median();
+            return `http ${httpMs}ms, ping on the open socket ${openSocket}, reconnect ${back}, ping on the new socket ${newSocket}`;
+        };
         const cdp = await t.contexts[1].newCDPSession(page);
         await cdp.send('Network.enable');
-        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 800, downloadThroughput: -1, uploadThroughput: -1 });
-        const openSocket = await median();
-        const before = await openedOf(page);
-        await drop(page);
-        await expect.poll(() => openedOf(page), { timeout: 20000 }).toBeGreaterThan(before);
-        await converged(t.pages, 30000);
-        const newSocket = await median();
-        console.log(`[lag] cdp: ping round trip ${base}ms unthrottled; with 800ms latency: ${openSocket}ms on the socket already open, ${newSocket}ms on a socket opened after`);
-        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-        expect(base).toBeLessThan(500);
+        const conditions = async (latency: number, kbps: number) => cdp.send('Network.emulateNetworkConditions', {
+            offline: false, latency, downloadThroughput: kbps > 0 ? kbps * 1024 / 8 : -1, uploadThroughput: kbps > 0 ? kbps * 1024 / 8 : -1,
+        });
+        console.log(`[lag] cdp none: ${await measure()}`);
+        await conditions(800, 0);
+        console.log(`[lag] cdp 800ms latency: ${await measure()}`);
+        await conditions(800, 50);
+        console.log(`[lag] cdp 800ms latency + 50 kbit/s: ${await measure()}`);
+        await conditions(0, 0);
     } finally {
         await closeAll(t);
     }
