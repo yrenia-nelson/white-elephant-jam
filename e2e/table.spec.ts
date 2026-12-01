@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readyUp } from './lobby';
 import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 // The table (3D): the pile in the middle, everyone around it, opened gifts in front of their holders.
@@ -25,6 +26,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         for (const [p, gift] of [[a, 'fuzzy socks'], [b, 'a candle']] as const) {
             await p.fill(GIFT_INPUT, gift);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         for (const p of [a, b]) {
@@ -110,6 +112,7 @@ test('on your turn, grab a wrapped gift and wiggle it to shake it; off your turn
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // Only the player whose turn it is can pick gifts up and shake them.
@@ -181,6 +184,7 @@ test('everyone sees where others point, and a gift someone picks up swings on th
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // The player whose turn it is handles the gifts; the other one watches.
@@ -235,6 +239,7 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // The player whose turn it is handles the gifts; the other one waits.
@@ -280,6 +285,7 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // The player whose turn it is handles the gifts; the other one watches.
@@ -344,6 +350,7 @@ test('hovering with a mouse shows what is known about a gift', async ({ browser 
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // Only the player whose turn it is can pick gifts up and shake them.
@@ -409,6 +416,7 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // The player whose turn it is handles the gifts; the other one watches.
@@ -475,6 +483,7 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
@@ -511,6 +520,7 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
         for (const [p, g] of [[a, 'a tall bottle of wine'], [b, 'a board game']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         // Only the player whose turn it is can pick gifts up and shake them.
@@ -547,6 +557,7 @@ test('clicking a gift looks closer at it, even off your turn; letting go goes ba
         for (const [p, g] of [[a, 'a cast iron skillet'], [b, 'fuzzy socks']] as const) {
             await p.fill(GIFT_INPUT, g);
             await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
         }
         await a.getByTestId('start-game').click();
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);

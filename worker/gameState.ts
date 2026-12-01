@@ -302,6 +302,7 @@ export class GameState extends DurableObject<Env> {
                     this.demoWithFriends = !!stored.demoWithFriends;
                     this.demoOwnerId = typeof stored.demoOwnerId === "string" ? stored.demoOwnerId : null;
                     this.demoReady = new Set(Array.isArray(stored.demoReady) ? stored.demoReady.filter((id: unknown) => typeof id === "string") : []);
+                    this.lobbyReady = new Set(Array.isArray(stored.lobbyReady) ? stored.lobbyReady.filter((id: unknown) => typeof id === "string" && this.game.players.has(id)) : []);
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
@@ -784,6 +785,7 @@ export class GameState extends DurableObject<Env> {
         this.demoWithFriends = false;
         this.demoOwnerId = null;
         this.demoReady.clear();
+        this.lobbyReady.clear();
         this.demoStopReason = null;
         this.hostsAwaySince = null;
         this.vote = null;
@@ -910,6 +912,23 @@ export class GameState extends DurableObject<Env> {
     demoWithFriends = false;
     demoOwnerId: string | null = null;
     demoReady = new Set<string>();
+    /**
+     * A real game's lobby: the gifters who have pressed "I'm ready". The host starts once everyone
+     * who must be ready is (see `notReadyIds`), or overrides with Force Start. Changing or taking
+     * back your gift, or the host switching roles, un-readies.
+     */
+    lobbyReady = new Set<string>();
+    /**
+     * Who the host is still waiting on before Start works: gifters who haven't said they're ready.
+     * Not the host (pressing Start is how they say it), not whoever is pressing Start, not bots,
+     * and not a seat the host saved for someone who hasn't opened their link yet. Practice games
+     * (demo mode) have no real ready-up.
+     */
+    notReadyIds(requesterId: string | null = null): string[] {
+        if (this.demoMode || this.game.status !== "LOBBY") return [];
+        return this.game.gifterIds().filter(id => id !== this.game.adminId && id !== requesterId
+            && !this.isBotPlayer(id) && !this.reservedSeatIds.has(id) && !this.lobbyReady.has(id));
+    }
     /** In a guest demo's lobby, waiting on the bot host. */
     private botHostsLobby() {
         return this.demoMode && this.game.status === "LOBBY" && this.isBotPlayer(this.game.adminId);
@@ -1165,6 +1184,7 @@ export class GameState extends DurableObject<Env> {
             demoWithFriends: this.demoWithFriends,
             demoOwnerId: this.demoOwnerId,
             demoReady: Array.from(this.demoReady),
+            ...(this.lobbyReady.size > 0 ? { lobbyReady: Array.from(this.lobbyReady) } : {}),
             hostsAwaySince: this.hostsAwaySince,
             vote: this.vote,
             undo: this.undo,
@@ -1295,6 +1315,7 @@ export class GameState extends DurableObject<Env> {
             const requiresBoundSession = new Set([
                 "START_GAME",
                 "FORCE_START",
+                "SET_READY",
                 "START_DEMO",
                 "SET_HOST_PLAYS",
                 "STOP_DEMO",
@@ -1404,7 +1425,8 @@ export class GameState extends DurableObject<Env> {
                         if (existingSession && existingSession.ws !== ws) {
                             this.kickSocket(existingSession.ws, CloseCode.REPLACED, "Opened on another device");
                         }
-                        this.reservedSeatIds.delete(playerId);
+                        // Claiming a saved seat: from now on they say for themselves when they're ready.
+                        if (this.reservedSeatIds.delete(playerId)) this.lobbyReady.delete(playerId);
                         console.log(`Player token re-joined: ${requestedName} (${playerId})`);
                         this.noteRejoin(playerId, requestedName, !!existingSession);
                     } else if (existingPlayerId) {
@@ -1489,7 +1511,8 @@ export class GameState extends DurableObject<Env> {
                     return;
                 case "START_GAME":
                     if (playerId) {
-                        this.game.startGame(action.turnOrder, playerId, false);
+                        const waitingOn = this.notReadyIds(playerId).map(id => this.game.players.get(id)?.name ?? "A player");
+                        this.game.startGame(action.turnOrder, playerId, false, { waitingOn });
                         console.log("Game started!");
                     }
                     break;
@@ -1503,6 +1526,7 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         if (this.demoMode) throw new Error("In a practice game, the host always plays.");
                         this.game.setHostPlays(playerId, action.plays !== false);
+                        if (this.game.adminId) this.lobbyReady.delete(this.game.adminId);
                     }
                     break;
                 case "START_DEMO":
@@ -1660,6 +1684,18 @@ export class GameState extends DurableObject<Env> {
                         }
                     }
                     return;
+                case "SET_READY":
+                    if (playerId) {
+                        if (this.demoMode) throw new Error("There's nothing to be ready for here.");
+                        if (this.game.status !== "LOBBY") throw new Error("The game has already started.");
+                        if (action.ready === false) this.lobbyReady.delete(playerId);
+                        else {
+                            if (!this.game.isGifter(playerId)) throw new Error("You are just hosting, so there's nothing to be ready for.");
+                            if (!this.game.gifts.some(g => g.submittedById === playerId)) throw new Error("Add your gift first, then say you're ready.");
+                            this.lobbyReady.add(playerId);
+                        }
+                    }
+                    break;
                 case "DEMO_READY":
                     if (playerId) {
                         if (!this.botHostsLobby() || !this.demoWithFriends) throw new Error("There's nothing to be ready for here.");
@@ -1685,6 +1721,7 @@ export class GameState extends DurableObject<Env> {
                 case "LEAVE_LOBBY":
                     if (playerId && this.game.status === "LOBBY" && playerId !== this.game.adminId) {
                         this.demoReady.delete(playerId);
+                        this.lobbyReady.delete(playerId);
                         this.game.leaveLobby(playerId);
                         delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
@@ -1928,6 +1965,7 @@ export class GameState extends DurableObject<Env> {
                         this.game.removePlayer(playerId, targetPlayerId);
                         if (!this.game.players.has(targetPlayerId)) delete this.deliveries[targetPlayerId];
                         this.reservedSeatIds.delete(targetPlayerId);
+                        this.lobbyReady.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
                         this.releasedSeatIds.delete(targetPlayerId);
                         const targetSession = this.sessions.get(targetPlayerId);
@@ -1954,7 +1992,8 @@ export class GameState extends DurableObject<Env> {
                 case "UPDATE_GIFT":
                     if (playerId) {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
-                        this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap, action.product);
+                        // A changed gift needs a fresh "I'm ready" (a save with no changes keeps it).
+                        if (this.game.updateGift(action.giftId, action.description, playerId, action.icon, action.wrap, action.product)) this.lobbyReady.delete(playerId);
                     }
                     break;
                 case "REMOVE_GIFT":
@@ -1962,6 +2001,7 @@ export class GameState extends DurableObject<Env> {
                         if (this.demoCountdownRunning()) throw new Error("The game starts in a moment. You cannot change gifts now.");
                         this.game.removeGift(action.giftId, playerId);
                         this.demoReady.delete(playerId); // no gift, not ready
+                        this.lobbyReady.delete(playerId);
                     }
                     break;
                 case "UNWRAP":
@@ -2098,9 +2138,14 @@ export class GameState extends DurableObject<Env> {
         const base = this.game.getState(viewerId, { giversOnOpen: this.giversOnOpen });
         return {
             ...base,
-            players: this.reservedSeatIds.size === 0
-                ? base.players
-                : base.players.map(p => this.reservedSeatIds.has(p.id) ? { ...p, invited: true } : p),
+            players: base.players.map(p => {
+                const extra = {
+                    ...(this.reservedSeatIds.has(p.id) ? { invited: true } : {}),
+                    ...(this.lobbyReady.has(p.id) && this.game.status === "LOBBY" ? { ready: true } : {}),
+                };
+                return Object.keys(extra).length ? { ...p, ...extra } : p;
+            }),
+            ...(this.game.status === "LOBBY" && !this.demoMode ? { notReadyIds: this.notReadyIds() } : {}),
             connectedPlayerIds: this.presentPlayerIds(),
             serverNow: this.now(),
             details: this.details,

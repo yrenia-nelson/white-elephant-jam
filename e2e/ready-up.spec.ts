@@ -1,0 +1,87 @@
+import { test, expect, type Browser, type Page } from '@playwright/test';
+
+// A real game's lobby: each player adds a gift and presses "I'm ready"; the host's Start waits for that.
+
+const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
+const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+const BOARD_TITLE = 'h2:has-text("White Elephant")';
+
+async function joinAs(browser: Browser, gameId: string, name: string, colorScheme: 'light' | 'dark') {
+    const ctx = await browser.newContext({ colorScheme });
+    const page = await ctx.newPage();
+    await page.goto(`/?game=${gameId}`);
+    await page.fill(PLAYER_NAME_INPUT, name);
+    await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    return page;
+}
+
+async function addGift(page: Page, gift: string) {
+    await page.fill(GIFT_INPUT, gift);
+    await page.click('button:has-text("Add to Pile")');
+}
+
+const row = (page: Page, name: string) => page.locator(`[data-testid="player-row"][data-player-name="${name}"]`);
+
+for (const colorScheme of ['light', 'dark'] as const) {
+    test(`players ready up before the host can start (${colorScheme})`, async ({ browser }) => {
+        test.setTimeout(90_000);
+        const hostCtx = await browser.newContext({ colorScheme });
+        const host = await hostCtx.newPage();
+        const pageErrors: string[] = [];
+        host.on('pageerror', e => pageErrors.push(e.message));
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Hana');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator(LOBBY_TITLE)).toBeVisible();
+        const gameId = (host.url().match(/game=([^&]+)/) || [])[1]!;
+
+        const ann = await joinAs(browser, gameId, 'Ann', colorScheme);
+        const bob = await joinAs(browser, gameId, 'Bob', colorScheme);
+        // The host presses Start rather than "I'm ready"; players get the ready button instead of Start.
+        await expect(host.getByTestId('ready-up')).toHaveCount(0);
+        await expect(ann.getByTestId('start-game')).toHaveCount(0);
+        await expect(ann.getByTestId('ready-up')).toHaveText('Add your gift first');
+        await expect(ann.getByTestId('ready-up')).toBeDisabled();
+
+        for (const [page, gift] of [[host, 'Yodeling pickle'], [ann, 'Fuzzy socks'], [bob, 'Desk cactus']] as const) await addGift(page, gift);
+        await expect(host.getByText(/3\s*\/\s*3\s*gifts ready/)).toBeVisible();
+        await expect(host.getByTestId('start-game')).toHaveText('Waiting for everyone to be ready');
+        await expect(host.getByTestId('start-game')).toBeDisabled();
+        await expect(host.getByRole('status').filter({ hasText: /Waiting for (Ann, Bob|Bob, Ann) to be ready\./ })).toBeVisible();
+        await expect(row(host, 'Ann')).toContainText('Not ready');
+        await expect(row(host, 'Hana')).not.toContainText('Not ready');
+        await expect(ann.getByText("Your gift is in. Press I'm ready once it's final.")).toBeVisible();
+
+        await ann.getByTestId('ready-up').click();
+        await expect(ann.getByTestId('ready-up')).toHaveAttribute('aria-pressed', 'true');
+        await expect(row(host, 'Ann').getByTestId('ready-badge')).toBeVisible();
+        await expect(ann.getByText("You're ready. Waiting for Bob to be ready.")).toBeVisible();
+        await expect(host.getByText('Waiting for Bob to be ready.')).toBeVisible();
+        if (colorScheme === 'dark') {
+            await ann.screenshot({ path: 'test-results/dark/ready-up-guest.png', fullPage: true });
+            await host.screenshot({ path: 'test-results/dark/ready-up-host.png', fullPage: true });
+        }
+
+        // Bob readies, then changes his gift: that takes his ready back.
+        await bob.getByTestId('ready-up').click();
+        await expect(host.getByTestId('start-game')).toBeEnabled();
+        await expect(bob.getByText("Everyone's ready. Waiting for the host to start...")).toBeVisible();
+        await bob.fill(GIFT_INPUT, 'A bigger desk cactus');
+        await bob.click('button:has-text("Save Changes")');
+        await expect(bob.getByTestId('ready-up')).toHaveText("I'm ready");
+        await expect(host.getByTestId('start-game')).toBeDisabled();
+        await expect(row(host, 'Bob')).toContainText('Not ready');
+
+        // Force Start is there for a player who never says it.
+        await host.getByRole('button', { name: 'Host tools' }).click();
+        await expect(host.getByRole('button', { name: /Force Start/ })).toBeVisible();
+
+        await bob.getByTestId('ready-up').click();
+        await expect(host.getByTestId('start-game')).toBeEnabled();
+        await host.getByTestId('start-game').click();
+        for (const page of [host, ann, bob]) await expect(page.locator(BOARD_TITLE)).toBeVisible();
+        expect(pageErrors).toEqual([]);
+    });
+}

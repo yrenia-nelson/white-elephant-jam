@@ -101,8 +101,8 @@ describe('gift wrapping (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('wrap-shake'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy', sound: 'thud' } }));
-        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a candle' }));
+        host.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'cast iron skillet', wrap: { size: 'big', shape: 'lumpy', weight: 'heavy', sound: 'thud' } })); host.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a candle' })); bob.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => latest(bob.msgs)?.gifts?.length === 2 && latest(host.msgs)?.gifts?.length === 2);
         // Bob goes first: only the player whose turn it is can shake.
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, host.id] }));

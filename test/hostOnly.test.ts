@@ -180,8 +180,8 @@ describe('host who only hosts (server)', () => {
         await until(() => latest(ann.msgs)?.players.length === 3);
         expect(latest(ann.msgs).players.find((p: any) => p.id === ann.id).hostOnly).toBeUndefined();
 
-        ann.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Mug' }));
-        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Candle' }));
+        ann.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Mug' })); ann.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        bob.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'Candle' })); bob.ws.send(JSON.stringify({ type: 'SET_READY' }));
         await until(() => latest(host.msgs)?.gifts.length === 2);
         host.ws.send(JSON.stringify({ type: 'START_GAME' }));
         await until(() => latest(host.msgs)?.status === 'PLAYING');
@@ -203,7 +203,7 @@ describe('host who only hosts (server)', () => {
         const bob = await join(stub, 'Bob');
         const cat = await join(stub, 'Cat');
         for (const [c, gift] of [[ann, 'Mug'], [bob, 'Candle'], [cat, 'Socks']] as const) {
-            c.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: gift }));
+            c.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: gift })); c.ws.send(JSON.stringify({ type: 'SET_READY' }));
         }
         await until(() => latest(host.msgs)?.gifts.length === 3);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [ann.id, bob.id, cat.id] }));

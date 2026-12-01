@@ -123,7 +123,8 @@ export class GameLogic {
         return gift;
     }
 
-    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown, wrap?: unknown, product?: unknown) {
+    /** Returns whether anything about the gift changed. */
+    updateGift(giftId: string, description: string, submittedById: string, icon?: unknown, wrap?: unknown, product?: unknown): boolean {
         if (this.status !== "LOBBY") throw new Error("Cannot edit gift after game started");
         const safeDescription = sanitizeGiftDescription(description);
         if (!safeDescription) {
@@ -143,7 +144,7 @@ export class GameLogic {
         const safeProduct = product === undefined ? { link: gift.link ?? "", photo: gift.photo ?? "" } : sanitizeProduct(product);
         if (gift.description === safeDescription && (gift.icon ?? "") === safeIcon && sameWrap(gift.wrap as Wrap | undefined, safeWrap)
             && (gift.link ?? "") === safeProduct.link && (gift.photo ?? "") === safeProduct.photo) {
-            return;
+            return false;
         }
 
         gift.description = safeDescription;
@@ -153,6 +154,7 @@ export class GameLogic {
         setProduct(gift, safeProduct);
         const playerName = this.players.get(submittedById)?.name ?? "A player";
         this.recordEvent("GIFT_UPDATED", `${playerName} updated their gift.`, submittedById);
+        return true;
     }
 
     removeGift(giftId: string, submittedById: string) {
@@ -251,7 +253,8 @@ export class GameLogic {
         this.recordEvent("STAND_IN_HOST", `The host is away, so ${name} is standing in as host.`, playerId);
     }
 
-    startGame(customOrder?: string[], requesterId?: string, force = false) {
+    /** `waitingOn`: names of players who haven't said they're ready yet (only Force Start skips them). */
+    startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[] } = {}) {
         if (this.status !== "LOBBY") return;
         if (requesterId && !this.isAdminLike(requesterId)) {
             throw new Error("Only a host or co-host can start the game.");
@@ -262,6 +265,11 @@ export class GameLogic {
                 ? "The game needs 2 or more players to start."
                 : "The game needs 2 or more players with gifts to start (the host is just hosting).");
             if (this.gifts.length < gifters.length) throw new Error("Every player must add a gift before the game starts.");
+            const waitingOn = opts.waitingOn ?? [];
+            if (waitingOn.length > 0) {
+                const names = waitingOn.length <= 3 ? waitingOn.join(", ") : `${waitingOn.slice(0, 3).join(", ")} and ${waitingOn.length - 3} more`;
+                throw new Error(`Waiting for ${names} to say they're ready. (Force Start in Host tools starts anyway.)`);
+            }
         }
         if (gifters.length === 0) throw new Error("The game needs 1 or more players to start.");
 

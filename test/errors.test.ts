@@ -33,7 +33,7 @@ describe('error and close codes', () => {
         expect((await open(stub, { name: '', playerToken: 'not-a-real-token' })).error?.code).toBe('LINK_INVALID');
         expect((await open(stub, { name: 'Host' })).error?.code).toBe('NAME_TAKEN');
         const bob = await open(stub, { name: 'Bob' });
-        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` }));
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 2);
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
         await until(() => latest(host.msgs)?.status === 'PLAYING');
