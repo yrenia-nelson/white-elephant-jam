@@ -224,8 +224,7 @@ export const Lobby = () => {
     const canManage = isAdmin || isCoAdmin;
     const canLink = isAdmin || (isCoAdmin && !gameState.players.find(p => p.id === playerId)?.isStandIn);
     const actionsDisabled = !isConnected;
-    // A guest demo: seats for bots not here yet, and the countdown once your gift is in.
-    const waitingSeats = gameState.demoLobby?.waitingSeats ?? 0;
+    // A guest demo: the countdown once your gift is in. (Bots still to come just walk in: no empty seats.)
     const giftsLocked = demoStartsIn !== null;
     const giftDisabled = actionsDisabled || giftsLocked;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
@@ -302,10 +301,10 @@ export const Lobby = () => {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 200, damping: 24 }}
-                className="relative z-10 w-full max-w-5xl panel-solid grid md:grid-cols-5 gap-y-8 md:gap-y-0 items-start"
+                className="relative z-10 w-full max-w-5xl panel-solid grid md:grid-cols-[minmax(0,1fr)_16rem] lg:grid-cols-[minmax(0,1fr)_17rem] gap-y-8 md:gap-y-0 items-start"
             >
                 {/* One row on top: the game, how many are in, and a few quiet controls. */}
-                <header className="md:col-span-5 order-0 md:mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4 border-b-2 border-festive-red/15">
+                <header className="md:col-span-full order-0 md:mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4 border-b-2 border-festive-red/15">
                     <div className="flex items-baseline gap-3">
                         <h2 className="text-3xl font-extrabold text-festive-red">Game Lobby</h2>
                         <span className="text-sm font-bold text-gray-500">
@@ -328,16 +327,17 @@ export const Lobby = () => {
                     </div>
                 </header>
 
-                {/* Left Column: Info & Start */}
-                <div className="md:col-span-2 space-y-8 order-1 min-w-0 md:border-r md:border-gray-200 md:pr-10 md:pb-8">
+                {/* The wide column is what you do here: invite, start, add your gift. On a wide screen the
+                    invite and your gift sit side by side, so it's short rather than one long strip. */}
+                <div className="md:col-start-1 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:[&>.section-flat]:border-t-0 lg:[&>.section-flat]:pt-0 order-1 min-w-0 md:border-r md:border-gray-200 md:pr-8 md:pb-8">
                     {!isConnected && (
-                        <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        <p role="status" aria-live="polite" className="lg:col-span-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
                         </p>
                     )}
                     {/* In a practice lobby, say plainly that you can bring someone along to try it with you. */}
                     {gameState.demoLobby && playerId && demoStartsIn === null && gameState.players.filter(p => !p.isBot).length === 1 && (
-                        <div data-testid="demo-invite-cta" className="rounded-2xl bg-festive-green/10 ring-1 ring-festive-green/40 p-4 space-y-2">
+                        <div data-testid="demo-invite-cta" className="lg:col-span-2 rounded-2xl bg-festive-green/10 ring-1 ring-festive-green/40 p-4 space-y-2">
                             <p className="font-bold text-gray-900 flex items-center gap-2">
                                 <Users className="w-5 h-5 text-festive-green" aria-hidden />
                                 Try it with someone
@@ -682,8 +682,8 @@ export const Lobby = () => {
                     </section>}
                 </div>
 
-                {/* Right Column: Player List */}
-                <section className="md:col-span-3 md:row-span-2 self-start order-2 min-w-0 max-md:section-flat md:pl-10" data-testid="lobby-players">
+                {/* A narrow side column: who's here. It's for reading, not doing, so it stays out of the way. */}
+                <section className="md:col-start-2 md:row-span-2 self-start md:sticky md:top-4 order-2 min-w-0 max-md:section-flat md:pl-6" data-testid="lobby-players">
                     <h3 className="text-xl font-bold mb-2 flex items-center gap-2">
                         Players
                     </h3>
@@ -764,27 +764,12 @@ export const Lobby = () => {
                                     />
                                 </motion.div>
                             ))}
-                            {/* Seats for players who are not here yet: see-through, until each one walks in */}
-                            {Array.from({ length: waitingSeats }, (_, i) => (
-                                <motion.div
-                                    key={`waiting-${i}`}
-                                    layout
-                                    initial={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    exit={{ opacity: 0, scale: 0.9 }}
-                                    data-testid="waiting-seat"
-                                    className="flex items-center gap-3 px-3 py-3"
-                                >
-                                    <PersonAvatar color={playerColor(gameState.players.length + i)} className="w-10 h-10 rounded-full opacity-25 grayscale" />
-                                    <span className="text-sm font-semibold text-gray-500">Not here yet</span>
-                                </motion.div>
-                            ))}
                         </AnimatePresence>
                     </div>
                     {canManage && !gameState.demoMode && <AddSeatForm disabled={actionsDisabled} sendAction={sendAction} />}
                 </section>
 
-                <div className="md:col-span-2 order-3 space-y-8 min-w-0 md:border-r md:border-gray-200 md:pr-10">
+                <div className="md:col-start-1 order-3 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:[&>.section-flat]:border-t-0 lg:[&>.section-flat]:pt-0 lg:border-t lg:border-t-gray-200 lg:pt-8 min-w-0 md:border-r md:border-gray-200 md:pr-8">
                     <LobbyRules />
                     <GiftDetailsCard
                         gameState={gameState}

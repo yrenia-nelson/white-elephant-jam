@@ -347,12 +347,12 @@ export const Landing = () => {
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="pt-2">
-                                <h3 id="try-it" className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Try the game first</h3>
+                                <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
                                 {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
                                 <div className="divide-y divide-gray-200 border-y border-gray-200">
                                     {([
-                                        { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Play now with bots. Unwrap, steal, and shake gifts." },
-                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "A bot is the host. It invites you. Add a gift. The game starts 10 seconds after." },
+                                        { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },
+                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "Check out the pre-game lobby experience." },
                                         { as: "friends", testId: "demo-with-friend", icon: Users, title: "Play with a friend", text: "A bot hosts, and you send a friend the link. It starts when you both say you're ready." },
                                     ] as const).map(d => (
                                         <button
