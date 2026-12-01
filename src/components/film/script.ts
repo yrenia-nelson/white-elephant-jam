@@ -42,13 +42,17 @@ export type Chapter = {
     title: string;
     /** A title card instead of the table (the opening and the end). */
     card?: { kicker: string; title: string; body: string };
-    /** What the narrator says, shown as it's said (over the title card, too). */
-    captions: Array<{ at: number; text: string }>;
+    /**
+     * What the narrator says, shown as it's said (over the title card, too). `say` is the same words
+     * with voice tags (<short pause>, <sigh>), and `note` the director's note for how to say it.
+     */
+    captions: Array<{ at: number; text: string; say?: string; note?: string }>;
     beats: Beat[];
     ms: number;
 };
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const STEAL_WORD = NUMBER_WORDS[STEALS_PER_GIFT] ?? String(STEALS_PER_GIFT);
 
 export const CHAPTERS: Chapter[] = [
     {
@@ -58,85 +62,87 @@ export const CHAPTERS: Chapter[] = [
             title: 'White Elephant Jam Participant Orientation',
             body: 'Please watch the whole film. Thank you for your cooperation.',
         },
-        captions: [{ at: 500, text: 'Hello, and welcome to White Elephant Jam. This orientation will only take a minute. Probably.' }],
+        captions: [
+            { at: 4000, text: 'Welcome to White Elephant Jam. This short film covers gift giving, taking turns, and polite theft.', say: 'Welcome to White Elephant Jam. This short film covers gift giving, taking turns, <short pause> and polite theft.', note: 'bright and welcoming, with a little relish on \'polite theft\'' },
+        ],
         beats: [],
-        ms: 8500,
+        ms: 13600,
     },
     {
         title: 'The pile',
         captions: [
-            { at: 0, text: 'Welcome, participant. We are so glad you could make it.' },
-            { at: 4300, text: 'You have brought one wrapped gift. How thoughtful. Thank you.' },
-            { at: 9300, text: 'It goes on the pile. Nobody knows what is inside. That is the point.' },
+            { at: 0, text: 'Welcome, everyone. Please lower your shoulders. Nothing has happened yet.', say: 'Welcome, everyone. Please lower your shoulders. <short pause> Nothing has happened yet.', note: 'soothing, like a yoga teacher' },
+            { at: 6800, text: 'Everyone brings one wrapped gift. Yes, that is enough tape.', say: 'Everyone brings one wrapped gift. <short pause> Yes, that is enough tape.', note: 'warmly reassuring' },
+            { at: 11900, text: 'The gifts go in a pile. Nobody knows what is inside, which protects the guilty.', say: 'The gifts go in a pile. Nobody knows what is inside, <short pause> which protects the guilty.', note: 'matter-of-fact, then a little conspiratorial' },
         ],
         beats: [
             { at: 300, emote: { who: 'others', kind: 'bounce' } },
-            { at: 4800, move: { kind: 'pile' } },
-            { at: 9600, emote: { who: 'b', kind: 'lookAround' } },
-            { at: 10000, emote: { who: 'd', kind: 'stretch' } },
+            { at: 7300, move: { kind: 'pile' } },
+            { at: 12200, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 12600, emote: { who: 'd', kind: 'stretch' } },
         ],
-        ms: 15000,
+        ms: 18300,
     },
     {
         title: 'Taking turns',
         captions: [
-            { at: 0, text: 'Participants take turns, in a random order. Your patience is appreciated.' },
-            { at: 6500, text: "It is now Participant A's turn. Everyone else, please look at Participant A." },
+            { at: 0, text: 'Players take turns, in a random order. Being ready since Tuesday does not help.', note: 'kind but firm' },
+            { at: 6900, text: 'It is Participant A\'s turn. Everyone else, please make your staring look supportive.', note: 'encouraging coach' },
         ],
-        beats: [{ at: 6300, move: { kind: 'turn', who: 'a' } }],
-        ms: 12500,
+        beats: [{ at: 6700, move: { kind: 'turn', who: 'a' } }],
+        ms: 13300,
     },
     {
         title: 'Opening a gift',
         captions: [
-            { at: 0, text: 'On your turn, you may open a wrapped gift.' },
-            { at: 3600, text: 'Congratulations. It is yours.' },
-            { at: 6200, text: 'For now.' },
+            { at: 0, text: 'On your turn, you may open a wrapped gift.', note: 'clear and simple' },
+            { at: 3800, text: 'Oh, my. A yodeling pickle.', note: 'genuinely delighted, a small lift on \'pickle\'' },
+            { at: 7200, text: 'Do not name it yet.', note: 'a gentle, quiet warning' },
         ],
         beats: [
             { at: 400, emote: { who: 'a', kind: 'think' } },
-            { at: 3200, move: { kind: 'open', who: 'a', gift: 'g1' } },
-            { at: 3300, emote: { who: 'a', kind: 'cheer' } },
-            { at: 3300, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
+            { at: 3400, move: { kind: 'open', who: 'a', gift: 'g1' } },
+            { at: 3500, emote: { who: 'a', kind: 'cheer' } },
+            { at: 3500, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
         ],
-        ms: 8000,
+        ms: 9300,
     },
     {
         title: 'Stealing',
         captions: [
-            { at: 0, text: 'Participant B may open a new gift. Or B may steal a gift that is already open.' },
-            { at: 6300, text: 'This is allowed.' },
-            { at: 8000, text: 'This is, in fact, the game.' },
+            { at: 0, text: 'Participant B may open a wrapped gift, or steal one that is already open. Even from a friend.', note: 'sweetly, like reading a bedtime story' },
+            { at: 8900, text: 'Lovely footwork.', note: 'impressed and admiring' },
+            { at: 10700, text: 'Please use your indoor gasp.', note: 'a polite library reminder' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'b' } },
-            { at: 6000, move: { kind: 'steal', who: 'b', gift: 'g1' } },
-            { at: 6100, emote: { who: 'b', kind: 'sneak' } },
-            { at: 6100, emote: { who: 'a', kind: 'robbed' } },
-            { at: 6100, emote: { who: 'others', kind: 'gasp', toward: 'b', except: ['a', 'b'] } },
+            { at: 8600, move: { kind: 'steal', who: 'b', gift: 'g1' } },
+            { at: 8700, emote: { who: 'b', kind: 'sneak' } },
+            { at: 8700, emote: { who: 'a', kind: 'robbed' } },
+            { at: 8700, emote: { who: 'others', kind: 'gasp', toward: 'b', except: ['a', 'b'] } },
         ],
-        ms: 10600,
+        ms: 13500,
     },
     {
         title: 'If you are robbed',
         captions: [
-            { at: 0, text: 'If your gift is stolen, you play again right away.' },
-            { at: 4000, text: 'You may not steal it straight back. We did think of that.' },
-            { at: 7800, text: 'Please do not take it personally. It happens to the best of us.' },
+            { at: 0, text: 'If your gift is stolen, you play again right away. Open a gift, or steal a different one.', note: 'clear and upbeat' },
+            { at: 7000, text: 'You may not steal back the gift you just lost. We saw your face.', say: 'You may not steal back the gift you just lost. <short pause> We saw your face.', note: 'knowing and a bit amused' },
+            { at: 12300, text: 'Ah, a Bob Ross Chia Pet. Personal growth.', say: 'Ah, a Bob Ross Chia Pet. <short pause> Personal growth.', note: 'sincere approval, like a proud parent' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'a' } },
-            { at: 4200, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
-            { at: 7200, move: { kind: 'open', who: 'a', gift: 'g2' } },
-            { at: 7300, emote: { who: 'a', kind: 'cheer' } },
+            { at: 7200, emote: { who: 'a', kind: 'gasp', toward: 'b' } },
+            { at: 12000, move: { kind: 'open', who: 'a', gift: 'g2' } },
+            { at: 12100, emote: { who: 'a', kind: 'cheer' } },
         ],
-        ms: 12000,
+        ms: 17000,
     },
     {
         title: 'Locked gifts',
         captions: [
-            { at: 0, text: 'Stealing continues. Some participants find this upsetting. That is perfectly normal.' },
-            { at: 7100, text: `After ${NUMBER_WORDS[STEALS_PER_GIFT] ?? STEALS_PER_GIFT} steals, a gift is locked. It stays where it is. It has been through enough.` },
+            { at: 0, text: 'The pickle is making the rounds. It is very good at networking.', say: 'The pickle is making the rounds. <short pause> It is very good at networking.', note: 'cheerful small talk' },
+            { at: 5000, text: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. Let it rest.`, say: `After ${STEAL_WORD} steals, a gift is locked. It stays with whoever has it. <short pause> Let it rest.`, note: 'tender, a little solemn' },
         ],
         beats: [
             { at: 200, move: { kind: 'turn', who: 'c' } },
@@ -151,31 +157,33 @@ export const CHAPTERS: Chapter[] = [
             { at: 4350, emote: { who: 'd', kind: 'sneak' } },
             { at: 4350, emote: { who: 'c', kind: 'robbed' } },
             { at: 4350, emote: { who: 'others', kind: 'gasp', toward: 'd', except: ['c', 'd'] } },
-            { at: 8300, move: { kind: 'turn', who: 'c' } },
-            { at: 8600, move: { kind: 'open', who: 'c', gift: 'g4' } },
-            { at: 8650, emote: { who: 'c', kind: 'cheer' } },
+            { at: 9000, move: { kind: 'turn', who: 'c' } },
+            { at: 9300, move: { kind: 'open', who: 'c', gift: 'g4' } },
+            { at: 9350, emote: { who: 'c', kind: 'cheer' } },
         ],
-        ms: 13000,
+        ms: 13300,
     },
     {
         title: 'The end',
         captions: [
-            { at: 0, text: 'When everyone has played, the first participant may make one last swap. Then the game ends.' },
-            { at: 7200, text: 'Whatever you are holding, you keep.' },
-            { at: 10200, text: 'We hope you love it. If not, there is always next year.' },
+            { at: 0, text: 'When everyone has played, the first player may make one last swap, with any unlocked gift.', note: 'clear and procedural' },
+            { at: 6600, text: 'Game over. You keep what you hold.', note: 'bright and final' },
+            { at: 9800, text: 'Please say thank you like you really wanted cast iron.', note: 'a gentle etiquette coach' },
         ],
         beats: [
-            { at: 7200, emote: { who: 'others', kind: 'cheer' } },
-            { at: 10400, emote: { who: 'b', kind: 'lookAround' } },
+            { at: 6600, emote: { who: 'others', kind: 'cheer' } },
+            { at: 10000, emote: { who: 'b', kind: 'lookAround' } },
         ],
-        ms: 14800,
+        ms: 13900,
     },
     {
         title: 'Thank you',
         card: { kicker: 'End of orientation', title: 'Thank you for participating.', body: 'You may now begin.' },
-        captions: [{ at: 400, text: 'Thank you for participating. You may now begin. Have fun, and play nice. Mostly.' }],
+        captions: [
+            { at: 400, text: 'Thank you for participating. You may now begin. Please steal in the spirit of giving.', say: 'Thank you for participating. You may now begin. <short pause> Please steal in the spirit of giving.', note: 'a warm, sincere sign-off' },
+        ],
         beats: [],
-        ms: 7000,
+        ms: 8200,
     },
 ];
 
@@ -234,15 +242,20 @@ export function captionAt(ms: number): string | null {
 }
 
 /** Every narrator line in the film: a stable key (its chapter and place), what it says, and its slot. */
-export type Line = { key: string; text: string; t: number; until: number };
+export type Line = { key: string; text: string; say: string; note?: string; t: number; until: number };
 export const LINES: Line[] = CHAPTERS.flatMap((c, i) =>
     c.captions.map((x, j) => ({
         key: `${i}-${j}`,
         text: x.text,
+        say: x.say ?? x.text,
+        note: x.note,
         t: CHAPTER_STARTS[i] + x.at,
         until: CHAPTER_STARTS[i] + (j + 1 < c.captions.length ? c.captions[j + 1].at : c.ms),
     })),
 );
+
+/** A spoken line without its voice tags: what the caption shows. */
+export const unTag = (say: string) => say.replace(/\s*<[^>]+>\s*/g, ' ').replace(/\s+([,.?!])/g, '$1').replace(/\s+/g, ' ').trim();
 
 /**
  * The line the narrator should be saying at `ms`, and how far into it (ms), given each clip's length;

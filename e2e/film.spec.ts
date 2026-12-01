@@ -16,24 +16,30 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
     await page.goto('/how-to-play');
     const film = page.getByTestId('orientation-film');
     await expect(film).toContainText('White Elephant Jam Participant Orientation');
+    await expect(page.getByTestId('link-wikipedia')).toHaveAttribute('href', 'https://en.wikipedia.org/wiki/White_elephant_gift_exchange');
     await expect(film).toHaveAttribute('data-playing', 'false');
     // The clock shows where the film is and its full length.
     await expect(film.getByTestId('film-clock')).toHaveText(/^0:00 \/ \d:\d\d$/);
 
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
-    await expect(film).toContainText('This orientation will only take a minute.');
-    await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 15_000 });
+    await expect(film).toContainText('and polite theft.', { timeout: 10_000 }); // after a few seconds of just music
+    await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 25_000 });
     await expect(film.getByTestId('film-clock')).not.toHaveText(/^0:00 /);
-    await expect(film).toContainText('Welcome, participant.');
+    await expect(film).toContainText('Welcome, everyone.');
 
     // Jump to the section on locked gifts: three steals later, the duck is locked.
     await page.getByRole('button', { name: 'Section 6: Locked gifts' }).click();
-    await expect(film).toContainText('Stealing continues');
+    await expect(film).toContainText('The pickle is making the rounds');
     await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 10_000 });
     // The players act it out on the table as it plays.
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:sneak\b.*c:robbed\b/);
 
+    // The chapter list jumps too, and starts the film playing there.
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^The end/ }).click();
+    await expect(film).toHaveAttribute('data-chapter', '7');
+    await expect(film).toHaveAttribute('data-playing', 'true');
+    await expect(page.getByTestId('film-chapters').getByRole('button', { name: /^The end/ })).toHaveAttribute('aria-current', 'true');
     await page.getByRole('button', { name: 'Section 8: Thank you' }).click();
     await expect(page.getByRole('button', { name: 'Watch again' }).first()).toBeVisible({ timeout: 25_000 }); // the closing card is 7 s of film time, longer on a busy machine
     await expect(film.getByRole('link', { name: 'Start a game' })).toHaveAttribute('href', '/');
@@ -58,7 +64,7 @@ test('Play starts the lounge music and the narrator; pausing stops them, and a j
     expect(clips).toEqual([]);
 
     await page.getByTestId('film-play').click();
-    await expect.poll(heard, { timeout: 8000 }).toEqual(expect.arrayContaining(['film-music', 'film-voice:0-0']));
+    await expect.poll(heard, { timeout: 12_000 }).toEqual(expect.arrayContaining(['film-music', 'film-voice:0-0']));
     expect(clips.some(u => /\/film\/voice\/0-0-\w+\.mp3$/.test(u))).toBe(true);
     // The film's own mute button is the site's sound toggle.
     await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'true');
@@ -84,7 +90,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
     const film = page.getByTestId('orientation-film');
     await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('film-play').click();
-    await expect(film).toContainText('This orientation will only take a minute.', { timeout: 5000 });
+    await expect(film).toContainText('and polite theft.', { timeout: 10_000 });
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([]);
     expect(clips).toEqual([]);

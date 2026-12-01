@@ -163,6 +163,13 @@ export const OrientationFilm = () => {
     const chapter = chapterAt(ms);
     const card = CHAPTERS[chapter].card;
     const caption = captionAt(ms);
+    // The opening: once playing, the company mark fades up, the title card slowly pushes in, and the
+    // music has the room to itself for a few seconds before the host speaks.
+    const intro = chapter === 0 && ms > 0 ? {
+        logo: Math.min(1, ms / 900),
+        body: Math.min(1, Math.max(0, (ms - 1400) / 900)),
+        push: Math.min(1, ms / CHAPTERS[0].ms),
+    } : null;
     const ended = ms >= FILM_MS;
     const seek = (i: number) => {
         setStarted(true);
@@ -228,11 +235,14 @@ export const OrientationFilm = () => {
 
                 {card && (
                     <div className="absolute inset-0 flex items-center justify-center bg-cream p-6 text-center">
-                        <div className="max-w-md space-y-3">
+                        <div className="max-w-md space-y-3" style={intro ? { transform: `scale(${1 + 0.05 * intro.push})` } : undefined}>
+                            {chapter === 0 && (
+                                <img src="/favicon.svg" alt="" aria-hidden className="mx-auto w-12 h-12 sm:w-16 sm:h-16" style={intro ? { opacity: intro.logo } : undefined} />
+                            )}
                             <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>
                             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
                             {/* On a phone the narrator's line stands in for the body (it says as much). */}
-                            <p className={`text-sm text-gray-600 ${caption && !ended ? 'hidden sm:block' : ''}`}>{card.body}</p>
+                            <p className={`text-sm text-gray-600 ${caption && !ended ? 'hidden sm:block' : ''}`} style={intro ? { opacity: intro.body } : undefined}>{card.body}</p>
                             {caption && !ended && (
                                 <p className="rounded-lg bg-[#1f1813]/85 px-3 py-2 text-sm sm:text-base font-medium text-white" aria-live="polite">{caption}</p>
                             )}
@@ -291,6 +301,24 @@ export const OrientationFilm = () => {
                 </span>
                 <SoundToggle />
             </div>
+            {/* Chapters: jump to any part of the film. */}
+            <nav aria-label="Chapters">
+                <ol className="flex flex-wrap gap-1.5" data-testid="film-chapters">
+                    {CHAPTERS.map((c, i) => (
+                        <li key={c.title}>
+                            <button
+                                type="button"
+                                onClick={() => { seek(i); setPlaying(true); }}
+                                aria-current={i === chapter ? 'true' : undefined}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
+                            >
+                                {c.title}
+                                <span className={`tabular-nums font-normal ${i === chapter ? 'text-white/80' : 'text-gray-500'}`}>{clock(CHAPTER_STARTS[i])}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ol>
+            </nav>
             <figcaption className="sr-only">A short narrated film with captions that shows how a round is played.</figcaption>
         </figure>
     );

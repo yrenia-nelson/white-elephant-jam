@@ -45,7 +45,8 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 export const HowToPlayPage = () => (
     <InfoPage title="How to Play">
         <p>
-            White Elephant is a gift exchange game. Each player brings one wrapped gift. Players take turns.
+            <a href="https://en.wikipedia.org/wiki/White_elephant_gift_exchange" target="_blank" rel="noopener noreferrer" data-testid="link-wikipedia" className="font-semibold text-gray-900 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">White Elephant<span className="sr-only"> (Wikipedia, opens in a new tab)</span></a>{' '}
+            is a gift exchange game. Each player brings one wrapped gift. Players take turns.
             On your turn, you open a new gift or steal a gift that someone opened before.
         </p>
         <OrientationFilm />

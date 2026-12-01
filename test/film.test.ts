@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, play, tableAt } from '../src/components/film/script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
 import { BAR, LOOP_SECONDS, SCORE } from '../src/audio/filmScore';
 import { STEALS_PER_GIFT } from '../shared/protocol';
@@ -55,14 +55,14 @@ describe('the orientation film', () => {
         expect(clock(0)).toBe('0:00');
         expect(clock(9_999)).toBe('0:09');
         expect(clock(61_000)).toBe('1:01');
-        expect(clock(FILM_MS)).toMatch(/^1:\d\d$/); // about a minute and a half
+        expect(clock(FILM_MS)).toMatch(/^[12]:\d\d$/); // about two minutes
     });
 
     it('finds the chapter and caption at any time', () => {
         expect(chapterAt(0)).toBe(0);
         expect(chapterAt(CHAPTER_STARTS[2])).toBe(2);
         expect(chapterAt(FILM_MS - 1)).toBe(CHAPTERS.length - 1);
-        expect(captionAt(CHAPTER_STARTS[1])).toMatch(/^Welcome, participant\./);
+        expect(captionAt(CHAPTER_STARTS[1])).toMatch(/^Welcome, everyone\./);
     });
 });
 
@@ -78,10 +78,14 @@ describe('the narrator', () => {
         for (const l of LINES) expect(clips[l.key].ms + 250, l.text).toBeLessThanOrEqual(l.until - l.t);
     });
 
-    it('speaks on the title cards too, and keeps the first card short enough to get to the table', () => {
-        expect(LINES[0].t).toBe(CHAPTER_STARTS[0] + CHAPTERS[0].captions[0].at);
+    it('opens with a few seconds of just music, speaks on the title cards too, and gets to the table soon', () => {
+        expect(LINES[0].t).toBeGreaterThanOrEqual(3000);
         expect(LINES.at(-1)!.t).toBeGreaterThanOrEqual(CHAPTER_STARTS.at(-1)!);
-        expect(CHAPTERS[0].ms).toBeLessThanOrEqual(10_000);
+        expect(CHAPTERS[0].ms).toBeLessThanOrEqual(15_000);
+    });
+
+    it('says what the caption says (the voice tags aside)', () => {
+        for (const l of LINES) expect(unTag(l.say), l.key).toBe(l.text);
     });
 
     it('picks the line being said at any moment, mid-line after a jump, and nothing between lines', () => {
