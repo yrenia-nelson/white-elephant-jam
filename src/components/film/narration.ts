@@ -1,7 +1,7 @@
 import { output, played } from '../../audio/sfx';
 import { startMusic } from '../../audio/filmMusic';
 import manifest from './narration.json';
-import { lineAt } from './script';
+import { FILM_MS, lineAt } from './script';
 
 /**
  * The film's sound: the narrator (one small pre-rendered clip per caption, under public/film/voice,
@@ -63,6 +63,14 @@ export function createFilmSound(): FilmSound {
 
     return {
         sync(ms, playing) {
+            // The film ran to its end: the music plays its closing chord rather than stopping dead.
+            if (!playing && ms >= FILM_MS && music) {
+                music.finish();
+                music = null;
+                said = null;
+                played('film-music-end');
+                return;
+            }
             const o = playing ? output() : null;
             if (!o) return stopAll();
             const { ac, out } = o;

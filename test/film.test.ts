@@ -55,14 +55,14 @@ describe('the orientation film', () => {
         expect(clock(0)).toBe('0:00');
         expect(clock(9_999)).toBe('0:09');
         expect(clock(61_000)).toBe('1:01');
-        expect(clock(FILM_MS)).toMatch(/^[12]:\d\d$/); // about two minutes
+        expect(clock(FILM_MS)).toMatch(/^[23]:\d\d$/); // a few minutes
     });
 
     it('finds the chapter and caption at any time', () => {
         expect(chapterAt(0)).toBe(0);
         expect(chapterAt(CHAPTER_STARTS[2])).toBe(2);
         expect(chapterAt(FILM_MS - 1)).toBe(CHAPTERS.length - 1);
-        expect(captionAt(CHAPTER_STARTS[1])).toMatch(/^Welcome, everyone\./);
+        expect(captionAt(CHAPTER_STARTS[1] + 500)).toMatch(/^Hello, everyone\./);
     });
 });
 

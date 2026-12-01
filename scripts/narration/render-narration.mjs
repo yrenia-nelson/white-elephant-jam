@@ -37,7 +37,7 @@ const FX_KIND = arg('fx', ENGINE === 'gemini' ? 'clean' : 'robot');
 
 /** Who the narrator is, for every line (Gemini only); each caption's `note` adds how to say it. */
 const HOST = 'The warm, polite, slightly too earnest host of a corporate orientation video, like a cheerful airline safety briefing. '
-    + 'Clear and unhurried. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.';
+    + 'Clear, at a brisk and confident pace. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.';
 const SPEED = Number(arg('speed', '0.92'));
 const LANG = VOICE.startsWith('b') ? 'en-gb' : 'en-us';
 const OUT = resolve(root, arg('out-dir', 'public/film/voice'));
@@ -64,6 +64,7 @@ const ROBOT = [
 /** Just level and trim: the voice as the model made it. */
 const CLEAN = [
     'highpass=f=70',
+    'atempo=1.08',
     'acompressor=threshold=-20dB:ratio=2:attack=10:release=120',
     'loudnorm=I=-16:TP=-1.5:LRA=9',
     'aresample=24000',

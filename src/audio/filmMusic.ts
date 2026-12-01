@@ -113,6 +113,20 @@ export function scoreBar(ac: BaseAudioContext, out: AudioNode, t0: number, i: nu
     for (let k = 0; k < 8; k++) bells(ac, out, t0 + swing(k / 2), k === 2 || k === 6 ? 0.09 : 0.035);
 }
 
+/**
+ * The ending: a vibraphone run up to a big final chord over the bass, with a sleigh-bell roll, left
+ * to ring. Written from t0; about 4 s long.
+ */
+export function scoreEnding(ac: BaseAudioContext, out: AudioNode, t0: number) {
+    [72, 76, 79, 84].forEach((m, i) => vibes(ac, out, t0 + i * BEAT * 0.25, m, 0.5, 0.15));
+    const hit = t0 + BEAT;
+    bass(ac, out, hit, 36, 3.5, 0.55);
+    bass(ac, out, hit, 48, 3.5, 0.3);
+    for (const m of [64, 67, 69, 74, 76]) piano(ac, out, hit, m, 3.2, 0.07); // C6/9
+    vibes(ac, out, hit, 88, 6, 0.14);
+    for (let k = 0; k < 14; k++) bells(ac, out, hit + k * 0.06, 0.05 * (1 - k / 16));
+}
+
 /** Music level, and how far it dips under the narrator. */
 export const MUSIC_LEVEL = 0.8;
 export const DUCKED_LEVEL = 0.28;
@@ -121,13 +135,14 @@ export const DUCKED_LEVEL = 0.28;
  * Plays the loop live into `out` until stopped, scheduling a bar ahead. Starts with a short fade in;
  * `duck` dips it under the voice; `stop` fades it out.
  */
-export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boolean): void; stop(): void } {
+export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boolean): void; stop(): void; finish(): void } {
     const bus = ac.createGain();
     bus.gain.setValueAtTime(0.0001, ac.currentTime);
     bus.gain.setTargetAtTime(MUSIC_LEVEL, ac.currentTime, 0.15);
     bus.connect(out);
     let bar = 0;
-    let next = ac.currentTime + 0.05;
+    const start = ac.currentTime + 0.05;
+    let next = start;
     const pump = () => {
         while (next < ac.currentTime + 0.6) {
             scoreBar(ac, bus, next, bar++);
@@ -143,6 +158,22 @@ export function startMusic(ac: BaseAudioContext, out: AudioNode): { duck(on: boo
             ducked = on;
             bus.gain.cancelScheduledValues(ac.currentTime);
             bus.gain.setTargetAtTime(on ? DUCKED_LEVEL : MUSIC_LEVEL, ac.currentTime, on ? 0.08 : 0.35);
+        },
+        /** End on the closing chord (at the next beat) instead of cutting off, then let it ring out. */
+        finish() {
+            clearInterval(timer);
+            const now = ac.currentTime;
+            // On the next beat; whatever the loop had scheduled past it fades out under the ending.
+            const at = start + Math.ceil((now - start + 0.05) / BEAT) * BEAT;
+            const end = ac.createGain();
+            end.connect(out);
+            bus.gain.cancelScheduledValues(now);
+            bus.gain.setTargetAtTime(0.0001, at - 0.05, 0.03);
+            end.gain.setValueAtTime(MUSIC_LEVEL, now);
+            end.gain.setValueAtTime(MUSIC_LEVEL, at + 2.5);
+            end.gain.setTargetAtTime(0.0001, at + 2.5, 0.6);
+            scoreEnding(ac, end, at);
+            setTimeout(() => { bus.disconnect(); end.disconnect(); }, (at - now + 6) * 1000);
         },
         stop() {
             clearInterval(timer);

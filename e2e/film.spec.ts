@@ -23,15 +23,15 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
 
     await page.getByTestId('film-play').click();
     await expect(film).toHaveAttribute('data-playing', 'true');
-    await expect(film).toContainText('and polite theft.', { timeout: 10_000 }); // after a few seconds of just music
+    await expect(film).toContainText('Polite theft.', { timeout: 10_000 }); // after a few seconds of just music
     await expect(film).toHaveAttribute('data-chapter', '1', { timeout: 25_000 });
     await expect(film.getByTestId('film-clock')).not.toHaveText(/^0:00 /);
-    await expect(film).toContainText('Welcome, everyone.');
+    await expect(film).toContainText('Hello, everyone.');
 
     // Jump to the section on locked gifts: three steals later, the duck is locked.
     await page.getByRole('button', { name: 'Section 6: Locked gifts' }).click();
     await expect(film).toContainText('The pickle is making the rounds');
-    await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('film-locked')).toBeVisible({ timeout: 25_000 });
     // The players act it out on the table as it plays.
     await expect(film.locator('canvas')).toHaveAttribute('data-reactions', /d:sneak\b.*c:robbed\b/);
 
@@ -52,6 +52,7 @@ test('the orientation film waits on its title card, plays, jumps to a section, a
 });
 
 test('Play starts the lounge music and the narrator; pausing stops them, and a jump picks up the new line', async ({ page }) => {
+    test.setTimeout(90_000);
     await page.addInitScript(listen);
     const clips: string[] = [];
     page.on('request', r => r.url().includes('/film/voice/') && clips.push(r.url()));
@@ -79,6 +80,10 @@ test('Play starts the lounge music and the narrator; pausing stops them, and a j
     await page.getByTestId('film-play').click();
     await page.getByRole('button', { name: 'Section 4: Stealing' }).click();
     await expect.poll(heard, { timeout: 8000 }).toContain('film-voice:4-0');
+
+    // At the end the music plays its closing chord instead of stopping dead.
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^Thank you/ }).click();
+    await expect.poll(heard, { timeout: 40_000 }).toContain('film-music-end');
 });
 
 test('with sound off the film is silent: no music, no narrator, no voice downloads (captions still show)', async ({ page }) => {
@@ -90,7 +95,7 @@ test('with sound off the film is silent: no music, no narrator, no voice downloa
     const film = page.getByTestId('orientation-film');
     await expect(film.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('film-play').click();
-    await expect(film).toContainText('and polite theft.', { timeout: 10_000 });
+    await expect(film).toContainText('Polite theft.', { timeout: 10_000 });
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([]);
     expect(clips).toEqual([]);

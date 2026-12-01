@@ -2,114 +2,129 @@
     "recipe": {
         "engine": "gemini-3.8-flash-tts",
         "voice": "Kore",
-        "host": "The warm, polite, slightly too earnest host of a corporate orientation video, like a cheerful airline safety briefing. Clear and unhurried. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.",
-        "fx": "highpass=f=70,acompressor=threshold=-20dB:ratio=2:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=24000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.01"
+        "host": "The warm, polite, slightly too earnest host of a corporate orientation video, like a cheerful airline safety briefing. Clear, at a brisk and confident pace. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.",
+        "fx": "highpass=f=70,atempo=1.08,acompressor=threshold=-20dB:ratio=2:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=24000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.01"
     },
     "lines": {
         "0-0": {
-            "text": "Welcome to White Elephant Jam. This short film covers gift giving, taking turns, and polite theft.",
-            "ms": 8817,
-            "file": "0-0-8b91b8cd.mp3"
+            "text": "Welcome to White Elephant Jam. Today we will cover gift giving, taking turns, and theft. Polite theft.",
+            "ms": 7702,
+            "file": "0-0-44cdeebf.mp3"
         },
         "1-0": {
-            "text": "Welcome, everyone. Please lower your shoulders. Nothing has happened yet.",
-            "ms": 6286,
-            "file": "1-0-adb354b2.mp3"
+            "text": "Hello, everyone. Please keep your feelings in the upright position. Nothing has happened yet.",
+            "ms": 4858,
+            "file": "1-0-61e5d6e1.mp3"
         },
         "1-1": {
-            "text": "Everyone brings one wrapped gift. Yes, that is enough tape.",
-            "ms": 4635,
-            "file": "1-1-536285b2.mp3"
+            "text": "Everyone brings one wrapped gift. Ideally purchased before this morning.",
+            "ms": 4092,
+            "file": "1-1-7370c339.mp3"
         },
         "1-2": {
-            "text": "The gifts go in a pile. Nobody knows what is inside, which protects the guilty.",
-            "ms": 5827,
-            "file": "1-2-f496929c.mp3"
+            "text": "The gifts go in a pile. Nobody knows what is inside. Not even the regifters.",
+            "ms": 5575,
+            "file": "1-2-0fbb8771.mp3"
         },
         "2-0": {
-            "text": "Players take turns, in a random order. Being ready since Tuesday does not help.",
-            "ms": 6366,
-            "file": "2-0-dbb6e2c4.mp3"
+            "text": "Players take turns, in a random order. The computer picks. Please do not email the computer.",
+            "ms": 6055,
+            "file": "2-0-16843beb.mp3"
         },
         "2-1": {
-            "text": "It is Participant A's turn. Everyone else, please make your staring look supportive.",
-            "ms": 5883,
-            "file": "2-1-dc791d91.mp3"
+            "text": "It is Participant A's turn. Everyone else, please lean in. Less. Thank you.",
+            "ms": 6031,
+            "file": "2-1-1e6d7c71.mp3"
         },
         "3-0": {
-            "text": "On your turn, you may open a wrapped gift.",
-            "ms": 3279,
-            "file": "3-0-eb432867.mp3"
+            "text": "On your turn, you may open a wrapped gift. Shaking it is allowed. Learning anything is not.",
+            "ms": 6386,
+            "file": "3-0-af961283.mp3"
         },
         "3-1": {
-            "text": "Oh, my. A yodeling pickle.",
-            "ms": 3062,
-            "file": "3-1-e80210d5.mp3"
+            "text": "Oh, my. A yodeling pickle. Someone went to a store and chose this.",
+            "ms": 5937,
+            "file": "3-1-5e96fdb6.mp3"
         },
         "3-2": {
-            "text": "Do not name it yet.",
-            "ms": 1552,
-            "file": "3-2-3598d362.mp3"
+            "text": "Wonderful applause, everyone. I can hear three of you doing math behind your eyes.",
+            "ms": 4713,
+            "file": "3-2-dcf92300.mp3"
         },
         "4-0": {
-            "text": "Participant B may open a wrapped gift, or steal one that is already open. Even from a friend.",
-            "ms": 8411,
-            "file": "4-0-4b8ac204.mp3"
+            "text": "Participant B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.",
+            "ms": 9228,
+            "file": "4-0-3b500164.mp3"
         },
         "4-1": {
-            "text": "Lovely footwork.",
-            "ms": 1458,
-            "file": "4-1-719d4973.mp3"
+            "text": "Lovely footwork. Someone has done this before.",
+            "ms": 3905,
+            "file": "4-1-420187c3.mp3"
         },
         "4-2": {
             "text": "Please use your indoor gasp.",
-            "ms": 2301,
-            "file": "4-2-cb84b752.mp3"
+            "ms": 2148,
+            "file": "4-2-fbfd8fd8.mp3"
+        },
+        "4-3": {
+            "text": "Participant A, the pickle is still yodeling. Just not for you.",
+            "ms": 5301,
+            "file": "4-3-36336f25.mp3"
         },
         "5-0": {
-            "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one.",
-            "ms": 6525,
-            "file": "5-0-e37246e4.mp3"
+            "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one. Grief can wait.",
+            "ms": 6484,
+            "file": "5-0-3a0b1006.mp3"
         },
         "5-1": {
-            "text": "You may not steal back the gift you just lost. We saw your face.",
-            "ms": 4713,
-            "file": "5-1-cdb68928.mp3"
+            "text": "But not the gift you just lost. Not on this turn. We saw your face.",
+            "ms": 4917,
+            "file": "5-1-c5709655.mp3"
         },
         "5-2": {
             "text": "Ah, a Bob Ross Chia Pet. Personal growth.",
-            "ms": 4087,
-            "file": "5-2-2eff841d.mp3"
+            "ms": 3953,
+            "file": "5-2-df1fe99e.mp3"
         },
         "6-0": {
-            "text": "The pickle is making the rounds. It is very good at networking.",
-            "ms": 4398,
-            "file": "6-0-41c90fcb.mp3"
+            "text": "The pickle is making the rounds. It does not have a home anymore. It has a tour.",
+            "ms": 6110,
+            "file": "6-0-4c0242f6.mp3"
         },
         "6-1": {
-            "text": "After three steals, a gift is locked. It stays with whoever has it. Let it rest.",
-            "ms": 7670,
-            "file": "6-1-f042c18f.mp3"
+            "text": "After three steals, a gift is locked. It stays with whoever has it. The pickle is retiring. Please respect its privacy.",
+            "ms": 7293,
+            "file": "6-1-6b2a4550.mp3"
         },
         "7-0": {
-            "text": "When everyone has played, the first player may make one last swap, with any unlocked gift.",
-            "ms": 6078,
-            "file": "7-0-2dc8fda7.mp3"
+            "text": "When everyone has played, the first player may make one last swap with any unlocked gift. Then the game ends.",
+            "ms": 6619,
+            "file": "7-0-b211e42d.mp3"
         },
         "7-1": {
-            "text": "Game over. You keep what you hold.",
-            "ms": 2715,
-            "file": "7-1-cd9b8b27.mp3"
+            "text": "Not the pickle, Participant A. The pickle is locked. We have all made peace with this.",
+            "ms": 6224,
+            "file": "7-1-d800bd92.mp3"
         },
         "7-2": {
+            "text": "That is the game. You keep what you hold. Legally and emotionally.",
+            "ms": 4282,
+            "file": "7-2-ffa01b82.mp3"
+        },
+        "7-3": {
             "text": "Please say thank you like you really wanted cast iron.",
-            "ms": 3372,
-            "file": "7-2-74dbc649.mp3"
+            "ms": 3582,
+            "file": "7-3-6df19486.mp3"
         },
         "8-0": {
-            "text": "Thank you for participating. You may now begin. Please steal in the spirit of giving.",
-            "ms": 6987,
-            "file": "8-0-a71073b5.mp3"
+            "text": "If you experience lingering resentment lasting more than four hours, please hydrate and blame the turn order.",
+            "ms": 6011,
+            "file": "8-0-649d1a31.mp3"
+        },
+        "8-1": {
+            "text": "Thank you for participating. You may now begin. Please pillage responsibly.",
+            "ms": 4838,
+            "file": "8-1-cbecf9ef.mp3"
         }
     }
 }
