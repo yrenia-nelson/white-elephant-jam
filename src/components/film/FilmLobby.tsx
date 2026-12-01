@@ -239,6 +239,12 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                         Everyone's ready! The game starts in {startsIn} {startsIn === 1 ? 'second' : 'seconds'}.
                                     </p>
                                 )}
+                                {/* As in the game: Ready again un-readies (and stops the countdown). */}
+                                {hostReady && (
+                                    <p className="text-xs text-center text-gray-500" data-testid="film-lobby-unready">
+                                        {startsIn !== null ? 'Not yet? Press Ready again to stop the countdown.' : 'Changed your mind? Press it again.'}
+                                    </p>
+                                )}
                                 {lobbyStatus && <p className="text-sm text-center text-festive-red font-medium" data-testid="film-lobby-status">{lobbyStatus}</p>}
                             </section>
 

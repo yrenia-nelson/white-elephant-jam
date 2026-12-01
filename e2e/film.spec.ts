@@ -160,6 +160,8 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await expect(lobby.getByTestId('film-lobby-ready-button')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
     await expect(lobby.getByTestId('film-lobby-ready')).toHaveCount(4);
     await expect(lobby.getByTestId('film-lobby-countdown')).toContainText("Everyone's ready! The game starts in");
+    // Not set in stone: Ready again un-readies and stops the countdown.
+    await expect(lobby.getByTestId('film-lobby-unready')).toHaveText('Not yet? Press Ready again to stop the countdown.');
     await expect(lobby.getByTestId('film-lobby-status')).toHaveCount(0);
     await shot('4-ready');
     await expect(film).toHaveAttribute('data-chapter', '3', { timeout: 30_000 });
