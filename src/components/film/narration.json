@@ -2,129 +2,179 @@
     "recipe": {
         "engine": "gemini-3.8-flash-tts",
         "voice": "Kore",
-        "host": "The warm, polite, slightly too earnest host of a corporate orientation video, like a cheerful airline safety briefing. Clear, at a brisk and confident pace. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.",
+        "host": "A friendly, plain-spoken host showing friends how a party game works. Warm, clear and conversational, at a relaxed but brisk pace. Jokes are dry and understated: said straight, with a tiny pause before the punchline, never hammed up. Never sinister, never mean.",
         "fx": "highpass=f=70,atempo=1.08,acompressor=threshold=-20dB:ratio=2:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=24000,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,afade=t=in:d=0.01"
     },
     "lines": {
-        "0-0": {
-            "text": "Welcome to White Elephant Jam. Today we will cover gift giving, taking turns, and theft. Polite theft.",
-            "ms": 7702,
-            "file": "0-0-44cdeebf.mp3"
-        },
         "1-0": {
-            "text": "Hello, everyone. Please keep your feelings in the upright position. Nothing has happened yet.",
-            "ms": 4858,
-            "file": "1-0-61e5d6e1.mp3"
+            "text": "Okay, gifters! Welcome to White Elephant Jam. First, what is a white elephant gift exchange?",
+            "ms": 7169,
+            "file": "1-0-bf4d5dfc.mp3"
         },
         "1-1": {
-            "text": "Everyone brings one wrapped gift. Ideally purchased before this morning.",
-            "ms": 4092,
-            "file": "1-1-7370c339.mp3"
+            "text": "It is a party game. Everyone brings one wrapped gift, and everyone goes home with one.",
+            "ms": 4984,
+            "file": "1-1-5c53ab79.mp3"
         },
         "1-2": {
-            "text": "The gifts go in a pile. Nobody knows what is inside. Not even the regifters.",
-            "ms": 5575,
-            "file": "1-2-0fbb8771.mp3"
+            "text": "On your turn, you open a gift, or steal one that is already open. Politely.",
+            "ms": 6246,
+            "file": "1-2-f06a21a2.mp3"
+        },
+        "1-3": {
+            "text": "Good gifts get stolen. Silly gifts get laughs. Both are the point.",
+            "ms": 5159,
+            "file": "1-3-2344057a.mp3"
+        },
+        "1-4": {
+            "text": "Here, you play it online, with friends anywhere. Let us start at the beginning.",
+            "ms": 4389,
+            "file": "1-4-4e618384.mp3"
         },
         "2-0": {
-            "text": "Players take turns, in a random order. The computer picks. Please do not email the computer.",
-            "ms": 6055,
-            "file": "2-0-16843beb.mp3"
+            "text": "You might be the host, who makes the game. Or you were invited in. Hosts can play too, or just run things.",
+            "ms": 6704,
+            "file": "2-0-634cd2fb.mp3"
         },
         "2-1": {
-            "text": "It is Participant A's turn. Everyone else, please lean in. Less. Thank you.",
-            "ms": 6031,
-            "file": "2-1-1e6d7c71.mp3"
+            "text": "The host sends the invite link, and everyone joins with it. No sign-up. Just type your name. Your real one, ideally.",
+            "ms": 7387,
+            "file": "2-1-8e9b2c44.mp3"
+        },
+        "2-2": {
+            "text": "Everyone adds their gift, usually by pasting its shop link. Nobody else can see it until it is opened.",
+            "ms": 6132,
+            "file": "2-2-45de3d8c.mp3"
+        },
+        "2-3": {
+            "text": "Once your gift is in, press I'm ready. When everyone is ready, the host starts the game.",
+            "ms": 5321,
+            "file": "2-3-80754072.mp3"
+        },
+        "2-4": {
+            "text": "Two gifters is enough to start, so a few of you can try it out first. But a party needs, well, a party.",
+            "ms": 5787,
+            "file": "2-4-c23a9f27.mp3"
         },
         "3-0": {
-            "text": "On your turn, you may open a wrapped gift. Shaking it is allowed. Learning anything is not.",
-            "ms": 6386,
-            "file": "3-0-af961283.mp3"
-        },
-        "3-1": {
-            "text": "Oh, my. A yodeling pickle. Someone went to a store and chose this.",
-            "ms": 5937,
-            "file": "3-1-5e96fdb6.mp3"
-        },
-        "3-2": {
-            "text": "Wonderful applause, everyone. I can hear three of you doing math behind your eyes.",
-            "ms": 4713,
-            "file": "3-2-dcf92300.mp3"
+            "text": "Here is the gift pile. Each of you knows exactly one of these: your own. Hover over any gift, or tap it, to see its size and shape.",
+            "ms": 8659,
+            "file": "3-0-a09839b7.mp3"
         },
         "4-0": {
-            "text": "Participant B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.",
-            "ms": 9228,
-            "file": "4-0-3b500164.mp3"
+            "text": "Gifters take turns, in a random order. The computer picks it, so nobody can blame the host. You can still try.",
+            "ms": 7098,
+            "file": "4-0-690773c4.mp3"
         },
         "4-1": {
-            "text": "Lovely footwork. Someone has done this before.",
-            "ms": 3905,
-            "file": "4-1-420187c3.mp3"
-        },
-        "4-2": {
-            "text": "Please use your indoor gasp.",
-            "ms": 2148,
-            "file": "4-2-fbfd8fd8.mp3"
-        },
-        "4-3": {
-            "text": "Participant A, the pickle is still yodeling. Just not for you.",
-            "ms": 5301,
-            "file": "4-3-36336f25.mp3"
+            "text": "It is Gifter A's turn. Everyone else, please watch supportively. Less intensely. Thank you.",
+            "ms": 7709,
+            "file": "4-1-84b810e2.mp3"
         },
         "5-0": {
-            "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one. Grief can wait.",
-            "ms": 6484,
-            "file": "5-0-3a0b1006.mp3"
+            "text": "Before you choose, size up the pile. Everyone can see how big each gift is, and its shape.",
+            "ms": 5651,
+            "file": "5-0-48152b0c.mp3"
         },
         "5-1": {
-            "text": "But not the gift you just lost. Not on this turn. We saw your face.",
-            "ms": 4917,
-            "file": "5-1-c5709655.mp3"
+            "text": "On your turn, and only on your turn, pick one up and shake it. This is the good part.",
+            "ms": 5597,
+            "file": "5-1-02ededf5.mp3"
         },
         "5-2": {
-            "text": "Ah, a Bob Ross Chia Pet. Personal growth.",
-            "ms": 3953,
-            "file": "5-2-df1fe99e.mp3"
+            "text": "Only you feel how heavy it is, and hear what is inside. Everyone else just sees it wobble.",
+            "ms": 6314,
+            "file": "5-2-74efb253.mp3"
+        },
+        "5-3": {
+            "text": "A rattle could be LEGO. It could also be four hundred loose screws. Choose wisely.",
+            "ms": 6129,
+            "file": "5-3-0510dfc4.mp3"
         },
         "6-0": {
-            "text": "The pickle is making the rounds. It does not have a home anymore. It has a tour.",
-            "ms": 6110,
-            "file": "6-0-4c0242f6.mp3"
+            "text": "When you have decided, open it. No take-backs.",
+            "ms": 3491,
+            "file": "6-0-a477af0f.mp3"
         },
         "6-1": {
-            "text": "After three steals, a gift is locked. It stays with whoever has it. The pickle is retiring. Please respect its privacy.",
-            "ms": 7293,
-            "file": "6-1-6b2a4550.mp3"
+            "text": "Oh, look. A yodeling pickle. Someone chose this. On purpose.",
+            "ms": 5671,
+            "file": "6-1-d1b236e9.mp3"
+        },
+        "6-2": {
+            "text": "Wonderful applause, gifters. I can hear three of you doing math behind your eyes.",
+            "ms": 4796,
+            "file": "6-2-e9400c8a.mp3"
         },
         "7-0": {
-            "text": "When everyone has played, the first player may make one last swap with any unlocked gift. Then the game ends.",
-            "ms": 6619,
-            "file": "7-0-b211e42d.mp3"
+            "text": "Gifter B may open a wrapped gift, or steal one that is already open. Even from a friend. Especially from a friend.",
+            "ms": 7490,
+            "file": "7-0-55dc620e.mp3"
         },
         "7-1": {
-            "text": "Not the pickle, Participant A. The pickle is locked. We have all made peace with this.",
-            "ms": 6224,
-            "file": "7-1-d800bd92.mp3"
+            "text": "No hesitation at all. Interesting.",
+            "ms": 2609,
+            "file": "7-1-020be9b3.mp3"
         },
         "7-2": {
-            "text": "That is the game. You keep what you hold. Legally and emotionally.",
-            "ms": 4282,
-            "file": "7-2-ffa01b82.mp3"
-        },
-        "7-3": {
-            "text": "Please say thank you like you really wanted cast iron.",
-            "ms": 3582,
-            "file": "7-3-6df19486.mp3"
+            "text": "Gifter A, the pickle is still yodeling. Just not for you.",
+            "ms": 4829,
+            "file": "7-2-1be5e22d.mp3"
         },
         "8-0": {
-            "text": "If you experience lingering resentment lasting more than four hours, please hydrate and blame the turn order.",
-            "ms": 6011,
-            "file": "8-0-649d1a31.mp3"
+            "text": "If your gift is stolen, you play again right away. Open a gift, or steal a different one. You can be sad later.",
+            "ms": 6941,
+            "file": "8-0-4ff814d0.mp3"
         },
         "8-1": {
-            "text": "Thank you for participating. You may now begin. Please pillage responsibly.",
-            "ms": 4838,
-            "file": "8-1-cbecf9ef.mp3"
+            "text": "Just not the gift that was taken from you. You cannot steal it straight back. No instant revenge.",
+            "ms": 6283,
+            "file": "8-1-cb09d7ed.mp3"
+        },
+        "8-2": {
+            "text": "Ah, a Bob Ross Chia Pet. Personal growth.",
+            "ms": 3802,
+            "file": "8-2-9f249c0e.mp3"
+        },
+        "9-0": {
+            "text": "The pickle is on the move again. At this point it is less a gift and more a tour.",
+            "ms": 5714,
+            "file": "9-0-06530c75.mp3"
+        },
+        "9-1": {
+            "text": "After three steals, a gift is locked. It stays with whoever has it. The pickle has found its forever home.",
+            "ms": 6901,
+            "file": "9-1-7f1d1f5c.mp3"
+        },
+        "10-0": {
+            "text": "When everyone has played, the first gifter may make one last swap with any unlocked gift. Then the game ends.",
+            "ms": 7404,
+            "file": "10-0-6139a38f.mp3"
+        },
+        "10-1": {
+            "text": "Not the pickle, Gifter A. The pickle is locked. Let it go.",
+            "ms": 3650,
+            "file": "10-1-4561d73c.mp3"
+        },
+        "10-2": {
+            "text": "That is the game. You keep what you hold. Yes, even that.",
+            "ms": 4426,
+            "file": "10-2-7695b2bc.mp3"
+        },
+        "10-3": {
+            "text": "Please say thank you like you really wanted cast iron.",
+            "ms": 3213,
+            "file": "10-3-1e54aed5.mp3"
+        },
+        "11-0": {
+            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
+            "ms": 5498,
+            "file": "11-0-92c30cf5.mp3"
+        },
+        "11-1": {
+            "text": "Thank you, gifters. You may now begin. Please steal responsibly.",
+            "ms": 4964,
+            "file": "11-1-a7f43532.mp3"
         }
     }
 }

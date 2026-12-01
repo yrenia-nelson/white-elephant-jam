@@ -36,8 +36,8 @@ const PROJECT = arg('project', process.env.GOOGLE_CLOUD_PROJECT);
 const FX_KIND = arg('fx', ENGINE === 'gemini' ? 'clean' : 'robot');
 
 /** Who the narrator is, for every line (Gemini only); each caption's `note` adds how to say it. */
-const HOST = 'The warm, polite, slightly too earnest host of a corporate orientation video, like a cheerful airline safety briefing. '
-    + 'Clear, at a brisk and confident pace. Jokes are deadpan, with a tiny knowing pause before the punchline. Never sinister, never mean.';
+const HOST = 'A friendly, plain-spoken host showing friends how a party game works. Warm, clear and conversational, at a relaxed but brisk pace. '
+    + 'Jokes are dry and understated: said straight, with a tiny pause before the punchline, never hammed up. Never sinister, never mean.';
 const SPEED = Number(arg('speed', '0.92'));
 const LANG = VOICE.startsWith('b') ? 'en-gb' : 'en-us';
 const OUT = resolve(root, arg('out-dir', 'public/film/voice'));
