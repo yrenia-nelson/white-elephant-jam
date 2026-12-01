@@ -66,7 +66,9 @@ export const WatchFilmButton = ({ className, testId, children }: { className?: s
                         <OrientationFilm autoplay startChapter={START_CHAPTER} />
                     </Suspense>
                     <p className="mt-3 text-xs text-gray-500">
-                        It starts with a quick look at a whole game; the rest walks through each step. The{' '}
+                        Want to try it with bots first? Practice{' '}
+                        <a href="/?practice=guest" className="font-bold text-festive-red underline underline-offset-2">in a lobby</a> or{' '}
+                        <a href="/?practice=play" className="font-bold text-festive-red underline underline-offset-2">in a round</a>. The{' '}
                         <a href={INFO_PATHS.howToPlay} className="font-bold text-festive-red underline underline-offset-2">How to Play</a> page has the written rules too.
                     </p>
                 </dialog>

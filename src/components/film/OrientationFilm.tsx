@@ -471,6 +471,15 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                                     </button>
                                 </div>
                             )}
+                            {ended && (
+                                // The practice games, with bots playing along: the lobby, or a round already going.
+                                <p className="text-sm text-gray-600" onClick={e => e.stopPropagation()} data-testid="film-demos">
+                                    Try it with bots first:{' '}
+                                    <a href="/?practice=guest" className="font-bold text-festive-red underline underline-offset-2">the lobby</a>
+                                    {' '}or{' '}
+                                    <a href="/?practice=play" className="font-bold text-festive-red underline underline-offset-2">a round</a>.
+                                </p>
+                            )}
                             {!playing && ms === 0 && (
                                 <span className="inline-flex items-center gap-2 rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white">
                                     <Play className="w-4 h-4" aria-hidden /> Play the film
