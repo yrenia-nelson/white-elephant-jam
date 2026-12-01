@@ -76,15 +76,15 @@ export const SeatLinkDialog = () => {
                         value={seatLink.url}
                         aria-label="Personal link"
                         onFocus={e => e.currentTarget.select()}
-                        className="flex-1 min-w-0 bg-transparent font-mono text-xs text-gray-700 outline-none"
+                        className="flex-1 min-w-0 bg-transparent font-mono text-xs text-gray-700"
                     />
                     <button
                         type="button"
                         onClick={copy}
                         data-testid="seat-link-copy"
-                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-festive-gold hover:bg-white hover:shadow-sm"
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-amber-800 hover:bg-white hover:shadow-sm"
                     >
-                        {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                        {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-700" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
                         {copied === seatLink.url ? "Copied" : "Copy"}
                     </button>
                 </div>
