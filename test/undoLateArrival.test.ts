@@ -33,6 +33,9 @@ describe('undo after a late arrival', () => {
         host.send({ type: 'ADD_GIFT', description: 'a mug' });
         sam.send({ type: 'ADD_GIFT', description: 'socks' });
         await until(() => latest(host.msgs)?.gifts.length === 2);
+        // Real games ready up before the host starts (the host's Start says they're ready).
+        sam.send({ type: 'SET_READY' });
+        await until(() => latest(host.msgs)?.players.find((p: any) => p.id === sam.id)?.ready);
         host.send({ type: 'START_GAME', turnOrder: [host.id, sam.id] });
         await until(() => latest(host.msgs)?.activePlayerId === host.id);
 

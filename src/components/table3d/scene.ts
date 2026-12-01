@@ -85,6 +85,7 @@ export interface TableScene {
      * the update that moved the gift. It plays even while reactions are held (it is the moment itself).
      */
     steal(giftId: string, fromId: string, toId: string): void;
+    /**
      * Where a player is looking (see gaze.ts): a gift they're eyeing, or a point; null looks away.
      * Presence (hovers, taps, pick-ups) feeds it; anything else (a bot thinking) can too.
      */

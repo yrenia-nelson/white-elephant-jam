@@ -17,7 +17,7 @@ for (const scheme of ['light', 'dark'] as const) {
             const log: Sample[] = [];
             (window as unknown as { cursorLog: Sample[] }).cursorLog = log;
             setInterval(() => {
-                for (const el of document.querySelectorAll<HTMLElement>('[data-testid="remote-cursor"]')) {
+                for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-testid="remote-cursor"]'))) {
                     log.push({ t: performance.now(), id: el.dataset.playerId!, x: parseFloat(el.style.left), y: parseFloat(el.style.top) });
                 }
             }, 40);
