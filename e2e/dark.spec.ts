@@ -26,6 +26,8 @@ test('dark system setting: dark page, color-scheme meta, and a root Dark Reader 
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
     expect(await luminance(page, 'body')).toBeLessThan(0.05);
+    // Dark Reader's own opt-out, set only while the system is dark.
+    await expect(page.locator('meta[name="darkreader-lock"]')).toHaveCount(1);
     // The start page's panel is dark too, with light text on it.
     await expect(page.locator(PLAYER_NAME_INPUT)).toBeVisible();
     expect(await luminance(page, 'body', 'color')).toBeGreaterThan(0.6);
@@ -38,6 +40,12 @@ test('light system setting is unchanged: white page, root color-scheme light', a
     const page = await context.newPage();
     await page.goto('/');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+    await expect(page.locator('meta[name="darkreader-lock"]')).toHaveCount(0);
+    // Switching the system to dark while the page is open adds the lock, and back removes it.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('meta[name="darkreader-lock"]')).toHaveCount(1);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('meta[name="darkreader-lock"]')).toHaveCount(0);
     expect(await luminance(page, 'body')).toBeGreaterThan(0.9);
     await context.close();
 });
@@ -85,4 +93,51 @@ test('dark screenshots: info pages, film, lobby, game, reveal, end', async ({ pa
     await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
     await page.waitForTimeout(1500);
     await page.screenshot({ path: 'test-results/dark/end.png', fullPage: true });
+});
+
+test('dark screenshots: phone drawer, turn timer, watching, player menu, personal link', async ({ page, browser }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Robin');
+    await page.getByTestId('demo-play').click();
+    await expect(page.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: 'test-results/dark/phone-game.png' });
+    await page.getByTestId('drawer-open').click();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: 'test-results/dark/phone-drawer.png' });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Host tools' }).click();
+    await page.getByTestId('turn-timer-select').selectOption(String(60_000));
+    await page.getByRole('button', { name: 'Host tools' }).click();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: 'test-results/dark/turn-timer.png' });
+
+    // A real lobby, with someone watching it.
+    const context = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1100, height: 900 } });
+    try {
+        const host = await context.newPage();
+        await host.goto('/');
+        await host.fill(PLAYER_NAME_INPUT, 'Robin');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator('h2:has-text("Game Lobby")')).toBeVisible();
+        const watcherContext = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1100, height: 900 } });
+        const watcher = await watcherContext.newPage();
+        await watcher.goto(host.url());
+        await watcher.getByTestId('watch-game').click();
+        await expect(watcher.getByTestId('watching-banner')).toBeVisible();
+        await watcher.waitForTimeout(800);
+        await watcher.screenshot({ path: 'test-results/dark/watching.png' });
+        await watcherContext.close();
+
+        await host.getByTestId('my-seat-link').click();
+        await expect(host.getByTestId('seat-link-dialog')).toBeVisible();
+        await host.waitForTimeout(600);
+        await host.screenshot({ path: 'test-results/dark/seat-link.png' });
+    } finally {
+        await context.close();
+    }
 });
