@@ -52,7 +52,7 @@ export const WatchFilmButton = ({ className, testId, children }: { className?: s
                     data-testid="film-dialog"
                     // Closing (the X, Esc, the back gesture, a click outside) unmounts the film, which stops its sound.
                     onClose={() => setOpen(false)}
-                    className="m-auto w-[min(94vw,56rem)] max-h-[94dvh] overflow-y-auto overscroll-contain rounded-3xl border-2 border-outline bg-paper p-4 sm:p-6 text-left text-gray-900 shadow-2xl backdrop:bg-black/60 backdrop:overflow-hidden backdrop:overscroll-contain"
+                    className="m-auto w-[min(94vw,44rem)] max-h-[94dvh] overflow-y-auto overscroll-contain rounded-3xl border-2 border-outline bg-paper p-4 sm:p-6 text-left text-gray-900 shadow-2xl backdrop:bg-black/60 backdrop:overflow-hidden backdrop:overscroll-contain"
                 >
                     <div className="flex items-start justify-between gap-3 mb-3">
                         <h1 id={titleId} className="text-xl sm:text-2xl font-extrabold text-festive-red-dark">How White Elephant Jam works</h1>
