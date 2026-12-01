@@ -257,7 +257,7 @@ test.describe('Under real-network lag', () => {
             const victimPage = pageOf(t, s, victimId);
             const victimOpened = await openedOf(victimPage);
             expect(await tryStealFromTable(thiefPage)).toBe(true);
-            await expect(victimPage.getByTestId('steal-mask')).toBeVisible({ timeout: 10000 });
+            await expect(victimPage.getByTestId('steal-reveal')).toBeVisible({ timeout: 10000 }); // mid-steal: its ceremony is playing
             await drop(victimPage);
             await expect.poll(() => openedOf(victimPage), { timeout: 15000 }).toBeGreaterThan(victimOpened);
             s = await converged(t.pages);
