@@ -34,7 +34,7 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
     const upcoming = rows.filter(r => r.state === "waiting").slice(0, UPCOMING).map(r => r.id);
     const shown = compact ? rows.filter(r => r.now || r.next || upcoming.includes(r.id)) : rows;
     const hiddenLater = compact ? rows.filter(r => r.state === "waiting").length - upcoming.length : 0;
-    const pill = "shrink-0 rounded-full px-2.5 py-0.5 border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 whitespace-nowrap";
+    const pill = "shrink-0 rounded-full px-2.5 py-0.5 border border-gray-200 bg-paper text-gray-600 hover:bg-gray-50 whitespace-nowrap";
 
     return (
         <nav aria-label="Turn order" data-testid="turn-order" className="flex items-start gap-2 text-sm">
@@ -54,7 +54,7 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
                             aria-label={`${i + 1}. ${nameOf(id)}${tag ? `, ${tag}` : ""}`}
                             className={`shrink-0 flex items-center gap-1 rounded-full pl-1 pr-2.5 py-0.5 whitespace-nowrap border ${now
                                 ? "bg-festive-gold/20 border-festive-gold font-bold text-gray-900"
-                                : next ? "bg-white border-gray-400 text-gray-900" : done ? "bg-gray-50 border-gray-200 text-gray-400" : "bg-white border-gray-200 text-gray-700"}`}
+                                : next ? "bg-paper border-gray-400 text-gray-900" : done ? "bg-gray-50 border-gray-200 text-gray-400" : "bg-paper border-gray-200 text-gray-700"}`}
                         >
                             <span className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${now ? "bg-festive-gold text-gray-900" : "bg-gray-100 text-gray-500"}`} aria-hidden>
                                 {done ? <Check className="w-3 h-3" /> : i + 1}

@@ -284,7 +284,7 @@ export const GameBoard = () => {
                         <button
                             type="button"
                             onClick={clearActionError}
-                            className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-white/60"
+                            className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-paper/60"
                             aria-label="Dismiss error"
                         >
                             Dismiss
@@ -368,7 +368,7 @@ export const GameBoard = () => {
                                     <div
                                         id="host-tools-panel"
                                         data-testid="host-tools-panel"
-                                        className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-white shadow-xl p-3 flex flex-wrap items-center gap-2"
+                                        className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-paper shadow-xl p-3 flex flex-wrap items-center gap-2"
                                     >
                                         <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />

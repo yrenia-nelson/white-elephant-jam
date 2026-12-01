@@ -10,6 +10,12 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap"
     rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Light and dark themes (dark follows the system setting). Declaring both lets the browser paint
+       a dark page before the CSS loads, so dark mode never flashes white. -->
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#15171c" media="(prefers-color-scheme: dark)" />
+  <script src="/darkreader-lock.js"></script>
   <meta name="description" content="Run a white elephant gift exchange online: share a link, add gifts, then unwrap and steal in turn." />
   <title>White Elephant Jam</title>
 </head>

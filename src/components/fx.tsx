@@ -233,6 +233,6 @@ export const PatternBackdrop = ({ className = "" }: { className?: string }) => (
     <div aria-hidden className={`pointer-events-none fixed inset-0 overflow-hidden z-0 ${className}`}>
         <PatternLayer tile={TILE_BIG} image={PATTERN_BIG} anim="animate-pattern-slide" />
         <PatternLayer tile={TILE_SMALL} image={PATTERN_SMALL} anim="animate-pattern-slide-small" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(255_255_255/0.85)_0%,rgb(255_255_255/0.55)_35%,transparent_75%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--color-glow)_0%,color-mix(in_srgb,var(--color-glow)_65%,transparent)_35%,transparent_75%)]" />
     </div>
 );

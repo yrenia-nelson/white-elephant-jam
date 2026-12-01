@@ -160,7 +160,7 @@ export const OrientationFilm = () => {
         <figure className="space-y-3" data-testid="orientation-film" data-chapter={chapter} data-playing={playing}>
             <div
                 ref={boxRef}
-                className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-[#2b2118] bg-[#dfe9d6] select-none"
+                className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-outline bg-film-room select-none"
                 onClick={toggle}
             >
                 {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
@@ -170,7 +170,7 @@ export const OrientationFilm = () => {
                 {!card && overlay.seats.map(s => (
                     <span
                         key={s.id}
-                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${s.id === table.activeId ? 'bg-festive-gold text-gray-900' : 'bg-[#3d342c] text-white'}`}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
                         style={{ left: s.x, top: s.y }}
                     >
                         <span className="sm:hidden">{s.id.toUpperCase()}</span>
@@ -184,7 +184,7 @@ export const OrientationFilm = () => {
                             <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain p-0.5"
                                 fallback={<span aria-hidden>{PROPS.find(p => p.id === it.id)!.emoji}</span>} />
                             {g.stealsLeft === 0 && (
-                                <span className="absolute left-1/2 top-full -translate-x-1/2 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#2b2118] bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-900" data-testid="film-locked">
+                                <span className="absolute left-1/2 top-full -translate-x-1/2 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-outline bg-paper px-1.5 py-0.5 text-[10px] font-bold text-gray-900" data-testid="film-locked">
                                     <Lock className="w-3 h-3" aria-hidden /> Locked
                                 </span>
                             )}
@@ -194,7 +194,7 @@ export const OrientationFilm = () => {
 
                 {/* The chapter, like a training film's lower-third. */}
                 {!card && (
-                    <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-white/90 border border-[#2b2118] px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
+                    <div className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
                         Section {chapter} · {CHAPTERS[chapter].title}
                     </div>
                 )}
@@ -207,7 +207,7 @@ export const OrientationFilm = () => {
                 )}
 
                 {card && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-[#f6f1e7] p-6 text-center">
+                    <div className="absolute inset-0 flex items-center justify-center bg-cream p-6 text-center">
                         <div className="max-w-md space-y-3">
                             <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>
                             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
@@ -215,7 +215,7 @@ export const OrientationFilm = () => {
                             {ended && (
                                 <div className="flex flex-wrap justify-center gap-2 pt-1" onClick={e => e.stopPropagation()}>
                                     <a href="/" className="inline-flex items-center rounded-full bg-festive-red px-4 py-2 text-sm font-bold text-white hover:bg-festive-red-dark">Start a game</a>
-                                    <button type="button" onClick={toggle} className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2b2118] bg-white px-4 py-2 text-sm font-bold text-gray-900">
+                                    <button type="button" onClick={toggle} className="inline-flex items-center gap-1.5 rounded-full border-2 border-outline bg-paper px-4 py-2 text-sm font-bold text-gray-900">
                                         <RotateCcw className="w-4 h-4" aria-hidden /> Watch again
                                     </button>
                                 </div>
@@ -234,7 +234,7 @@ export const OrientationFilm = () => {
                 <button
                     type="button"
                     onClick={toggle}
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-[#2b2118] bg-white hover:bg-gray-50"
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-outline bg-paper hover:bg-gray-50"
                     aria-label={ended ? 'Watch again' : playing ? 'Pause' : 'Play'}
                     data-testid="film-play"
                 >

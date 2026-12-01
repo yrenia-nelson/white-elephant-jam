@@ -28,7 +28,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet 
                 title="How it works"
                 className={quiet
                     ? "inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 hover:bg-gray-100"
-                    : "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:bg-gray-50"}
+                    : "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-paper hover:bg-gray-50"}
             >
                 {quiet ? <HelpCircle className="w-[18px] h-[18px]" /> : <>
                     {/* Only where the words are hidden (compact, on phones). */}
@@ -54,7 +54,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, compact = false, quiet 
                             animate={{ scale: 1, y: 0 }}
                             exit={{ scale: 0.96, y: 8 }}
                             transition={{ type: "spring", stiffness: 380, damping: 28 }}
-                            className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-white rounded-2xl shadow-2xl p-5 space-y-4 text-left"
+                            className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-paper rounded-2xl shadow-2xl p-5 space-y-4 text-left"
                             onClick={e => e.stopPropagation()}
                         >
                             <div className="flex items-start justify-between gap-3">

@@ -15,7 +15,7 @@ export const SoundToggle = ({ className = "", quiet = false }: { className?: str
             aria-pressed={!muted}
             aria-label={muted ? "Unmute sounds" : "Mute sounds"}
             title={muted ? "Sound off" : "Sound on"}
-            className={`inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 ${quiet ? "hover:bg-gray-100" : "border border-gray-200 bg-white hover:bg-gray-50"} ${className}`}
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 ${quiet ? "hover:bg-gray-100" : "border border-gray-200 bg-paper hover:bg-gray-50"} ${className}`}
         >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-festive-green" />}
         </motion.button>

@@ -96,7 +96,7 @@ export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState
         Turn timer
         <select
             data-testid="turn-timer-select"
-            className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-bold text-gray-700"
+            className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
             value={gameState.turnTimer?.limitMs ?? 0}
             disabled={disabled}
             onChange={e => sendAction({ type: "SET_TURN_TIMER", limitMs: Number(e.target.value) })}
@@ -126,7 +126,7 @@ export const GiversOnOpenToggle = ({ gameState, disabled, sendAction }: { gameSt
 const hostButton = (disabled: boolean) =>
     `inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border ${disabled
         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-        : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
+        : "border-gray-200 text-gray-700 bg-paper hover:bg-gray-50"
     }`;
 
 /** Host controls for the current turn: more time, pause, or pick for them now. */

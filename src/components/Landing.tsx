@@ -229,7 +229,7 @@ export const Landing = () => {
                             autoComplete="name"
                             autoFocus
                             maxLength={24}
-                            className="input-field bg-white"
+                            className="input-field bg-paper"
                             value={name}
                             onChange={e => {
                                 clearConnectionError();
@@ -352,7 +352,7 @@ export const Landing = () => {
                             <input
                                 id="game-id"
                                 name="game-id"
-                                className="input-field bg-white flex-1 min-w-0"
+                                className="input-field bg-paper flex-1 min-w-0"
                                 value={joinId}
                                 onChange={e => {
                                     clearConnectionError();

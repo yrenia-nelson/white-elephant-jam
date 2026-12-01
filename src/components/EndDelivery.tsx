@@ -111,7 +111,7 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                 if (!gift) return null;
                 const toName = s.toPlayerId ? nameOf(s.toPlayerId) ?? 'The winner' : null;
                 return (
-                    <div key={s.giftId} data-testid="end-send" className="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-3">
+                    <div key={s.giftId} data-testid="end-send" className="rounded-2xl border border-gray-200 bg-paper px-5 py-4 space-y-3">
                         <p className="text-xs font-bold uppercase tracking-widest text-gray-600 flex items-center gap-1.5"><Truck className="w-4 h-4" aria-hidden /> The gift you brought</p>
                         <div className="flex items-center gap-4">
                             <GiftThumb gift={gift} className="w-14 h-14" />
@@ -134,7 +134,7 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                                 aria-pressed={s.sent}
                                 disabled={disabled}
                                 onClick={() => sendAction({ type: 'MARK_SENT', giftId: s.giftId, sent: !s.sent })}
-                                className={`w-full rounded-xl px-3 py-2 text-sm font-bold border ${s.sent ? 'bg-festive-green/10 border-festive-green/40 text-festive-green' : 'bg-white border-gray-300 text-gray-800 hover:bg-gray-50'} disabled:opacity-50`}
+                                className={`w-full rounded-xl px-3 py-2 text-sm font-bold border ${s.sent ? 'bg-festive-green/10 border-festive-green/40 text-festive-green' : 'bg-paper border-gray-300 text-gray-800 hover:bg-gray-50'} disabled:opacity-50`}
                             >
                                 {s.sent ? `Sent. ${toName} can see it's on its way. (Tap to undo)` : "I've sent it"}
                             </button>

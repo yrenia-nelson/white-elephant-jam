@@ -126,7 +126,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
             <p className="sr-only" role="status">{announced}</p>
             {/* The flash as it opens. */}
             {opened && !reduced && (
-                <motion.div aria-hidden className="absolute inset-0 bg-white" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+                <motion.div aria-hidden className="absolute inset-0 bg-paper" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
             )}
             <div className="relative flex flex-col items-center text-center">
                 <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
@@ -145,7 +145,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     {/* A pool of light on the floor. */}
                     <motion.div
                         aria-hidden
-                        className="absolute bottom-2 left-1/2 -translate-x-1/2 w-56 h-10 rounded-[50%] bg-amber-50/25 blur-md"
+                        className="absolute bottom-2 left-1/2 -translate-x-1/2 w-56 h-10 rounded-[50%] bg-[#fffbeb]/25 blur-md"
                         initial={{ opacity: 0, scaleX: 0.4 }}
                         animate={{ opacity: 1, scaleX: 1 }}
                         transition={{ duration: 1 }}

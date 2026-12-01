@@ -161,8 +161,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let builtTable = '';
     const steelMat = new THREE.MeshLambertMaterial({ color: '#7f848b', flatShading: true });
     const underMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.1, depthWrite: false });
+    // Dark mode (the system setting) is an evening room: the rug, which fills most of the view,
+    // goes dark green. The table, pawns and gifts keep their colours, so they read the same.
+    const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
     const buildRoom = (hw: number, hd: number) => {
-        const key = `${hw.toFixed(3)}|${hd.toFixed(3)}`;
+        const dark = !!darkQuery?.matches;
+        const key = `${hw.toFixed(3)}|${hd.toFixed(3)}|${dark}`;
         if (key === builtTable) return;
         builtTable = key;
         scene.remove(staticGroup);
@@ -174,8 +178,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             return m;
         };
         // A rug with a border, and the table's shadow on it.
-        const border = flat(2 * hw + 7, 2 * hd + 6, '#b4cda6', FLOOR);
-        const rug = flat(2 * hw + 6.4, 2 * hd + 5.4, '#cfe0c3', FLOOR + 0.002);
+        const border = flat(2 * hw + 7, 2 * hd + 6, dark ? '#26331f' : '#b4cda6', FLOOR);
+        const rug = flat(2 * hw + 6.4, 2 * hd + 5.4, dark ? '#334530' : '#cfe0c3', FLOOR + 0.002);
         const under = flat(2 * hw - 0.4, 2 * hd - 0.4, underMat, FLOOR + 0.006);
 
         // The top: rounded corners, bevelled edges; its upper face is the table top (y = 0).
@@ -1176,6 +1180,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
     // ---------------------------------------------------------------------------------------------
     let dirty = true;
+    const onScheme = () => {
+        if (!first) buildRoom(tableHW, tableHD);
+        dirty = true;
+    };
+    darkQuery?.addEventListener('change', onScheme);
     let viewChanged = true;
     let wasMoving = false;
     let last = 0;
@@ -1445,6 +1454,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         dispose() {
             renderer.setAnimationLoop(null);
+            darkQuery?.removeEventListener('change', onScheme);
             controls.dispose();
             canvas.removeEventListener('pointerdown', onDown, { capture: true });
             canvas.removeEventListener('pointerleave', onLeave);

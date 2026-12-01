@@ -39,7 +39,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
             data-testid={`sidebar-tab-${value}`}
             aria-pressed={tab === value}
             onClick={() => setTab(value)}
-            className={`flex-1 px-3 py-1.5 rounded-lg text-sm font-bold transition-colors ${tab === value ? "bg-white text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+            className={`flex-1 px-3 py-1.5 rounded-lg text-sm font-bold transition-colors ${tab === value ? "bg-paper text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
         >
             {label}
         </button>
@@ -53,7 +53,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                 aria-label={unread ? `Activity, ${unread} new` : "Activity"}
                 onClick={() => setOpen(true)}
                 whileTap={{ scale: 0.92 }}
-                className="fixed bottom-5 right-5 z-[65] flex items-center gap-2 rounded-full bg-gray-900 text-white pl-4 pr-5 py-3 shadow-2xl"
+                className="fixed bottom-5 right-5 z-[65] flex items-center gap-2 rounded-full bg-ink text-white pl-4 pr-5 py-3 shadow-2xl"
             >
                 <ScrollText className="w-5 h-5" />
                 <span className="text-sm font-bold">Activity</span>
@@ -90,7 +90,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                             aria-modal="true"
                             aria-label="Players and activity"
                             data-testid="activity-drawer"
-                            className="fixed inset-x-0 bottom-0 z-[75] h-[78vh] bg-white rounded-t-3xl shadow-2xl flex flex-col"
+                            className="fixed inset-x-0 bottom-0 z-[75] h-[78vh] bg-paper rounded-t-3xl shadow-2xl flex flex-col"
                             initial={{ y: "100%" }}
                             animate={{ y: 0 }}
                             exit={{ y: "100%" }}
