@@ -118,12 +118,17 @@ describe('demo bots at the table', () => {
         expect(unwraps()).toBeGreaterThan(0);
         const next = latest(msgs).activePlayerId;
         expect(next).not.toBe(me);
-        // Everyone is watching the gift open: the next bot neither thinks out loud nor moves.
+        // Everyone is watching the gift open: the next bot neither thinks out loud nor moves. (Let any
+        // message from the last step land first, then look only at thoughts and moves.)
+        await wait(150);
         const n = msgs.length;
+        const moves = () => latest(msgs).events.filter((e: any) => MOVES.has(e.type)).length;
+        const movesBefore = moves();
         clock += 5000;
         await runDurableObjectAlarm(stub);
         await wait(150);
-        expect(msgs.length).toBe(n);
+        expect(msgs.slice(n).filter(m => m.type === 'BOT_THINKING')).toEqual([]);
+        expect(moves()).toBe(movesBefore);
         // Once it's over, it carries on.
         clock += 3000;
         await runDurableObjectAlarm(stub);
