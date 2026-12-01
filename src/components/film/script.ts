@@ -179,7 +179,7 @@ export const CHAPTERS: Chapter[] = [
         ],
         beats: [
             { at: 0, emote: { who: 'a', kind: 'think' } },
-            { at: 12597, shake: { who: 'a', gift: 'g4', feel: 'It rattles, like a box of LEGO.' } },
+            { at: 12597, shake: { who: 'a', gift: 'g4', feel: 'It rattles, like a box of building bricks.' } },
             { at: 22661, shake: { who: 'a', gift: 'g1', feel: 'Something slides, then thuds.' } },
         ],
         ms: 33140,

@@ -167,7 +167,7 @@ test('the shaking section: a player shakes a wrapped gift, it hops, and they are
     await page.getByTestId('film-chapters').getByRole('button', { name: /^Shaking gifts/ }).click();
     const feel = film.getByTestId('film-shake-feel');
     await expect(feel).toContainText('Gifter A shook it', { timeout: 25_000 });
-    await expect(feel).toContainText('It rattles, like a box of LEGO.');
+    await expect(feel).toContainText('It rattles, like a box of building bricks.');
     // Gifter A's cursor is on the table, holding the gift it's shaking (a hand, like other players' cursors in the game).
     const cursor = film.getByTestId('film-cursor');
     await expect(cursor).toHaveAttribute('data-who', 'a');
