@@ -460,7 +460,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 }}
                 onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
-                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} select-none rounded-3xl overflow-hidden bg-[#efe6d6]`}
+                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} select-none rounded-3xl overflow-hidden bg-room`}
             >
                 <canvas
                     ref={canvasRef}
@@ -482,7 +482,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         type="button"
                         data-testid="reset-view"
                         onClick={() => sceneRef.current?.resetView()}
-                        className="absolute top-3 right-3 z-50 rounded-full bg-white/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-white"
+                        className="absolute top-3 right-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-paper"
                     >
                         Reset view
                     </button>
@@ -500,14 +500,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             exit={{ opacity: 0, y: -4 }}
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
                             // Above the name tag; beside it when the tag is near the top edge (no room above).
-                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
                             style={thoughtBeside
                                 ? { left: seatPos.get(botThought.playerId)!.x + (thoughtLeft ? -52 : 52), top: seatPos.get(botThought.playerId)!.y }
                                 : { left: clampX(seatPos.get(botThought.playerId)!.x), top: seatPos.get(botThought.playerId)!.y - 28 }}
                         >
                             {botThought.line}
                             {/* the bubble's tail, pointing at the name */}
-                            <span aria-hidden className={`absolute h-2 w-2 rotate-45 bg-white ${thoughtBeside ? `top-1/2 -translate-y-1/2 ${thoughtLeft ? "-right-1" : "-left-1"}` : "left-1/2 -translate-x-1/2 -bottom-1"}`} />
+                            <span aria-hidden className={`absolute h-2 w-2 rotate-45 bg-paper ${thoughtBeside ? `top-1/2 -translate-y-1/2 ${thoughtLeft ? "-right-1" : "-left-1"}` : "left-1/2 -translate-x-1/2 -bottom-1"}`} />
                         </motion.div>
                     )}
                 </AnimatePresence>
@@ -526,7 +526,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             style={at ? { left: clampX(at.x), top: Math.max(26, at.y) } : undefined}
                         >
                             {showName(player.id) ? (
-                                <span className={`block rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-bold whitespace-nowrap max-w-[7rem] truncate shadow-sm ${active ? "bg-festive-gold text-gray-900" : "bg-[#2b2118]/85 text-white"}`}>
+                                <span className={`block rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-bold whitespace-nowrap max-w-[7rem] truncate shadow-sm ${active ? "bg-festive-gold text-on-gold" : "bg-[#2b2118]/85 text-white"}`}>
                                     {player.id === playerId ? "You" : player.name}
                                 </span>
                             ) : <span className="sr-only">{player.name}</span>}
@@ -638,7 +638,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             aria-label={`Wrapped gift${g.wrap ? `: ${SIZE_LABELS[g.wrap.size].toLowerCase()}, ${SHAPE_LABELS[g.wrap.shape].toLowerCase()}` : ""}`}
                             aria-pressed={selectedId === g.id}
                             onClick={() => select(g.id)}
-                            className={noGl ? `rounded-xl border-2 bg-white px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-festive-gold" : "border-gray-200"}` : undefined}
+                            className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-festive-gold" : "border-gray-200"}` : undefined}
                         >
                             {noGl ? `🎁 ${g.wrap ? `${SIZE_LABELS[g.wrap.size]} · ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}` : null}
                         </button>
@@ -660,7 +660,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -6 }}
                             data-testid="table-actions"
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-paper px-3 py-2 shadow-sm"
                         >
                             {selected.isUnwrapped ? (
                                 <OpenedActions gift={selected} gameState={gameState} playerId={playerId} check={stealCheck(selected)} isFinal={isFinal} onSteal={() => { onSteal(selected.id); setSelectedId(null); }} />
@@ -781,7 +781,7 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
         <div
             data-testid="hover-card"
             role="tooltip"
-            className="absolute z-50 pointer-events-none rounded-xl bg-white/95 shadow-lg ring-1 ring-black/5 px-3 py-2 text-left"
+            className="absolute z-50 pointer-events-none rounded-xl bg-paper/95 shadow-lg ring-1 ring-black/5 px-3 py-2 text-left"
             style={{ left, top, width: W }}
         >
             {photo && (

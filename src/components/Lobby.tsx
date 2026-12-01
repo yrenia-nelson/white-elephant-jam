@@ -356,7 +356,7 @@ export const Lobby = () => {
                                     <button
                                         type="button"
                                         onClick={clearActionError}
-                                        className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-white/60"
+                                        className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-paper/60"
                                         aria-label="Dismiss error"
                                     >
                                         Dismiss
@@ -491,7 +491,7 @@ export const Lobby = () => {
                                 {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                             </button>
                             {myHasSubmittedGift && gameState.delivery && (
-                                <details data-testid="lobby-delivery" className="rounded-xl border border-gray-200 bg-white px-3 py-2" open={!!gameState.delivery.mine || undefined}>
+                                <details data-testid="lobby-delivery" className="rounded-xl border border-gray-200 bg-paper px-3 py-2" open={!!gameState.delivery.mine || undefined}>
                                     <summary className="cursor-pointer text-sm font-bold text-gray-700">Where should the gift you win be sent? <span className="font-normal text-gray-500">(optional)</span></summary>
                                     <div className="pt-2">
                                         <DeliveryEditor

@@ -92,7 +92,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                     ref={menuRef}
                     role="menu"
                     aria-label={`Options for ${name}`}
-                    className="fixed z-[100] min-w-[12rem] rounded-xl border border-gray-200 bg-white py-1 shadow-xl"
+                    className="fixed z-[100] min-w-[12rem] rounded-xl border border-gray-200 bg-paper py-1 shadow-xl"
                     style={pos}
                     onKeyDown={e => {
                         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

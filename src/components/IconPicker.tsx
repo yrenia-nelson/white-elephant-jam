@@ -116,7 +116,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                     aria-expanded={open}
                     disabled={disabled}
                     onClick={() => setOpen(v => !v)}
-                    className={`shrink-0 w-14 rounded-xl border-2 text-3xl flex items-center justify-center transition-colors ${open ? "border-festive-gold bg-festive-gold/10" : "border-gray-200 bg-white hover:border-festive-gold/60"} disabled:opacity-50`}
+                    className={`shrink-0 w-14 rounded-xl border-2 text-3xl flex items-center justify-center transition-colors ${open ? "border-festive-gold bg-festive-gold/10" : "border-gray-200 bg-paper hover:border-festive-gold/60"} disabled:opacity-50`}
                 >
                     <span data-testid="icon-current">{selected}</span>
                 </button>
@@ -131,7 +131,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
                         transition={{ duration: 0.15 }}
-                        className="rounded-2xl border border-gray-200 bg-white shadow-lg p-2 space-y-2"
+                        className="rounded-2xl border border-gray-200 bg-paper shadow-lg p-2 space-y-2"
                         data-testid="icon-panel"
                     >
                         <div className="flex items-center gap-2">

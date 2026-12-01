@@ -50,7 +50,7 @@ export const SeatLinkDialog = () => {
                 initial={{ opacity: 0, scale: 0.92, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 380, damping: 26 }}
-                className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4"
+                className="w-full max-w-md bg-paper rounded-2xl shadow-2xl p-5 space-y-4"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex items-start justify-between gap-3">
@@ -82,7 +82,7 @@ export const SeatLinkDialog = () => {
                         type="button"
                         onClick={copy}
                         data-testid="seat-link-copy"
-                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-festive-gold hover:bg-white hover:shadow-sm"
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-festive-gold hover:bg-paper hover:shadow-sm"
                     >
                         {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                         {copied === seatLink.url ? "Copied" : "Copy"}
@@ -98,7 +98,7 @@ export const SeatLinkDialog = () => {
                         <RefreshCw className="w-4 h-4" />
                         Make a new link
                     </button>
-                    <button type="button" onClick={clearSeatLink} className="text-sm font-bold px-4 py-2 rounded-xl bg-gray-900 text-white hover:bg-gray-700">
+                    <button type="button" onClick={clearSeatLink} className="text-sm font-bold px-4 py-2 rounded-xl bg-ink text-white hover:bg-ink-hover">
                         Done
                     </button>
                 </div>

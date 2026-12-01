@@ -59,7 +59,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
         setOwnPick(true);
         onChange({ ...current, ...patch });
     };
-    const select = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm font-semibold text-gray-700 disabled:opacity-50 min-w-0 w-full";
+    const select = "rounded-lg border border-gray-200 bg-paper px-2 py-1.5 text-sm font-semibold text-gray-700 disabled:opacity-50 min-w-0 w-full";
     // Read as a phrase: "a heavy shoebox · tube or bottle".
     const summary = `${WEIGHT_WORDS[current.weight]} ${SIZE_LABELS[current.size].toLowerCase()} · ${SHAPE_LABELS[current.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(current)].toLowerCase()}`;
 
