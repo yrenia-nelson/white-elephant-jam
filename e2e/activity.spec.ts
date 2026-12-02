@@ -112,7 +112,9 @@ test('unwrapping is a moment: everyone sees the gift pop open, then it gets out 
     const shown = await page.getByTestId('unwrap-reveal-description').last().textContent();
     // (Straight on the button: it may still be moving, or the reveal may end on its own first.)
     await page.getByTestId('unwrap-reveal-skip').last().evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
-    // That reveal is gone (the demo bots move fast, so a newer one may already be up).
-    await expect.poll(async () => (await reveal.count()) === 0
-        || (await page.getByTestId('unwrap-reveal-description').last().textContent()) !== shown, { timeout: 1000 }).toBe(true);
+    // That reveal is gone (the demo bots move fast, so a newer one may already be up). Its fade-out is
+    // 0.4 s, but a CI runner drawing several 3D tables in software can take a few seconds to play it.
+    // Read in one look: one that goes between two looks would leave the second waiting for it to come back.
+    await expect.poll(() => page.getByTestId('unwrap-reveal-description').evaluateAll((els, was) =>
+        els.length === 0 || els[els.length - 1].textContent !== was, shown), { timeout: 5000 }).toBe(true);
 });

@@ -204,7 +204,7 @@ test.describe('Drop-out recovery', () => {
             await bob.goto(t.pages[0].url());
             await bob.fill('input[placeholder="e.g. Jolly Nick"]', 'Bob');
             await bob.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
-            await expect(bob.locator(BOARD_TITLE)).toBeVisible();
+            await expect(bob.locator(BOARD_TITLE)).toBeVisible({ timeout: 15000 }); // slow on a busy CI runner
             await expect(t.pages[0].getByText('Bob is back and playing again.').first()).toBeVisible();
         } finally {
             await closeAll(t);
