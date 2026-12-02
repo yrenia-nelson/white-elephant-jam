@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties } from "react";
 import {
-    Check, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPlus, Vote,
+    ArchiveRestore, Check, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPlus, Vote,
 } from "lucide-react";
 import type { GameEvent, GameEventType } from "../../shared/protocol";
 import { Burglar } from "./Burglar";
@@ -36,6 +36,7 @@ export const KINDS: Record<GameEventType, Kind> = {
     SEAT_RELEASED: { icon: KeyRound, tone: "text-gray-500 bg-gray-100", move: false },
     TIMER_CHANGED: { icon: Hourglass, tone: "text-gray-500 bg-gray-100", move: false },
     DEMO_STOPPED: { icon: Flag, tone: "text-gray-500 bg-gray-100", move: false },
+    RESTORED: { icon: ArchiveRestore, tone: "text-sky-600 bg-sky-50", move: false },
 };
 export const FALLBACK: Kind = { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false };
 

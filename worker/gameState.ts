@@ -16,6 +16,8 @@ import { planBotTurn, type BotDecision } from "./demoBot";
 import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
+import { MAX_BACKUP_BYTES } from "../shared/backup";
+import { buildBackup, parseBackup, type RestoredBackup } from "./backup";
 
 // Durable Object storage is persistent and has no built-in TTL. We implement an
 // explicit expiry so completed/abandoned games don't accumulate forever.
@@ -405,7 +407,11 @@ export class GameState extends DurableObject<Env> {
     }
 
     async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-        if (typeof message !== "string" || message.length > MAX_MESSAGE_BYTES) {
+        // A backup being restored is the one big message, and only from a host who may see its secrets.
+        const limit = typeof message === "string" && message.startsWith('{"type":"IMPORT_BACKUP"') && this.canHandleSecrets(this.findPlayerIdBySocket(ws))
+            ? MAX_BACKUP_BYTES + 1024
+            : MAX_MESSAGE_BYTES;
+        if (typeof message !== "string" || message.length > limit) {
             this.sendRateLimitedError(ws, "Message rejected.");
             return;
         }
@@ -1416,6 +1422,8 @@ export class GameState extends DurableObject<Env> {
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
                 "SET_STEALS_PER_GIFT",
+                "EXPORT_BACKUP",
+                "IMPORT_BACKUP",
                 "SET_DELIVERY",
                 "MARK_SENT",
                 "TIMER_ADD",
@@ -1941,6 +1949,24 @@ export class GameState extends DurableObject<Env> {
                             : `${actorName} set it to keep who brought each gift secret until the end.`, playerId);
                     }
                     break;
+                case "EXPORT_BACKUP":
+                    if (playerId) {
+                        this.requireBackupHost(playerId, "download a backup");
+                        // Only to the host who asked: it holds addresses and every gift's secrets.
+                        this.send(ws, { type: "BACKUP", backup: buildBackup(this) });
+                    }
+                    return;
+                case "IMPORT_BACKUP":
+                    if (playerId) {
+                        this.requireBackupHost(playerId, "restore a backup");
+                        // The restorer becomes the host of the restored game, so a co-host can't use it to
+                        // take over: they restore into a new game instead (where they're the host anyway).
+                        if (playerId !== this.game.adminId) throw new Error("Only the host can restore a backup into this game. Co-hosts can restore it into a new game.");
+                        if (action.confirm !== true) throw new Error("Restoring a backup replaces this whole game. Confirm it, then try again.");
+                        const restored = parseBackup(action.backup, { importerId: playerId, importerName: this.game.players.get(playerId)?.name ?? "" });
+                        await this.restoreFromBackup(restored, playerId, ws);
+                    }
+                    break;
                 case "TIMER_ADD":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can add time.");
@@ -2154,6 +2180,77 @@ export class GameState extends DurableObject<Env> {
                 // Socket may already be closed (e.g., replaced session); no-op.
             }
         }
+    }
+
+    /**
+     * The host, or a co-host the host chose. Like other people's personal links, a backup holds
+     * secrets (addresses, who brought what, unopened gifts), so a stand-in host doesn't get it.
+     */
+    private canHandleSecrets(playerId: string | undefined): boolean {
+        return !!playerId && this.game.canManage(playerId) && !this.game.standInIds.has(playerId);
+    }
+
+    private requireBackupHost(playerId: string, what: string) {
+        if (!this.canHandleSecrets(playerId)) throw new Error(`Only the host, or a co-host that the host chose, can ${what}.`);
+        if (this.demoMode) throw new Error(`A practice game can't be backed up or restored. Stop the demo first.`);
+    }
+
+    /**
+     * Replaces the whole game with a backup. Everyone else is signed out: their old seats are gone, and
+     * no personal link from before works. Delivery addresses aren't in backups, so they start empty. Each seat in the backup can be taken back once by typing its
+     * name, or with a new personal link from the host. The turn clock waits until the host resumes it.
+     */
+    private async restoreFromBackup(restored: RestoredBackup, importerId: string, importerWs: WebSocket) {
+        for (const [id, session] of this.sessions) {
+            if (id === importerId) continue;
+            this.kickSocket(session.ws, CloseCode.RESTORED, "Game restored from a backup");
+        }
+        this.sessions = new Map([...this.sessions].filter(([id]) => id === importerId));
+        const importerToken = this.playerTokens.get(importerId) ?? this.generatePlayerToken();
+
+        this.game = new GameLogic();
+        this.game.fromState(restored.state);
+        this.playerTokens = new Map([[importerId, importerToken]]);
+        this.releasedSeatIds = new Set(restored.otherSeatIds);
+        this.reservedSeatIds = new Set();
+        this.details = restored.details;
+        this.detailsEditors = {};
+        this.demoMode = false;
+        this.demoWithFriends = false;
+        this.demoOwnerId = null;
+        this.demoReady.clear();
+        // Everyone readies again once they're back (the host too).
+        this.lobbyReady.clear();
+        this.lobbyStartsAt = null;
+        this.demoStopReason = null;
+        this.demoArrivals = [];
+        this.demoStartsAt = null;
+        this.demoScript = [];
+        this.botPlan = null;
+        this.hostsAwaySince = null;
+        this.vote = null;
+        this.undo = null;
+        this.turnTimerMs = restored.turnTimerMs;
+        this.giversOnOpen = restored.giversOnOpen;
+        // Backups hold no addresses: players enter where to send their winnings again.
+        this.deliveries = {};
+        this.sentGiftIds = new Set(restored.sentGiftIds);
+        this.timer = null;
+        this.leftAt.clear();
+        this.lastShakeAt.clear();
+        this.restPoses.clear();
+        await this.ctx.storage.delete("rest_poses");
+        this.lastStatus = this.game.status;
+        this.lastActivePlayerId = this.game.activePlayerId;
+
+        const name = restored.importerSeatName;
+        this.game.recordEvent("RESTORED", `${name} restored the game from a backup. Everyone else: rejoin with your name, or open the new personal link from the host.`, importerId);
+        // Nobody else is back yet: the turn clock (if any) starts paused.
+        this.syncTimer();
+        const timer = this.timer as GameState["timer"];
+        if (timer) timer.pausedRemaining = this.turnTimerMs;
+        // The importer may now sit in a seat with a different name: tell their page.
+        this.send(importerWs, { type: "JOINED", playerId: importerId, playerToken: importerToken, name });
     }
 
     /** Runs a move and, if it changed the game, remembers how to undo it (one level, hosts only). */

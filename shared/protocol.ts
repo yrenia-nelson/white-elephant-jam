@@ -1,4 +1,5 @@
 import type { ErrorCode } from "./errors";
+import type { GameBackup } from "./backup";
 import type { VisibleWrap, Wrap, WrapHint, WrapSound, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
@@ -53,34 +54,38 @@ export type GameEvent = {
     message: string;
 };
 
-export type GameEventType =
-    | "JOINED"
-    | "REJOINED"
-    | "STARTED"
-    | "FORCE_STARTED"
-    | "GIFT_ADDED"
-    | "GIFT_UPDATED"
-    | "GIFT_REMOVED"
-    | "UNWRAPPED"
-    | "STOLEN"
-    | "SWAPPED"
-    | "PASSED_FINAL"
-    | "FORCED_NEXT_TURN"
-    | "FORCED_END_GAME"
-    | "CO_ADMIN_UPDATED"
-    | "SEAT_RELEASED"
-    | "DEMO_STARTED"
-    | "DEMO_STOPPED"
-    | "TURN_DEFERRED"
-    | "AUTO_PLAY"
-    | "VOTED_FOR"
-    | "UNDONE"
-    | "PLAYER_REMOVED"
-    | "STAND_IN_HOST"
-    | "TIMED_OUT"
-    | "TIMER_CHANGED"
+/** Every kind of activity-log line (also checked at run time, e.g. when a backup is restored). */
+export const GAME_EVENT_TYPES = [
+    "JOINED",
+    "REJOINED",
+    "STARTED",
+    "FORCE_STARTED",
+    "GIFT_ADDED",
+    "GIFT_UPDATED",
+    "GIFT_REMOVED",
+    "UNWRAPPED",
+    "STOLEN",
+    "SWAPPED",
+    "PASSED_FINAL",
+    "FORCED_NEXT_TURN",
+    "FORCED_END_GAME",
+    "CO_ADMIN_UPDATED",
+    "SEAT_RELEASED",
+    "DEMO_STARTED",
+    "DEMO_STOPPED",
+    "TURN_DEFERRED",
+    "AUTO_PLAY",
+    "VOTED_FOR",
+    "UNDONE",
+    "PLAYER_REMOVED",
+    "STAND_IN_HOST",
+    "TIMED_OUT",
+    "TIMER_CHANGED",
     /** The host switched between playing and just hosting (lobby only). */
-    | "HOST_ROLE";
+    "HOST_ROLE",
+    "RESTORED",
+] as const;
+export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 
 export type LastSteal = {
     giftId: string;
@@ -275,6 +280,8 @@ export type ServerMessage =
     | { type: "LINK_PREVIEW"; url: string; title: string | null; photo: string | null; wrap?: WrapHint }
     /** `code` is set when the client needs to act on the error (see shared/errors.ts); `message` is for people. */
     | { type: "ERROR"; message: string; code?: ErrorCode }
+    /** A host's backup of the whole game (see shared/backup.ts). Sent only to the host who asked. */
+    | { type: "BACKUP"; backup: GameBackup }
     | { type: "PONG" };
 /**
  * How long the unwrap reveal runs on everyone's screen (the client's stages fit inside it). The server

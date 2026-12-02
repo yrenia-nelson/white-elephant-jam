@@ -10,6 +10,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { ThemeToggle } from './ThemeToggle';
 import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
+import { BackupTools } from './BackupTools';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { TopicBanner } from './TopicBanner';
@@ -555,6 +556,7 @@ export const Lobby = () => {
                                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                                 <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                             </div>
+                                            <BackupTools gameState={gameState} disabled={actionsDisabled} />
                                             {canForceStart && (
                                                 <button
                                                     onClick={handleForceStart}

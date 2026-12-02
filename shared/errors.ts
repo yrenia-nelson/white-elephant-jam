@@ -15,6 +15,8 @@ export const CloseCode = {
     SEAT_RELEASED: 4003,
     /** A host made this player a new personal link; the old one no longer works. */
     LINK_REPLACED: 4004,
+    /** A host restored the game from a backup: every seat starts over (rejoin by name or a new link). */
+    RESTORED: 4005,
 } as const;
 export type CloseCode = (typeof CloseCode)[keyof typeof CloseCode];
 

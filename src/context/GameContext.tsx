@@ -18,6 +18,7 @@ const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
 export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; act?: BotAct };
 import { requestAppUpdate } from '../appUpdate';
 import { openTestSocket } from './testNet';
+import { backupFileName } from '../../shared/backup';
 
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
@@ -74,6 +75,14 @@ interface GameContextType {
     onPresence: (listener: (msg: PresenceIn) => void) => () => void;
     /** Share where your pointer is / what you're doing (dropped if not connected; never queued or retried). */
     sendPresence: (msg: PresenceOut) => void;
+    /** Hosts: ask for a backup of the whole game; it downloads as a .json file when it arrives. */
+    requestBackup: () => void;
+    /** When the last backup this page asked for was saved (for a "Downloaded" note). */
+    backupSavedAt: number | null;
+    /** Hosts: replace the current game with a backup (already checked with checkBackupFile, and confirmed). */
+    restoreBackup: (backup: unknown) => void;
+    /** Start a new game with you as its host, and restore a backup into it. */
+    restoreIntoNewGame: (name: string, backup: unknown) => Promise<void>;
 }
 
 export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] };
@@ -185,6 +194,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
     const pendingStartDemoRef = useRef<false | DemoKind>(false);
+    const [backupSavedAt, setBackupSavedAt] = useState<number | null>(null);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
     const reconnectingRef = useRef(false);
@@ -412,6 +422,19 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         ...(BOT_ACTS.includes(data.act) ? { act: data.act as BotAct } : {}),
                     });
                     window.setTimeout(() => setBotThought(t => (t?.key === key ? null : t)), 2600);
+                } else if (data.type === "BACKUP" && data.backup && typeof data.backup === "object") {
+                    // Save it as a file straight away (it never stays in the page's state).
+                    const exportedAt = typeof data.backup.exportedAt === "number" ? data.backup.exportedAt : Date.now();
+                    const blob = new Blob([JSON.stringify(data.backup, null, 2)], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = backupFileName(gameIdRef.current ?? "game", exportedAt);
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+                    setBackupSavedAt(Date.now());
                 } else if (data.type === "POSES" && Array.isArray(data.poses)) {
                     setRestPoses(data.poses as GiftPose[]);
                 } else if (data.type === "PRESENCE") {
@@ -548,13 +571,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 return;
             }
             // The server closed our seat on purpose: say why (by close code), and don't fight for the seat.
-            if (event?.code === CloseCode.REPLACED || event?.code === CloseCode.SEAT_RELEASED || event?.code === CloseCode.LINK_REPLACED) {
+            if (event?.code === CloseCode.REPLACED || event?.code === CloseCode.SEAT_RELEASED || event?.code === CloseCode.LINK_REPLACED || event?.code === CloseCode.RESTORED) {
                 const msg = event.code === CloseCode.SEAT_RELEASED
                     ? "The host released your seat. Rejoin the game."
+                    : event.code === CloseCode.RESTORED
+                        ? "The host restored this game from a backup. Join again with your name, or open the new personal link from the host."
                     : event.code === CloseCode.LINK_REPLACED
                         ? "The host made you a new personal link. Open the new one to keep playing."
                         : "Your seat is open on another device now. To play on this device, open your personal link again.";
-                if (event.code === CloseCode.LINK_REPLACED && gameIdRef.current) {
+                if ((event.code === CloseCode.LINK_REPLACED || event.code === CloseCode.RESTORED) && gameIdRef.current) {
                     clearSeatToken(gameIdRef.current);
                 }
                 setConnectionError(msg);
@@ -638,6 +663,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         connect(gameId, name, "create");
     };
 
+    const restoreIntoNewGame = async (name: string, backup: unknown) => {
+        const gameId = await createGame();
+        // Sent once the new game has seated us as its host.
+        pendingActionRef.current = { type: "IMPORT_BACKUP", confirm: true, backup };
+        connect(gameId, name, "create");
+    };
+
     const stopDemoGame = () => {
         sendAction({ type: "STOP_DEMO" });
     };
@@ -712,6 +744,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "PREVIEW_LINK", url });
     };
     const shakeGift = (giftId: string) => sendAction({ type: "SHAKE", giftId });
+    const requestBackup = () => sendAction({ type: "EXPORT_BACKUP" });
+    const restoreBackup = (backup: unknown) => sendAction({ type: "IMPORT_BACKUP", confirm: true, backup });
     const onPresence = (listener: (msg: PresenceIn) => void) => {
         presenceListeners.current.add(listener);
         return () => { presenceListeners.current.delete(listener); };
@@ -728,7 +762,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
     return (
-        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, watchGame, watching, stopWatching, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence }}>
+        <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, watchGame, watching, stopWatching, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence, requestBackup, backupSavedAt, restoreBackup, restoreIntoNewGame }}>
             {children}
         </GameContext.Provider>
     );

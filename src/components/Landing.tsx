@@ -9,6 +9,7 @@ import { WatchFilmButton } from './FilmDialog';
 import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
+import { describeBackup, readBackupFile } from './backupFile';
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -65,7 +66,8 @@ function isValidGameId(raw: string): boolean {
 }
 
 export const Landing = () => {
-    const { connect, watchGame, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting } = useGame();
+    const { connect, watchGame, createGame, startDemoGame, connectionError, clearConnectionError, isConnecting, restoreIntoNewGame } = useGame();
+    const backupFileRef = useRef<HTMLInputElement>(null);
     const [name, setName] = useState(() => sanitizePlayerName(localStorage.getItem('white_elephant_name') || ""));
     // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
     // different game. (Left empty, Join still goes to the invite's game.)
@@ -120,7 +122,28 @@ export const Landing = () => {
         connect(normalizedGameId, normalizedName);
     };
 
-    const handleDemo = async (as: "host" | "guest" | "friends" = "host") => {
+    /** A host's backup file: a new game with them as host, holding everything the backup had. */
+    const handleRestoreFile = async (file: File | undefined) => {
+        if (backupFileRef.current) backupFileRef.current.value = "";
+        if (!file) return;
+        clearConnectionError();
+        setValidationError(null);
+        const checked = await readBackupFile(file);
+        if (!checked.ok) {
+            setValidationError(checked.error);
+            return;
+        }
+        // Your name, or the backup host's (you take the seat with your name, else the host's seat).
+        const normalizedName = sanitizePlayerName(name) || sanitizePlayerName(checked.summary.hostName);
+        if (!normalizedName) {
+            setValidationError("Enter your name to restore a game.");
+            return;
+        }
+        if (!window.confirm(`Start a new game from this backup?\n\n${describeBackup(checked.summary)}\n\nYou are its host. The other players join again with their name, or with a new personal link from you.`)) return;
+        await restoreIntoNewGame(normalizedName, checked.backup);
+    };
+
+        const handleDemo = async (as: "host" | "guest" | "friends" = "host") => {
         clearConnectionError();
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
@@ -362,6 +385,22 @@ export const Landing = () => {
                                     ))}
                                 </div>
                             </section>
+                        )}
+
+                        {!inviteDetected && (
+                            <p className="text-xs text-gray-500 text-center px-1">
+                                <button
+                                    type="button"
+                                    data-testid="landing-restore-backup"
+                                    onClick={() => backupFileRef.current?.click()}
+                                    disabled={isConnecting}
+                                    className="font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red disabled:opacity-50"
+                                >
+                                    Restore a game from a backup file
+                                </button>
+                                <input ref={backupFileRef} type="file" accept="application/json,.json" className="hidden" data-testid="landing-backup-file"
+                                    onChange={e => void handleRestoreFile(e.target.files?.[0])} />
+                            </p>
                         )}
 
                         <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-500">

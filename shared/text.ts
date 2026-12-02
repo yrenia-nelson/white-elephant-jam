@@ -43,6 +43,13 @@ export function sanitizeTopic(raw: unknown): string {
     return cleanText(typeof raw === "string" ? raw.replace(/[\r\n\t\u2028\u2029]+/g, " ") : raw, MAX_TOPIC_LEN);
 }
 
+export const MAX_EVENT_MESSAGE_LEN = 300;
+
+/** A line of the activity log (from a backup file, so it's cleaned like anything else typed in). */
+export function sanitizeEventMessage(raw: unknown): string {
+    return cleanText(raw, MAX_EVENT_MESSAGE_LEN);
+}
+
 export const MAX_DELIVERY_LEN = 300;
 
 /**

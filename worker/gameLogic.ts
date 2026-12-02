@@ -21,7 +21,7 @@ function shuffled<T>(items: T[]): T[] {
 }
 
 /** A gift's shop link and photo, cleaned (either may be empty). */
-function sanitizeProduct(raw: unknown): { link: string; photo: string } {
+export function sanitizeProduct(raw: unknown): { link: string; photo: string } {
     const p = raw && typeof raw === "object" ? raw as { link?: unknown; photo?: unknown } : {};
     const link = sanitizeProductLink(p.link);
     // A photo only comes with a link: it's the shop's picture of that product.
