@@ -56,6 +56,7 @@ test.describe('Personal links', () => {
     });
 
     test('a new link replaces the old one mid-game', async ({ browser }) => {
+        test.setTimeout(60000); // four browsers, two of them at a 3D table: ~12 s here, over 30 s on CI once
         const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {

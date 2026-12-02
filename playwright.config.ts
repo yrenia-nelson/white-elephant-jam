@@ -8,6 +8,9 @@ export default defineConfig({
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 0,
+    // CI draws every 3D table in software, and most tests run two or three: a test there takes two or
+    // three times as long as here, so its default limit is twice as long.
+    timeout: process.env.CI ? 60_000 : 30_000,
     workers: process.env.CI ? 1 : undefined,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {

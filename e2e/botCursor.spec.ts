@@ -48,12 +48,14 @@ for (const scheme of ['light', 'dark'] as const) {
         const firstSecond = log.filter(s => s.t - log[0].t < 1000);
         expect(new Set(firstSecond.map(s => `${s.x.toFixed(1)},${s.y.toFixed(1)}`)).size).toBeGreaterThanOrEqual(4);
         // Its longest trip in any one second: made of many small steps, none of them most of the way.
-        const steps = log.slice(1).map((s, i) => ({ t: s.t, d: Math.hypot(s.x - log[i].x, s.y - log[i].y) }));
+        // (A step only counts as a jump between samples taken close together: on a starved machine the
+        // 40 ms sampler can miss half a second, and that gap isn't a jump on screen.)
+        const steps = log.slice(1).map((s, i) => ({ t: s.t, d: Math.hypot(s.x - log[i].x, s.y - log[i].y), dt: s.t - log[i].t }));
         let best = { length: 0, moving: 0, biggest: 0 };
         for (const start of steps) {
             const window = steps.filter(s => s.t >= start.t && s.t - start.t < 1000);
             const length = window.reduce((a, s) => a + s.d, 0);
-            if (length > best.length) best = { length, moving: window.filter(s => s.d > 1).length, biggest: Math.max(...window.map(s => s.d)) };
+            if (length > best.length) best = { length, moving: window.filter(s => s.d > 1).length, biggest: Math.max(0, ...window.filter(s => s.dt <= 100).map(s => s.d)) };
         }
         expect(best.length).toBeGreaterThan(40);
         expect(best.moving).toBeGreaterThanOrEqual(5);
