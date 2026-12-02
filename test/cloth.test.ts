@@ -51,7 +51,8 @@ describe('ribbon cloth', () => {
 });
 
 // Every shape, torn many different ways: the wrapping always comes off cleanly and in time.
-describe('every gift shape, torn many ways', () => {
+// Eight seeds per shape, each checked frame by frame: ~2.5 s for a box locally, more on CI.
+describe('every gift shape, torn many ways', { timeout: 30_000 }, () => {
     const { buildTubeSheets, buildLumpySheets, buildTissue, buildTubeRibbon, vary } = cloth;
     type Case = { name: string; sheets: (seed: number) => Sheet[]; solid: ClothBox };
     const cases: Case[] = [

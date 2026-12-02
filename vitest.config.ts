@@ -13,6 +13,8 @@ export default defineConfig({
     ],
     test: {
         include: ['test/**/*.test.ts'],
+        // These run whole games in workerd: several take 3-4 s here, and CI is two or three times slower.
+        testTimeout: 20_000,
         // The Durable Objects log as they go (a socket closing, say), sometimes just after a test file
         // ends: sent to Vitest that races its teardown ("Closing rpc while onUserConsoleLog was
         // pending"), which fails the run. Straight to the terminal instead.
