@@ -23,6 +23,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { EndAwards } from './EndAwards';
+import { ResultsExport } from './ResultsExport';
 import { TopicBanner, TopicEditor } from './TopicBanner';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
@@ -283,6 +284,8 @@ export const GameBoard = () => {
                             );
                         })}
                     </div>
+
+                    <ResultsExport gameState={gameState} playerId={playerId} />
 
                     {canManage && gameState.undoLabel && (
                         <p className="mt-10 text-sm text-gray-500">
