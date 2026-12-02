@@ -144,8 +144,11 @@ test('hovering a far gift turns your head toward it on the other screen, and you
         const upGift = up.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${farId}"]`);
         const [ux, uy] = (await upGift.getAttribute('data-screen'))!.split(',').map(Number);
         await up.mouse.move(upBox.x + ux, upBox.y + uy, { steps: 6 });
-        await expect.poll(async () => (await lookOf(hov, upName))?.weight ?? 0, { timeout: 1400 }).toBeGreaterThan(0.5);
-        expect((await lookOf(hov, upName))?.giftId).toBe(farId);
+        // (Both at once: a lean already under way can be toward somewhere else for a moment.)
+        await expect.poll(async () => {
+            const look = await lookOf(hov, upName);
+            return (look?.weight ?? 0) > 0.5 && look?.giftId === farId;
+        }, { timeout: 4000 }).toBe(true);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

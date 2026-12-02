@@ -46,9 +46,9 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
 
 /**
  * Unwraps from the pile, or fails the test. Retries for a while: on a busy machine the turn (and so
- * the Unwrap button) can arrive a moment after the gift is selected.
+ * the Unwrap button) can arrive a moment after the gift is selected (on CI, over 10 s once).
  */
-export async function unwrapFromTable(page: Page, timeoutMs = 10000) {
+export async function unwrapFromTable(page: Page, timeoutMs = 20000) {
     for (const start = Date.now(); Date.now() - start < timeoutMs;) {
         if (await tryUnwrapFromTable(page)) return;
         await page.waitForTimeout(250);
