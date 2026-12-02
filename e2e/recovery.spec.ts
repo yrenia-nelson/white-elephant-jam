@@ -49,7 +49,7 @@ async function activeIndex(t: Table): Promise<number> {
             if (await page.getByText('Your Turn!').isVisible().catch(() => false)) found = i;
         }
         return found;
-    }, { timeout: 15000 }).toBeGreaterThanOrEqual(0); // the first turn can take a few seconds to show on CI
+    }, { timeout: 30000 }).toBeGreaterThanOrEqual(0); // on CI one look at a page took 12 s as a game began
     return found;
 }
 

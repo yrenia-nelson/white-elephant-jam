@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test';
 
+// Each look gives up quickly: a button or gift can go (the move went through, the turn passed) between
+// one look and the next, and Playwright would otherwise wait for it to come back, for good.
+const LOOK = 1000;
+
 /**
  * Playing a turn on the table: tap a gift (in the pile, or in front of someone), then use the action
  * bar under the table. Shared by the specs so none of them depend on where gifts are drawn.
@@ -7,7 +11,7 @@ import type { Page } from '@playwright/test';
 // Selected by a click on the gift itself, whatever its shape (a flat gift is drawn low in its box, so
 // "click the middle of the box" can land on the table). table.spec.ts covers real taps.
 const selectGift = async (_page: Page, gift: ReturnType<Page['getByTestId']>) => {
-    if ((await gift.getAttribute('aria-pressed').catch(() => null)) !== 'true') await gift.dispatchEvent('click');
+    if ((await gift.getAttribute('aria-pressed', { timeout: LOOK }).catch(() => null)) !== 'true') await gift.dispatchEvent('click', undefined, { timeout: LOOK });
 };
 
 /** Unwraps a gift from the pile if this player can; true if they did. */
@@ -17,7 +21,7 @@ export async function tryUnwrapFromTable(page: Page): Promise<boolean> {
     try {
         await selectGift(page, pile.first());
         const unwrap = page.getByTestId('table-unwrap');
-        if (!(await unwrap.isEnabled())) return false;
+        if (!(await unwrap.isEnabled({ timeout: LOOK }))) return false;
         await unwrap.click({ timeout: 3000 });
         return true;
     } catch {
@@ -33,7 +37,7 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
         try {
             await selectGift(page, opened.nth(i));
             const steal = page.getByTestId('table-steal');
-            if (await steal.isEnabled()) {
+            if (await steal.isEnabled({ timeout: LOOK })) {
                 await steal.click({ timeout: 3000 });
                 return true;
             }
