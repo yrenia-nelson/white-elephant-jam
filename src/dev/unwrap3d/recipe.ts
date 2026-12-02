@@ -1,0 +1,81 @@
+import {
+    PAPER_WINDOW, RIBBON_WINDOW, buildBoxWrap, buildLumpySheets, buildRibbons, buildTissue, buildTubeRibbon, buildTubeSheets, vary,
+    type ClothBox, type ClothWindow, type Sheet,
+} from './cloth';
+
+/**
+ * What to simulate for a gift's unwrap, as plain data: the worker builds the sheets from it and runs
+ * them (so even building the paper happens off the page's thread), and the same gift always gets the
+ * same recipe, so its results can be worked out ahead of time and kept.
+ */
+export type GiftShape = 'box' | 'flat' | 'tube' | 'bag' | 'lumpy';
+/** 'low': coarser paper, for slow devices (it runs about three times faster). */
+export type ClothQuality = 'high' | 'low';
+export type UnwrapSpec = { shape: GiftShape; seed: number; quality: ClothQuality };
+
+// The gifts' sizes (as the table draws them), and what's inside each, which the paper can't pass through.
+export const TUBE = { r: 0.32, body: 1.0, neck: 0.17, top: 1.32 };
+export const LUMP = { rx: 0.605, ry: 0.44, rz: 0.55, cy: 0.45 };
+/** Ribbon width and thickness. */
+export const RW = 0.15, RT = 0.018;
+export const boxDims = (shape: GiftShape): [number, number, number] =>
+    shape === 'flat' ? [1.3, 0.3, 0.95] : shape === 'bag' ? [0.85, 0.95, 0.5] : [0.9, 0.75, 0.9];
+/** The plain box (or can, or tissue bundle) inside: its size, for the scene and for the paper to keep out of. */
+export const innerBox = (shape: GiftShape) => {
+    const [w, h, d] = boxDims(shape);
+    const kw = w * 0.84, kh = h * 0.8, kd = d * 0.84, lidH = Math.min(0.12, kh * 0.3);
+    return { kw, kh, kd, lidH };
+};
+export const TUBE_CAN = { r: TUBE.r * 0.82, h: TUBE.body * 0.86, cap: 0.1 };
+export function solidFor(shape: GiftShape): ClothBox {
+    const [w, h, d] = boxDims(shape);
+    if (shape === 'tube') return { hx: TUBE_CAN.r + 0.02, hz: TUBE_CAN.r + 0.02, top: TUBE_CAN.h + TUBE_CAN.cap, round: true };
+    // The tissue only rests on what's packed in the bag (it's pulled up and out, not through the sides).
+    if (shape === 'bag') return { hx: w / 2 - 0.05, hz: d / 2 - 0.05, top: h * 0.55 };
+    if (shape === 'lumpy') return { hx: 0.36, hz: 0.36, top: LUMP.cy + 0.25, bottom: LUMP.cy - 0.25, round: true };
+    const { kw, kh, kd, lidH } = innerBox(shape);
+    return { hx: kw / 2 + 0.03, hz: kd / 2 + 0.03, top: kh + lidH * 0.5 + 0.02 };
+}
+
+/** How to build a set of sheets (cheap to send; the worker builds them). */
+export type Recipe =
+    | { make: 'boxWrap'; w: number; h: number; d: number; seed: number; spacing: number }
+    | { make: 'tube' | 'lumpy' | 'tissue' | 'boxRibbons' | 'tubeRibbon'; shape: GiftShape; seed: number };
+export type ClothPlan = { key: string; part: 'paper' | 'ribbon'; recipe: Recipe; solid: ClothBox; window: ClothWindow };
+
+export function buildFromRecipe(r: Recipe): Sheet[] {
+    if (r.make === 'boxWrap') return [buildBoxWrap(r.w, r.h, r.d, r.seed, r.spacing)];
+    const [w, h, d] = boxDims(r.shape);
+    const sheets = r.make === 'tube' ? buildTubeSheets(TUBE.r, TUBE.body, TUBE.neck, TUBE.top, r.seed)
+        : r.make === 'lumpy' ? buildLumpySheets(LUMP.rx, LUMP.ry, LUMP.rz, LUMP.cy, r.seed)
+        : r.make === 'tissue' ? buildTissue(w, d, h * 0.7, 1.2)
+        : r.make === 'boxRibbons' ? buildRibbons(w, h, d, RW, RT)
+        : [buildTubeRibbon(TUBE.r + RT, 0.62, RW)];
+    return vary(sheets, r.seed);
+}
+
+/** Everything a gift's unwrap simulates, the one needed first (the ribbon) first. */
+export function plansFor(spec: UnwrapSpec): ClothPlan[] {
+    const { shape, seed, quality } = spec;
+    const boxy = shape === 'box' || shape === 'flat';
+    const [w, h, d] = boxDims(shape);
+    const plans: ClothPlan[] = [];
+    const plan = (part: ClothPlan['part'], recipe: Recipe, solid: ClothBox, window: ClothWindow) =>
+        plans.push({ key: JSON.stringify([part, recipe]), part, recipe, solid, window });
+    if (boxy || shape === 'tube') {
+        const wrapped: ClothBox = boxy ? { hx: w / 2, hz: d / 2, top: h } : { hx: TUBE.r, hz: TUBE.r, top: TUBE.body, round: true };
+        plan('ribbon', { make: boxy ? 'boxRibbons' : 'tubeRibbon', shape, seed }, wrapped, RIBBON_WINDOW);
+    }
+    const paper: Recipe = boxy ? { make: 'boxWrap', w, h, d, seed, spacing: quality === 'low' ? 0.13 : 0.09 }
+        : { make: shape === 'tube' ? 'tube' : shape === 'lumpy' ? 'lumpy' : 'tissue', shape, seed };
+    plan('paper', paper, solidFor(shape), PAPER_WINDOW);
+    return plans;
+}
+
+/** Whether this device looks slow (few cores, or little memory): then the paper is coarser. */
+export function guessQuality(): ClothQuality {
+    if (typeof navigator === 'undefined') return 'high';
+    const cores = navigator.hardwareConcurrency ?? 8;
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    return cores <= 4 || memory <= 4 ? 'low' : 'high';
+}

@@ -71,7 +71,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0 }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -87,6 +87,8 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     sound?: boolean;
     /** Where to start, in ms of this (sped up) reveal: it jumps to the stage playing then (for a seek). */
     startAtMs?: number;
+    /** false: leave out the flat gift art (the 3D unwrap prototype draws the gift over this instead). */
+    art?: boolean;
 }) => {
     const reduced = !!useReducedMotion();
     const [timed, setStage] = useState<Stage>(() => {
@@ -149,12 +151,16 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
                     {opened ? '' : who.isMine ? 'You are opening a gift' : `${who.ownerName} is opening a gift`}
                 </p>
-                <motion.div className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
+                <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
                     {/* The spotlight from above. */}
                     <motion.div
                         aria-hidden
                         className="absolute -top-40 left-1/2 -translate-x-1/2 w-72 h-[26rem] pointer-events-none"
-                        style={{ background: 'radial-gradient(ellipse 50% 60% at 50% 100%, rgba(255,244,214,0.38), rgba(255,244,214,0) 70%)', clipPath: 'polygon(38% 0, 62% 0, 100% 100%, 0 100%)' }}
+                        // Brightest at its foot, so it fades out there too: no hard edge where the cone stops.
+                        style={{
+                            background: 'radial-gradient(ellipse 50% 60% at 50% 100%, rgba(255,244,214,0.38), rgba(255,244,214,0) 70%)', clipPath: 'polygon(38% 0, 62% 0, 100% 100%, 0 100%)',
+                            maskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
+                        }}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: opened ? 0.5 : 1 }}
                         transition={tr({ duration: 1 })}
@@ -202,7 +208,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                         />
                     )}
 
-                    {!reduced && (
+                    {!reduced && art && (
                         <motion.div
                             className="relative w-64 h-64"
                             initial={{ y: 90, opacity: 0, scale: 0.85 }}

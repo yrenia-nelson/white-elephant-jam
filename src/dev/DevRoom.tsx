@@ -5,6 +5,9 @@ import { giftLookAt, REVEAL_STAGES } from '../components/giftLook';
 import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { TableBackdrop } from './TableBackdrop';
+import { Unwrap3DReveal } from './Unwrap3DReveal';
+import { prepareUnwrap3D } from './unwrap3d/prepare';
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
 import { UNWRAP_REVEAL_MS, type Gift } from '../../shared/protocol';
 
@@ -55,11 +58,22 @@ type Settings = {
     sound: boolean;
     frame: FrameKey;
     loop: boolean;
+    /** What's behind the reveal: a game table (as in a game) or a plain page. */
+    backdrop: 'table' | 'plain';
+    /** The 3D unwrap prototype (boxes and flat boxes so far). */
+    unwrap3d: boolean;
+    tear: 'peel' | 'shatter' | 'cloth';
+    /** Which way the wrapping comes apart (0: the plain way). */
+    tearSeed: number;
+    /** The paper's detail: as the device would pick, or forced fine or coarse. */
+    quality: 'auto' | 'high' | 'low';
+    /** Pretend to be a slow device: the worker answers this much later (ms). */
+    workerDelay: number;
 };
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
-    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false,
+    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
 };
 function loadSettings(): Settings {
     try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULTS; }
@@ -78,9 +92,11 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
     }), [s.gift, s.customDescription, s.customPhoto, s.size, s.shape, s.stealsLeft, preset]);
 
     const done = onDone;
+    const Unwrap = s.unwrap3d ? Unwrap3DReveal : UnwrapReveal;
     return s.screen === 'unwrap' ? (
-        <UnwrapReveal
+        <Unwrap
             key={run}
+            {...(s.unwrap3d ? { tear: s.tear, tearSeed: s.tearSeed, quality: s.quality === 'auto' ? undefined : s.quality, workerDelayMs: s.workerDelay } : {})}
             contained={false}
             gift={gift}
             look={giftLookAt(s.look)}
@@ -116,6 +132,11 @@ function Embedded() {
     useEffect(() => {
         const onMessage = (e: MessageEvent) => {
             if (e.origin !== window.location.origin || e.data?.type !== 'devroom') return;
+            const st: Settings = e.data.s;
+            // Work the unwrap out ahead (as a game would when the turn comes), so a replay is ready at once.
+            if (st.screen === 'unwrap' && st.unwrap3d && st.tear === 'cloth' && !st.workerDelay) {
+                prepareUnwrap3D({ id: `dev-${st.gift}`, wrap: { size: st.size, shape: st.shape } }, { tearSeed: st.tearSeed, quality: st.quality === 'auto' ? undefined : st.quality });
+            }
             setMsg({ s: e.data.s, run: e.data.run });
         };
         window.addEventListener('message', onMessage);
@@ -125,6 +146,7 @@ function Embedded() {
     if (!msg) return null;
     return (
         <div className="min-h-screen bg-gray-50">
+            {msg.s.backdrop !== 'plain' && <TableBackdrop />}
             <Reveal s={msg.s} run={msg.run * 1000 + loops} onDone={() => { if (msg.s.loop) window.setTimeout(() => setLoops(n => n + 1), 600); }} />
         </div>
     );
@@ -243,6 +265,35 @@ function Room() {
                     <div className="space-y-1.5">
                     {s.screen === 'unwrap' ? <>
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
+                        <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>
+                        {s.unwrap3d && <label className={row}>Paper comes off
+                            <select data-testid="dev-tear" className={input} value={s.tear} onChange={e => set('tear', e.target.value as Settings['tear'])}>
+                                <option value="cloth">Rips like cloth (simulated)</option>
+                                <option value="peel">Peels in flaps</option>
+                                <option value="shatter">Shatters</option>
+                            </select>
+                        </label>}
+                        {s.unwrap3d && s.tear === 'cloth' && <label className={row}>Tear #{s.tearSeed}{s.tearSeed === 0 ? ' (plain)' : ''}
+                            <input data-testid="dev-tear-seed" type="range" min={0} max={40} value={s.tearSeed} onChange={e => set('tearSeed', Number(e.target.value))} />
+                        </label>}
+                        {s.unwrap3d && s.tear === 'cloth' && <>
+                            <label className={row}>Paper detail
+                                <select data-testid="dev-quality" className={input} value={s.quality} onChange={e => set('quality', e.target.value as Settings['quality'])}>
+                                    <option value="auto">As this device picks</option>
+                                    <option value="high">Fine</option>
+                                    <option value="low">Coarse (slow devices)</option>
+                                </select>
+                            </label>
+                            <label className={row}>Slow device test
+                                <select data-testid="dev-worker-delay" className={input} value={s.workerDelay} onChange={e => set('workerDelay', Number(e.target.value))}>
+                                    <option value={0}>Off</option>
+                                    <option value={800}>Results 0.8 s late</option>
+                                    <option value={1800}>Results 1.8 s late</option>
+                                    <option value={3000}>Results 3 s late</option>
+                                </select>
+                            </label>
+                        </>}
+                        {s.unwrap3d && s.tear !== 'cloth' && !['box', 'flat'].includes(s.shape) && <p className="text-[#e0b060]">// Peeling and shattering are for boxes: this one comes off as cloth.</p>}
                         <label className={row}>Size
                             <select className={input} value={s.size} onChange={e => set('size', e.target.value as WrapSize)}>
                                 {WRAP_SIZES.map(k => <option key={k} value={k}>{SIZE_LABELS[k]}</option>)}
@@ -315,6 +366,7 @@ function Room() {
                     <select data-testid="dev-frame-size" className={`${input} w-full`} value={s.frame} onChange={e => set('frame', e.target.value as FrameKey)}>
                         {Object.entries(FRAMES).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
                     </select>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-backdrop" checked={s.backdrop !== 'plain'} onChange={e => set('backdrop', e.target.checked ? 'table' : 'plain')} /> Game table behind it</label>
                     <div className={row}>Theme <ThemeToggle quiet /></div>
                     <p className="text-[#a0a0b0]">// Reduced motion: use your OS setting, or DevTools › Rendering › prefers-reduced-motion.</p>
                     <button type="button" onClick={() => update(() => DEFAULTS)} className="px-2 py-0.5 bg-[#3a2a2a] hover:bg-[#6a3a3a]">Reset settings</button>

@@ -23,7 +23,7 @@ import { backupFileName } from '../../shared/backup';
 /** A message sent to the game server, e.g. `{ type: "STEAL", giftId }`. */
 export type GameAction = { type: string; [key: string]: unknown };
 
-interface GameContextType {
+export interface GameContextType {
     gameState: GameState | null;
     playerId: string | null;
     isAdmin: boolean;
@@ -89,6 +89,8 @@ export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: 
 export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
+/** For the dev room only: a stand-in context, so the table can render without a game connection. */
+export const DevGameContext = GameContext;
 const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = 25000;
 const RESYNC_REPLAY_WINDOW_MS = 2500;
