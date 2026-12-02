@@ -479,8 +479,17 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const pilePos = new Map(overlay.piles.map(p => [p.giftId, p]));
     // A bot's thought bubble needs ~40px above its name tag; near the top edge it goes below instead.
     // Near the top edge there's no room above, and below would cover the player: it goes beside the tag.
-    const thoughtBeside = !!botThought && (seatPos.get(botThought.playerId)?.y ?? 99) - 28 < 40;
-    const thoughtLeft = thoughtBeside && (seatPos.get(botThought!.playerId)?.x ?? 0) > size.w / 2;
+    const thoughtAt = botThought ? seatPos.get(botThought.playerId) : undefined;
+    // A bot whose seat is out of frame (the ends of the table on a narrow screen) still thinks out
+    // loud: its bubble is pinned to the nearest edge, with its name, pointing the way to its seat.
+    const thoughtPinned = !!thoughtAt && !thoughtAt.behind && !inView(thoughtAt, 0);
+    const thoughtBeside = thoughtPinned || (!!thoughtAt && thoughtAt.y - 28 < 40);
+    const thoughtLeft = thoughtBeside && (thoughtAt?.x ?? 0) > size.w / 2;
+    const thoughtStyle = !thoughtAt ? undefined
+        : thoughtPinned ? { left: Math.max(8, Math.min(size.w - 8, thoughtAt.x)), top: Math.max(40, Math.min(size.h - 24, thoughtAt.y)) }
+        : thoughtBeside ? { left: thoughtAt.x + (thoughtLeft ? -52 : 52), top: thoughtAt.y }
+        : { left: clampX(thoughtAt.x), top: thoughtAt.y - 28 };
+    const thoughtBy = botThought && thoughtPinned ? gameState.players.find(p => p.id === botThought.playerId)?.name : undefined;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
     // name tag sits. Nudge the gift just below the tag so both stay readable.
@@ -565,21 +574,22 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* A demo bot thinking out loud, above its name */}
                 <AnimatePresence>
-                    {botThought && seatPos.get(botThought.playerId) && inView(seatPos.get(botThought.playerId), 0) && (
+                    {botThought && thoughtAt && !thoughtAt.behind && (
                         <motion.div
                             key={botThought.key}
                             data-testid="bot-thought"
                             data-player-id={botThought.playerId}
+                            data-pinned={thoughtPinned || undefined}
                             initial={{ opacity: 0, y: 6, scale: 0.9 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: -4 }}
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                            // Above the name tag; beside it when the tag is near the top edge (no room above).
+                            // Above the name tag; beside it when the tag is near the top edge (no room above), or
+                            // pinned to the edge, pointing out toward the seat, when the seat is out of frame.
                             className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
-                            style={thoughtBeside
-                                ? { left: seatPos.get(botThought.playerId)!.x + (thoughtLeft ? -52 : 52), top: seatPos.get(botThought.playerId)!.y }
-                                : { left: clampX(seatPos.get(botThought.playerId)!.x), top: seatPos.get(botThought.playerId)!.y - 28 }}
+                            style={thoughtStyle}
                         >
+                            {thoughtBy && <span className="not-italic font-bold text-gray-900">{thoughtBy}: </span>}
                             {botThought.line}
                             {/* the bubble's tail, pointing at the name */}
                             <span aria-hidden className={`absolute h-2 w-2 rotate-45 bg-paper ${thoughtBeside ? `top-1/2 -translate-y-1/2 ${thoughtLeft ? "-right-1" : "-left-1"}` : "left-1/2 -translate-x-1/2 -bottom-1"}`} />

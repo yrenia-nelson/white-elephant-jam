@@ -469,7 +469,6 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
 });
 
 test('demo bots think out loud before they move', async ({ page }) => {
-    test.setTimeout(90000);
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
@@ -477,12 +476,18 @@ test('demo bots think out loud before they move', async ({ page }) => {
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     // A bubble over a bot's name ("Hmm…", "Ooh, that…", "Sorry, …!"), and its pointer on the gift.
     const thought = page.getByTestId('bot-thought');
-    // Bots go first in seat order, and the first one sits off frame at the left end of the table at
-    // this size, so its bubble isn't drawn: wait out its whole turn (it looks over a few gifts, then
-    // the unwrap plays) for the next bot's, ~20s locally and slower on CI.
-    await expect(thought).toBeVisible({ timeout: 60000 });
+    await expect(thought).toBeVisible({ timeout: 20000 });
     await expect(thought).not.toHaveText(/^\s*$/);
     const bot = await thought.getAttribute('data-player-id');
+    // Bots go first, and at this size the first one sits off frame at the end of the table: its
+    // bubble is pinned to the edge, and says whose thought it is.
+    if (await thought.getAttribute('data-pinned')) {
+        await expect(thought).toHaveText(/^[^:]+: \S/); // "Riley: Hmm…"
+        const tb = (await thought.boundingBox())!;
+        const vb = (await page.getByTestId('table-view').boundingBox())!;
+        expect(tb.x).toBeGreaterThanOrEqual(vb.x - 1);
+        expect(tb.x + tb.width).toBeLessThanOrEqual(vb.x + vb.width + 1);
+    }
     await expect(page.locator('[data-testid="remote-cursor"]')).not.toHaveCount(0);
     await page.screenshot({ path: 'test-results/bot-thinking.png' });
     expect(bot).toBeTruthy();

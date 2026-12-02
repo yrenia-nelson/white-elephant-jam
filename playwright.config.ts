@@ -12,7 +12,8 @@ export default defineConfig({
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
         baseURL: `http://localhost:${port}`,
-        trace: 'on-first-retry',
+        // The first try's trace: a flaky test that passes on retry still leaves a trace of what went wrong.
+        trace: 'retain-on-first-failure',
     },
     projects: [
         {
