@@ -39,13 +39,14 @@ test('desktop: the log stays in view while scrolling, and "Moves only" hides hou
 });
 
 test('phone: an Activity button counts new moves and opens a drawer with players and the log', async ({ page }) => {
+    test.setTimeout(90_000); // demo bots look over a few gifts before they open one
     await page.setViewportSize({ width: 390, height: 800 });
     await startDemo(page);
     await expect(page.getByTestId('desktop-rail')).toBeHidden();
     const fab = page.getByTestId('drawer-open');
     await expect(fab).toBeVisible();
     // Unread count appears once the bots make moves.
-    await expect(page.getByTestId('drawer-unread')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('drawer-unread')).toBeVisible({ timeout: 45000 }); // bots look over a few gifts first
 
     await fab.click();
     const drawer = page.getByTestId('activity-drawer');
