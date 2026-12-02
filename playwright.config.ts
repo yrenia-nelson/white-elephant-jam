@@ -11,6 +11,8 @@ export default defineConfig({
     // CI draws every 3D table in software, and most tests run two or three: a test there takes two or
     // three times as long as here, so its default limit is twice as long.
     timeout: process.env.CI ? 60_000 : 30_000,
+    // Likewise a message or turn reaching the other pages there can take more than the usual 5 s.
+    expect: { timeout: process.env.CI ? 15_000 : 5_000 },
     workers: process.env.CI ? 1 : undefined,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
