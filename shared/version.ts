@@ -20,3 +20,11 @@ export function updateNeeded(info: VersionInfo, mine = { build: BUILD_ID, protoc
     if (mine.build === "dev" || info.build === "dev" || info.build === mine.build) return "none";
     return "soft";
 }
+
+/** A build ID ("<commit>-<deploy time in base 36>") as its commit and when it was built; null for "dev". */
+export function describeBuild(build: string): { commit: string; builtAt: Date | null } | null {
+    const m = /^([0-9a-f]{7,40})(?:-([0-9a-z]+))?$/.exec(build);
+    if (!m) return null;
+    const ms = m[2] ? parseInt(m[2], 36) : NaN;
+    return { commit: m[1], builtAt: Number.isFinite(ms) ? new Date(ms) : null };
+}

@@ -9,6 +9,7 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { WatchingBanner } from './components/WatchingBanner';
 import { AboutPage, HowToPlayPage } from './components/InfoPages';
 import { INFO_PATHS } from './components/infoPaths';
+import { BuildStamp } from './components/BuildStamp';
 
 // Dev test room: the dev server only (a production build leaves it out entirely).
 const DevRoom = import.meta.env.DEV ? lazy(() => import('./dev/DevRoom')) : null;
@@ -30,6 +31,7 @@ const GameContainer = () => {
             transition={{ duration: 0.35, ease: "easeOut" }}
         >
             {content}
+            <BuildStamp />
             <SeatLinkDialog />
             <WatchingBanner />
         </motion.div>
@@ -50,6 +52,7 @@ function App() {
         return (
             <MotionConfig reducedMotion="user">
                 {path === INFO_PATHS.about ? <AboutPage /> : <HowToPlayPage />}
+                <BuildStamp />
             </MotionConfig>
         );
     }

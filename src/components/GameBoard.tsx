@@ -363,7 +363,8 @@ export const GameBoard = () => {
     }
 
     return (
-        <div className="min-h-screen bg-festive-white pb-20 lg:pb-0">
+        // --header-h: the pinned header's height, so the table can fit in what's left of the screen.
+        <div className="min-h-screen bg-festive-white pb-20 lg:pb-0" style={{ '--header-h': `${headerHeight}px` } as React.CSSProperties}>
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
             {/* Pinned on tablets and up; on phones the header plus its notices would cover most of the screen. */}
@@ -590,7 +591,7 @@ export const GameBoard = () => {
                 <aside
                     data-testid="desktop-rail"
                     className="hidden lg:flex lg:col-span-1 flex-col gap-4 sticky self-start"
-                    style={{ top: headerHeight + 16, height: `calc(100vh - ${headerHeight + 32}px)` }}
+                    style={{ top: headerHeight + 16, height: `calc(100svh - ${headerHeight + 32}px)` }}
                 >
                     {/* No cards: quiet headings over the players and the log, straight on the page. */}
                     <div className="shrink-0 max-h-[50%] flex flex-col min-h-0" data-testid="rail-players">

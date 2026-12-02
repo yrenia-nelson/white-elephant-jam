@@ -525,7 +525,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 }}
                 onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
-                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} select-none rounded-3xl overflow-hidden bg-room`}
+                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[calc(100svh-var(--header-h,0px)-1.5rem)] select-none rounded-3xl overflow-hidden bg-room`}
             >
                 <canvas
                     ref={canvasRef}
