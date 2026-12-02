@@ -5,10 +5,8 @@ import { PatternBackdrop } from './fx';
 import { rulesFor } from './rules';
 import { OrientationFilm } from './film/OrientationFilm';
 import { ThemeToggle } from './ThemeToggle';
+import { REPO_URL } from './infoPaths';
 
-export const INFO_PATHS = { howToPlay: '/how-to-play', about: '/about' } as const;
-
-export const REPO_URL = 'https://github.com/yrenia-nelson/white-elephant-jam';
 
 /*
  * CREDITS: who made the game. Left empty on purpose until the owner gives the names and words.

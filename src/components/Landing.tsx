@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useGame, type DemoKind } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
-import { INFO_PATHS, REPO_URL } from './InfoPages';
+import { INFO_PATHS, REPO_URL } from './infoPaths';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
 import { Plus, ChevronRight, Play, Mail, Eye, Clapperboard, Crown } from 'lucide-react';
 import { WatchFilmButton } from './FilmDialog';

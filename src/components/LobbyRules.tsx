@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
-import { INFO_PATHS } from './InfoPages';
+import { INFO_PATHS } from './infoPaths';
 import { WatchFilmButton } from './FilmDialog';
 
 /** Remembers that you folded it away (the old key is from when closing it hid it for good). */

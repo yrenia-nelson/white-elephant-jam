@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { INFO_PATHS } from './InfoPages';
+import { INFO_PATHS } from './infoPaths';
 
 // The film (and its 3D table) only loads when someone asks to watch it.
 const OrientationFilm = lazy(() => import('./film/OrientationFilm').then(m => ({ default: m.OrientationFilm })));

@@ -7,7 +7,8 @@ import { GameBoard } from './components/GameBoard';
 import { SeatLinkDialog } from './components/SeatLinkDialog';
 import { UpdateBanner } from './components/UpdateBanner';
 import { WatchingBanner } from './components/WatchingBanner';
-import { AboutPage, HowToPlayPage, INFO_PATHS } from './components/InfoPages';
+import { AboutPage, HowToPlayPage } from './components/InfoPages';
+import { INFO_PATHS } from './components/infoPaths';
 
 // Dev test room: the dev server only (a production build leaves it out entirely).
 const DevRoom = import.meta.env.DEV ? lazy(() => import('./dev/DevRoom')) : null;
