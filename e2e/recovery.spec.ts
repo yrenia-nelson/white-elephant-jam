@@ -160,8 +160,16 @@ test.describe('Drop-out recovery', () => {
             await startGame(t);
             const idx = await guestUp(t);
             const other = t.pages[3 - idx];
-            // A minute, plus up to 7.8 s more when the turn began during an unwrap (the clock waits for it).
-            await expect(other.getByTestId('turn-countdown')).toHaveText(/0:5\d|1:0\d/);
+            // A minute, plus up to 7.8 s more when the turn began during an unwrap (the clock waits for it),
+            // less however long the test took to get here (on CI, 20 s or more).
+            const secondsLeft = async () => {
+                const [m, sec] = (await other.getByTestId('turn-countdown').textContent() ?? '').trim().split(':').map(Number);
+                return m * 60 + sec;
+            };
+            await expect(other.getByTestId('turn-countdown')).toHaveText(/^\s*[01]:\d\d\s*$/);
+            const before = await secondsLeft();
+            expect(before).toBeGreaterThan(0);
+            expect(before).toBeLessThanOrEqual(68);
             await other.getByTestId('how-it-works').first().click();
             await expect(other.getByTestId('rules-timer')).toContainText('1 minute per turn');
             await other.keyboard.press('Escape');
@@ -169,7 +177,8 @@ test.describe('Drop-out recovery', () => {
             // The timer controls are in the host tools (they float over the table).
             await host.getByRole('button', { name: 'Host tools' }).click();
             await host.getByTestId('timer-add').click();
-            await expect(other.getByTestId('turn-countdown')).toHaveText(/1:5\d|2:0\d/);
+            // A minute more (less the few seconds the click took).
+            await expect.poll(secondsLeft, { timeout: 5000 }).toBeGreaterThan(before + 45);
             await host.getByTestId('timer-pause').click();
             await expect(other.getByTestId('turn-countdown')).toHaveAttribute('aria-label', 'Turn timer paused');
             await expect(host.getByTestId('timer-pause')).toHaveText('Resume');
