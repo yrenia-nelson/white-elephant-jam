@@ -419,8 +419,8 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
     const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
-        // Count the sounds the page makes (every one is built from oscillators and noise buffers).
-        await a.addInitScript(() => {
+        // Count the sounds each page makes (every one is built from oscillators and noise buffers).
+        for (const p of [a, b]) await p.addInitScript(() => {
             const w = window as unknown as { sounds: number };
             w.sounds = 0;
             for (const m of ['createOscillator', 'createBufferSource'] as const) {
@@ -429,7 +429,6 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
                 (AudioContext.prototype as any)[m] = function (this: AudioContext) { w.sounds++; return (orig as any).call(this); };
             }
         });
-        const sounds = () => a.evaluate(() => (window as unknown as { sounds: number }).sounds);
         await a.goto('/');
         await a.fill(PLAYER_NAME_INPUT, 'Robin');
         await a.click('button:has-text("Create New Game")');
@@ -447,6 +446,8 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
         // The player whose turn it is handles the gifts; the other one watches.
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
         const up = (await myTurn(a)) ? a : b;
+        // Heard by the one handling it (another player's pick-up comes over the network, and can be dropped).
+        const sounds = () => up.evaluate(() => (window as unknown as { sounds: number }).sounds);
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
         await canvas.scrollIntoViewIfNeeded();
