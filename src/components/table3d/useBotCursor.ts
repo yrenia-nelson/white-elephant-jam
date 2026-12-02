@@ -52,6 +52,12 @@ export function useBotCursor(opts: {
         const now = performance.now();
         for (const r of runs.current.values()) {
             if (r.playerId === opts.activeBotId || r.goneAt !== null) continue;
+            // Its move came in before the tap it planned (a slow device, or a quick move): tap now,
+            // where its hand is, so the move still looks like it made it.
+            if (r.beat.tapAt !== null && !r.tapped) {
+                r.tapped = true;
+                latest.current.tap(r.playerId, r.p);
+            }
             letGo(r);
             const home = latest.current.homeOf(r.playerId) ?? r.p;
             r.beat = planBeat({ now, from: r.p, target: home, giftId: null, windowMs: 1400, random: Math.random });

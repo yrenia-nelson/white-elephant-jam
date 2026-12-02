@@ -67,8 +67,9 @@ async function guestUp(t: Table): Promise<number> {
 const closeAll = (t: Table) => Promise.all(t.contexts.map(c => c.close()));
 
 test.describe('Drop-out recovery', () => {
-    // Three players and a few turns each (maybe an unwrap ceremony first): ~15 s locally, about twice that on CI.
-    test.describe.configure({ timeout: 60_000 });
+    // Three players, each with a 3D table, and a few turns (maybe an unwrap ceremony first): ~15 s
+    // locally; on CI's software graphics every click takes 2-3 s, and one took 62 s.
+    test.describe.configure({ timeout: 90_000 });
     test('host marks a player away and the others vote on their move', async ({ browser }) => {
         const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
         try {

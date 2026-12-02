@@ -850,7 +850,7 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Max Chaos Scenario (Steals & Dead Gifts)', async ({ browser }) => {
-        test.setTimeout(90000);
+        test.setTimeout(150000); // five 3D tables, every move a steal if it can be: ~30 s here, far slower on CI
 
         const playerNames = ['Alice', 'Bob', 'Charlie', 'Dave', 'Eve'];
         const gifts = ['Toy Car', 'Scented Candle', 'Fuzzy Socks', 'Board Game', 'Coffee Mug'];
@@ -862,7 +862,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(page1, pages);
 
             const completed = await playUntilComplete(pages, page1, {
-                maxDurationMs: 80000,
+                maxDurationMs: 130000,
                 maxTurns: 100,
                 preferSteal: true
             });
