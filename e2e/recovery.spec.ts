@@ -67,8 +67,9 @@ async function guestUp(t: Table): Promise<number> {
 const closeAll = (t: Table) => Promise.all(t.contexts.map(c => c.close()));
 
 test.describe('Drop-out recovery', () => {
+    // Three players and a few turns each (maybe an unwrap ceremony first): ~15 s locally, about twice that on CI.
+    test.describe.configure({ timeout: 60_000 });
     test('host marks a player away and the others vote on their move', async ({ browser }) => {
-        test.setTimeout(60000); // three players, maybe an unwrap first: ~15s locally, about twice that on CI
         const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
         try {
             await startGame(t);

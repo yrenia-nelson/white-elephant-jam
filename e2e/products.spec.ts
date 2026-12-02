@@ -81,12 +81,13 @@ test('a pasted shop link brings the product name and photo, and the end screen s
             });
             await unwrapFromTable(active);
             // The lamp shows its photo when it opens.
-            const reveal = active.getByTestId('unwrap-reveal-description');
+            // (The other player's reveal can still be on its way out: this one is the newest.)
+            const reveal = active.getByTestId('unwrap-reveal-description').last();
             await expect(reveal).not.toHaveText(' ', { timeout: 10_000 });
             if ((await reveal.textContent())?.includes('Lava')) {
-                await expect(active.getByTestId('unwrap-reveal-emoji').locator('img')).toBeVisible();
+                await expect(active.getByTestId('unwrap-reveal-emoji').last().locator('img')).toBeVisible();
             }
-            await active.getByTestId('unwrap-reveal-skip').click();
+            await active.getByTestId('unwrap-reveal-skip').last().click();
         }
         const keeper = await expect.poll(async () => {
             for (const p of pages) if (await p.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false)) return 1;
