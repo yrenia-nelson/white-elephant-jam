@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UnwrapReveal } from '../components/UnwrapReveal';
 import { StealReveal } from '../components/StealReveal';
 import { giftLookAt, REVEAL_STAGES } from '../components/giftLook';
-import { STEAL_SPLASH_FROM_MS, STEAL_STAGES } from '../components/stealBeats';
+import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
@@ -177,7 +177,7 @@ function Room() {
     const total = s.screen === 'unwrap' ? UNWRAP_REVEAL_MS : 5500;
     const marks = s.screen === 'unwrap'
         ? Object.entries(REVEAL_STAGES)
-        : [...Object.entries(STEAL_STAGES), ['in-game start', STEAL_SPLASH_FROM_MS] as const];
+        : Object.entries(STEAL_STAGES);
 
     const frame = FRAMES[s.frame];
     const pad = 16;

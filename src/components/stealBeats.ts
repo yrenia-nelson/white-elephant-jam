@@ -10,12 +10,11 @@ export const STEAL_STAGES = { creep: 350, snatch: 1000, land: 1550, count: 1750,
 export const STEAL_REVEAL_MS = 5000;
 export const STEAL_REVEAL_LOCKED_MS = 5500;
 /**
- * In a game the theft plays on the table first (the thief bounds over, grabs it and dashes back:
- * table3d/theft.ts), so the splash comes in as they get home, starting as the loot lands: what's left
- * is the banner beat. The whole steal reads in about 3.5 s.
+ * In a game the splash plays whole, from the burglar's creep, as soon as the steal happens (the table acts
+ * the theft out underneath it). These stay as names so the film and the sounds can line up with it.
  */
-export const STEAL_SPLASH_DELAY_MS = 1600;
-export const STEAL_SPLASH_FROM_MS = STEAL_STAGES.land;
+export const STEAL_SPLASH_DELAY_MS = 0;
+export const STEAL_SPLASH_FROM_MS = 0;
 /** When "your turn" can sound after a steal (the one robbed usually goes next): once the count lands. */
 export const STEAL_SETTLED_MS = STEAL_SPLASH_DELAY_MS + (STEAL_STAGES.count - STEAL_SPLASH_FROM_MS) + 400;
 /** Reduced motion: no flight, just the outcome, for a moment to read it. */

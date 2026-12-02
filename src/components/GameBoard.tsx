@@ -9,7 +9,6 @@ import { UnwrapReveal } from './UnwrapReveal';
 import { StealReveal } from './StealReveal';
 import { playerColor } from './playerColor';
 import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, pickStealReveal, type StolenMoment } from './stealBeats';
-import { THEFT_GRAB, THEFT_MS } from './table3d/theft';
 import * as sfx from '../audio/sfx';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
@@ -75,9 +74,8 @@ export const GameBoard = () => {
     }
     const closeReveal = useCallback(() => setReveal(null), []);
     const closeSteal = useCallback(() => setStealShow(null), []);
-    // The thief acts it out on the table first, so the sound follows the table (the snatch as they
-    // grab it); the splash comes in as they get home, for the banner beat. With reduced motion there's
-    // no run round the table: the splash plays whole, with its own sound.
+    // The splash plays whole, from the burglar's creep, and the sound follows it (the snatch, then the
+    // lock). With reduced motion the splash skips the flight and plays its own sound.
     const reducedMotion = !!useReducedMotion();
     const [splashKey, setSplashKey] = useState(0);
     const stealLocks = !!stealShow && (gameState?.gifts.find(g => g.id === stealShow.giftId)?.stealsLeft ?? 1) <= 0;
@@ -87,7 +85,7 @@ export const GameBoard = () => {
         const stop = reducedMotion ? () => undefined : sfx.stealCeremony({
             role: stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other',
             locks: stealLocks,
-            snatchMs: THEFT_MS * THEFT_GRAB,
+            snatchMs: STEAL_STAGES.snatch,
             lockMs: STEAL_SPLASH_DELAY_MS + STEAL_STAGES.lock - STEAL_SPLASH_FROM_MS,
         });
         return () => { window.clearTimeout(t); stop(); };
