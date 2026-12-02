@@ -363,7 +363,8 @@ export const GameBoard = () => {
     }
 
     return (
-        // --header-h: the pinned header's height, so the table can fit in what's left of the screen.
+        // --header-h: the pinned header's height. The table is capped so it, the turn order above it and the
+        // gift panel under it (about 9rem together) all fit under the header, even with Safari's bars showing.
         <div className="min-h-screen bg-festive-white pb-20 lg:pb-0" style={{ '--header-h': `${headerHeight}px` } as React.CSSProperties}>
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}

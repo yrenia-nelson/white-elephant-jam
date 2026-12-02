@@ -1,7 +1,7 @@
 import { shopHref } from '../../shared/product';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Hand, Lock, MousePointer2 } from 'lucide-react';
+import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, Lock, MousePointer2, Vibrate } from 'lucide-react';
 import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
@@ -398,6 +398,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return () => cancelAnimationFrame(raf);
     }, [ready, noGl, myGiftId]);
 
+    // The tapped wrapped gift's actions pop up right beside it on the table (on a tablet the panel
+    // under the table can be below the fold). Gifts tumble, get shaken and the camera moves in to look
+    // closer, so the ring follows its gift every frame (on its own: the table doesn't re-render for it).
+
     // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
     const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
         && typeof (DeviceMotionEvent as unknown as { requestPermission?: unknown }).requestPermission !== 'function');
@@ -525,7 +529,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 }}
                 onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
-                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[calc(100svh-var(--header-h,0px)-1.5rem)] select-none rounded-3xl overflow-hidden bg-room`}
+                className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[max(18rem,calc(100svh-var(--header-h,0px)-9rem))] select-none rounded-3xl overflow-hidden bg-room`}
             >
                 <canvas
                     ref={canvasRef}
@@ -666,6 +670,25 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         </motion.button>
                     );
                 })}
+
+                {/* What you can do with the gift you tapped, right beside it */}
+                {selected && !noGl && (() => {
+                    const at = selected.isUnwrapped ? giftSpot(selected.id, selected.ownerId) : undefined;
+                    if (selected.isUnwrapped && (!at || !inView({ ...at, behind: false }, 0))) return null;
+                    if (!selected.isUnwrapped && !ready) return null;
+                    const actions: QuickAction[] = [];
+                    if (selected.isUnwrapped) {
+                        const check = stealCheck(selected);
+                        if (isMyTurn && check.can) actions.push({ key: "steal", label: isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
+                    } else {
+                        if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { pressShake(selected.id); setSelectedId(null); } });
+                        if (isMyTurn && !isFinal && !actionsDisabled) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
+                    }
+                    if (!actions.length) return null;
+                    // Opened gifts float as a round photo bubble: the ring goes around it, clear of it.
+                    const gap = selected.isUnwrapped ? (layout.dense ? 14 : 26) : 0;
+                    return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} actions={actions} />;
+                })()}
 
                 {/* Other players' pointers */}
                 {cursors.map(c => {
@@ -851,6 +874,91 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 {check.can ? (isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
+    );
+}
+
+type QuickAction = { key: string; label: string; icon: React.ReactNode; primary?: boolean; run: () => void };
+
+/**
+ * A gift's actions in a little arc right next to it, on a soft dark glow, like picking an object in a
+ * life-sim game. Any action closes it (so what happens next isn't covered). Above the gift, or below it when the gift is near the top edge, kept inside the table's frame.
+ */
+function QuickActions({ at: fixed, sceneRef, followId: giftId, box, gap, actions }: {
+    /** Where the gift is on screen; or, for a wrapped gift that moves, `followId` to follow in the scene. */
+    at?: { x: number; y: number };
+    sceneRef: React.RefObject<TableScene | null>;
+    followId?: string;
+    box: { w: number; h: number };
+    gap: number;
+    actions: QuickAction[];
+}) {
+    const [tracked, setTracked] = useState<{ x: number; y: number } | null>(null);
+    useEffect(() => {
+        if (!giftId) return;
+        let raf = 0;
+        let last = '';
+        const tick = () => {
+            raf = requestAnimationFrame(tick);
+            const s = sceneRef.current?.screenOf(giftId);
+            const p = s ? { x: Math.round(s.bowX), y: Math.round(s.bowY) } : null;
+            const key = p ? `${p.x},${p.y}` : '';
+            if (key === last) return;
+            last = key;
+            setTracked(p);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [sceneRef, giftId]);
+    const at = fixed ?? tracked;
+    if (!at || at.x < 0 || at.x > box.w || at.y < 0 || at.y > box.h) return null;
+    const R = 62 + gap;
+    // The arc reaches about R + 34px from the gift (button plus label). On a short screen (an iPad with
+    // Safari's bars showing) it must stay inside the table box, not spill under it: above if it fits,
+    // else below, else nudged up or down until it does.
+    const reach = R + 34;
+    const below = at.y - reach < 8 && box.h - at.y > at.y;
+    const cy = below ? Math.min(at.y, box.h - reach - 8) : Math.max(at.y, reach + 8);
+    const spread = actions.length === 1 ? [0] : actions.length === 2 ? [-36, 36] : [-55, 0, 55];
+    const cx = Math.max(R * 0.6 + 34, Math.min(box.w - R * 0.6 - 34, at.x));
+    return (
+        <div data-testid="quick-actions" className="absolute z-40 pointer-events-none" style={{ left: cx, top: cy }}>
+            {/* A soft dark glow behind the buttons, so they read over any paper or table. */}
+            <motion.span
+                aria-hidden
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
+                style={{
+                    left: 0, top: (below ? 1 : -1) * R * 0.85,
+                    width: R * 2 + 120, height: R + 130,
+                    background: "radial-gradient(closest-side, rgba(0,0,0,0.42), rgba(0,0,0,0.24) 55%, rgba(0,0,0,0) 100%)",
+                }}
+            />
+            {actions.map((a, i) => {
+                const rad = (spread[i] * Math.PI) / 180;
+                const dx = Math.sin(rad) * R, dy = (below ? 1 : -1) * Math.cos(rad) * R;
+                return (
+                    <motion.button
+                        key={a.key}
+                        type="button"
+                        data-testid={`quick-${a.key}`}
+                        onClick={e => { e.stopPropagation(); a.run(); }}
+                        onPointerDown={e => e.stopPropagation()}
+                        initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+                        animate={{ x: dx, y: dy, scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 520, damping: 26, delay: i * 0.04 }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-auto flex flex-col items-center gap-0.5"
+                        style={{ left: 0, top: 0 }}
+                    >
+                        <span className={`flex h-12 w-12 items-center justify-center rounded-full shadow-lg ring-2 ring-white/80 ${a.primary ? "bg-festive-gold text-on-gold" : "bg-paper text-gray-800"}`}>
+                            {a.icon}
+                        </span>
+                        <span className="rounded-full bg-[#2b2118]/85 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">{a.label}</span>
+                    </motion.button>
+                );
+            })}
+        </div>
     );
 }
 

@@ -67,6 +67,22 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         const [bx, by] = (await target.getAttribute('data-bow'))!.split(',').map(Number);
         await first.getByTestId('table-canvas').click({ position: { x: bx, y: by } });
         await expect(target).toHaveAttribute('aria-pressed', 'true');
+        // Its actions pop up right beside it, inside the table (not under it, below the fold on an iPad).
+        const ring = first.getByTestId('quick-actions');
+        await expect(first.getByTestId('quick-shake')).toBeVisible();
+        const table = (await first.getByTestId('table-canvas').boundingBox())!;
+        for (const key of ['quick-shake', 'quick-unwrap']) {
+            const b = (await first.getByTestId(key).boundingBox())!;
+            expect(b.y).toBeGreaterThanOrEqual(table.y);
+            expect(b.y + b.height).toBeLessThanOrEqual(table.y + table.height);
+        }
+        // Shaking from there closes it, so what you felt shows uncovered.
+        await first.getByTestId('quick-shake').click();
+        await expect(first.getByTestId('shake-feel')).toBeVisible();
+        await expect(ring).toHaveCount(0);
+        await expect(target).toHaveAttribute('aria-pressed', 'false');
+        // The panel under the table still works too.
+        await target.dispatchEvent('click');
         await first.getByTestId('table-shake').click();
         await expect(first.getByTestId('table-feel')).not.toHaveText(/Shake it/);
         await first.getByTestId('table-unwrap').click();
@@ -82,7 +98,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         // Then steals it from across the table.
         await expect.poll(() => myTurn(second), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         await second.getByTestId('table-opened-gift').click();
-        await second.getByTestId('table-steal').click();
+        await second.getByTestId('quick-steal').click();
         await expect(first.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^(Sam|Robin)'s gift/);
         await expect(second.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^Your gift/);
         // The thief runs over and grabs it, and the one robbed is bowled over.
