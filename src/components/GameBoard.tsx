@@ -285,8 +285,6 @@ export const GameBoard = () => {
                         })}
                     </div>
 
-                    <ResultsExport gameState={gameState} playerId={playerId} />
-
                     {canManage && gameState.undoLabel && (
                         <p className="mt-10 text-sm text-gray-500">
                             Wrong click at the end?{" "}
@@ -300,6 +298,7 @@ export const GameBoard = () => {
                             </button>
                         </p>
                     )}
+                    <ResultsExport gameState={gameState} playerId={playerId} />
                     <button
                         onClick={() => window.location.href = '/'}
                         className="btn-primary mt-12 mx-auto"
