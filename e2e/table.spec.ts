@@ -11,6 +11,27 @@ const BOARD_TITLE = 'h2:has-text("White Elephant")';
 
 const myTurn = (p: Page) => p.getByText('Your Turn!').isVisible().catch(() => false);
 
+/** A wrapped gift someone else brought (your own shows what's in it and how it shakes, not a shake prompt). */
+async function othersWrappedGift(page: Page) {
+    const canvas = page.getByTestId('table-canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    const gifts = page.getByTestId('table-wrapped-gift');
+    const card = page.getByTestId('hover-card');
+    for (let i = 0; i < await gifts.count(); i++) {
+        const gift = gifts.nth(i);
+        await expect(gift).toHaveAttribute('data-screen', /\d+,\d+/);
+        const [x, y] = (await gift.getAttribute('data-screen'))!.split(',').map(Number);
+        await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
+        await expect(card).toBeVisible();
+        const mine = /You brought this/.test(await card.textContent() ?? '');
+        await page.mouse.move(box.x + 5, box.y + 5);
+        await expect(card).toHaveCount(0);
+        if (!mine) return gift;
+    }
+    throw new Error('every wrapped gift on the table is yours');
+}
+
 test('play a round from the table: unwrap from the pile, then steal across the table', async ({ browser }) => {
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
     try {
@@ -145,9 +166,7 @@ test('on your turn, grab a wrapped gift and wiggle it to shake it; off your turn
         await expect(waiting.locator('[data-testid="table-wrapped-gift"][aria-pressed="true"]')).toHaveCount(0);
         await expect(waiting.getByTestId('table-feel')).toHaveCount(0); // no shake
 
-        await canvas.scrollIntoViewIfNeeded();
-        const target = up.getByTestId('table-wrapped-gift').first();
-        await expect(target).toHaveAttribute('data-screen', /\d+,\d+/);
+        const target = await othersWrappedGift(up);
         const box = (await canvas.boundingBox())!;
         const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
         await up.mouse.move(box.x + gx, box.y + gy);
@@ -368,13 +387,13 @@ test('hovering with a mouse shows what is known about a gift', async ({ browser 
         const box = (await canvas.boundingBox())!;
         const card = up.getByTestId('hover-card');
 
-        // A wrapped gift: its wrapping, and a nudge to shake it (or a note that it's yours).
-        const target = up.getByTestId('table-wrapped-gift').nth(0);
+        // Someone else's wrapped gift: its wrapping, and a nudge to shake it. (Your own shows what it is: see mine.spec.)
+        const target = await othersWrappedGift(up);
         const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
         await up.mouse.move(box.x + gx, box.y + gy, { steps: 4 });
         await expect(card).toBeVisible();
         await expect(card).toContainText(/·/); // size · shape
-        await expect(card).toContainText(/shake it|You brought this one/);
+        await expect(card).toContainText(/shake it/);
 
         // Shaken: the card remembers what you felt.
         await target.dispatchEvent('click');
@@ -450,6 +469,7 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
 });
 
 test('demo bots think out loud before they move', async ({ page }) => {
+    test.setTimeout(90000);
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Robin');
@@ -457,7 +477,10 @@ test('demo bots think out loud before they move', async ({ page }) => {
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     // A bubble over a bot's name ("Hmm…", "Ooh, that…", "Sorry, …!"), and its pointer on the gift.
     const thought = page.getByTestId('bot-thought');
-    await expect(thought).toBeVisible({ timeout: 20000 });
+    // Bots go first in seat order, and the first one sits off frame at the left end of the table at
+    // this size, so its bubble isn't drawn: wait out its whole turn (it looks over a few gifts, then
+    // the unwrap plays) for the next bot's, ~20s locally and slower on CI.
+    await expect(thought).toBeVisible({ timeout: 60000 });
     await expect(thought).not.toHaveText(/^\s*$/);
     const bot = await thought.getAttribute('data-player-id');
     await expect(page.locator('[data-testid="remote-cursor"]')).not.toHaveCount(0);

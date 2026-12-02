@@ -781,7 +781,8 @@ describe('drop-out recovery (server)', () => {
         expect(bobGift.icon).toBeUndefined();
         const seen26 = bob.msgs.length;
         bob.ws.send(JSON.stringify({ type: 'UPDATE_GIFT', giftId: bobGift.id, description: 'A thing', icon: '😂' }));
-        await until(() => bob.msgs.length > seen26);
+        // (Wait for the icon itself: an update from the earlier SET_READYs can land first.)
+        await until(() => bob.msgs.length > seen26 && latest(bob.msgs)?.gifts.find((g: any) => g.id === bobGift.id)?.icon === '😂');
         expect(latest(bob.msgs).gifts.find((g: any) => g.id === bobGift.id).icon).toBe('😂');
         bob.ws.send(JSON.stringify({ type: 'SET_READY' })); // changing a gift takes back "I'm ready"
         await until(() => latest(host.msgs)?.notReadyIds?.length === 0);

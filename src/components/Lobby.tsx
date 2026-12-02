@@ -499,7 +499,7 @@ export const Lobby = () => {
                                             onClick={() => sendAction({ type: "DEMO_START_NOW" })}
                                             data-testid="demo-start-now"
                                             disabled={actionsDisabled}
-                                            className="w-full py-2 rounded-xl font-bold text-sm border bg-festive-red/10 text-festive-red border-festive-red/30 hover:bg-festive-red/20 disabled:opacity-50"
+                                            className="w-full py-2 rounded-xl font-bold text-sm border bg-festive-red/10 text-festive-red-dark border-festive-red/30 hover:bg-festive-red/20 disabled:opacity-50"
                                         >
                                             Start without waiting
                                         </button>
@@ -556,7 +556,7 @@ export const Lobby = () => {
                                                     disabled={actionsDisabled}
                                                     className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
                                                         ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                                        : "bg-festive-red/10 text-festive-red border-festive-red/30 hover:bg-festive-red/20"
+                                                        : "bg-festive-red/10 text-festive-red-dark border-festive-red/30 hover:bg-festive-red/20"
                                                         }`}
                                                 >
                                                     Force Start (Admin Override)

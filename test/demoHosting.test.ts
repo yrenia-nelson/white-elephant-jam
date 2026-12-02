@@ -117,7 +117,7 @@ describe('practice game as the host', () => {
         for (let i = 0; i < 200 && latest(me.msgs)?.status !== 'ENDED'; i++) await beat(5000);
         expect(latest(me.msgs).status).toBe('ENDED');
         expect(me.msgs.filter(m => m.type === 'ERROR')).toEqual([]);
-    });
+    }, 60_000); // a whole round of bot moves, ~5s locally
 
     it('practice: a bot sent AFK in the lobby holds up the start like a person would, until you remove it', async () => {
         const { me, beat } = await setup('demo-hosting-afk-lobby');
