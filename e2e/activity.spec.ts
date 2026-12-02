@@ -78,6 +78,7 @@ test('phone: an Activity button counts new moves and opens a drawer with players
 });
 
 test('reading older entries isn\'t interrupted: new ones show as a "N new" pill instead', async ({ page }) => {
+    test.setTimeout(90_000); // demo bots look over a few gifts before they open one
     await page.setViewportSize({ width: 1100, height: 560 });
     await startDemo(page);
     const rail = page.getByTestId('desktop-rail');
@@ -86,7 +87,8 @@ test('reading older entries isn\'t interrupted: new ones show as a "N new" pill 
     await expect.poll(async () => list.evaluate(el => el.scrollHeight - el.clientHeight), { timeout: 20000 }).toBeGreaterThan(60);
     await list.evaluate(el => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll')); });
     const pill = rail.getByTestId('log-new-pill');
-    await expect(pill).toBeVisible({ timeout: 15000 });
+    // Demo bots think, and the steal banner holds, for a while: the next move can take a bit.
+    await expect(pill).toBeVisible({ timeout: 45000 });
     await pill.click();
     await expect(pill).toHaveCount(0);
     await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeLessThan(5);
