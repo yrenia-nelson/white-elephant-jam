@@ -53,8 +53,13 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
  * the Unwrap button) can arrive a moment after the gift is selected (on CI, over 10 s once).
  */
 export async function unwrapFromTable(page: Page, timeoutMs = 20000) {
+    const pile = page.getByTestId('table-wrapped-gift');
+    const before = await pile.count();
     for (const start = Date.now(); Date.now() - start < timeoutMs;) {
         if (await tryUnwrapFromTable(page)) return;
+        // A click can go through and still time out on a starved machine (it was sent, but didn't
+        // report back in time): the pile is one smaller, so it did unwrap.
+        if (await pile.count() < before) return;
         await page.waitForTimeout(250);
     }
     throw new Error('Could not unwrap a gift from the table');

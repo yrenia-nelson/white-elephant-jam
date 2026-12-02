@@ -127,7 +127,7 @@ test.describe('Drop-out recovery', () => {
             await expect(host.getByTestId('stuck-turn')).toHaveCount(0);
             // Pretend a minute passed on the host's device.
             await host.clock.setSystemTime(Date.now() + 70_000);
-            await expect(host.getByTestId('stuck-turn')).toBeVisible({ timeout: 5000 });
+            await expect(host.getByTestId('stuck-turn')).toBeVisible({ timeout: 15000 }); // a starved page on CI checks late
             await expect(host.getByTestId('stuck-turn')).toContainText(t.names[idx]);
             await host.getByTestId('stuck-defer').click();
             await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
