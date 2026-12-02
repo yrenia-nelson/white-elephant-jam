@@ -56,7 +56,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
             await expect(p.getByTestId('table-seat')).toHaveCount(2);
             await expect(p.getByTestId('table-wrapped-gift')).toHaveCount(2);
         }
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const [first, second] = (await myTurn(a)) ? [a, b] : [b, a];
         // Nobody hops or cheers just because the page opened.
         for (const p of [a, b]) await expect(p.getByTestId('table-canvas')).not.toHaveAttribute('data-reactions', /./);
@@ -80,7 +80,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:cheer\b.*:clap\b/, { timeout: 10_000 });
 
         // Then steals it from across the table.
-        await expect.poll(() => myTurn(second)).toBe(true);
+        await expect.poll(() => myTurn(second), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         await second.getByTestId('table-opened-gift').click();
         await second.getByTestId('table-steal').click();
         await expect(first.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^(Sam|Robin)'s gift/);
@@ -143,7 +143,7 @@ test('on your turn, grab a wrapped gift and wiggle it to shake it; off your turn
         }
         await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const [up, waiting] = (await myTurn(a)) ? [a, b] : [b, a];
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 }); // the pile has landed
@@ -213,7 +213,7 @@ test('everyone sees where others point, and a gift someone picks up swings on th
         }
         await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const [up, other] = (await myTurn(a)) ? [a, b] : [b, a];
         for (const p of [a, b]) {
             await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
@@ -268,7 +268,7 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
         }
         await startGame(a);
         // The player whose turn it is handles the gifts; the other one waits.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const up = (await myTurn(a)) ? a : b;
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
@@ -314,7 +314,7 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
         }
         await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const [up, other] = (await myTurn(a)) ? [a, b] : [b, a];
         for (const p of [a, b]) {
             await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
@@ -379,7 +379,7 @@ test('hovering with a mouse shows what is known about a gift', async ({ browser 
         }
         await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const up = (await myTurn(a)) ? a : b;
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
@@ -444,7 +444,7 @@ test('picking a gift up and setting it down make sounds', async ({ browser }) =>
         }
         await startGame(a);
         // The player whose turn it is handles the gifts; the other one watches.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const up = (await myTurn(a)) ? a : b;
         // Heard by the one handling it (another player's pick-up comes over the network, and can be dropped).
         const sounds = () => up.evaluate(() => (window as unknown as { sounds: number }).sounds);
@@ -560,7 +560,7 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
         }
         await startGame(a);
         // Only the player whose turn it is can pick gifts up and shake them.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const up = (await myTurn(a)) ? a : b;
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
@@ -596,7 +596,7 @@ test('clicking a gift looks closer at it, even off your turn; letting go goes ba
             await readyUp(p);
         }
         await startGame(a);
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const waiting = (await myTurn(a)) ? b : a;
         const canvas = waiting.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });

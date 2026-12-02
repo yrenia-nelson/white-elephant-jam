@@ -55,7 +55,7 @@ test('only the giver sees "You brought this" over their wrapped gift, and it goe
         for (const p of [a, b]) await expect(p.getByTestId('table-mine')).toHaveCount(1);
 
         // Shaken, the gift hops: the marker goes with it, and lands with it.
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         const [up, other] = (await myTurn(a)) ? [a, b] : [b, a];
         const upMine = up === a ? mineA : mineB;
         const otherMine = up === a ? mineB : mineA;

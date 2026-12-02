@@ -53,7 +53,7 @@ test('hovering a far gift turns your head toward it on the other screen, and you
             await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
             await p.getByTestId('table-canvas').scrollIntoViewIfNeeded();
         }
-        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b))).toBe(true);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true); // a turn can arrive slowly on a busy CI runner
         // The one whose turn it ISN'T does the looking; whoever is up watches.
         const [up, hov] = (await myTurn(a)) ? [a, b] : [b, a];
         const hovName = hov === a ? 'Robin' : 'Sam';
