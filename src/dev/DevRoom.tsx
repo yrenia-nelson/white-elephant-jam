@@ -1,0 +1,326 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { UnwrapReveal } from '../components/UnwrapReveal';
+import { StealReveal } from '../components/StealReveal';
+import { giftLookAt, REVEAL_STAGES } from '../components/giftLook';
+import { STEAL_SPLASH_FROM_MS, STEAL_STAGES } from '../components/stealBeats';
+import { playerColor } from '../components/playerColor';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
+import { UNWRAP_REVEAL_MS, type Gift } from '../../shared/protocol';
+
+/**
+ * Dev test room (dev server only, at /dev): plays the gift-opening and steal screens on their own,
+ * with made-up gifts and people, so they can be worked on without playing a game to reach them.
+ * Vite's hot reload swaps a component in place; Replay starts it over.
+ */
+
+// Sample photos: any https image works (it goes through /img, like a shop's photo).
+const GIFTS: { label: string; description: string; icon?: string; photo?: string }[] = [
+    { label: "Emoji: short name", description: "A yodeling pickle" },
+    { label: "Emoji: long name", description: "Deluxe 12-piece stainless steel barbecue tool set with carrying case and a bottle opener" },
+    { label: "Emoji: picked icon", description: "Mystery box", icon: "🎲" },
+    { label: "Photo: wide", description: "Waffle maker", photo: "https://picsum.photos/id/292/900/450" },
+    { label: "Photo: tall", description: "Tall lava lamp", photo: "https://picsum.photos/id/1080/450/900" },
+    { label: "Photo: square", description: "Fancy candle", photo: "https://picsum.photos/id/431/600/600" },
+    { label: "Photo: broken link", description: "A photo that won't load", photo: "https://example.invalid/nope.jpg" },
+];
+
+const FRAMES = {
+    window: { label: "Fill the stage", w: 0, h: 0 },
+    desktop: { label: "Desktop 1280×800", w: 1280, h: 800 },
+    tablet: { label: "Tablet 768×1024", w: 768, h: 1024 },
+    phone: { label: "Phone 390×844", w: 390, h: 844 },
+    small: { label: "Small phone 320×568", w: 320, h: 568 },
+} as const;
+type FrameKey = keyof typeof FRAMES;
+
+const MONO = { fontFamily: '"SF Mono", "Cascadia Mono", Menlo, Consolas, ui-monospace, monospace' };
+const KEY = 'white_elephant_devroom';
+
+type Settings = {
+    screen: 'unwrap' | 'steal';
+    gift: number;
+    customDescription: string;
+    customPhoto: string;
+    size: WrapSize;
+    shape: WrapShape;
+    look: number;
+    me: 'opener' | 'watcher';
+    giver: 'none' | 'someone' | 'me';
+    stealMe: 'thief' | 'victim' | 'watcher';
+    stealsLeft: number;
+    stealsPerGift: number;
+    speed: number;
+    startAt: number;
+    sound: boolean;
+    frame: FrameKey;
+    loop: boolean;
+};
+const DEFAULTS: Settings = {
+    screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', look: 0,
+    me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
+    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false,
+};
+function loadSettings(): Settings {
+    try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULTS; }
+}
+
+/** One reveal, as these settings describe it (full window: in a frame, it runs inside an iframe). */
+function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => void }) {
+    const preset = GIFTS[s.gift] ?? GIFTS[0];
+    const gift: Gift = useMemo<Gift>(() => ({
+        id: `dev-${s.gift}`,
+        description: s.customDescription.trim() || preset.description,
+        icon: preset.icon,
+        photo: s.customPhoto.trim() || preset.photo,
+        submittedById: null, ownerId: 'opener', isUnwrapped: true, stealsLeft: s.stealsLeft,
+        wrap: { size: s.size, shape: s.shape },
+    }), [s.gift, s.customDescription, s.customPhoto, s.size, s.shape, s.stealsLeft, preset]);
+
+    const done = onDone;
+    return s.screen === 'unwrap' ? (
+        <UnwrapReveal
+            key={run}
+            contained={false}
+            gift={gift}
+            look={giftLookAt(s.look)}
+            ownerName={s.me === 'opener' ? 'You' : 'Priya'}
+            isMine={s.me === 'opener'}
+            giverLine={s.giver === 'none' ? null : s.giver === 'me' ? 'You brought this one!' : 'From Sam'}
+            onDone={done}
+            speed={s.speed}
+            sound={s.sound}
+            startAtMs={s.startAt}
+        />
+    ) : (
+        <StealReveal
+            key={run}
+            contained={false}
+            gift={gift}
+            thief={{ name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
+            victim={{ name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
+            stealsLeft={s.stealsLeft}
+            stealsPerGift={s.stealsPerGift}
+            onDone={done}
+            speed={s.speed}
+            sound={s.sound}
+            startAtMs={s.startAt}
+        />
+    );
+}
+
+/** Inside a frame's iframe: plays what the room's panel sends. */
+function Embedded() {
+    const [msg, setMsg] = useState<{ s: Settings; run: number } | null>(null);
+    const [loops, setLoops] = useState(0);
+    useEffect(() => {
+        const onMessage = (e: MessageEvent) => {
+            if (e.origin !== window.location.origin || e.data?.type !== 'devroom') return;
+            setMsg({ s: e.data.s, run: e.data.run });
+        };
+        window.addEventListener('message', onMessage);
+        window.parent.postMessage({ type: 'devroom-ready' }, window.location.origin);
+        return () => window.removeEventListener('message', onMessage);
+    }, []);
+    if (!msg) return null;
+    return (
+        <div className="min-h-screen bg-gray-50">
+            <Reveal s={msg.s} run={msg.run * 1000 + loops} onDone={() => { if (msg.s.loop) window.setTimeout(() => setLoops(n => n + 1), 600); }} />
+        </div>
+    );
+}
+
+export default function DevRoom() {
+    return new URLSearchParams(window.location.search).has('embed') ? <Embedded /> : <Room />;
+}
+
+function Room() {
+    const [s, setS] = useState<Settings>(loadSettings);
+    const [run, setRun] = useState(1);
+    const [panelOpen, setPanelOpen] = useState(true);
+    // Any change replays it from the top (or the chosen start).
+    const update = (fn: (prev: Settings) => Settings) => { setS(fn); setRun(r => r + 1); };
+    const set = <K extends keyof Settings>(k: K, v: Settings[K]) => update(prev => ({ ...prev, [k]: v }));
+    useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* fine */ } }, [s]);
+    const frameRef = useRef<HTMLIFrameElement>(null);
+    const send = useCallback(() => {
+        frameRef.current?.contentWindow?.postMessage({ type: 'devroom', s, run }, window.location.origin);
+    }, [s, run]);
+    useEffect(() => { send(); }, [send]);
+    useEffect(() => {
+        const onReady = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'devroom-ready') send(); };
+        window.addEventListener('message', onReady);
+        return () => window.removeEventListener('message', onReady);
+    }, [send]);
+    const stageRef = useRef<HTMLDivElement>(null);
+    const [stage, setStage] = useState({ w: 0, h: 0 });
+    useEffect(() => {
+        const el = stageRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([e]) => setStage({ w: Math.floor(e.contentRect.width), h: Math.floor(e.contentRect.height) }));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    // R replays; H hides the panel.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+            if (e.key === 'r') setRun(r => r + 1);
+            if (e.key === 'h') setPanelOpen(v => !v);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
+    const total = s.screen === 'unwrap' ? UNWRAP_REVEAL_MS : 5500;
+    const marks = s.screen === 'unwrap'
+        ? Object.entries(REVEAL_STAGES)
+        : [...Object.entries(STEAL_STAGES), ['in-game start', STEAL_SPLASH_FROM_MS] as const];
+
+    const frame = FRAMES[s.frame];
+    const pad = 16;
+    const shownW = frame.w || Math.max(0, stage.w);
+    const shownH = frame.h || Math.max(0, stage.h);
+    const scale = frame.w && stage.w > pad && stage.h > pad ? Math.min(1, (stage.w - pad) / frame.w, (stage.h - pad) / frame.h) : 1;
+    const row = "flex items-center justify-between gap-2";
+    const input = "bg-[#1d1d24] border border-[#3d3d47] px-1 py-0.5 text-[#e6e6e6] min-w-0";
+
+    return (
+        <div className="h-screen overflow-hidden bg-gray-100" data-testid="dev-room">
+            {/* The stage: everything above the panel. The screen plays in a real page (an iframe), so
+                vw, vh and media queries are the device's; a device bigger than the stage is scaled down. */}
+            <div ref={stageRef} data-testid="dev-stage" className="relative flex items-center justify-center overflow-hidden" style={{ height: panelOpen ? '60vh' : 'calc(100vh - 26px)' }}>
+                <div style={{ width: shownW * scale, height: shownH * scale }} className="relative shrink-0">
+                    <iframe
+                        ref={frameRef}
+                        data-testid="dev-frame"
+                        title={`${frame.label} preview`}
+                        src="/dev?embed"
+                        className="absolute left-0 top-0 origin-top-left bg-paper shadow-xl ring-1 ring-gray-300"
+                        style={{ width: shownW, height: shownH, transform: `scale(${scale})` }}
+                    />
+                </div>
+                {scale < 1 && <span className="absolute bottom-1 right-2 text-[11px] text-gray-500" style={MONO}>{shownW}×{shownH} shown at {Math.round(scale * 100)}%</span>}
+            </div>
+
+            {/* The controls: a debug panel docked along the bottom, above everything. */}
+            <section
+                aria-label="Dev test room controls"
+                className={`fixed inset-x-0 bottom-0 z-[200] overflow-auto border-t-2 border-t-[#294a7a] ${panelOpen ? "h-[40vh]" : ""} text-[12px] leading-[1.5] border border-[#3d3d47] bg-[#15151a]/95 text-[#e6e6e6] shadow-xl`}
+                style={MONO}
+            >
+                <div className="flex items-center gap-2 bg-[#294a7a] px-2 py-0.5 sticky top-0">
+                    <button type="button" onClick={() => setPanelOpen(v => !v)} aria-expanded={panelOpen} className="flex-1 text-left">
+                        {panelOpen ? '▼' : '▶'} Dev test room
+                    </button>
+                    <a href="/" className="hover:underline">exit</a>
+                </div>
+                {panelOpen && <div className="p-2 grid gap-x-4 gap-y-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-start">
+                    <div className="space-y-1.5">
+                    <div className="flex gap-1">
+                        {(['unwrap', 'steal'] as const).map(k => (
+                            <button key={k} type="button" data-testid={`dev-screen-${k}`} aria-pressed={s.screen === k}
+                                onClick={() => update(p => ({ ...p, screen: k, startAt: 0 }))}
+                                className={`flex-1 px-2 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
+                                {k === 'unwrap' ? 'Gift opens' : 'Steal'}
+                            </button>
+                        ))}
+                    </div>
+                    <button type="button" data-testid="dev-replay" onClick={() => setRun(r => r + 1)} className="w-full px-2 py-1 bg-[#294a7a] hover:bg-[#4296fa]">
+                        ⟲ Replay (R)
+                    </button>
+
+                    <p className="bg-[#26324a] px-1.5">▼ Gift</p>
+                    <select data-testid="dev-gift" className={`${input} w-full`} value={s.gift} onChange={e => set('gift', Number(e.target.value))}>
+                        {GIFTS.map((g, i) => <option key={g.label} value={i}>{g.label}</option>)}
+                    </select>
+                    <input className={`${input} w-full`} placeholder="Name (overrides the preset)" value={s.customDescription} onChange={e => set('customDescription', e.target.value)} />
+                    <input className={`${input} w-full`} placeholder="Photo link, https://… (overrides)" value={s.customPhoto} onChange={e => set('customPhoto', e.target.value)} />
+                    </div>
+
+                    <div className="space-y-1.5">
+                    {s.screen === 'unwrap' ? <>
+                        <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
+                        <label className={row}>Size
+                            <select className={input} value={s.size} onChange={e => set('size', e.target.value as WrapSize)}>
+                                {WRAP_SIZES.map(k => <option key={k} value={k}>{SIZE_LABELS[k]}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Shape
+                            <select className={input} value={s.shape} onChange={e => set('shape', e.target.value as WrapShape)}>
+                                {WRAP_SHAPES.map(k => <option key={k} value={k}>{SHAPE_LABELS[k]}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Paper #{s.look}
+                            <input type="range" min={0} max={23} value={s.look} onChange={e => set('look', Number(e.target.value))} />
+                        </label>
+                        <p className="bg-[#26324a] px-1.5">▼ People</p>
+                        <label className={row}>Opened by
+                            <select className={input} value={s.me} onChange={e => set('me', e.target.value as Settings['me'])}>
+                                <option value="watcher">Priya (you watch)</option>
+                                <option value="opener">You</option>
+                            </select>
+                        </label>
+                        <label className={row}>Giver named
+                            <select className={input} value={s.giver} onChange={e => set('giver', e.target.value as Settings['giver'])}>
+                                <option value="none">No</option>
+                                <option value="someone">From Sam</option>
+                                <option value="me">You brought it</option>
+                            </select>
+                        </label>
+                    </> : <>
+                        <p className="bg-[#26324a] px-1.5">▼ Steal</p>
+                        <label className={row}>You are
+                            <select data-testid="dev-steal-me" className={input} value={s.stealMe} onChange={e => set('stealMe', e.target.value as Settings['stealMe'])}>
+                                <option value="watcher">Watching</option>
+                                <option value="thief">The thief (Bea)</option>
+                                <option value="victim">Robbed (Ann)</option>
+                            </select>
+                        </label>
+                        <label className={row}>Steals left after
+                            <input type="number" className={`${input} w-14`} min={0} max={s.stealsPerGift} value={s.stealsLeft} onChange={e => set('stealsLeft', Number(e.target.value))} />
+                        </label>
+                        <label className={row}>Steal limit
+                            <input type="number" className={`${input} w-14`} min={1} max={9} value={s.stealsPerGift} onChange={e => set('stealsPerGift', Number(e.target.value))} />
+                        </label>
+                    </>}
+                    </div>
+
+                    <div className="space-y-1.5">
+                    <p className="bg-[#26324a] px-1.5">▼ Playback</p>
+                    <label className={row}>Speed
+                        <select className={input} value={s.speed} onChange={e => set('speed', Number(e.target.value))}>
+                            {[0.1, 0.25, 0.5, 1, 2].map(v => <option key={v} value={v}>{v}×</option>)}
+                        </select>
+                    </label>
+                    <label className="block">Start at {s.startAt} ms
+                        <input data-testid="dev-start" type="range" className="w-full" min={0} max={total} step={50} value={s.startAt} onChange={e => set('startAt', Number(e.target.value))} />
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                        {marks.map(([name, ms]) => (
+                            <button key={name} type="button" onClick={() => set('startAt', Number(ms))} className="px-1.5 bg-[#26324a] hover:bg-[#4296fa]">
+                                {name} {ms}
+                            </button>
+                        ))}
+                        <button type="button" onClick={() => set('startAt', 0)} className="px-1.5 bg-[#26324a] hover:bg-[#4296fa]">0</button>
+                    </div>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.sound} onChange={e => set('sound', e.target.checked)} /> Sound (from the start only)</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.loop} onChange={e => set('loop', e.target.checked)} /> Loop</label>
+                    </div>
+
+                    <div className="space-y-1.5">
+                    <p className="bg-[#26324a] px-1.5">▼ Screen</p>
+                    <select data-testid="dev-frame-size" className={`${input} w-full`} value={s.frame} onChange={e => set('frame', e.target.value as FrameKey)}>
+                        {Object.entries(FRAMES).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+                    </select>
+                    <div className={row}>Theme <ThemeToggle quiet /></div>
+                    <p className="text-[#a0a0b0]">// Reduced motion: use your OS setting, or DevTools › Rendering › prefers-reduced-motion.</p>
+                    <button type="button" onClick={() => update(() => DEFAULTS)} className="px-2 py-0.5 bg-[#3a2a2a] hover:bg-[#6a3a3a]">Reset settings</button>
+                    </div>
+                </div>}
+            </section>
+        </div>
+    );
+}

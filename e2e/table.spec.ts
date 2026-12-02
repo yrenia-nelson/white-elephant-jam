@@ -89,6 +89,12 @@ test('the demo needs no name, and dragging the table looks around without select
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 10 });
     await page.mouse.up();
     await expect(page.getByTestId('reset-view')).toBeVisible();
+    // Top left, out of the way of the moves feed in the top right.
+    const reset = (await page.getByTestId('reset-view').boundingBox())!;
+    const view = (await page.getByTestId('table-view').boundingBox())!;
+    expect(reset.x - view.x).toBeLessThan(view.width / 4);
+    const feed = await page.getByTestId('game-feed').boundingBox();
+    if (feed) expect(reset.x + reset.width <= feed.x || feed.x + feed.width <= reset.x || reset.y + reset.height <= feed.y || feed.y + feed.height <= reset.y).toBe(true);
     await expect.poll(() => gift.getAttribute('data-screen')).not.toBe(before);
     await expect(page.locator('[data-testid="table-wrapped-gift"][aria-pressed="true"]')).toHaveCount(0);
     await page.getByTestId('reset-view').click();

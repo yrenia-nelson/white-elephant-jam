@@ -387,7 +387,9 @@ export const GameBoard = () => {
                         {gameState.demoMode && (
                             <span
                                 data-testid="demo-tag"
-                                title="Demo: bots play automatically. On your turn, tap a wrapped gift to unwrap it, or an opened gift to steal it."
+                                title={playerId && gameState.turnOrder.includes(playerId)
+                                    ? "Demo: bots play automatically. On your turn, tap a wrapped gift to unwrap it, or an opened gift to steal it."
+                                    : "Demo: bots play automatically."}
                                 className="text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-100 rounded-full px-2 py-0.5"
                             >
                                 Demo

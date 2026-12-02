@@ -72,6 +72,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const canHandle = isMyTurn && !actionsDisabled;
     // A host who is just hosting takes no turns: the table is look-only for them, like for a watcher.
     const iJustHost = !!playerId && !!gameState.players.find(p => p.id === playerId)?.hostOnly;
+    // Whether you take turns at all (not a host who's just hosting, not someone watching).
+    const iPlay = takesTurns(gameState, playerId);
     // Clicking (or tapping, or choosing with the keyboard) a gift selects it and looks closer at it.
     // Picking one up selects it too, but leaves the camera where it is.
     const lookCloser = useRef(false);
@@ -548,14 +550,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
-                {/* The last few moves, top right, straight on the table (below Reset view when that's up). */}
-                <GameFeed gameState={gameState} className={`absolute right-3 z-40 ${viewMoved ? 'top-12' : 'top-3'}`} />
+                {/* The last few moves, top right, straight on the table. (Reset view is top left, out of its way.) */}
+                <GameFeed gameState={gameState} className="absolute right-3 top-3 z-40" />
                 {viewMoved && (
                     <button
                         type="button"
                         data-testid="reset-view"
                         onClick={() => sceneRef.current?.resetView()}
-                        className="absolute top-3 right-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-paper"
+                        className="absolute top-3 left-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-paper"
                     >
                         Reset view
                     </button>
@@ -780,7 +782,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {felt[selected.id] ?? (iJustHost ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
+                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     )}
@@ -795,7 +797,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
                                             className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50"
                                         >
-                                            {isMyTurn && !isFinal ? "Unwrap" : isFinal ? "Final turn" : "Not your turn"}
+                                            {isMyTurn && !isFinal ? "Unwrap" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
                                         </button>
                                     </div>
                                 </>
@@ -842,6 +844,11 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
     );
 }
 
+/** Whether this person takes turns: a player, not a host who is just hosting, nor someone watching. */
+function takesTurns(gameState: GameState, playerId: string | null): boolean {
+    return !!playerId && gameState.turnOrder.includes(playerId);
+}
+
 /** What's known about the gift or player under the mouse: a small card beside the pointer. */
 const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn }: {
     hover: { giftId?: string; playerId?: string; x: number; y: number };
@@ -868,7 +875,10 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
         lines.push("Only you can see this.");
     } else if (gift && !gift.isUnwrapped) {
         title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
-        lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : isMyTurn ? "Pick it up and shake it to feel how heavy it is." : "On your turn, you can shake it to feel how heavy it is.");
+        lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}`
+            : isMyTurn ? "Pick it up and shake it to feel how heavy it is."
+            : takesTurns(gameState, playerId) ? "On your turn, you can shake it to feel how heavy it is."
+            : "Only the player whose turn it is can shake it.");
     } else if (gift) {
         title = gift.photo ? displayGiftText(gift.description) : `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
         if (gift.photo) photo = { src: gift.photo, fallback: giftEmoji(gift) };

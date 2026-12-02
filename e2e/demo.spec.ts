@@ -294,3 +294,39 @@ test('Try being a host: practice sending a bot AFK, in the lobby and at the tabl
     await tablePractice.getByTestId('practice-end').click();
     await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 15_000 });
 });
+
+test('a host who is just hosting, and someone watching, are never told "on your turn" about a gift', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await page.getByTestId('demo-as-host').click();
+    await page.getByRole('switch', { name: /Play too/ }).click();
+    await page.getByTestId('ready-up').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+        const watcher = await ctx.newPage();
+        await watcher.goto(page.url());
+        await watcher.getByTestId('watch-game').click();
+        await expect(watcher.getByTestId('watching-banner')).toBeVisible();
+        for (const p of [page, watcher]) {
+            const canvas = p.getByTestId('table-canvas');
+            await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15_000 });
+            const gift = p.getByTestId('table-wrapped-gift').first();
+            // Hover: no "on your turn", since they never get one.
+            const box = (await canvas.boundingBox())!;
+            const [gx, gy] = (await gift.getAttribute('data-screen'))!.split(',').map(Number);
+            await p.mouse.move(box.x + gx, box.y + gy, { steps: 4 });
+            const card = p.getByTestId('hover-card');
+            await expect(card).toBeVisible();
+            await expect(card).toContainText('Only the player whose turn it is can shake it.');
+            await expect(card).not.toContainText('your turn');
+            await p.mouse.move(2, 2);
+            // Tap: same, and the open button doesn't say "Not your turn".
+            await gift.dispatchEvent('click');
+            await expect(p.getByTestId('table-feel')).toHaveText(/^(Only the player whose turn it is can pick it up and shake it\.|You felt: )/);
+            await expect(p.getByTestId('table-unwrap')).toHaveText('Players only');
+        }
+    } finally {
+        await ctx.close();
+    }
+});

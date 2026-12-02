@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import { GameProvider, useGame } from './context/GameContext';
 import { Landing } from './components/Landing';
@@ -7,6 +8,9 @@ import { SeatLinkDialog } from './components/SeatLinkDialog';
 import { UpdateBanner } from './components/UpdateBanner';
 import { WatchingBanner } from './components/WatchingBanner';
 import { AboutPage, HowToPlayPage, INFO_PATHS } from './components/InfoPages';
+
+// Dev test room: the dev server only (a production build leaves it out entirely).
+const DevRoom = import.meta.env.DEV ? lazy(() => import('./dev/DevRoom')) : null;
 
 const GameContainer = () => {
     const { gameState } = useGame();
@@ -34,6 +38,13 @@ const GameContainer = () => {
 function App() {
     // The info pages are plain pages: no game connection, so opening them never joins or changes a game.
     const path = window.location.pathname.replace(/\/+$/, '');
+    if (DevRoom && path === '/dev') {
+        return (
+            <MotionConfig reducedMotion="user">
+                <Suspense fallback={null}><DevRoom /></Suspense>
+            </MotionConfig>
+        );
+    }
     if (path === INFO_PATHS.howToPlay || path === INFO_PATHS.about) {
         return (
             <MotionConfig reducedMotion="user">
