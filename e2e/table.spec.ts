@@ -476,7 +476,8 @@ test('demo bots think out loud before they move', async ({ page }) => {
     await page.getByTestId('demo-play').click();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
     // A bubble over a bot's name ("Hmm…", "Ooh, that…", "Sorry, …!"), and its pointer on the gift.
-    const thought = page.getByTestId('bot-thought');
+    // The newest one (the last thought can still be fading out as the next one comes in).
+    const thought = page.getByTestId('bot-thought').last();
     await expect(thought).toBeVisible({ timeout: 20000 });
     await expect(thought).not.toHaveText(/^\s*$/);
     const bot = await thought.getAttribute('data-player-id');
