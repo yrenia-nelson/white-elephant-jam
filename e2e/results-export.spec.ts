@@ -4,7 +4,7 @@ import { unwrapFromTable } from './tableActions';
 import { readyUp } from './lobby';
 
 // The end screen's "Download results": every player gets a spreadsheet of who took home what, with
-// only what their own screen shows (the address for the gift they're sending, and nobody else's).
+// only what their own screen shows, and no delivery addresses at all (not even their own).
 
 const ADDRESS: Record<string, string> = { Maker: 'Maker Person\n9 Pine Rd', Guest: 'Guest Person\n1 Elm St' };
 
@@ -18,7 +18,7 @@ async function player(browser: Browser, name: string, gameId?: string, opts: Par
     return { context, page };
 }
 
-test('every player can download the results, holding only what their own screen shows; it fits a phone in dark mode', async ({ browser }) => {
+test('every player can download the results, with no addresses in it; it fits a phone in dark mode', async ({ browser }) => {
     test.setTimeout(90_000);
     const maker = await player(browser, 'Maker');
     const gameId = new URL(maker.page.url()).searchParams.get('game')!;
@@ -61,15 +61,12 @@ test('every player can download the results, holding only what their own screen 
             expect(download.suggestedFilename()).toBe(`white-elephant-${gameId}-results.csv`);
             const csv = (await readFile(await download.path(), 'utf8')).replace(/^\ufeff/, '');
             const lines = csv.trimEnd().split('\r\n');
-            expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Send to,Sent');
+            expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Sent');
             expect(csv).toContain('Lava lamp');
             expect(csv).toContain('Wool socks');
-            // Their own address never (it's for whoever sends to them); the other's only if they're sending to them.
-            const other = p.name === 'Maker' ? 'Guest' : 'Maker';
-            expect(csv).not.toContain(ADDRESS[p.name].split('\n')[1]);
-            const sending = (await p.page.getByTestId('end-send-to').count()) > 0;
-            expect(csv.includes(ADDRESS[other].split('\n')[1])).toBe(sending);
-            await expect(p.page.getByTestId('results-export-note')).toContainText(sending ? 'keep it to yourself' : 'shop link');
+            // No addresses at all, even when their screen shows the one for the gift they're sending.
+            for (const address of Object.values(ADDRESS)) for (const line of address.split('\n')) expect(csv).not.toContain(line);
+            await expect(p.page.getByTestId('results-export-note')).toContainText('No addresses');
             await expect(button).toHaveText('Downloaded');
         }
 

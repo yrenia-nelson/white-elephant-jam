@@ -6,7 +6,6 @@ import { resultsCsv, resultsFileName } from './resultsCsv';
 /** "Download results" on the end screen, for every player (and a host who only hosted). */
 export const ResultsExport = ({ gameState, playerId }: { gameState: GameState; playerId: string | null }) => {
     const [saved, setSaved] = useState(false);
-    const brought = (gameState.delivery?.send ?? []).some(s => s.to);
     const download = () => {
         const blob = new Blob([resultsCsv(gameState, playerId)], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -26,8 +25,7 @@ export const ResultsExport = ({ gameState, playerId }: { gameState: GameState; p
                 {saved ? 'Downloaded' : 'Download results'}
             </button>
             <p data-testid="results-export-note" className="text-xs text-gray-600 leading-snug">
-                A spreadsheet (CSV) of who took home what, who brought it, how often it was stolen, and its shop link.
-                {brought ? " It also has the address for the gift you're sending, so keep it to yourself." : ''}
+                A spreadsheet (CSV) of who took home what, who brought it, how often it was stolen, and its shop link. No addresses.
             </p>
         </div>
     );

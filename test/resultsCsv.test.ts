@@ -21,18 +21,18 @@ const state = (over: Partial<GameState> = {}): GameState => ({
 const parse = (csv: string) => csv.replace(/^\ufeff/, '').trimEnd().split('\r\n');
 
 describe('end-of-game results download', () => {
-    it("lists every gift for the viewer, with only the address they're shown on screen", () => {
+    it('lists every gift for the viewer, and never an address', () => {
         const csv = resultsCsv(state(), 'a');
         expect(csv.startsWith('\ufeff')).toBe(true);
         const lines = parse(csv);
-        expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Send to,Sent');
-        // Ann's gift went to Bob: his address (with its line break) and the "sent" mark; the Amazon link carries the tag.
-        expect(csv).toContain('Lava lamp,Ann (you),Bob,2,https://www.amazon.com/dp/B000000001?tag=');
-        expect(csv).toContain(',"Bob B\n2 Oak",Yes\r\n');
+        expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Sent');
+        // Ann's gift went to Bob: the "sent" mark, but not his address (her screen shows it; the file doesn't).
+        expect(csv).toMatch(/Lava lamp,Ann \(you\),Bob,2,https:\/\/www\.amazon\.com\/dp\/B000000001\?tag=[\w-]+,Yes\r\n/);
+        expect(csv).not.toContain('Oak');
         // Commas and quotes are escaped, and a formula is shown as text.
-        expect(csv).toContain(`"'=SUM(1,2) ""x""",Bob,"Cat, Jr.",0,,,\r\n`);
-        expect(csv).toContain('"Socks ""deluxe""","Cat, Jr.",Ann (you),1,,,\r\n');
-        // Ann's own address isn't in it: it's for whoever sends her gift.
+        expect(csv).toContain(`"'=SUM(1,2) ""x""",Bob,"Cat, Jr.",0,,\r\n`);
+        expect(csv).toContain('"Socks ""deluxe""","Cat, Jr.",Ann (you),1,,\r\n');
+        // Nor her own address.
         expect(csv).not.toContain('1 Elm');
     });
 
