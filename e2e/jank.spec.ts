@@ -826,6 +826,8 @@ test('How it works in the lobby folds away and opens again, and remembers which'
     await toggle.click();
     await expect(rules).toHaveAttribute('open');
     await expect(page.getByText('Open a wrapped gift, or steal one')).toBeVisible();
+    // The toggle event (and so the save) comes a moment after the click; reload only once it's saved.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('white_elephant_lobby_rules_hidden'))).toBeNull();
     await page.reload();
     await expect(page.getByTestId('lobby-rules')).toHaveAttribute('open');
 
@@ -833,6 +835,7 @@ test('How it works in the lobby folds away and opens again, and remembers which'
     await page.getByTestId('lobby-rules-toggle').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('lobby-rules')).not.toHaveAttribute('open');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('white_elephant_lobby_rules_closed'))).toBe('1');
     await page.reload();
     await expect(page.getByTestId('lobby-rules')).not.toHaveAttribute('open');
 });
