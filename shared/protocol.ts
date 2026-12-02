@@ -119,6 +119,13 @@ export type GameState = {
     /** A real game's lobby: everyone is ready and the game starts by itself at this time (server clock). */
     lobbyStartsAt?: number | null;
     demoLobby?: { waitingSeats: number; startsAt: number | null; withFriends?: boolean; readyIds?: string[]; canStartNow?: boolean } | null;
+    /**
+     * A host demo's lobby: you're the host, and `arriving` bots are still on their way. Otherwise it
+     * runs like a real lobby (ready-up and the countdown); the bots are ready as they walk in.
+     */
+    demoHosting?: { arriving: number } | null;
+    /** A practice game you host, for you only: its bots, and the ones you sent AFK (they look like people who went quiet). */
+    practice?: { botIds: string[]; afkIds: string[] };
     /** The most recent steal; its victim can't take that gift straight back. */
     lastSteal?: LastSteal | null;
     /** When the current turn began (server clock). */

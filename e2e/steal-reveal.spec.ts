@@ -57,6 +57,21 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
         const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');
         await expect(headline(thief)).toHaveText('You stole a yodeling pickle.', { timeout: 8000 });
+        // The gift's round frame stays round as it lands (a squash would stretch a shop photo), and after.
+        const shapes: number[] = [];
+        for (let i = 0; i < 20; i++) {
+            const b = await thief.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
+            if (b) shapes.push(b.width / b.height);
+            await thief.waitForTimeout(25);
+        }
+        expect(shapes.length).toBeGreaterThan(5);
+        for (const r of shapes) expect(r).toBeCloseTo(1, 1);
+        for (const p of [thief, opener, watcher]) {
+            await expect.poll(async () => {
+                const box = await p.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
+                return box ? Math.round((box.width / box.height) * 100) / 100 : 0;
+            }, { timeout: 6000 }).toBe(1);
+        }
         await expect(robbed(thief)).toHaveText(`${openerName} has been robbed.`);
         await expect(headline(opener)).toHaveText(`${thiefName} stole a yodeling pickle.`, { timeout: 8000 });
         await expect(robbed(opener)).toHaveText("You've been robbed!");

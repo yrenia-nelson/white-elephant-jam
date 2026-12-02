@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Gift, Users } from 'lucide-react';
+import { Check, Gift, Users } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ActivityLog } from './ActivityLog';
@@ -11,6 +11,7 @@ import { ThemeToggle } from './ThemeToggle';
 import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { BackupTools } from './BackupTools';
+import { PracticeControls } from './PracticeControls';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
 import { TopicBanner } from './TopicBanner';
@@ -30,13 +31,12 @@ export const Lobby = () => {
     const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
-    const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
 
     const [demoStartsIn, demoSampled] = useCountdown(gameState?.demoLobby?.startsAt ?? null, gameState?.serverNow, 10);
     // A real game: once everyone is ready, a short countdown and the game starts by itself.
-    const [lobbyStartsIn, lobbySampled] = useCountdown(gameState?.demoMode ? null : gameState?.lobbyStartsAt ?? null, gameState?.serverNow, 5);
+    const [lobbyStartsIn, lobbySampled] = useCountdown(gameState?.demoMode && !gameState?.demoHosting ? null : gameState?.lobbyStartsAt ?? null, gameState?.serverNow, 5);
     const startsIn = demoStartsIn ?? lobbyStartsIn;
     const countdownSampled = demoStartsIn !== null ? demoSampled : lobbySampled;
     // For screen readers: a few announcements across the countdown, not one every second.
@@ -232,7 +232,8 @@ export const Lobby = () => {
     // A real game: everyone says "I'm ready", the host too, and the game starts by itself a few
     // seconds after the last one does. The server says who's left (never a bot, nor a saved seat
     // nobody has claimed). A host who is only hosting says it too: the start is still theirs.
-    const readyUp = !gameState.demoMode && Array.isArray(gameState.notReadyIds);
+    // A host demo's lobby runs the same way (its bots are ready as they walk in).
+    const readyUp = (!gameState.demoMode || !!gameState.demoHosting) && Array.isArray(gameState.notReadyIds);
     const notReady = new Set(readyUp ? gameState.notReadyIds : []);
     const waitingOnReady = gameState.players.filter(p => p.id !== playerId && notReady.has(p.id));
     const me = gameState.players.find(p => p.id === playerId);
@@ -259,7 +260,9 @@ export const Lobby = () => {
         : `${missingOtherNames.slice(0, 3).join(", ")} +${missingOtherNames.length - 3}`;
 
     let lobbyStatus: string | null = null;
-    if (gifters.length < 2) {
+    if (gifters.length < 2 && (gameState.demoHosting?.arriving ?? 0) > 0) {
+        lobbyStatus = null; // the practice note says the bots are on their way
+    } else if (gifters.length < 2) {
         lobbyStatus = iJustHost
             ? "Waiting for players. You're just hosting, so the game needs 2 or more others. Share the invite link above."
             : "Waiting for more players. Share the invite link above.";
@@ -538,19 +541,9 @@ export const Lobby = () => {
                             )}
 
                             {hasHostTools && (
-                                <div className="text-center">
-                                    <button
-                                        type="button"
-                                        onClick={() => setHostToolsOpen(v => !v)}
-                                        disabled={actionsDisabled}
-                                        aria-expanded={hostToolsOpen}
-                                        aria-controls="lobby-host-tools"
-                                        className="inline-flex items-center gap-1 text-sm font-bold text-gray-600 hover:text-gray-900 disabled:text-gray-400 disabled:cursor-not-allowed"
-                                    >
-                                        Host tools
-                                        <ChevronDown className={`w-4 h-4 transition-transform ${hostToolsOpen ? "rotate-180" : ""}`} aria-hidden />
-                                    </button>
-                                    {hostToolsOpen && (
+                                <section aria-labelledby="lobby-host-tools-title" data-testid="lobby-host-tools" className="text-center rounded-xl border border-gray-200 px-3 py-2">
+                                    <h3 id="lobby-host-tools-title" className="text-sm font-bold text-gray-600">Host tools</h3>
+                                    {(
                                         <div id="lobby-host-tools" className="mt-2 space-y-2">
                                             <div className="flex flex-col items-center gap-2 py-1">
                                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
@@ -583,13 +576,17 @@ export const Lobby = () => {
                                             )}
                                         </div>
                                     )}
-                                </div>
+                                </section>
                             )}
                             {gameState.demoMode && (
                                 <>
                                     {demoCue && <p className="sr-only" role="status">{demoCue}</p>}
                                     <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-800 font-semibold">
-                                        {canManage
+                                        {gameState.demoHosting
+                                            ? <span data-testid="demo-hosting-note">{gameState.demoHosting.arriving > 0
+                                                ? `Practice game: you're the host. ${gameState.demoHosting.arriving} more ${gameState.demoHosting.arriving === 1 ? "bot is" : "bots are"} on the way. Try the game details, ${iJustHost ? "" : "add your gift, "}then press I'm ready.`
+                                                : "Practice game: you're the host, and everyone's here. The bots are ready: once you are too, it starts."}</span>
+                                            : canManage
                                             ? "Demo mode is active. Bots will take turns automatically."
                                             : demoStartsIn !== null
                                                 ? <span data-testid="demo-countdown" role="timer" aria-live="off">The game starts in {demoStartsIn} {demoStartsIn === 1 ? "second" : "seconds"}.</span>
@@ -598,6 +595,27 @@ export const Lobby = () => {
                                                     : "Demo: you are a guest, and a bot is the host. Add your gift. Then the game starts in 10 seconds."}
                                     </p>
                                 </>
+                            )}
+                            {/* A practice host tries it either way: playing too, or just running the game. */}
+                            {gameState.demoHosting && isAdmin && (
+                                <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2">
+                                    <span id="host-plays-label" className="text-sm">
+                                        <span className="font-semibold">Play too</span>
+                                        <span className="block text-xs text-gray-500">{iJustHost ? "Off: you just run the game. No gift, no turn." : "On: you bring a gift and take turns."}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={!iJustHost}
+                                        aria-labelledby="host-plays-label"
+                                        data-testid="host-plays-switch"
+                                        onClick={() => handleSetHostPlays(iJustHost)}
+                                        disabled={actionsDisabled}
+                                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-festive-red disabled:opacity-50 ${iJustHost ? "bg-gray-300 dark:bg-gray-600" : "bg-festive-green"}`}
+                                    >
+                                        <span aria-hidden className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${iJustHost ? "translate-x-1" : "translate-x-6"}`} />
+                                    </button>
+                                </div>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (
                                 <p className="text-xs text-center text-amber-800 font-semibold">
@@ -617,7 +635,7 @@ export const Lobby = () => {
                             <p className="text-sm text-gray-700 mb-3">
                                 No gift and no turn for you. You say when you're ready to start, keep the game moving, and see everyone's moves.
                             </p>
-                            <button
+                            {!gameState.demoHosting && <button
                                 type="button"
                                 data-testid="host-play-too"
                                 onClick={() => handleSetHostPlays(true)}
@@ -625,7 +643,7 @@ export const Lobby = () => {
                                 className="btn-secondary w-full"
                             >
                                 I'll play too
-                            </button>
+                            </button>}
                             <p role="status" className="text-xs text-center text-gray-500 mt-3">
                                 {gameState.gifts.length} / {gifters.length} gifts ready
                             </p>
@@ -852,6 +870,12 @@ export const Lobby = () => {
             >
                 <ActivityLog events={gameState.events ?? []} title="Lobby Activity" compact variant="bare" />
             </motion.section>
+            {/* Out of the way at the bottom, so the lobby above looks like the real thing. */}
+            {gameState.practice && (
+                <div className="relative z-10 w-full max-w-5xl mt-6">
+                    <PracticeControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                </div>
+            )}
         </div>
     );
 };

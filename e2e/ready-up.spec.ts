@@ -75,7 +75,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
 
         // Force Start is there for a player who never says it.
-        await host.getByRole('button', { name: 'Host tools' }).click();
+        await expect(host.getByTestId('lobby-host-tools')).toBeVisible(); // always open in the lobby
         await expect(host.getByRole('button', { name: /Force Start/ })).toBeVisible();
 
         // Pressing Ready again during the countdown stops it too.

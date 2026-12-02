@@ -275,12 +275,16 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
             await expect(box).toHaveAttribute('data-shape', 'flat');
             await box.dispatchEvent('click'); // a flat gift is drawn low in its box
         }
-        // Waiting: you can look, not shake.
+        // Waiting: you can look, not shake. The giver (Robin) already knows how their own gift feels.
         await expect(waiting.getByTestId('table-shake')).toBeDisabled();
-        await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.');
+        const waitingFeel = waiting === host ? /^Shaken, it feels: / : 'On your turn, you can pick it up and shake it.';
+        await expect(waiting.getByTestId('table-feel')).toHaveText(waitingFeel);
         await up.getByTestId('table-shake').click();
         await expect(up.getByTestId('table-feel')).toHaveText(/(feather|Barely|Hardly).*(rattle|Clack)/);
-        await expect(waiting.getByTestId('table-feel')).toHaveText('On your turn, you can pick it up and shake it.'); // only the shaker feels it
+        await expect(waiting.getByTestId('table-feel')).toHaveText(waitingFeel); // only the shaker feels it
+        const felt = up === host ? null : await up.getByTestId('table-feel').textContent();
+        // What the giver was shown is exactly what a shake gives.
+        if (felt) await expect(host.getByTestId('table-feel')).toHaveText(`Shaken, it feels: ${felt}`);
     } finally {
         await hostCtx.close();
         await guestCtx.close();

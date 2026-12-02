@@ -17,6 +17,7 @@ import { AddSeatForm } from './LobbyExtras';
 import { ConfettiRain, EventTicker, PatternBackdrop } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
+import { PracticeControls } from './PracticeControls';
 import { useGiftMoments } from './useGiftMoments';
 import { useGameSounds } from '../audio/useGameSounds';
 import { SoundToggle } from '../audio/SoundToggle';
@@ -581,6 +582,8 @@ export const GameBoard = () => {
                             revealing={!!revealGift || !!stealGift}
                         />
                     </div>
+                    {/* Out of the way below the table, so the game above looks like the real thing. */}
+                    {gameState.practice && <PracticeControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />}
                 </div>
 
                 {/* Desktop: a rail that stays in view, players on top and the running log filling the rest. */}

@@ -33,9 +33,15 @@ const LOOT: Variants = {
         x: [`calc(-1 * ${REACH})`, '0px', REACH], y: [0, -40, 0], rotate: [0, -20, 0], scale: [1, 1.12, 1],
         transition: { duration: (STEAL_STAGES.land - STEAL_STAGES.snatch) / 1000, times: [0, 0.5, 1], ease: ['easeOut', 'easeIn'] },
     },
-    // Landed with the thief: a squash, then still.
-    land: { x: REACH, y: 0, rotate: 0, scaleX: [1.18, 0.94, 1], scaleY: [0.82, 1.06, 1], transition: { duration: 0.35 } },
+    // Landed with the thief: a little bounce, then still. Evenly, never squashed: on a shop photo a
+    // squash reads as a stretched picture.
+    land: { x: REACH, y: [0, 4, 0], rotate: 0, scale: [1.12, 0.96, 1], transition: { duration: 0.35 } },
 };
+/**
+ * Where the loot sits once it's landed, for a reveal that starts after that (a seek in the film, a page
+ * catching up). Starting on the 'land' variant itself would begin from its first keyframe, mid-bounce.
+ */
+const LANDED = { x: REACH, y: 0, rotate: 0, scale: 1 };
 const BURGLAR: Variants = {
     // Waiting off to the thief's side.
     rest: { x: REACH, y: -10, opacity: 0, scale: 0.6, rotate: 0 },
@@ -192,7 +198,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         data-testid="steal-reveal-gift"
                         className="absolute top-0"
                         variants={reduced ? undefined : v(LOOT)}
-                        initial={reduced ? { x: REACH } : past('land') ? 'land' : past('snatch') ? 'snatch' : 'rest'}
+                        initial={reduced ? { x: REACH } : past('land') ? LANDED : past('snatch') ? 'snatch' : 'rest'}
                         animate={reduced ? { x: REACH } : landed ? 'land' : past('snatch') ? 'snatch' : past('creep') ? 'creep' : 'rest'}
                     >
                         <div className="relative w-28 h-28 sm:w-32 sm:h-32">

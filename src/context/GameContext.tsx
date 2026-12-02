@@ -6,7 +6,7 @@ import { WRAP_SOUNDS, WRAP_WEIGHTS, sanitizeWrapHint, type Wrap, type WrapHint, 
 
 /** What a shop's page said about a gift link (for the giver only). */
 /** Bots and you; a bot hosts and you join; or a bot hosts and you bring friends. */
-export type DemoKind = "host" | "guest" | "friends";
+export type DemoKind = "host" | "guest" | "friends" | "hosting";
 
 export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap?: WrapHint };
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';

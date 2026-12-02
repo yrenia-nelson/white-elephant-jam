@@ -321,7 +321,9 @@ test('Landing has a Demos section, and says what each one does', async ({ page }
     await expect(page.getByTestId('demo-play')).toContainText('Play a round');
     await expect(page.getByTestId('demo-play')).toContainText('Try an in-game round with preset gifts.');
     await expect(page.getByTestId('demo-as-guest')).toContainText('Join as a guest');
-    await expect(page.getByTestId('demo-as-guest')).toContainText('Check out the pre-game lobby experience.');
+    await expect(page.getByTestId('demo-as-guest')).toContainText('Check out the pre-game lobby. Bring a friend along with the link if you like.');
+    await expect(page.getByTestId('demo-as-host')).toContainText('Try being a host');
+    await expect(page.getByTestId('demo-with-friend')).toHaveCount(0); // one card for the guest's lobby, friend or not
 });
 
 test('An invite offers only a practice round, in a new tab, so the invite stays open', async ({ page, context }) => {
@@ -578,7 +580,7 @@ test('Solo host: host tools hold the turn timer, but no Force Start or Stop Demo
     await expect(page.getByText('Waiting for more players. Share the invite link above.')).toBeVisible();
 
     // With only 1 player and not in demo, there is no Force Start and no Stop Demo; the timer is always there.
-    await page.getByRole('button', { name: 'Host tools' }).click();
+    await expect(page.getByTestId('lobby-host-tools')).toBeVisible(); // always open in the lobby
     await expect(page.getByTestId('turn-timer-select')).toBeVisible();
     await expect(page.getByRole('button', { name: /Force Start/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Stop Demo/i })).toHaveCount(0);

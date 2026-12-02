@@ -105,3 +105,49 @@ test('dark mode: the marker stays a gold tag with dark text', async ({ browser }
         await close();
     }
 });
+
+test('hovering or tapping the gift you brought tells you what it is and how it feels; others get only the wrapping', async ({ browser }) => {
+    const { a, b, close } = await twoPlayers(browser, 'dark');
+    try {
+        const hoverGift = async (p: Page, id: string) => {
+            const canvas = p.getByTestId('table-canvas');
+            await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+            const box = (await canvas.boundingBox())!;
+            const [gx, gy] = (await p.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${id}"]`).getAttribute('data-screen'))!.split(',').map(Number);
+            await p.mouse.move(box.x + gx, box.y + gy, { steps: 4 });
+            const card = p.getByTestId('hover-card');
+            await expect(card).toBeVisible();
+            return card;
+        };
+        for (const [p, mineName, theirName] of [[a, 'fuzzy socks', 'a candle'], [b, 'a candle', 'fuzzy socks']] as const) {
+            const mine = (await p.getByTestId('table-mine').getAttribute('data-gift-id'))!;
+            const theirs = (await p.getByTestId('table-wrapped-gift').evaluateAll((els, m) => els.map(e => e.getAttribute('data-gift-id')).find(id => id !== m), mine))!;
+
+            // Hover: your own shows its name, its wrapping, and what a shake feels like.
+            const card = await hoverGift(p, mine);
+            await expect(card).toContainText(new RegExp(mineName, 'i'));
+            await expect(card).toContainText('You brought this. Wrapped as:');
+            await expect(card).toContainText('Shaken, it feels:');
+            await expect(card).toContainText('Only you can see this.');
+            // Someone else's: just the wrapping, never the name.
+            const other = await hoverGift(p, theirs);
+            await expect(other).not.toContainText(new RegExp(theirName, 'i'));
+            await expect(other).not.toContainText('You brought this');
+            await p.mouse.move(2, 2);
+
+            // Tap: the panel says the same, and you can still shake it or (on your turn) open it.
+            await p.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${mine}"]`).dispatchEvent('click');
+            const own = p.getByTestId('table-own-gift');
+            await expect(own).toContainText(new RegExp(mineName, 'i'));
+            await expect(own).toContainText('You brought this ·');
+            await expect(p.getByTestId('table-feel')).toHaveText(/^Shaken, it feels: \S/);
+            await expect(p.getByTestId('table-shake')).toBeVisible();
+            await p.getByTestId('table-view').screenshot({ path: `test-results/dark/own-gift-${mineName.replace(/\W+/g, '-')}.png` });
+            await p.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${theirs}"]`).dispatchEvent('click');
+            await expect(own).toHaveCount(0);
+            await expect(p.getByTestId('table-actions')).not.toContainText(new RegExp(theirName, 'i'));
+        }
+    } finally {
+        await close();
+    }
+});

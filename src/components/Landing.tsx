@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { useGame } from '../context/GameContext';
+import { useGame, type DemoKind } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
 import { INFO_PATHS, REPO_URL } from './InfoPages';
 import { adoptLinkToken, getSeatToken } from '../context/seatToken';
-import { Plus, ChevronRight, Play, Mail, Eye, Users, Clapperboard } from 'lucide-react';
+import { Plus, ChevronRight, Play, Mail, Eye, Clapperboard, Crown } from 'lucide-react';
 import { WatchFilmButton } from './FilmDialog';
 import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
@@ -143,7 +143,7 @@ export const Landing = () => {
         await restoreIntoNewGame(normalizedName, checked.backup);
     };
 
-        const handleDemo = async (as: "host" | "guest" | "friends" = "host") => {
+        const handleDemo = async (as: DemoKind = "host") => {
         clearConnectionError();
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
@@ -364,8 +364,9 @@ export const Landing = () => {
                                     </WatchFilmButton>
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },
-                                        { as: "guest", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "Check out the pre-game lobby experience." },
-                                        { as: "friends", testId: "demo-with-friend", icon: Users, title: "Play with a friend", text: "A bot hosts, and you send a friend the link. It starts when you both say you're ready." },
+                                        // A bot hosts; on your own or with a friend you send the link, it starts once everyone's ready.
+                                        { as: "friends", testId: "demo-as-guest", icon: Mail, title: "Join as a guest", text: "Check out the pre-game lobby. Bring a friend along with the link if you like." },
+                                        { as: "hosting", testId: "demo-as-host", icon: Crown, title: "Try being a host", text: "Run the lobby while bots arrive, then play the round." },
                                     ] as const).map(d => (
                                         <button
                                             key={d.as}

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readyUp } from './lobby';
 
 // The demo as a guest: what someone invited to a game sees, without setting one up.
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -15,7 +16,7 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     await page.goto('/');
     await page.getByTestId('demo-as-guest').click();
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
-    await expect(page.getByTestId('demo-lobby-note')).toContainText('you are a guest');
+    await expect(page.getByTestId('demo-lobby-note')).toContainText("a bot is the host");
     await expect(page.getByTestId('idle-notice')).toHaveCount(0); // a demo doesn't wait weeks
     // It says plainly you can bring someone along.
     await expect(page.getByTestId('demo-invite-cta')).toContainText('Try it with someone');
@@ -25,19 +26,20 @@ test('demo as a guest: a bot hosts, you add your gift, bots arrive during a coun
     expect(story[0]).toMatch(/joined the game/);
     expect(story[story.length - 1]).toMatch(/set up the game/);
     // The guest's lobby: no host tools; bots arriving with their gifts.
-    await expect(page.getByTestId('start-game')).toBeDisabled(); // guests see it, but only the host starts
+    await expect(page.getByTestId('start-game')).toHaveCount(0); // the bot host starts it once everyone's ready
     await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
     // No empty seats: nobody can tell how many people will come, so bots still to come just walk in.
     await expect(page.getByTestId('waiting-seat')).toHaveCount(0);
     await page.screenshot({ path: 'test-results/guest-lobby.png' });
 
-    // Your gift goes on the pile; the bot host starts the game.
+    // Your gift goes on the pile, you say you're ready, and the bot host starts the game.
     await page.fill(GIFT_INPUT, 'a jar of fancy pickles');
     // Its icon is one every device can show (the newest "pickle" emoji shows as an empty box on many).
     await expect(page.getByTestId('icon-current')).toHaveText(/🥒|🫙/);
     await page.screenshot({ path: 'test-results/guest-gift.png' });
     await page.click('button:has-text("Add to Pile")');
-    // A 10-second countdown: the other bots walk in and talk some smack, then the host starts.
+    // Ready, as in a real game: then a 10-second countdown, the other bots walk in and talk some smack, and the host starts.
+    await readyUp(page);
     await expect(page.getByTestId('demo-countdown')).toContainText(/The game starts in \d+ seconds?\./);
     await expect(page.locator(GIFT_INPUT)).toBeDisabled();
     await expect(page.getByTestId('lobby-bot-talk').first()).toBeVisible({ timeout: 5000 });
@@ -88,7 +90,7 @@ test('practice with a friend: a bot hosts, a buddy joins by the link, it starts 
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
         await a.goto('/');
-        await a.getByTestId('demo-with-friend').click();
+        await a.getByTestId('demo-as-guest').click();
         await expect(a.locator(LOBBY_TITLE)).toBeVisible();
         await expect(a.getByTestId('demo-lobby-note')).toContainText("I'm ready");
         await expect(a.getByTestId('start-game')).toHaveCount(0);
@@ -143,4 +145,143 @@ test('the table keeps a feed of the last few moves in its corner, naming the gif
     // Never more than a few lines, and no housekeeping ("started demo mode").
     expect(await feed.getByTestId('game-feed-item').count()).toBeLessThanOrEqual(4);
     await expect(feed).not.toContainText('demo mode');
+});
+
+test('Try being a host: you run a real lobby while bots walk in ready, then the countdown starts the round', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await expect(page.getByTestId('demo-as-host')).toContainText('Try being a host');
+    await page.getByTestId('demo-as-host').click();
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    const note = page.getByTestId('demo-hosting-note');
+    await expect(note).toContainText("you're the host");
+    await expect(note).toContainText(/\d more bots? (is|are) on the way/);
+    // The host's lobby: game details and the steal limit are yours; no empty seats for bots still to come.
+    await expect(page.getByTestId('waiting-seat')).toHaveCount(0);
+    await expect(page.getByTestId('idle-notice')).toHaveCount(0);
+    await expect(page.getByTestId('demo-invite-cta')).toHaveCount(0);
+
+    // Bots walk in, each ready with a gift.
+    await expect.poll(() => page.locator('[data-testid="player-row"]').count(), { timeout: 15_000 }).toBeGreaterThan(1);
+    await expect(page.getByTestId('ready-badge').first()).toBeVisible();
+
+    // Your gift, and you're ready; once everyone's here the real countdown runs.
+    await page.fill(GIFT_INPUT, 'a jar of fancy pickles');
+    await page.click('button:has-text("Add to Pile")');
+    await expect(page.getByTestId('ready-up')).toBeEnabled();
+    await page.getByTestId('ready-up').click();
+    await expect(page.getByTestId('ready-up')).toHaveAttribute('aria-pressed', 'true');
+    await expect(note).toContainText("everyone's here", { timeout: 30_000 });
+    await page.screenshot({ path: testInfo.outputPath('host-demo-lobby.png'), fullPage: true });
+    // The lobby closes by itself, and the bots play the round with you.
+    await expect(page.locator(LOBBY_TITLE)).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByTestId('table-view')).toBeVisible();
+    await expect(page.getByTestId('table-wrapped-gift')).toHaveCount(5);
+});
+
+test('Try being a host on a phone in dark mode: the Demos list and the host lobby fit', async ({ browser }, testInfo) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+    const page = await ctx.newPage();
+    try {
+        await page.goto('/');
+        await page.getByTestId('demo-as-host').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath('host-demo-landing-phone-dark.png') });
+        await page.getByTestId('demo-as-host').click();
+        await expect(page.getByTestId('demo-hosting-note')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.locator('[data-testid="player-row"]').count(), { timeout: 15_000 }).toBeGreaterThan(1);
+        await page.screenshot({ path: testInfo.outputPath('host-demo-lobby-phone-dark.png'), fullPage: true });
+    } finally {
+        await ctx.close();
+    }
+});
+
+test('Try being a host: a Play too switch lets you just run the game, and the bots play without you', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    page.on('dialog', d => d.accept()); // "your gift leaves the pile"
+    await page.goto('/');
+    await page.getByTestId('demo-as-host').click();
+    const sw = page.getByRole('switch', { name: /Play too/ });
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await page.fill(GIFT_INPUT, 'a jar of fancy pickles');
+    await page.click('button:has-text("Add to Pile")');
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('just-hosting')).toBeVisible();
+    await expect(page.getByTestId('host-play-too')).toHaveCount(0); // the switch does it
+    await expect(page.locator(GIFT_INPUT)).toHaveCount(0);
+    await expect(page.getByTestId('demo-hosting-note')).not.toContainText('add your gift');
+    // Keyboard works too.
+    await sw.focus();
+    await page.keyboard.press('Space');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Space');
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await page.screenshot({ path: testInfo.outputPath('host-demo-just-hosting.png'), fullPage: true });
+
+    await page.getByTestId('ready-up').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('table-wrapped-gift')).toHaveCount(4); // the four bots' gifts, not yours
+    await expect(page.getByTestId('table-seat')).toHaveCount(4);
+});
+
+test('Try being a host: practice sending a bot AFK, in the lobby and at the table, and handle it with the real tools', async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    await page.goto('/');
+    await page.getByTestId('demo-as-host').click();
+    // Host tools are right there in the lobby, not behind a button.
+    await expect(page.getByTestId('lobby-host-tools')).toBeVisible();
+    await expect(page.getByTestId('turn-timer-select')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+
+    // The practice controls sit at the bottom, folded shut, so the lobby looks like a real one.
+    const practice = page.getByTestId('practice-controls');
+    await expect(practice).toBeVisible({ timeout: 15_000 });
+    await expect(practice.getByTestId('practice-afk')).toHaveCount(0);
+    const lobbyBox = await page.getByTestId('lobby-activity').boundingBox();
+    expect((await practice.boundingBox())!.y).toBeGreaterThan(lobbyBox!.y);
+    // A small dev-tools link; open, it's a debug window that says it's for the demo only.
+    await expect(practice.getByTestId('practice-toggle')).toHaveText('[demo dev tools]');
+    await practice.getByTestId('practice-toggle').click();
+    await expect(practice.getByTestId('practice-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(practice).toContainText("Practice game only. Real games don't have these.");
+    expect(await practice.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/mono|Menlo|Consolas/i);
+    // The backtick key hides and shows it, like a dev console.
+    await page.locator('body').press('`');
+    await expect(practice.getByTestId('practice-afk')).toHaveCount(0);
+    await page.locator('body').press('`');
+    await expect(practice.getByTestId('practice-afk').first()).toBeVisible();
+    const first = practice.getByTestId('practice-afk').first();
+    const name = (await first.getAttribute('data-player-name'))!;
+    await first.click();
+    await expect(first).toBeChecked();
+    // To everyone it's a player who went quiet: offline, not ready.
+    const row = page.locator(`[data-testid="player-row"][data-player-name="${name}"]`);
+    await expect(row).toContainText('Offline');
+    await expect(row).toContainText('Not ready');
+    await page.screenshot({ path: testInfo.outputPath('practice-afk-lobby.png'), fullPage: true });
+    await first.click(); // back
+    await expect(first).not.toBeChecked();
+    await expect(row).not.toContainText('Offline');
+
+    // Just host, so the bots play and the AFK one's turn comes round.
+    await page.getByRole('switch', { name: /Play too/ }).click();
+    await page.getByTestId('ready-up').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
+    // Below the table, still open (it remembers), and not over the game.
+    const tablePractice = page.getByTestId('practice-controls');
+    await expect(tablePractice.getByTestId('practice-toggle')).toHaveAttribute('aria-expanded', 'true');
+    const tableBox = await page.getByTestId('table-view').boundingBox();
+    expect((await tablePractice.boundingBox())!.y).toBeGreaterThan(tableBox!.y + tableBox!.height - 1);
+    // Send whoever is up next AFK.
+    const nextName = (await page.locator('[data-testid="turn-order-player"][data-state="next"]').innerText()).replace(/\d|NEXT/g, '').trim();
+    await tablePractice.locator(`[data-testid="practice-afk"][data-player-name="${nextName}"]`).click();
+    await expect(tablePractice.locator(`[data-testid="practice-afk"][data-player-name="${nextName}"]`)).toBeChecked();
+    // Their turn stalls, and the game offers the host its usual ways to keep things moving.
+    const stuck = page.getByTestId('stuck-turn');
+    await expect(stuck).toBeVisible({ timeout: 60_000 });
+    await expect(stuck).toContainText(nextName);
+    await page.screenshot({ path: testInfo.outputPath('practice-afk-table.png') });
+    await stuck.getByRole('button', { name: new RegExp(`Mark ${nextName} away`) }).click();
+    await expect(page.getByText(new RegExp(`${nextName} is away`)).first()).toBeVisible();
 });

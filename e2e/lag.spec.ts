@@ -323,7 +323,7 @@ test.describe('Practice lobby under lag', () => {
         const a = await newPlayerContext(browser, aNet);
         const b = await newPlayerContext(browser, bNet);
         await a.page.goto('/');
-        await a.page.getByTestId('demo-with-friend').click();
+        await a.page.getByTestId('demo-as-guest').click();
         await expect(a.page.locator(LOBBY_TITLE)).toBeVisible({ timeout: 15000 });
         return { a: a.page, b: b.page, contexts: [a.ctx, b.ctx] };
     }

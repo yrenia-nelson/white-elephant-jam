@@ -259,6 +259,16 @@ test("opens and steals play the game's own unwrapping and steal moments, sped up
     await expect(steal).toContainText('Gifter A has been robbed.');
     await expect(film.getByTestId('film-blotter')).toContainText('Gifter B stole a Yodeling Pickle from Gifter A');
     await expect(steal).toHaveAttribute('data-stage', 'count', { timeout: 3_000 });
+    // Paused after it lands (the reveal is drawn again from that moment), its round frame stays round.
+    await page.getByTestId('film-play').click(); // pause
+    const ratio = async () => {
+        const b = await film.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
+        return b ? Math.round((b.width / b.height) * 100) / 100 : 0;
+    };
+    await expect.poll(ratio, { timeout: 3_000 }).toBe(1);
+    await page.waitForTimeout(600);
+    expect(await ratio()).toBe(1);
+    await page.getByTestId('film-play').click(); // play on
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/9-steal.png` });
     await expect(steal).toHaveCount(0, { timeout: 5_000 });
 

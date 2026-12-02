@@ -152,7 +152,7 @@ test.describe('Drop-out recovery', () => {
         const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
         try {
             const host = t.pages[0];
-            await host.getByRole('button', { name: 'Host tools' }).click();
+            await expect(host.getByTestId('lobby-host-tools')).toBeVisible(); // always open in the lobby
             await host.getByTestId('turn-timer-select').selectOption(String(60_000));
             await startGame(t);
             const idx = await guestUp(t);

@@ -6,11 +6,14 @@ import { expect, type Page } from '@playwright/test';
  * with bots have no ready button, so this does nothing there.
  */
 export async function readyUp(page: Page) {
-    const button = page.getByTestId('ready-up');
+    // A real game's button, or the practice lobby's (a bot hosts and waits for everyone to be ready).
+    const real = page.getByTestId('ready-up');
+    const button = await real.count() > 0 ? real : page.getByTestId('demo-ready');
     if (await button.count() === 0) return;
     await expect(button).toHaveText("I'm ready");
     await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // Pressed, or (in a practice lobby, when you were the last) gone as the countdown takes over.
+    await expect.poll(async () => await button.count() === 0 || await button.getAttribute('aria-pressed') === 'true').toBe(true);
 }
 
 /**

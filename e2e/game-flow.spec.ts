@@ -380,8 +380,7 @@ test.describe('White Elephant Game Flow', () => {
             await expect(guestPage.getByTestId('start-game')).toHaveCount(0); // everyone says "I'm ready" instead
             await expect(guestPage.getByText('Add your gift to start.')).toBeVisible();
 
-            await expect(hostPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
-            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await expect(hostPage.getByTestId('lobby-host-tools')).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
             hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
@@ -404,11 +403,11 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(helperPage, 'Helper Gift');
             await addGift(guestPage, 'Guest Gift', 'click', { ready: false });
 
-            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+            await expect(helperPage.getByTestId('lobby-host-tools')).toHaveCount(0);
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByRole('menuitem', { name: 'Make co-host' }).click();
             await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
-            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
+            await expect(helperPage.getByTestId('lobby-host-tools')).toBeVisible();
             await expect(helperPage.getByTestId('start-game')).toHaveCount(0); // co-hosts say they're ready like everyone
 
             await startGame(guestPage);
@@ -498,13 +497,13 @@ test.describe('White Elephant Game Flow', () => {
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByTestId('toggle-coadmin').click();
             await expect(playerRow(helperPage, 'Helper').getByText('Co-host', { exact: true })).toBeVisible();
-            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toBeVisible();
+            await expect(helperPage.getByTestId('lobby-host-tools')).toBeVisible();
 
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await hostPage.getByRole('menuitem', { name: 'Remove co-host' }).click();
             await playerRow(hostPage, 'Helper').getByTestId('player-menu').click();
             await expect(hostPage.getByRole('menuitem', { name: 'Make co-host' })).toBeVisible();
-            await expect(helperPage.getByRole('button', { name: 'Host tools' })).toHaveCount(0);
+            await expect(helperPage.getByTestId('lobby-host-tools')).toHaveCount(0);
         } finally {
             await closeContexts(contexts);
         }
@@ -574,7 +573,7 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(hostPage, 'Maker Gift');
             await addGift(guestPage, 'Guest Gift');
             // On by default.
-            await hostPage.getByRole('button', { name: 'Host tools' }).click();
+            await expect(hostPage.getByTestId('lobby-host-tools')).toBeVisible(); // always open in the lobby
             await expect(hostPage.getByTestId('givers-on-open')).toBeChecked();
             await startAdventure(hostPage, pages);
 

@@ -11,6 +11,7 @@ import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
+import { ownGiftNotes } from './ownGift';
 import { SIZE_K, layoutTable } from './table3d/layout';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
@@ -85,6 +86,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const wrapped = gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
     const opened = gameState.gifts.filter(g => g.isUnwrapped && g.ownerId);
     const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
+    const selectedOwn = selected ? ownGiftNotes(selected, playerId) : null;
 
     // The scene is loaded on demand (three.js is a big download the lobby doesn't need).
     const boxRef = useRef<HTMLDivElement>(null);
@@ -764,6 +766,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 <OpenedActions gift={selected} gameState={gameState} playerId={playerId} check={stealCheck(selected)} isFinal={isFinal} onSteal={() => { onSteal(selected.id); setSelectedId(null); }} />
                             ) : (
                                 <>
+                                    {selectedOwn ? (
+                                        <div className="min-w-0" data-testid="table-own-gift">
+                                            <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">
+                                                {selected.photo ? null : <span aria-hidden>{giftEmoji(selected)} </span>}{selectedOwn.name}
+                                            </p>
+                                            <p className="text-xs text-gray-500">You brought this · {selectedOwn.wrapped}</p>
+                                            {selectedOwn.shaken && <p className="text-xs text-gray-500" data-testid="table-feel">Shaken, it feels: {selectedOwn.shaken}</p>}
+                                        </div>
+                                    ) : (
                                     <div className="min-w-0">
                                         <p className="text-sm font-bold text-gray-800">
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
@@ -772,6 +783,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {felt[selected.id] ?? (iJustHost ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
+                                    )}
                                     <div className="flex gap-2">
                                         <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => pressShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
                                             Shake
@@ -846,9 +858,16 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
     // An opened gift's shop photo, shown big in the card.
     let photo: { src: string; fallback: string } | null = null;
     const gift = hover.giftId ? gameState.gifts.find(g => g.id === hover.giftId) : undefined;
-    if (gift && !gift.isUnwrapped) {
+    const own = gift ? ownGiftNotes(gift, playerId) : null;
+    if (gift && own) {
+        // You wrapped it, so you know what's in it and how it feels. Nobody else sees this.
+        title = gift.photo ? own.name : `${giftEmoji(gift)} ${own.name}`;
+        if (gift.photo) photo = { src: gift.photo, fallback: giftEmoji(gift) };
+        lines.push(`You brought this. Wrapped as: ${own.wrapped}.`);
+        if (own.shaken) lines.push(`Shaken, it feels: ${own.shaken}`);
+        lines.push("Only you can see this.");
+    } else if (gift && !gift.isUnwrapped) {
         title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
-        if (gift.submittedById === playerId) lines.push("You brought this one.");
         lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}` : isMyTurn ? "Pick it up and shake it to feel how heavy it is." : "On your turn, you can shake it to feel how heavy it is.");
     } else if (gift) {
         title = gift.photo ? displayGiftText(gift.description) : `${giftEmoji(gift)} ${displayGiftText(gift.description)}`;
