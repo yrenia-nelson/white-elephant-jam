@@ -904,7 +904,7 @@ export class GameState extends DurableObject<Env> {
 
     /** Practice host: sends a bot AFK (it stops playing and shows offline), or brings it back. */
     private setBotAfk(requesterId: string, targetId: string, afk: boolean) {
-        if (!this.demoMode || !this.demoHosting) throw new Error("Only a practice game you host has practice controls.");
+        if (!this.demoMode) throw new Error("Only a practice game you host has practice controls.");
         if (requesterId !== this.game.adminId) throw new Error("Only the host can do that.");
         const bot = this.game.players.get(targetId);
         if (!bot?.isBot) throw new Error("Player not found");
@@ -994,7 +994,7 @@ export class GameState extends DurableObject<Env> {
      * starts the game, and the bots play the round with you.
      */
     demoHosting = false;
-    /** A host demo's practice: bots the host sent AFK. They stop playing and look like an offline player. */
+    /** A practice game's dev tools: bots the (human) host sent AFK. They stop playing and look like an offline player. */
     demoAfk = new Set<string>();
     demoOwnerId: string | null = null;
     demoReady = new Set<string>();
@@ -1326,8 +1326,8 @@ export class GameState extends DurableObject<Env> {
 
         const actorName = actorId ? (this.game.players.get(actorId)?.name ?? "A player") : null;
         const message = actorName
-            ? `${actorName} stopped demo mode. ${reason}`
-            : `Demo mode stopped. ${reason}`;
+            ? `${actorName} ended the practice game.`
+            : `The practice game ended. ${reason}`;
         this.game.recordEvent("DEMO_STOPPED", message, actorId);
 
         await this.persistState();
@@ -1740,7 +1740,7 @@ export class GameState extends DurableObject<Env> {
                         if (this.game.status === "PLAYING" || this.game.status === "FINAL_STEAL") {
                             this.game.forceEndGame(playerId);
                         }
-                        await this.stopDemoInternal("Stopped by admin.", playerId);
+                        await this.stopDemoInternal("The practice game was ended.", playerId);
                         return;
                     }
                     break;
@@ -2461,7 +2461,7 @@ export class GameState extends DurableObject<Env> {
                 return Object.keys(extra).length ? { ...p, ...extra } : p;
             }),
             ...(this.game.status === "LOBBY" && (!this.demoMode || this.hostingDemoLobby()) ? { notReadyIds: this.notReadyIds(), lobbyStartsAt: this.lobbyStartsAt } : {}),
-            ...(this.demoMode && this.demoHosting && viewerId === this.game.adminId && this.game.status !== "ENDED" ? { practice: { botIds: [...this.game.players.values()].filter(p => p.isBot).map(p => p.id), afkIds: [...this.demoAfk] } } : {}),
+            ...(this.demoMode && !!viewerId && viewerId === this.game.adminId && this.game.status !== "ENDED" ? { practice: { botIds: [...this.game.players.values()].filter(p => p.isBot).map(p => p.id), afkIds: [...this.demoAfk] } } : {}),
             ...(this.hostingDemoLobby() ? { demoHosting: { arriving: this.demoScript.filter(b => b.kind === "arrive").length } } : {}),
             connectedPlayerIds: this.presentPlayerIds(),
             serverNow: this.now(),

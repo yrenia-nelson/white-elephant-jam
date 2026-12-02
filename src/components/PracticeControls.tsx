@@ -7,6 +7,8 @@ import type { GameAction } from '../context/GameContext';
  * real game, so they look like a developer's debug window (monospace, square, blue title bar) and
  * stay hidden behind a small link at the very bottom of the page (or the backtick key).
  *
+ * "End practice game" turns demo mode off (mid-round, the round ends: bots only play in a demo).
+ *
  * Send a bot AFK and it stops playing and shows offline, like a person who walked off: practice
  * handling it with the real host tools (wait out the turn clock, mark them away, let them go last;
  * in the lobby, remove them or force start).
@@ -125,6 +127,22 @@ export const PracticeControls = ({ gameState, disabled, sendAction }: {
                                 );
                             })}
                         </div>}
+                </div>
+                <div>
+                    <p className="bg-[#26324a] px-1.5 py-0.5 mb-1.5">▼ Practice game</p>
+                    <button
+                        type="button"
+                        data-testid="practice-end"
+                        disabled={disabled}
+                        onClick={() => {
+                            if (!lobby && !window.confirm("End the practice game? The round stops here and goes to the results.")) return;
+                            sendAction({ type: "STOP_DEMO" });
+                        }}
+                        className="ml-1 px-2 py-0.5 bg-[#294a7a] hover:bg-[#4296fa] active:bg-[#0f87fa] disabled:opacity-50"
+                    >
+                        End practice game
+                    </button>
+                    <span className="ml-2 text-[#a0a0b0]">{lobby ? "// the bots stay, but they stop playing" : "// ends this round"}</span>
                 </div>
                 <p className="text-[#a0a0b0]" role="status">
                     {afk.size === 0

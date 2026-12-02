@@ -207,6 +207,10 @@ describe('practice game as the host', () => {
         await until(() => latest(me.msgs)?.demoMode === false);
         const s = latest(me.msgs);
         expect(s.demoHosting ?? null).toBeNull();
+        // Said plainly, in the host's own words.
+        expect(s.events.some((e: any) => e.message === 'Robin ended the practice game.')).toBe(true);
+        expect(s.demoStopReason).toBe('The practice game was ended.');
+        expect(s.practice ?? null).toBeNull();
         const bots = s.players.filter((p: any) => p.isBot).length;
         await beat(20_000);
         expect(latest(me.msgs).players.filter((p: any) => p.isBot).length).toBe(bots); // nobody else arrives

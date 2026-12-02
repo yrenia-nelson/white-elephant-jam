@@ -36,7 +36,7 @@ import { ElephantMascot } from './ElephantMascot';
 const NO_GIFTS: never[] = [];
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, stopDemoGame, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
+    const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const hostToolsRef = useRef<HTMLDivElement | null>(null);
     // The host tools panel closes on a click elsewhere or Escape.
@@ -500,18 +500,6 @@ export const GameBoard = () => {
                                 >
                                     End Game
                                 </button>
-                                {gameState.demoMode && (
-                                    <button
-                                        onClick={stopDemoGame}
-                                        disabled={actionsDisabled}
-                                        className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${actionsDisabled
-                                            ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
-                                            : "border-amber-300 text-amber-900 bg-amber-100 hover:bg-amber-200"
-                                            }`}
-                                    >
-                                        Stop Demo
-                                    </button>
-                                )}
                                     </div>
                                 )}
                             </div>

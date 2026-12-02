@@ -284,4 +284,13 @@ test('Try being a host: practice sending a bot AFK, in the lobby and at the tabl
     await page.screenshot({ path: testInfo.outputPath('practice-afk-table.png') });
     await stuck.getByRole('button', { name: new RegExp(`Mark ${nextName} away`) }).click();
     await expect(page.getByText(new RegExp(`${nextName} is away`)).first()).toBeVisible();
+
+    // Ending the practice is a dev tool too, not in Host tools.
+    await page.getByRole('button', { name: 'Host tools' }).click();
+    await expect(page.getByTestId('host-tools-panel')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Stop Demo/i })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    page.once('dialog', d => d.accept());
+    await tablePractice.getByTestId('practice-end').click();
+    await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 15_000 });
 });

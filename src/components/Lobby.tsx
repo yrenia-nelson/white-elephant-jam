@@ -28,7 +28,7 @@ import { ProductLinkField } from './ProductLink';
 import { DeliveryEditor } from './EndDelivery';
 
 export const Lobby = () => {
-    const { gameState, sendAction, stopDemoGame, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
+    const { gameState, sendAction, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const copiedTimeoutRef = useRef<number | null>(null);
@@ -560,18 +560,6 @@ export const Lobby = () => {
                                                         }`}
                                                 >
                                                     Force Start (Admin Override)
-                                                </button>
-                                            )}
-                                            {canManage && gameState.demoMode && (
-                                                <button
-                                                    onClick={stopDemoGame}
-                                                    disabled={actionsDisabled}
-                                                    className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
-                                                        ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                                        : "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200"
-                                                        }`}
-                                                >
-                                                    Stop Demo Autoplay
                                                 </button>
                                             )}
                                         </div>
