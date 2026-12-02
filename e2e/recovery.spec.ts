@@ -49,7 +49,7 @@ async function activeIndex(t: Table): Promise<number> {
             if (await page.getByText('Your Turn!').isVisible().catch(() => false)) found = i;
         }
         return found;
-    }, { timeout: 5000 }).toBeGreaterThanOrEqual(0);
+    }, { timeout: 15000 }).toBeGreaterThanOrEqual(0); // the first turn can take a few seconds to show on CI
     return found;
 }
 

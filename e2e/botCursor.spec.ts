@@ -8,7 +8,7 @@ type Sample = { t: number; id: string; x: number; y: number };
 
 for (const scheme of ['light', 'dark'] as const) {
     test(`a demo bot's pointer reaches for gifts and taps to move (${scheme})`, async ({ page }) => {
-        test.setTimeout(60000);
+        test.setTimeout(90000);
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: 1280, height: 860 });
         // Where every pointer on the table is, every 40 ms, from the start (recorded in the page, so
@@ -38,7 +38,8 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect.poll(() => thoughts.length, { timeout: 15000 }).toBeGreaterThan(0);
         const bot = thoughts[0].playerId;
         expect(thoughts[0].giftId).toBeTruthy();
-        await expect(page.locator(`[data-testid="tap-ripple"][data-player-id="${bot}"]`).first()).toBeAttached({ timeout: 20000 });
+        // (It looks over two or three gifts first: ~15 s here, longer on CI.)
+        await expect(page.locator(`[data-testid="tap-ripple"][data-player-id="${bot}"]`).first()).toBeAttached({ timeout: 45000 });
         await page.screenshot({ path: `test-results/bot-cursor-${scheme}.png` });
 
         const log = (await page.evaluate(() => (window as unknown as { cursorLog: Sample[] }).cursorLog)).filter(s => s.id === bot);

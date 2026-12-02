@@ -13,7 +13,9 @@ export async function readyUp(page: Page) {
     await expect(button).toHaveText("I'm ready");
     await button.click();
     // Pressed, or (in a practice lobby, when you were the last) gone as the countdown takes over.
-    await expect.poll(async () => await button.count() === 0 || await button.getAttribute('aria-pressed') === 'true').toBe(true);
+    // (One look, no waiting: the button can vanish between "is it there?" and "is it pressed?", and a
+    // getAttribute on a gone button waits for it to come back, past the poll's own timeout.)
+    await expect.poll(() => button.evaluateAll(els => els.length === 0 || els[0].getAttribute('aria-pressed') === 'true')).toBe(true);
 }
 
 /**
