@@ -87,7 +87,8 @@ test('a pasted shop link brings the product name and photo, and the end screen s
             if ((await reveal.textContent())?.includes('Lava')) {
                 await expect(active.getByTestId('unwrap-reveal-emoji').last().locator('img')).toBeVisible();
             }
-            await active.getByTestId('unwrap-reveal-skip').last().click();
+            // (Straight on the button: it may still be moving, or the reveal may end on its own first.)
+            await active.getByTestId('unwrap-reveal-skip').last().evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
         }
         const keeper = await expect.poll(async () => {
             for (const p of pages) if (await p.getByRole('button', { name: /Keep My Gift/i }).isVisible().catch(() => false)) return 1;

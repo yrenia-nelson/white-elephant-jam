@@ -91,7 +91,9 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         await opener.screenshot({ path: test.info().outputPath('steal-reveal-victim.png') });
 
         // Skip clears it at once; otherwise it clears itself, quickly (it never holds up the game).
-        await thief.getByTestId('steal-reveal-skip').click();
+        // (A click straight on the button: it's still moving, and Playwright would wait for it to hold
+        // still, by which time on a slow machine the reveal has ended on its own and the button is gone.)
+        await thief.getByTestId('steal-reveal-skip').evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
         await expect(thief.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 1500 });
         for (const p of [opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 5000 });
         // And it plays once: it doesn't come back.

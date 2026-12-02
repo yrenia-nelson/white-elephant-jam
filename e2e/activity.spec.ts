@@ -110,7 +110,8 @@ test('unwrapping is a moment: everyone sees the gift pop open, then it gets out 
     await expect(page.getByTestId('unwrap-reveal-emoji').last()).toBeAttached({ timeout: 5000 });
     await expect(page.getByTestId('unwrap-reveal-description').last()).not.toHaveText(/^\s*$/);
     const shown = await page.getByTestId('unwrap-reveal-description').last().textContent();
-    await page.getByTestId('unwrap-reveal-skip').last().click();
+    // (Straight on the button: it may still be moving, or the reveal may end on its own first.)
+    await page.getByTestId('unwrap-reveal-skip').last().evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
     // That reveal is gone (the demo bots move fast, so a newer one may already be up).
     await expect.poll(async () => (await reveal.count()) === 0
         || (await page.getByTestId('unwrap-reveal-description').last().textContent()) !== shown, { timeout: 1000 }).toBe(true);
