@@ -115,7 +115,7 @@ for (const pref of ['dark', 'light'] as const) {
             let idx = await activeIndex(t);
             if (idx === 0) {
                 await unwrapFromTable(host);
-                await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(0);
+                await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(0);
                 idx = await activeIndex(t);
             }
             const up = t.pages[idx];

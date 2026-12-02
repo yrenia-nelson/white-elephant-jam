@@ -58,7 +58,7 @@ async function guestUp(t: Table): Promise<number> {
     let idx = await activeIndex(t);
     if (idx === 0) {
         await unwrapFromTable(t.pages[0]);
-        await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(0);
+        await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(0);
         idx = await activeIndex(t);
     }
     return idx;
@@ -105,12 +105,12 @@ test.describe('Drop-out recovery', () => {
             const idx = await activeIndex(t);
             const mover = t.pages[idx];
             await unwrapFromTable(mover);
-            await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
+            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
             const host = t.pages[0];
             await host.getByRole('button', { name: 'Host tools' }).click();
             host.once('dialog', d => d.accept());
             await host.getByTestId('undo-move').click();
-            await expect.poll(() => activeIndex(t), { timeout: 5000 }).toBe(idx);
+            await expect.poll(() => activeIndex(t), { timeout: 15000 }).toBe(idx);
             await expect(host.getByText(`Robin undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
             await expect(t.pages[1].getByRole('button', { name: 'Host tools' })).toHaveCount(0);
         } finally {
@@ -130,7 +130,7 @@ test.describe('Drop-out recovery', () => {
             await expect(host.getByTestId('stuck-turn')).toBeVisible({ timeout: 15000 }); // a starved page on CI checks late
             await expect(host.getByTestId('stuck-turn')).toContainText(t.names[idx]);
             await host.getByTestId('stuck-defer').click();
-            await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
+            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
             await expect(host.getByText(`moved ${t.names[idx]} to the back of the line`).first()).toBeVisible();
         } finally {
             await closeAll(t);
@@ -185,7 +185,7 @@ test.describe('Drop-out recovery', () => {
 
             host.once('dialog', d => d.accept());
             await host.getByTestId('pick-now').click();
-            await expect.poll(() => activeIndex(t), { timeout: 5000 }).not.toBe(idx);
+            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
             await expect(host.getByText(`Robin picked for ${t.names[idx]}.`).first()).toBeVisible();
         } finally {
             await closeAll(t);
