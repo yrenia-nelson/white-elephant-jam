@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import * as cloth from '../src/dev/unwrap3d/cloth';
-import { CLOTH_STEPS, RIBBON_WINDOW, buildBoxWrap, buildRibbons, clothAt, simulate, type ClothBox, type Sheet } from '../src/dev/unwrap3d/cloth';
-import { LID, PAPER } from '../src/dev/unwrap3d/timeline';
+import * as cloth from '../src/components/unwrap3d/cloth';
+import { CLOTH_STEPS, RIBBON_WINDOW, buildBoxWrap, buildRibbons, clothAt, simulate, type ClothBox, type Sheet } from '../src/components/unwrap3d/cloth';
+import { LID, PAPER } from '../src/components/unwrap3d/timeline';
 
 // The 3D unwrap prototype's paper (dev room): a small cloth simulation, run ahead of time.
 const [w, h, d] = [0.9, 0.75, 0.9];
@@ -138,7 +138,7 @@ describe('every gift shape, torn many ways', { timeout: 30_000 }, () => {
 
 describe('unwrap recipes (what the worker builds and runs)', () => {
     it('the ribbon comes first (it is needed first), and a gift always gets the same recipe', async () => {
-        const { plansFor } = await import('../src/dev/unwrap3d/recipe');
+        const { plansFor } = await import('../src/components/unwrap3d/recipe');
         for (const shape of ['box', 'flat', 'tube'] as const) {
             const plans = plansFor({ shape, seed: 4, quality: 'high' });
             expect(plans.map(p => p.part)).toEqual(['ribbon', 'paper']);
@@ -147,7 +147,7 @@ describe('unwrap recipes (what the worker builds and runs)', () => {
         expect(plansFor({ shape: 'bag', seed: 4, quality: 'high' }).map(p => p.part)).toEqual(['paper']);
     });
     it('slow devices get coarser paper: far fewer points, and still comes off cleanly', async () => {
-        const { plansFor, buildFromRecipe } = await import('../src/dev/unwrap3d/recipe');
+        const { plansFor, buildFromRecipe } = await import('../src/components/unwrap3d/recipe');
         const fine = buildFromRecipe(plansFor({ shape: 'box', seed: 4, quality: 'high' })[1].recipe)[0];
         const plan = plansFor({ shape: 'box', seed: 4, quality: 'low' })[1];
         const coarse = buildFromRecipe(plan.recipe)[0];

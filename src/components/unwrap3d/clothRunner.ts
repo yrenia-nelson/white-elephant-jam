@@ -13,7 +13,8 @@ let worker: Worker | null | undefined;
 let nextId = 0;
 const waiting = new Map<number, (done: ClothDone) => void>();
 const cache = new Map<string, Promise<ClothResult>>();
-const KEEP = 24;
+// Each gift's results are well under a megabyte, so a whole table's worth can be kept.
+const KEEP = 96;
 
 function getWorker(): Worker | null {
     if (worker !== undefined) return worker;
@@ -55,6 +56,6 @@ export function requestCloth(plan: ClothPlan, delayMs = 0): Promise<ClothResult>
 }
 
 /** Start working out a gift's unwrap now (before it's opened), so it's ready the moment it is. */
-export function prepareCloth(spec: UnwrapSpec) {
-    for (const plan of plansFor(spec)) void requestCloth(plan);
+export function prepareCloth(spec: UnwrapSpec): Promise<unknown> {
+    return Promise.all(plansFor(spec).map(plan => requestCloth(plan)));
 }

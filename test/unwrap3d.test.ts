@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLAP_STARTS, FLY_MS, LID, OPEN, PAPER, UNTIE, bowAt, flapAt, boxGoneAt, flyAt, lidAt, ribbonAt, shardAt, shardStart } from '../src/dev/unwrap3d/timeline';
+import { FLAP_STARTS, FLY_MS, LID, OPEN, PAPER, UNTIE, bowAt, flapAt, boxGoneAt, flyAt, lidAt, ribbonAt, shardAt, shardStart } from '../src/components/unwrap3d/timeline';
 import { REVEAL_STAGES } from '../src/components/giftLook';
 
 // The 3D unwrap prototype (dev room): its moves are plain numbers over the reveal's clock.

@@ -6,8 +6,10 @@ import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TableBackdrop } from './TableBackdrop';
-import { Unwrap3DReveal } from './Unwrap3DReveal';
-import { prepareUnwrap3D } from './unwrap3d/prepare';
+import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
+import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
+
+void loadUnwrapScene();
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
 import { UNWRAP_REVEAL_MS, type Gift } from '../../shared/protocol';
 

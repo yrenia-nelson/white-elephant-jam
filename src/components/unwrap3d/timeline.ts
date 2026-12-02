@@ -1,4 +1,4 @@
-import { REVEAL_STAGES } from '../../components/giftLook';
+import { REVEAL_STAGES } from '../giftLook';
 
 /**
  * The 3D unwrap's moves, as plain numbers over the reveal's own clock (ms, at normal speed), so it can

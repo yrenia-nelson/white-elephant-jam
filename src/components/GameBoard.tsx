@@ -5,7 +5,8 @@ import { TurnOrder } from './TurnOrder';
 import { stealsPerGiftOf, type Gift } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
-import { UnwrapReveal } from './UnwrapReveal';
+import { Unwrap3DReveal } from './Unwrap3DReveal';
+import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
 import { StealReveal } from './StealReveal';
 import { playerColor } from './playerColor';
 import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, pickStealReveal, type StolenMoment } from './stealBeats';
@@ -77,6 +78,17 @@ export const GameBoard = () => {
     // The splash plays whole, from the burglar's creep, and the sound follows it (the snatch, then the
     // lock). With reduced motion the splash skips the flight and plays its own sound.
     const reducedMotion = !!useReducedMotion();
+    // The 3D unwrap: fetch its scene now, and work out each still-wrapped gift's paper ahead of time
+    // (in a worker, one gift after another), so whichever is opened is ready to tear.
+    const wrappedKey = (gameState?.gifts ?? NO_GIFTS as Gift[]).filter(g => !g.isUnwrapped).map(g => `${g.id}:${g.wrap?.shape ?? 'box'}`).join(',');
+    useEffect(() => {
+        if (reducedMotion || !wrappedKey) return;
+        void loadUnwrapScene();
+        void prepareWrappedGifts(wrappedKey.split(',').map(k => {
+            const [id, shape] = k.split(':');
+            return { id, wrap: { shape: shape as NonNullable<Gift['wrap']>['shape'], size: 'shoebox' as const } };
+        }));
+    }, [reducedMotion, wrappedKey]);
     const [splashKey, setSplashKey] = useState(0);
     const stealLocks = !!stealShow && (gameState?.gifts.find(g => g.id === stealShow.giftId)?.stealsLeft ?? 1) <= 0;
     useEffect(() => {
@@ -606,7 +618,7 @@ export const GameBoard = () => {
             </main>
             <AnimatePresence>
                 {revealGift && (
-                    <UnwrapReveal
+                    <Unwrap3DReveal
                         key={reveal!.key}
                         gift={revealGift}
                         look={lookOf(revealGift.id)}

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import type { Gift } from '../../shared/protocol';
-import { UnwrapReveal } from '../components/UnwrapReveal';
-import { SIZE_SCALE } from '../components/giftLook';
-import { createUnwrap3D, type ScreenPoint } from './unwrap3d/scene';
+import { UnwrapReveal } from './UnwrapReveal';
+import { SIZE_SCALE } from './giftLook';
+import type { ScreenPoint } from './unwrap3d/scene';
 import { guessQuality, type ClothQuality } from './unwrap3d/recipe';
-import { seedOf } from './unwrap3d/prepare';
+import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
 import { OPEN } from './unwrap3d/timeline';
 
 type Props = Parameters<typeof UnwrapReveal>[0] & {
@@ -22,28 +22,30 @@ type Props = Parameters<typeof UnwrapReveal>[0] & {
 };
 
 
-/** Shapes the 3D prototype can unwrap (all of them now; peeling and shattering are for boxes only). */
+/** Shapes the 3D unwrap can do (all of them now; peeling and shattering are for boxes only). */
 const UNWRAP_3D_SHAPES = ['box', 'flat', 'tube', 'bag', 'lumpy'] as const;
 const can3D = (gift: Gift) => (UNWRAP_3D_SHAPES as readonly string[]).includes(gift.wrap?.shape ?? 'box');
 
 /**
- * Prototype: the unwrap in 3D. The 2D reveal still runs the show (the dimmed table, the banner, the
+ * The unwrap in 3D. The 2D reveal still runs the show (the dimmed table, the banner, the
  * sound, what's inside, Skip); this leaves out its flat box art and draws the gift in 3D over it,
- * where the art would be. Reduced motion, shapes it can't do yet, or no WebGL: the 2D reveal as is.
+ * where the art would be. Reduced motion, the 3D scene not downloaded yet, or no WebGL: the 2D reveal as is.
  */
 export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, workerDelayMs, ...props }: Props) {
     const reduced = !!useReducedMotion();
     const [failed, setFailed] = useState(false);
+    // Decided once, as it starts: 3D only if the scene has already downloaded (never swapped mid-reveal).
+    const [sceneMod] = useState(unwrapSceneNow);
     const hostRef = useRef<HTMLDivElement | null>(null);
-    const use3D = !reduced && !failed && can3D(props.gift);
+    const use3D = !!sceneMod && !reduced && !failed && can3D(props.gift);
     const { gift, look, speed = 1, startAtMs = 0 } = props;
 
     useEffect(() => {
         const host = hostRef.current;
-        if (!use3D || !host) return;
-        let scene: ReturnType<typeof createUnwrap3D>;
+        if (!use3D || !host || !sceneMod) return;
+        let scene: ReturnType<typeof sceneMod.createUnwrap3D>;
         try {
-            scene = createUnwrap3D({
+            scene = sceneMod.createUnwrap3D({
                 shape: gift.wrap?.shape ?? 'box',
                 paper: look.paper.bg,
                 ribbon: look.paper.ribbon,
