@@ -59,13 +59,19 @@ describe('GameState Integration', () => {
         ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
         await until(() => messages.some(m => m.type === 'JOINED' || m.type === 'ERROR'));
 
+        // The game's clock is ours: each step moves it on and runs the alarm (a bot looks over two or
+        // three gifts, a few seconds each, before its first move: too slow to wait for in real time).
+        const clock = { now: Date.now() };
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock.now; });
         ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await until(() => latestState(messages)?.demoMode);
 
-        // A bot thinks out loud (2-3 thoughts of 2.2-3.2 s) before its first move.
         const maxRetries = 200;
         let observedBotTurn = false;
         for (let i = 0; i < maxRetries; i++) {
-            await wait(100);
+            clock.now += 1000;
+            await runDurableObjectAlarm(stub);
+            await wait(20);
             const state = latestState(messages);
             if (!state) continue;
             const hasBots = state.players.some((p: any) => p.isBot);
@@ -104,6 +110,11 @@ describe('GameState Integration', () => {
         const token = first.messages.find((m) => m.type === 'JOINED')?.playerToken ?? '';
         expect(token).not.toBe('');
 
+        // The game's clock is ours (bots take far too long to wait for in real time).
+        const clock = { now: Date.now() };
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock.now; });
+        const step = async () => { clock.now += 1000; await runDurableObjectAlarm(stub); await wait(20); };
+
         first.ws.send(JSON.stringify({ type: 'START_DEMO' }));
         await until(() => latestState(first.messages)?.demoMode);
         expect(latestState(first.messages)?.demoMode).toBe(true);
@@ -115,7 +126,7 @@ describe('GameState Integration', () => {
             return sessions instanceof Map && sessions.size === 0;
         }));
         const eventsWhilePaused = await runInDurableObject(stub, async (instance: GameState) => instance.game.events.length);
-        await wait(2600); // longer than one bot step
+        for (let i = 0; i < 30; i++) await step(); // half a minute: a bot would have moved by now
         const eventsAfterPause = await runInDurableObject(stub, async (instance: GameState) => {
             expect(instance.demoMode).toBe(true);
             return instance.game.events.length;
@@ -126,8 +137,8 @@ describe('GameState Integration', () => {
         const second = await connect('Host', token);
         let progressed = false;
         // A bot looks over a few gifts, thinking out loud, before it moves (up to about 20 s).
-        for (let i = 0; i < 300 && !progressed; i++) {
-            await wait(100);
+        for (let i = 0; i < 120 && !progressed; i++) {
+            await step();
             const state = latestState(second.messages);
             progressed = !!state && state.demoMode === true && state.events.length > eventsAfterPause;
         }
