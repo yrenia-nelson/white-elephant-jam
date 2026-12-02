@@ -13,5 +13,9 @@ export default defineConfig({
     ],
     test: {
         include: ['test/**/*.test.ts'],
+        // The Durable Objects log as they go (a socket closing, say), sometimes just after a test file
+        // ends: sent to Vitest that races its teardown ("Closing rpc while onUserConsoleLog was
+        // pending"), which fails the run. Straight to the terminal instead.
+        disableConsoleIntercept: true,
     },
 });

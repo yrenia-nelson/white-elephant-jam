@@ -2543,7 +2543,6 @@ export class GameState extends DurableObject<Env> {
     }
 
     broadcastState() {
-        console.log(`Broadcasting to ${this.sessions.size} connected sockets. Players in game: ${this.game.players.size}`);
         this.lastPresenceKey = this.presentPlayerIds().join(",");
 
         for (const [viewerId, session] of this.sessions) {
