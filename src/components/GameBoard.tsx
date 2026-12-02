@@ -23,6 +23,7 @@ import { SoundToggle } from '../audio/SoundToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { HowItWorksButton } from './HowItWorks';
 import { EndAwards } from './EndAwards';
+import { ResultsExport } from './ResultsExport';
 import { TopicBanner, TopicEditor } from './TopicBanner';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
@@ -332,6 +333,7 @@ export const GameBoard = () => {
                             </button>
                         </div>
                     )}
+                    <ResultsExport gameState={gameState} playerId={playerId} />
                     <button
                         onClick={() => window.location.href = '/'}
                         className="btn-primary mt-12 mx-auto"
