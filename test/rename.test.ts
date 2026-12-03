@@ -1,4 +1,5 @@
-import { env, evictDurableObject } from 'cloudflare:test';
+import { env, evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import type { GameState } from '../worker/gameState';
 import { describe, it, expect } from 'vitest';
 import { PROTOCOL } from '../shared/version';
 
@@ -82,11 +83,14 @@ describe('changing names', () => {
         bob.ws.close();
         await until(() => !latest(ann.msgs)?.connectedPlayerIds.includes(bob.id));
         await act(ann, { type: 'RENAME', targetPlayerId: bob.id, name: 'Bob' });
+        // Away long enough that coming back is news in the log.
+        await runInDurableObject(stub, async (inst: GameState) => { (inst as any).leftAt.set(bob.id, Date.now() - 3 * 60_000); });
         const again = await join(stub, { name: 'bbo', playerToken: bob.token });
         expect(again.error).toBeUndefined();
         expect(again.id).toBe(bob.id);
         await until(() => latest(ann.msgs)?.connectedPlayerIds.includes(bob.id));
         expect(latest(ann.msgs).players.map((p: any) => p.name).sort()).toEqual(['Ann', 'Bob']);
+        expect(latest(ann.msgs).events.filter((e: any) => e.type === 'REJOINED').map((e: any) => e.message)).toEqual(['Bob rejoined the game.']);
     });
 
     it('the old name keeps working with the link after the game is evicted', async () => {

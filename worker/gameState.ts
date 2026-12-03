@@ -1659,8 +1659,10 @@ export class GameState extends DurableObject<Env> {
                         }
                         // Claiming a saved seat: from now on they say for themselves when they're ready.
                         if (this.reservedSeatIds.delete(playerId)) this.lobbyReady.delete(playerId);
-                        console.log(`Player token re-joined: ${requestedName} (${playerId})`);
-                        this.noteRejoin(playerId, requestedName, !!existingSession);
+                        // Logged by the seat's name now (the page may still send one it had before).
+                        const seatName = tokenOwner.name;
+                        console.log(`Player token re-joined: ${seatName} (${playerId})`);
+                        this.noteRejoin(playerId, seatName, !!existingSession);
                     } else if (existingPlayerId) {
                         if (this.reservedSeatIds.has(existingPlayerId)) {
                             throw new GameError("NAME_RESERVED", "The host saved that name for a player. If you are that player, open the personal link from the host.");
