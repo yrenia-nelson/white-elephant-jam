@@ -4,7 +4,7 @@ import { buildBackup, parseBackup } from '../worker/backup';
 import type { GameBackup } from '../shared/backup';
 import {
     AI_WRAP_SYSTEM_PROMPT, AUTO_SHAPES, PICK_SHAPES, WRAP_SHAPES, aiWrapMessages, guessInside, guessWrap, insideOf, knownShape, parseAiWrap,
-    sameWrap, sanitizeWrap, shakeLine, shapeLabel, soundOf, weightOfShakeLine, wrapKey,
+    sameWrap, sanitizeWrap, shakeLine, shapeLabel, soundOf, weightOfShakeLine, wrapKey, asIouCard, tooBigToBring,
 } from '../shared/wrap';
 import { SHAPE_DIMS, wrapJitter } from '../shared/wrapDims';
 import { SACKS, giftLookAt } from '../src/components/giftLook';
@@ -13,7 +13,7 @@ import { plansFor } from '../src/components/unwrap3d/recipe';
 describe('wrapping shapes', () => {
     it('the picker keeps six shapes; only our guess makes long, tall and round boxes', () => {
         expect(PICK_SHAPES).toEqual(['box', 'flat', 'tube', 'bag', 'lumpy', 'sack']);
-        expect(AUTO_SHAPES).toEqual(['longbox', 'tallbox', 'round']);
+        expect(AUTO_SHAPES).toEqual(['longbox', 'tallbox', 'round', 'card']);
         for (const s of WRAP_SHAPES) expect(SHAPE_DIMS[s]).toBeDefined();
     });
 
@@ -54,6 +54,24 @@ describe('wrapping shapes', () => {
         expect(sameWrap(base, { ...base, nested: true })).toBe(false);
         expect(sameWrap(base, { ...base, inside: { size: 'pocket', shape: 'box' } })).toBe(false);
         expect(wrapKey(base)).not.toBe(wrapKey({ ...base, nested: true }));
+    });
+
+    it('something far too big to bring is an IOU card: an envelope on the pile, the real thing inside', () => {
+        expect(tooBigToBring({ size: 'huge', shape: 'longbox' })).toBe(true);
+        expect(tooBigToBring({ size: 'huge', shape: 'tallbox' })).toBe(true);
+        expect(tooBigToBring({ size: 'big', shape: 'longbox' })).toBe(false);
+        expect(tooBigToBring({ size: 'huge', shape: 'box' })).toBe(false);
+        const iou = asIouCard({ size: 'huge', shape: 'longbox', weight: 'heavy', sound: 'thud' });
+        expect(iou).toEqual({ size: 'pocket', shape: 'card', weight: 'heavy', sound: 'rustle', inside: { size: 'huge', shape: 'longbox' } });
+        // The server keeps it a card, and lets its inside be bigger than it.
+        expect(sanitizeWrap(iou)).toEqual(iou);
+        expect(sanitizeWrap({ ...iou, size: 'huge' })?.size).toBe('pocket');
+        expect(insideOf(iou)).toEqual({ size: 'huge', shape: 'longbox', kind: 'iou' });
+        expect(insideOf({ size: 'pocket', shape: 'card' }).kind).toBe('iou');
+        // Shaken, it's an envelope; the line still hints at the weight.
+        const line = shakeLine('heavy', 'gift-3', 'card', 'rustle');
+        expect(line).toMatch(/envelope|card/i);
+        expect(weightOfShakeLine(line)).toBe('heavy');
     });
 
     it('guesses a little box in a bag or sack for something solid, and nothing for something soft', () => {

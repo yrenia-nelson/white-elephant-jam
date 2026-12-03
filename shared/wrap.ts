@@ -16,7 +16,7 @@ export const PICK_SHAPES = ["box", "flat", "tube", "bag", "lumpy", "sack"] as co
  * a tall box (a stand mixer, a lamp), a round one (a hatbox, a drum). They double as the rough
  * proportions a box comes in (square, flat, long, tall): never the numbers, which could give the gift away.
  */
-export const AUTO_SHAPES = ["longbox", "tallbox", "round"] as const;
+export const AUTO_SHAPES = ["longbox", "tallbox", "round", "card"] as const;
 export const WRAP_SHAPES = [...PICK_SHAPES, ...AUTO_SHAPES] as const;
 export const WRAP_WEIGHTS = ["light", "medium", "heavy"] as const;
 export const WRAP_SOUNDS = ["rattle", "slosh", "thud", "rustle"] as const;
@@ -41,7 +41,7 @@ export type VisibleWrap = { size: WrapSize; shape: WrapShape; weight?: WrapWeigh
 export const SIZE_LABELS: Record<WrapSize, string> = { pocket: "Pocket-sized", shoebox: "Shoebox", big: "Big box", huge: "Huge" };
 export const SHAPE_LABELS: Record<WrapShape, string> = {
     box: "Box", flat: "Flat", tube: "Tube or bottle", bag: "Gift bag", lumpy: "Lumpy", sack: "Paper sack",
-    longbox: "Long box", tallbox: "Tall box", round: "Round box",
+    longbox: "Long box", tallbox: "Tall box", round: "Round box", card: "IOU card",
 };
 export const WEIGHT_LABELS: Record<WrapWeight, string> = { light: "Light", medium: "Some heft", heavy: "Heavy" };
 export const SOUND_LABELS: Record<WrapSound, string> = { rattle: "Rattles", slosh: "Sloshes", thud: "Thuds", rustle: "Hardly a sound" };
@@ -55,6 +55,8 @@ const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => ty
 export const knownShape = (shape: unknown): WrapShape => (isOneOf(WRAP_SHAPES, shape) ? shape : "box");
 /** The label for any shape word (an unknown one reads as a box). */
 export const shapeLabel = (shape: unknown) => SHAPE_LABELS[knownShape(shape)];
+/** A shape's label inside a sentence: lowercase, but IOU stays IOU. */
+export const shapeWord = (shape: unknown) => shapeLabel(shape).toLowerCase().replace(/\biou\b/, "IOU");
 export const sizeLabel = (size: unknown) => SIZE_LABELS[isOneOf(WRAP_SIZES, size) ? size : "shoebox"];
 /** Shapes that hold their form (a box of some kind, a can): the rest are soft, or are the thing itself. */
 export const SOLID_SHAPES: readonly WrapShape[] = ["box", "flat", "tube", "longbox", "tallbox", "round"];
@@ -65,11 +67,13 @@ const smaller = (size: WrapSize, steps: number): WrapSize => WRAP_SIZES[Math.max
  * - `nested`: box-in-a-box, a small box (two sizes down) in the big one;
  * - `product`: its own box (from the shop's measurements) or a little box in a bag or sack;
  * - `item`: no box at all, the thing itself (a lumpy one, or soft things in a bag or sack);
+ * - `iou`: an IOU card for something far too big to bring (its inside is the real thing);
  * - `same`: the box it was wrapped as, as before.
  */
-export type InsideKind = "same" | "product" | "nested" | "item";
+export type InsideKind = "same" | "product" | "nested" | "item" | "iou";
 export function insideOf(wrap: Pick<VisibleWrap, "size" | "shape" | "inside" | "nested"> | undefined): WrapInside & { kind: InsideKind } {
     const size = wrap?.size ?? "shoebox", shape = knownShape(wrap?.shape);
+    if (shape === "card") return { size: wrap?.inside?.size ?? "huge", shape: wrap?.inside?.shape ?? "box", kind: "iou" };
     if (wrap?.nested && size !== "pocket") return { size: wrap.inside?.size ?? smaller(size, 2), shape: wrap.inside?.shape ?? "box", kind: "nested" };
     if (wrap?.inside) return { ...wrap.inside, kind: "product" };
     if (shape === "lumpy" || shape === "sack" || shape === "bag") return { size, shape, kind: shape === "bag" ? "same" : "item" };
@@ -78,7 +82,7 @@ export function insideOf(wrap: Pick<VisibleWrap, "size" | "shape" | "inside" | "
 
 /** What a wrapping sounds like when shaken; older wrappings didn't say, so go by the shape. */
 export function soundOf(wrap: Pick<Wrap, "shape"> & { sound?: WrapSound }): WrapSound {
-    return wrap.sound ?? (wrap.shape === "bag" || wrap.shape === "lumpy" || wrap.shape === "sack" ? "rustle" : "thud");
+    return wrap.sound ?? (wrap.shape === "bag" || wrap.shape === "lumpy" || wrap.shape === "sack" || wrap.shape === "card" ? "rustle" : "thud");
 }
 
 /** What you feel when you shake it (a few ways to say each, picked by gift so it stays the same). */
@@ -102,6 +106,13 @@ const SACK_LINES: Record<WrapWeight, string[]> = {
     heavy: ["The bottom of the sack sags. Something heavy in there.", "Careful: the paper strains. It's heavy.", "Whoa. Something solid drops to the bottom of the sack."],
 };
 
+/** An IOU card: an envelope, whatever it stands for (the weight still says how big a thing it is). */
+const CARD_LINES: Record<WrapWeight, string[]> = {
+    light: ["Just an envelope. A card inside?", "It's an envelope. It flutters.", "Paper. A card, maybe a note."],
+    medium: ["An envelope... but it feels like it means something bigger.", "A card in an envelope. Suspicious.", "Just an envelope? There's a story here."],
+    heavy: ["An envelope. Somehow it feels heavy with promise.", "A card. For something big, you'd guess.", "Only an envelope, but someone's grinning."],
+};
+
 /** And what you hear. "Hardly a sound" says nothing more: the weight line already did. */
 const SOUND_LINES: Record<WrapSound, string[]> = {
     rattle: ["Lots of little hard things rattle around.", "It rattles, like a box of building bricks.", "Rattle, rattle: like dice in a cup."],
@@ -111,19 +122,19 @@ const SOUND_LINES: Record<WrapSound, string[]> = {
 };
 
 export function shakeLine(weight: WrapWeight, giftId: string, shape?: WrapShape, sound?: WrapSound): string {
-    const lines = shape === "bag" ? BAG_LINES[weight] : shape === "sack" ? SACK_LINES[weight] : SHAKE_LINES[weight];
+    const lines = shape === "bag" ? BAG_LINES[weight] : shape === "sack" ? SACK_LINES[weight] : shape === "card" ? CARD_LINES[weight] : SHAKE_LINES[weight];
     let h = 0;
     for (const c of giftId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const felt = lines[h % lines.length];
     // A box that thuds is what the weight line already says; a bag's tissue already rustles.
-    const soft = shape === "bag" || shape === "sack";
+    const soft = shape === "bag" || shape === "sack" || shape === "card";
     const heard = !sound || sound === "rustle" || (sound === "thud" && !soft) ? [] : SOUND_LINES[sound];
     return heard.length ? `${felt} ${heard[(h >>> 3) % heard.length]}` : felt;
 }
 
 /** Which weight a shake line describes (the line is what the shaker was told, so it's theirs to know). */
 export function weightOfShakeLine(line: string): WrapWeight | undefined {
-    for (const w of WRAP_WEIGHTS) if ([...SHAKE_LINES[w], ...BAG_LINES[w], ...SACK_LINES[w]].some(l => line === l || line.startsWith(`${l} `))) return w;
+    for (const w of WRAP_WEIGHTS) if ([...SHAKE_LINES[w], ...BAG_LINES[w], ...SACK_LINES[w], ...CARD_LINES[w]].some(l => line === l || line.startsWith(`${l} `))) return w;
     return undefined;
 }
 
@@ -182,12 +193,12 @@ export function wrapHintFrom(m: Measurements): WrapHint {
     return hint;
 }
 
-const sanitizeInside = (raw: unknown, outer?: WrapSize): WrapInside | undefined => {
+const sanitizeInside = (raw: unknown, outer?: WrapSize, iou = false): WrapInside | undefined => {
     if (!raw || typeof raw !== "object") return undefined;
     const r = raw as Record<string, unknown>;
     if (!isOneOf(WRAP_SIZES, r.size)) return undefined;
-    // Never bigger than what it's wrapped in.
-    const size = outer && WRAP_SIZES.indexOf(r.size) > WRAP_SIZES.indexOf(outer) ? outer : r.size;
+    // Never bigger than what it's wrapped in (but an IOU card stands for something bigger).
+    const size = !iou && outer && WRAP_SIZES.indexOf(r.size) > WRAP_SIZES.indexOf(outer) ? outer : r.size;
     const shape = knownShape(r.shape);
     return { size, shape: shape === "sack" && !isOneOf(SACK_SIZES, size) ? "bag" : shape };
 };
@@ -217,14 +228,16 @@ export function sanitizeWrap(raw: unknown): Wrap | undefined {
     if (!isOneOf(WRAP_SIZES, r.size) || typeof r.shape !== "string" || !isOneOf(WRAP_WEIGHTS, r.weight)) return undefined;
     let shape = knownShape(r.shape);
     if (shape === "sack" && !isOneOf(SACK_SIZES, r.size)) shape = "bag";
-    const inside = sanitizeInside(r.inside, r.size);
+    // An IOU card is a card: pocket-sized, whatever it's for.
+    const size = shape === "card" ? "pocket" : r.size;
+    const inside = sanitizeInside(r.inside, size, shape === "card");
     return {
-        size: r.size, shape, weight: r.weight,
+        size, shape, weight: r.weight,
         // Pages from before sounds existed don't send one.
         ...(isOneOf(WRAP_SOUNDS, r.sound) ? { sound: r.sound } : {}),
         ...(inside ? { inside } : {}),
         // A pocket-sized box has no room for another.
-        ...(r.nested === true && r.size !== "pocket" ? { nested: true as const } : {}),
+        ...(r.nested === true && size !== "pocket" ? { nested: true as const } : {}),
     };
 }
 
@@ -248,6 +261,16 @@ const BY_ICON: Record<string, [WrapSize, WrapShape, WrapWeight, WrapSound]> = {
     "🌶️": ["pocket", "tube", "medium", "slosh"], "🍳": ["big", "box", "heavy", "thud"], "🏀": ["big", "lumpy", "medium", "thud"],
     "🐾": ["shoebox", "bag", "medium", "rustle"], "🎨": ["shoebox", "flat", "light", "rattle"], "🎄": ["shoebox", "box", "light", "rattle"],
 };
+
+/**
+ * Something far too big to bring to the party (a kayak, a rowing machine: huge and long or tall) goes
+ * on the pile as an IOU card: an envelope, its inside the real thing. Only our guess does this.
+ */
+export const tooBigToBring = (w: Pick<Wrap, "size" | "shape">) => w.size === "huge" && (w.shape === "longbox" || w.shape === "tallbox");
+export function asIouCard(w: Wrap): Wrap {
+    // The weight stays the real thing's: shaking the envelope only hints at it (see CARD_LINES).
+    return { size: "pocket", shape: "card", weight: w.weight, sound: "rustle", inside: { size: w.size, shape: w.shape } };
+}
 
 /** Things whose box has a shape of its own (only our guess makes these shapes: see AUTO_SHAPES). */
 const BY_WORD: Array<[RegExp, Wrap]> = [

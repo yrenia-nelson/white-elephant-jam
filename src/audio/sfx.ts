@@ -408,6 +408,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
             noise(ac, { duration: 0.03, from: 2400, to: 1800, volume: 0.12 * v, q: 5 });
             break;
         case 'flat':
+        case 'card':
             noise(ac, { duration: 0.05, from: soft ? 600 : 1300, to: 500, volume: 0.32 * v, q: 0.7 });
             tone(ac, { freq: 210 * low, endFreq: 160 * low, duration: 0.05, volume: 0.18 * v });
             break;

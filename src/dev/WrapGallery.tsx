@@ -4,7 +4,7 @@ import { SIZE_K } from '../components/table3d/layout';
 import { sceneInside, sceneLook } from '../components/table3d/sceneGift';
 import { PAPER_COUNT, SACKS, SACK_CLOSURES, SACK_MARKS, giftLookAt, type GiftLook } from '../components/giftLook';
 import {
-    AUTO_SHAPES, PICK_SHAPES, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
+    AUTO_SHAPES, PICK_SHAPES, asIouCard, shapeWord, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
     type VisibleWrap, type WrapShape, type WrapSize,
 } from '../../shared/wrap';
 import { dimsOf } from '../../shared/wrapDims';
@@ -27,7 +27,7 @@ const lookOf = (spec: GallerySpec): GiftLook => {
 type Section = { title: string; note: string; rows: { label: string; cells: (GallerySpec | null)[] }[] };
 
 const W = (size: WrapSize, shape: WrapShape, extra: Partial<VisibleWrap> = {}): VisibleWrap => ({ size, shape, ...extra });
-const can = (size: WrapSize, shape: WrapShape) => shape !== 'sack' || (SACK_SIZES as readonly string[]).includes(size);
+const can = (size: WrapSize, shape: WrapShape) => (shape !== 'sack' || (SACK_SIZES as readonly string[]).includes(size)) && (shape !== 'card' || size === 'pocket');
 
 function sections(): Section[] {
     const grid = (opened: boolean): Section['rows'] => WRAP_SHAPES.map(shape => ({
@@ -40,9 +40,10 @@ function sections(): Section[] {
     const sackLooks = Array.from({ length: SACKS.length }, (_, i) => i);
     // A shop link: a kayak (long, huge box), a stand mixer (tall, in a big box), a phone case (a pocket box in a shoebox).
     const kayak = wrapHintFrom({ dimsIn: [140, 30, 14], weightLb: 40 });
+    const kayakIou = asIouCard({ size: kayak.size ?? 'huge', shape: kayak.shape ?? 'longbox', weight: kayak.weight ?? 'heavy' });
     const mixer = wrapHintFrom({ dimsIn: [14, 9, 17], weightLb: 22 });
     const inside: GallerySpec[] = [
-        { id: 'in-kayak', wrap: W('huge', 'longbox', { inside: kayak.inside }), look: 3, opened: false, label: 'Link: kayak' },
+        { id: 'in-kayak', wrap: kayakIou, look: 3, opened: false, label: 'Link: kayak (IOU card)' },
         { id: 'in-mixer', wrap: W('big', 'tallbox', { inside: mixer.inside }), look: 4, opened: false, label: 'Link: stand mixer' },
         { id: 'in-case', wrap: W('shoebox', 'box', { inside: { size: 'pocket', shape: 'flat' } }), look: 5, opened: false, label: 'Link: phone case' },
         { id: 'in-card-bag', wrap: W('shoebox', 'bag', { inside: guessInside('gift card', { size: 'shoebox', shape: 'bag' }) }), look: 6, opened: false, label: 'Gift card in a bag' },
@@ -291,7 +292,7 @@ function Browse({ onPick }: { onPick: (s: GallerySpec) => void }) {
 /** One gift up close, wrapped and opened: drag to turn the table, scroll or pinch to zoom. */
 function Inspect({ spec, onClose, onUnwrap }: { spec: GallerySpec; onClose: () => void; onUnwrap: (s: GallerySpec) => void }) {
     const section = useMemo<Section>(() => ({
-        title: `Inspect: ${spec.label} (${shapeLabel(spec.wrap.shape).toLowerCase()})`, note: `${sizeLabel(spec.wrap.size)} ${shapeLabel(spec.wrap.shape).toLowerCase()}${spec.wrap.nested ? ', box in a box' : ''}${spec.wrap.inside ? `, ${sizeLabel(spec.wrap.inside.size).toLowerCase()} ${shapeLabel(spec.wrap.inside.shape).toLowerCase()} inside` : ''}. Drag to turn, scroll to zoom.`,
+        title: `Inspect: ${spec.label}`, note: `${sizeLabel(spec.wrap.size)} ${shapeWord(spec.wrap.shape)}${spec.wrap.nested ? ', box in a box' : ''}${spec.wrap.inside ? `, ${sizeLabel(spec.wrap.inside.size).toLowerCase()} ${shapeWord(spec.wrap.inside.shape)} inside` : ''}. Drag to turn, scroll to zoom.`,
         rows: [{ label: '', cells: [{ ...spec, id: `${spec.id}-iw`, opened: false, label: 'Wrapped' }, { ...spec, id: `${spec.id}-io`, opened: true, label: 'Opened' }] }],
     }), [spec]);
     return (

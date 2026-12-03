@@ -47,6 +47,24 @@ export interface Unwrap3DScene {
 const OUTLINE = '#2b2118';
 const KRAFT = '#cf9d63', KRAFT_DARK = '#b8864f', KRAFT_LID = '#e3b77e', PRODUCT_WHITE = '#f2eee6';
 /** A paper sack, as the table draws it (closed, its top folded over). */
+const CARD = SHAPE_DIMS.card;
+/** An IOU card's face: the letters in the ribbon's color on cream. */
+const iouFace = (color: string) => {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 96;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+        ctx.fillStyle = '#fffdf5';
+        ctx.fillRect(0, 0, 128, 96);
+        ctx.fillStyle = color;
+        ctx.font = 'bold 44px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('IOU', 64, 46);
+        ctx.fillRect(16, 78, 96, 5);
+    }
+    return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+};
 const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h - 0.12;
 /** How tall the gift stands on screen once it's arrived, as a share of the canvas height. */
 const SCREEN_SHARE = 0.2;
@@ -128,7 +146,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const tear = boxy ? opts.tear : 'cloth';
     // The wrapped size (a box's; for other shapes, what they stand in), and how tall it all is.
     const [w, h, d] = boxDims(shape);
-    const H = shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : shape === 'round' ? ROUND.h + 0.1
+    let iouCard: THREE.Mesh | null = null;
+    const H = shape === 'card' ? 0.5 : shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : shape === 'round' ? ROUND.h + 0.1
         : shape === 'sack' ? SACK_H + 0.1 : h;
     // The gift turns about its middle; this group carries it in from the table.
     const gift = new THREE.Group();
@@ -226,6 +245,25 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             small.position.y = -b.kh * 0.6;
             lid.add(small);
         }
+    } else if (shape === 'card') {
+        // An IOU card: an envelope, its flap (the "lid") opens and the card slides up out of it.
+        const env = mesh(new THREE.BoxGeometry(CARD.w, 0.05, CARD.d), '#fbf6ea', 1.06);
+        env.position.y = 0.025;
+        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(CARD.w * 0.9, CARD.d * 0.9)), glowMat);
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = 0.056;
+        const card = new THREE.Mesh(keep(new THREE.BoxGeometry(CARD.w * 0.8, CARD.d * 0.75, 0.02)), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), keep(iouFace(opts.ribbon)), mat('#fffdf5')]);
+        card.rotation.x = -Math.PI / 2;
+        card.position.y = 0.04;
+        iouCard = card;
+        box.add(env, glow, card);
+        const flap = mesh(new THREE.CylinderGeometry(CARD.w / 2, CARD.w / 2, 0.012, 3), opts.paper, 0);
+        flap.scale.set(1, 1, (CARD.d * 0.9) / CARD.w);
+        flap.rotation.y = Math.PI / 2;
+        flap.position.z = CARD.d * 0.3;
+        lid.add(flap);
+        lid.position.z = -CARD.d / 2;
+        lidY = 0.056;
     } else if (shape === 'sack') {
         // A paper sack: the top's folded over (that's the "lid", which unrolls), a mark on the front.
         const bag = mesh(new THREE.BoxGeometry(SACK_W, SACK_H, SACK_D), opts.paper, 1.05);
@@ -512,7 +550,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     bow.add(knot);
     // On top: of the box, the bottle's neck, or the lump. A gift bag has no bow.
     let bowY = boxy ? h + 2 * RT : shape === 'tube' ? TUBE.top : shape === 'round' ? ROUND.h + 0.02 : LUMP.cy + LUMP.ry - 0.03;
-    if (shape === 'sack') {
+    if (shape === 'card') {
+        // An envelope's sealed with a dab of the ribbon's color, which pops off first.
+        bow.clear();
+        bow.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 8), opts.ribbon, 1.1));
+        bow.position.z = CARD.d * 0.08;
+        bowY = 0.07;
+    } else if (shape === 'sack') {
         // A sack has no bow: its staple, tape or clothespin pops off instead.
         bow.clear();
         const c = opts.sack?.closure ?? 'staple';
@@ -631,9 +675,15 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             paperOutline.visible = !anyLoose;
 
             const l = lidAt(ms);
-            if (shape === 'sack') {
+            if (iouCard) {
+                // The card slides up out of the envelope and stands, facing you.
+                const up = Math.min(1, l.off * 1.3);
+                iouCard.position.set(0, 0.04 + up * CARD.d * 0.45, up * 0.05);
+                iouCard.rotation.x = -Math.PI / 2 + up * (Math.PI / 2 - 0.2);
+            }
+            if (shape === 'sack' || shape === 'card') {
                 // The top unrolls: the fold swings up and back, then stands open.
-                lid.position.set(0, lidY + l.lift * 0.5, 0);
+                lid.position.set(0, lidY + l.lift * 0.5, shape === 'card' ? -CARD.d / 2 : 0);
                 lid.rotation.set(-Math.min(1, l.off * 1.4 + l.tilt * 2) * 2.6, 0, 0);
             } else {
                 lid.position.set(l.off * 0.6, lidY + l.lift, 0);

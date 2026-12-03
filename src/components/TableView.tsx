@@ -7,7 +7,7 @@ import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protoco
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
-import { knownShape, shapeLabel, sizeLabel, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
+import { knownShape, shapeLabel, shapeWord, sizeLabel, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
 import { sceneInside, sceneLook } from './table3d/sceneGift';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
@@ -774,7 +774,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     data-shape={knownShape(g.wrap?.shape)}
                                     data-screen={at ? `${Math.round(at.x)},${Math.round(at.y)}` : undefined}
                                     data-bow={at ? `${Math.round(at.bowX)},${Math.round(at.bowY)}` : undefined}
-                                    aria-label={`Wrapped gift${g.wrap ? `: ${sizeLabel(g.wrap.size).toLowerCase()}, ${shapeLabel(g.wrap.shape).toLowerCase()}` : ""}`}
+                                    aria-label={`Wrapped gift${g.wrap ? `: ${sizeLabel(g.wrap.size).toLowerCase()}, ${shapeWord(g.wrap.shape)}` : ""}`}
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
                                     className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}

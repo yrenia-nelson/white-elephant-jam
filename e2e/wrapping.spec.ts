@@ -8,9 +8,14 @@ test('the picker: our guess is its own choice, a sack is for small gifts, and a 
     await page.click('button:has-text("Create New Game")');
     await expect(page.locator('h2:has-text("Game Lobby")')).toBeVisible();
 
-    // A kayak comes in a huge long box: a shape only our guess makes.
-    await page.fill(GIFT_INPUT, 'an inflatable kayak');
-    await expect(page.getByTestId('wrap-summary')).toHaveText('heavy huge · long box · thuds');
+    // A kayak's far too big to bring: our guess makes it an IOU card, and says so.
+    await page.fill(GIFT_INPUT, 'a kayak');
+    await expect(page.getByTestId('wrap-summary')).toHaveText('heavy pocket-sized · IOU card · hardly a sound');
+    await expect(page.getByTestId('wrap-iou')).toContainText('huge long box');
+    // A golf umbrella comes in a big long box: a shape only our guess makes.
+    await page.fill(GIFT_INPUT, 'golf umbrella');
+    await expect(page.getByTestId('wrap-iou')).toHaveCount(0);
+    await expect(page.getByTestId('wrap-summary')).toHaveText('medium-weight big box · long box · thuds');
     await page.getByTestId('wrap-change').click();
     const shape = page.getByTestId('wrap-shape');
     await expect(shape).toHaveValue('auto');
@@ -21,13 +26,13 @@ test('the picker: our guess is its own choice, a sack is for small gifts, and a 
     await shape.selectOption('box');
     await expect(page.getByTestId('wrap-summary')).toHaveCount(0);
     await page.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByTestId('wrap-summary')).toHaveText('heavy huge · box · thuds');
+    await expect(page.getByTestId('wrap-summary')).toHaveText('medium-weight big box · box · thuds');
     // Auto can be picked again.
     await page.getByTestId('wrap-change').click();
     await shape.selectOption('auto');
     await page.getByTestId('wrap-nested').check();
     await page.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByTestId('wrap-summary')).toHaveText('heavy huge · long box · thuds · box in a box');
+    await expect(page.getByTestId('wrap-summary')).toHaveText('medium-weight big box · long box · thuds · box in a box');
 
     // A small gift in a paper sack; made bigger, it goes in a gift bag instead.
     // (A shape the giver picked stays picked when the description changes: back to Auto for the new guess.)
@@ -76,11 +81,11 @@ test('dev room: a gallery of every wrapping on the real table, and a tap plays t
     const tapKayak = async () => {
         await inside.scrollIntoViewIfNeeded();
         await page.waitForTimeout(800); // the labels follow the table once it's drawn
-        const label = (await inside.getByText('Link: kayak', { exact: true }).first().boundingBox())!;
+        const label = (await inside.getByText('Link: kayak (IOU card)', { exact: true }).first().boundingBox())!;
         await page.mouse.click(label.x + label.width / 2, label.y - 18);
     };
     await tapKayak();
-    await expect(gallery.getByTestId('gallery-inspect')).toContainText('long box, huge long box inside');
+    await expect(gallery.getByTestId('gallery-inspect')).toContainText('IOU card, huge long box inside');
     await gallery.getByTestId('gallery-tap-unwrap').click();
     await tapKayak();
     await expect(page.getByTestId('dev-frame')).toBeVisible();

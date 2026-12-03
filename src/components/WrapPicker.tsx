@@ -3,7 +3,7 @@ import { useGame } from '../context/GameContext';
 import { aiIconKey } from '../../shared/aiIcon';
 import {
     DEFAULT_WRAP, PICK_SHAPES, SACK_SIZES, SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, WEIGHT_LABELS, WRAP_SIZES, WRAP_SOUNDS, WRAP_WEIGHTS,
-    guessInside, guessWrap, sameWrap, soundOf, type Wrap, type WrapHint, type WrapShape, type WrapSize,
+    asIouCard, guessInside, guessWrap, sameWrap, shapeWord, soundOf, tooBigToBring, type Wrap, type WrapHint, type WrapShape, type WrapSize,
 } from '../../shared/wrap';
 
 /**
@@ -42,7 +42,9 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     const insideSize = shopHint?.inside?.size, insideShape = shopHint?.inside?.shape;
     const guess = useMemo<Wrap>(() => {
         const inside = insideSize && insideShape ? { size: smallest(insideSize, size), shape: insideShape } : guessInside(description, { size, shape });
-        return { size, shape, weight, sound, ...(inside ? { inside } : {}) };
+        const wrap: Wrap = { size, shape, weight, sound, ...(inside ? { inside } : {}) };
+        // Far too big to bring (a kayak): it goes on the pile as an IOU card, the real thing inside.
+        return tooBigToBring(wrap) ? asIouCard(wrap) : wrap;
     }, [size, shape, weight, sound, insideSize, insideShape, description]);
 
     const requestRef = useRef(requestAiWrap);
@@ -74,8 +76,11 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
         setOwnPick(true);
         const next: Wrap = { ...current, ...patch };
         next.shape = fitShape(next.shape, next.size);
+        // An IOU card made bigger: they're bringing the real thing after all.
+        if (next.shape === 'card' && next.size !== 'pocket') next.shape = current.inside?.shape ?? 'box';
         // What's inside follows: the product's box from the shop, or a little box in a bag (our guess).
-        const inside = guess.inside && shopHint?.inside ? { ...guess.inside, size: smallest(guess.inside.size, next.size) } : guessInside(description, next);
+        const inside = next.shape === 'card' ? current.inside ?? guess.inside
+            : guess.inside && shopHint?.inside && guess.shape !== 'card' ? { ...guess.inside, size: smallest(guess.inside.size, next.size) } : guessInside(description, next);
         if (inside) next.inside = inside;
         else delete next.inside;
         if (next.size === 'pocket') delete next.nested;
@@ -87,12 +92,17 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     };
     const select = "rounded-lg border border-gray-200 bg-paper px-2 py-1.5 text-sm font-semibold text-gray-700 disabled:opacity-50 min-w-0 w-full";
     // Read as a phrase: "a heavy shoebox · tube or bottle".
-    const summary = `${WEIGHT_WORDS[current.weight]} ${SIZE_LABELS[current.size].toLowerCase()} · ${SHAPE_LABELS[current.shape].toLowerCase()} · ${SOUND_LABELS[soundOf(current)].toLowerCase()}${current.nested ? ' · box in a box' : ''}`;
+    const summary = `${WEIGHT_WORDS[current.weight]} ${SIZE_LABELS[current.size].toLowerCase()} · ${shapeWord(current.shape)} · ${SOUND_LABELS[soundOf(current)].toLowerCase()}${current.nested ? ' · box in a box' : ''}`;
     // The shapes to pick from: ours, plus whatever shape it has now (one only our guess makes, say).
     const shapes: WrapShape[] = (PICK_SHAPES as readonly WrapShape[]).includes(current.shape) ? [...PICK_SHAPES] : [...PICK_SHAPES, current.shape];
 
     return (
         <div data-testid="wrap-picker" className="text-xs text-gray-500 pl-1">
+            {current.shape === 'card' && (
+                <p data-testid="wrap-iou" className="mb-1 rounded-md bg-amber-50 px-2 py-1 text-amber-900">
+                    🎟️ This looks huge{current.inside ? ` (a ${SIZE_LABELS[current.inside.size].toLowerCase()} ${shapeWord(current.inside.shape)})` : ''}, so it goes on the pile as an <b>IOU card</b>: whoever opens it finds a card, and the real thing comes later.
+                </p>
+            )}
             {!editing ? (
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
                     <span>Wrapped as <span className="font-semibold text-gray-700" data-testid="wrap-summary">{summary}</span></span>
@@ -116,7 +126,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                         </select>
                         <select aria-label="Wrapping shape" data-testid="wrap-shape" className={select} disabled={disabled} value={isAuto ? 'auto' : current.shape}
                             onChange={e => (e.target.value === 'auto' ? backToAuto() : set({ shape: e.target.value as Wrap["shape"] }))}>
-                            <option value="auto">Auto: {SHAPE_LABELS[guess.shape].toLowerCase()}</option>
+                            <option value="auto">Auto: {shapeWord(guess.shape)}</option>
                             {shapes.map(s => (
                                 <option key={s} value={s} disabled={s === 'sack' && !isSackSize(current.size)}>
                                     {SHAPE_LABELS[s]}{s === 'sack' && !isSackSize(current.size) ? ' (small gifts only)' : ''}

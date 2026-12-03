@@ -382,6 +382,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             // Soft and tall: the tissue is a fine place to grab it too.
             grp.add(grabSphere(g.id, 0.4, 1.05));
             top = -1;
+        } else if (g.shape === 'card') {
+            // An IOU card: an envelope lying on the pile, sealed with a dab of the ribbon's color.
+            grp.add(...envelope(paper, ribbon, false));
+            grp.add(grabSphere(g.id, 0.42, 0.06));
+            top = -1;
         } else if (g.shape === 'sack') {
             // A paper lunch sack, its top folded over twice and closed with a staple, tape or a clothespin.
             grp.add(...paperSack(g, false));
@@ -524,6 +529,58 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (lying) pin.rotation.set(Math.PI / 2, 0, 0.9);
         return pin;
     };
+    /** An envelope (cream, its flap in the paper's color), closed and sealed, or open with its IOU card out. */
+    const envelope = (paper: string, seal: string, open: boolean) => {
+        const { w, d } = SHAPE_DIMS.card;
+        const parts: THREE.Object3D[] = [];
+        const body = mesh(new THREE.BoxGeometry(w, 0.05, d), '#fbf6ea', 1.06, true);
+        body.position.y = 0.025;
+        parts.push(body);
+        // The flap: a triangle over the back half (folded back when open).
+        const flap = mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.012, 3), paper, 0);
+        flap.scale.set(1, 1, (d * 0.9) / w);
+        flap.rotation.y = Math.PI / 2;
+        flap.position.set(0, 0.056, open ? -d * 0.62 : -d * 0.12);
+        if (open) flap.rotation.set(0, -Math.PI / 2, 0);
+        parts.push(flap);
+        if (!open) {
+            const dab = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 8), seal, 1.1);
+            dab.position.set(0, 0.07, d * 0.08);
+            parts.push(dab);
+        } else {
+            // The card, out and standing up against the envelope: it says IOU.
+            const card = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, d * 0.75, 0.02), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), iouMat(seal), mat('#fffdf5')]);
+            card.position.set(0.05, d * 0.36, 0.05);
+            card.rotation.set(-0.25, 0.15, 0);
+            const edge = new THREE.Mesh(card.geometry, outlineMat);
+            edge.scale.setScalar(1.04);
+            card.add(edge);
+            parts.push(card);
+        }
+        return parts;
+    };
+    const iouMats = new Map<string, THREE.Material>();
+    /** The face of an IOU card: the letters in the ribbon's color on cream. */
+    const iouMat = (color: string) => {
+        let m = iouMats.get(color);
+        if (m) return m;
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 96;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+            ctx.fillStyle = '#fffdf5';
+            ctx.fillRect(0, 0, 128, 96);
+            ctx.fillStyle = color;
+            ctx.font = 'bold 44px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('IOU', 64, 46);
+            ctx.fillRect(16, 78, 96, 5);
+        }
+        m = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+        iouMats.set(color, m);
+        return m;
+    };
     /** A color a little lighter (amount > 0) or darker. */
     const shade = (hex: string, amount: number) => {
         const c = new THREE.Color(hex);
@@ -629,7 +686,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const PRODUCT = '#f2eee6', KRAFT = '#cf9d63';
         const outerDims = dimsOf(g.shape);
         const reach = Math.max(outerDims.w, outerDims.d) / 2;
-        if (inside.kind === 'nested') {
+        if (inside.kind === 'iou' || g.shape === 'card') {
+            // An IOU card: the envelope's open and the card stands up (the real thing comes later).
+            grp.add(...envelope(paper, ribbon, true));
+        } else if (inside.kind === 'nested') {
             // Box-in-a-box: the big box, opened and empty but for paper; the small one beside it, opened too.
             grp.add(openBox(isBoxy(g.shape) ? g.shape : 'box', paper, 1, new THREE.Vector3(-0.15, 0, 0), true));
             const small = openBox(inside.shape, KRAFT, Math.max(0.3, ratio), new THREE.Vector3(reach + 0.25, 0, 0.35), false);
