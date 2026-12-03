@@ -4,7 +4,7 @@ import { requestCloth } from './clothRunner';
 import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
-import { sackBody, sackFrontAt, sackLean, sackPose, sackRoll, type SackPose } from '../sackShape';
+import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
 import { UNTIE, FLAP_STARTS, LID, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
@@ -252,13 +252,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             box.add(handle);
         }
         // Tissue paper puffing out of the top (it tumbles out when the bag's tipped over).
-        ['#fffdf8', '#ffd9e4', '#fffdf8'].forEach((color, i) => {
-            const t = mesh(new THREE.ConeGeometry(0.2, 0.42, 4), color, 1.06);
-            t.position.set(-0.22 + i * 0.23, h + 0.12, (i - 1) * 0.06);
-            t.rotation.z = (i - 1) * 0.35;
+        for (const b of BAG_TISSUE) {
+            const t = mesh(tissueGeometry(b.kind), b.color, 1.06);
+            t.position.set(b.x, b.y - 0.95 + h, b.z);
+            t.scale.set(...b.s);
+            t.rotation.set(...b.rot);
             puffs.push(t);
             box.add(t);
-        });
+        }
         lidY = h;
     } else if (shape === 'card') {
         // An IOU card: an envelope, its flap (the "lid") opens and the card slides up out of it.
@@ -338,7 +339,11 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const tossed: Tossed[] = [];
     if (flips) {
         const bits = shape === 'bag'
-            ? ['#fffdf8', '#ffd9e4', '#fffdf8'].map(color => mesh(new THREE.BoxGeometry(0.38, 0.02, 0.3), color, 1.06))
+            ? BAG_TISSUE.filter(b => b.kind === 'tuft').map(b => {
+                const t = mesh(tissueGeometry('tuft'), b.color, 1.06);
+                t.scale.set(...b.s);
+                return t;
+            })
             : [0, 1, 2].map(() => {
                 const ball = mesh(new THREE.IcosahedronGeometry(0.1, 0), '#efe6d2', 1.05);
                 ball.scale.set(1.2, 0.8, 1);

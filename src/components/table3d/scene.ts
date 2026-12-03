@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { WRAP_SHAPES, type InsideKind, type WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
-import { sackBody, sackFrontAt, sackLean, sackPose, sackRoll } from '../sackShape';
+import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
@@ -364,15 +364,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         } else if (g.shape === 'bag') {
             // A gift bag: tissue paper puffing out, a card tucked in the front, rope handles.
             grp.add(...giftBag(paper, ribbon));
+            // Crumpled tissue filling the top, a few sheet corners sticking up out of it.
             const tissue = new THREE.Group();
             tissue.userData.tissue = true;
-            const tissueColors = ['#ffffff', '#ffe0ea', '#ffffff'];
-            [[-0.22, -0.35], [0.05, 0.1], [0.25, 0.4]].forEach(([x, tilt], i) => {
-                const t = mesh(new THREE.ConeGeometry(0.2, 0.42, 4), tissueColors[i], 1.08);
-                t.position.set(x, 1.08, (i - 1) * 0.06);
-                t.rotation.z = tilt;
+            for (const b of BAG_TISSUE) {
+                const t = mesh(tissueGeometry(b.kind), b.color, 1.06);
+                t.position.set(b.x, b.y, b.z);
+                t.scale.set(...b.s);
+                t.rotation.set(...b.rot);
                 tissue.add(t);
-            });
+            }
             const card = mesh(new THREE.BoxGeometry(0.34, 0.24, 0.03), '#fffdf5', 1.1);
             card.position.set(0.18, 1.0, 0.24);
             card.rotation.set(-0.25, 0, 0.18);
