@@ -3,7 +3,7 @@ import { readyUp, startGame } from './lobby';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
+import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 // A UX walkthrough of one real game, played by a host and a guest with someone watching. At every
 // key step each of them is photographed on a phone, a tablet and a desktop, in light and dark, and
@@ -248,7 +248,7 @@ test('UX walkthrough: one real game with a host, a guest and a watcher', async (
         // Open: whoever is up unwraps a gift; pictures while the reveal is on screen.
         const first = await whoseTurn([host, guest], /^Your Turn!$/);
         const second = first === host ? guest : host;
-        await retry('unwrap the first gift', () => tryUnwrapFromTable(first));
+        await unwrapFromTable(first);
         await expect(watcher.getByTestId('unwrap-reveal-description').last()).toBeVisible({ timeout: 15000 });
         // The reveal is up for a few seconds: axe on it once (desktop, light) while it's there, then
         // pictures, quickly, then the usual axe pass on whatever is on screen by then.
@@ -265,7 +265,7 @@ test('UX walkthrough: one real game with a host, a guest and a watcher', async (
         await capture('steal', { host, guest, watcher });
 
         // The robbed player opens the last gift; the first player then gets the final choice.
-        await retry('unwrap the last gift', () => tryUnwrapFromTable(first));
+        await unwrapFromTable(first);
         await expect(first.getByTestId('unwrap-reveal')).toBeVisible({ timeout: 15000 }).catch(() => undefined);
         await revealDone([host, guest, watcher]);
         const finalChooser = await whoseTurn([host, guest], /^Final Choice!$/);

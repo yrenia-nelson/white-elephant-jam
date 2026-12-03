@@ -17,7 +17,8 @@ const selectGift = async (_page: Page, gift: ReturnType<Page['getByTestId']>) =>
 /** Unwraps a gift from the pile if this player can; true if they did. */
 export async function tryUnwrapFromTable(page: Page): Promise<boolean> {
     const pile = page.getByTestId('table-wrapped-gift');
-    if ((await pile.count()) === 0) return false;
+    const before = await pile.count();
+    if (before === 0) return false;
     try {
         await selectGift(page, pile.first());
         const unwrap = page.getByTestId('table-unwrap');
@@ -25,7 +26,10 @@ export async function tryUnwrapFromTable(page: Page): Promise<boolean> {
         await unwrap.click({ timeout: 3000 });
         return true;
     } catch {
-        return false;
+        // A click can go through and still time out on a starved machine (it was sent, but didn't
+        // report back in time): if the pile is one smaller, it did unwrap.
+        await page.waitForTimeout(250);
+        return (await pile.count()) < before;
     }
 }
 
@@ -61,9 +65,8 @@ export async function unwrapFromTable(page: Page, timeoutMs = 20000) {
     const before = await pile.count();
     for (const start = Date.now(); Date.now() - start < timeoutMs;) {
         if (await tryUnwrapFromTable(page)) return;
-        // A click can go through and still time out on a starved machine (it was sent, but didn't
-        // report back in time): the pile is one smaller, so it did unwrap.
-        if (await pile.count() < before) return;
+        // (Or a timed-out click's unwrap showed up only after that try gave up on it.)
+        if ((await pile.count()) < before) return;
         await page.waitForTimeout(250);
     }
     throw new Error('Could not unwrap a gift from the table');
