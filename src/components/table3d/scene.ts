@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { WRAP_SHAPES, type InsideKind, type WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
-import { SACK_TAPER, sackFrontAt, sackGeometry } from '../sackShape';
+import { sackBody, sackFrontAt, sackLean, sackPose, sackRoll } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
@@ -391,7 +391,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         } else if (g.shape === 'sack') {
             // A paper lunch sack, its top folded over twice and closed with a staple, tape or a clothespin.
             grp.add(...paperSack(g, false));
-            grp.add(grabSphere(g.id, 0.4, 0.8));
+            grp.add(grabSphere(g.id, 0.42, 0.6));
             top = -1;
         } else {
             const body = mesh(new THREE.IcosahedronGeometry(0.55, 0), paper, 1.06, true);
@@ -424,64 +424,56 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return parts;
     };
     /**
-     * A paper sack (kraft, white or a toned-down color): closed, its top folded over with its closure
-     * on the fold; or opened, its top unrolled, the closure lying beside it. A sticker, stamp or doodle
-     * on the front in the accent color.
+     * A paper lunch sack (sackShape.ts): closed, its top pinched flat and rolled down, held with a
+     * staple, tape or a clothespin; opened, unrolled and pulled open, the closure lying beside it.
+     * A sticker, stamp or doodle on the front in the accent color.
      */
     const paperSack = (g: SceneGift, open: boolean) => {
-        const { w, d } = SHAPE_DIMS.sack;
+        const { w, d, h } = SHAPE_DIMS.sack;
         const { paper, ribbon: accent } = g;
         const closure = g.sack?.closure ?? 'staple', mark = g.sack?.mark ?? 'sticker';
-        const bodyH = open ? SHAPE_DIMS.sack.h + 0.06 : SHAPE_DIMS.sack.h - 0.12;
+        const pose = sackPose(w, d, h, open ? 1 : 0);
         const parts: THREE.Object3D[] = [];
-        // Narrower at the top than the bottom, like a real lunch sack.
-        const taper = open ? SACK_TAPER.open : SACK_TAPER.closed;
-        const tw = w * taper, td = d * taper;
-        const body = mesh(sackGeometry(w, bodyH, d, taper), paper, 1.05, true);
-        // The gusset creases down each side, leaning in with it.
-        const lean = Math.atan(((w - tw) / 2) / bodyH);
-        for (const s of [-1, 1]) {
-            const crease = mesh(new THREE.BoxGeometry(0.012, bodyH * 0.92, d * 0.45), shade(paper, -0.12), 0);
-            crease.position.set(s * ((w + tw) / 4 + 0.004), bodyH * 0.48, 0);
-            crease.rotation.z = s * lean;
-            parts.push(crease);
-        }
-        parts.push(body);
-        const markY = bodyH * 0.42;
-        const front = sackFrontAt(d, bodyH, taper, markY) + 0.016;
-        const faceTilt = -Math.atan(((d - td) / 2) / bodyH);
+        parts.push(mesh(sackBody(w, d, pose).geo, paper, 1.05, true));
+        // The fold lines across the top, where it was (or is) rolled.
+        const roll = sackRoll(open ? 1 : 0);
         if (!open) {
-            // The top, folded over toward you: a roll along the top and a flap down the front.
-            const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, tw + 0.01, 6), shade(paper, 0.06), 1.06);
-            roll.rotation.z = Math.PI / 2;
-            roll.position.set(0, bodyH + 0.04, td * 0.15);
-            const flap = mesh(new THREE.BoxGeometry(tw + 0.01, 0.22, 0.035), shade(paper, 0.1), 1.05);
-            flap.position.set(0, bodyH - 0.07, td / 2 + 0.03);
-            flap.rotation.x = faceTilt - 0.06;
-            parts.push(roll, flap);
-            const at = new THREE.Vector3(0, bodyH - 0.02, td / 2 + 0.055);
+            // The roll: the pinched top rolled down toward you a couple of times.
+            const r = mesh(new THREE.CylinderGeometry(0.075, 0.075, pose.topW + 0.02, 7), shade(paper, 0.08), 1.06);
+            r.rotation.z = Math.PI / 2;
+            r.position.set(0, pose.h + roll * 0.4, 0.03);
+            parts.push(r);
+            // A stick-on bow on the roll, for a bit of color.
+            const b = bow(accent, pose.h + roll * 1.1, g.id);
+            b.scale.setScalar(0.8);
+            b.position.y = (pose.h + roll * 1.1) * (1 - 0.8);
+            parts.push(b);
+            const front = 0.03 + roll + 0.006;
             if (closure === 'staple') {
                 const staple = mesh(new THREE.BoxGeometry(0.13, 0.022, 0.02), '#c9ccd1', 0);
-                staple.position.copy(at);
+                staple.position.set(0, pose.h + roll * 0.4, front);
                 staple.rotation.z = 0.12;
                 parts.push(staple);
             } else if (closure === 'tape') {
+                // A strip from the roll down onto the front.
                 const tape = mesh(new THREE.BoxGeometry(0.11, 0.26, 0.012), '#efe2b8', 0);
-                tape.position.set(at.x, at.y - 0.06, at.z - 0.005);
-                tape.rotation.z = -0.08;
+                tape.position.set(0, pose.h - 0.06, sackFrontAt(d, pose, pose.h - 0.06) + 0.02);
+                tape.rotation.x = -sackLean(d, pose);
                 parts.push(tape);
             } else {
-                parts.push(clothespin(new THREE.Vector3(0.08, bodyH + 0.02, td * 0.3), false));
+                parts.push(clothespin(new THREE.Vector3(0.2, pose.h + 0.06, 0.03), false));
             }
         } else {
-            const hole = new THREE.Mesh(new THREE.PlaneGeometry(tw - 0.04, td - 0.04), mat('#3b2a20'));
-            hole.rotation.x = -Math.PI / 2;
-            hole.position.y = bodyH + 0.002;
-            // The unrolled top still shows its creases.
-            const at = (bodyH - 0.12) / bodyH;
-            const crease = mesh(new THREE.BoxGeometry(w * (1 - (1 - taper) * at) + 0.006, 0.014, d * (1 - (1 - taper) * at) + 0.006), shade(paper, -0.1), 0);
-            crease.position.y = bodyH - 0.12;
-            parts.push(hole, crease);
+            // The open mouth, and the creases where the top was rolled.
+            const mouth = new THREE.Mesh(new THREE.PlaneGeometry(pose.topW - 0.03, pose.topD - 0.03), mat('#3b2a20'));
+            mouth.rotation.x = -Math.PI / 2;
+            mouth.position.y = pose.h + 0.002;
+            parts.push(mouth);
+            for (const y of [pose.h - 0.08, pose.h - 0.16]) {
+                const crease = mesh(new THREE.BoxGeometry(pose.topW + 0.01, 0.012, 0.012), shade(paper, -0.12), 0);
+                crease.position.set(0, y, sackFrontAt(d, pose, y) + 0.004);
+                parts.push(crease);
+            }
             // The closure, off and lying on the table.
             if (closure === 'clip') parts.push(clothespin(new THREE.Vector3(w / 2 + 0.22, 0.03, 0.25), true));
             else {
@@ -491,34 +483,39 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 parts.push(bit);
             }
         }
-        // The decoration on the front (leaning back with it).
+        // The decoration, on the front and leaning back with it.
+        const markY = h * 0.3;
+        const face = new THREE.Group();
+        face.position.set(0, markY, sackFrontAt(d, pose, markY) + 0.006);
+        face.rotation.x = -sackLean(d, pose);
         if (mark === 'sticker') {
             const dot = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.01, 10), accent, 0);
             dot.rotation.x = Math.PI / 2;
-            dot.position.set(0.04, markY, front);
+            dot.position.x = 0.04;
             const shine = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 8), '#fffdf5', 0);
             shine.rotation.x = Math.PI / 2;
-            shine.position.set(0.04, markY, front + 0.002);
-            parts.push(dot, shine);
+            shine.position.set(0.04, 0, 0.002);
+            face.add(dot, shine);
         } else if (mark === 'stamp') {
             for (const [sx, sy, x, y] of [[0.22, 0.025, 0, 0.1], [0.22, 0.025, 0, -0.1], [0.025, 0.22, 0.1, 0], [0.025, 0.22, -0.1, 0]]) {
                 const edge = mesh(new THREE.BoxGeometry(sx, sy, 0.008), accent, 0);
-                edge.position.set(-0.02 + x, markY + y, front);
-                parts.push(edge);
+                edge.position.set(-0.02 + x, y, 0);
+                face.add(edge);
             }
             const heart = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.008, 4), accent, 0);
             heart.rotation.x = Math.PI / 2;
-            heart.position.set(-0.02, markY, front);
-            parts.push(heart);
+            heart.position.x = -0.02;
+            face.add(heart);
         } else {
             // A doodled zigzag, like a hand-drawn star's edge.
             [-0.1, -0.03, 0.04, 0.11].forEach((x, i) => {
                 const stroke = mesh(new THREE.BoxGeometry(0.1, 0.022, 0.008), accent, 0);
-                stroke.position.set(x, markY + (i % 2 ? 0.03 : -0.03), front);
+                stroke.position.set(x, i % 2 ? 0.03 : -0.03, 0);
                 stroke.rotation.z = i % 2 ? -0.75 : 0.75;
-                parts.push(stroke);
+                face.add(stroke);
             });
         }
+        parts.push(face);
         return parts;
     };
     /** A little wooden clothespin: standing, clipping the sack's fold, or lying on the table. */

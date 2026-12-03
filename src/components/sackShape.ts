@@ -1,19 +1,62 @@
 import * as THREE from 'three';
 
 /**
- * A paper lunch sack's body: wider at the bottom than the top (`taper` is the top's width over the
- * bottom's), standing on y = 0. Shared by the table and the 3D unwrap so the sack is the same in both.
+ * A paper lunch sack. Its bottom is a flat rectangle; closed, its top is pinched flat (front and back
+ * pressed together, the side gussets tucked in) and rolled down a couple of times, so it tapers from
+ * a box at the bottom to a thin ridge at the roll. Opened (for lunch), the roll's undone and the
+ * mouth is pulled open into a rectangle again.
+ *
+ * `sackBody` is that shape as one geometry whose top can be moved (the 3D unwrap opens it), shared
+ * by the table and the unwrap so it's the same in both. Sizes at size 1, standing on y = 0, open at
+ * the top (the mouth is drawn separately).
  */
-export function sackGeometry(w: number, h: number, d: number, taper: number) {
-    // A four-sided cylinder turned an eighth is a square frustum; scaled to the sack's width and depth.
-    const g = new THREE.CylinderGeometry(taper / Math.SQRT2, 1 / Math.SQRT2, h, 4, 1);
-    g.rotateY(Math.PI / 4);
-    g.scale(w, 1, d);
-    g.translate(0, h / 2, 0);
-    return g;
+export type SackPose = {
+    /** How tall the bag is to its top edge (or to the roll, closed). */
+    h: number;
+    /** How deep its top is, front to back: nearly nothing pinched shut, the bag's depth pulled open. */
+    topD: number;
+    /** How wide its top is (a pinched top spreads a touch, the gussets folded in). */
+    topW: number;
+};
+
+export function sackBody(w: number, d: number, pose: SackPose) {
+    const geo = new THREE.BufferGeometry();
+    // Four sides and the bottom, as separate triangles (flat-shaded, like everything on the table).
+    const pos = new THREE.BufferAttribute(new Float32Array(10 * 3 * 3), 3);
+    pos.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', pos);
+    const set = (p: SackPose) => {
+        const b = [[-w / 2, 0, d / 2], [w / 2, 0, d / 2], [w / 2, 0, -d / 2], [-w / 2, 0, -d / 2]];
+        const t = [[-p.topW / 2, p.h, p.topD / 2], [p.topW / 2, p.h, p.topD / 2], [p.topW / 2, p.h, -p.topD / 2], [-p.topW / 2, p.h, -p.topD / 2]];
+        const tris: number[][][] = [];
+        for (let i = 0; i < 4; i++) {
+            const j = (i + 1) % 4;
+            tris.push([b[i], b[j], t[j]], [b[i], t[j], t[i]]);
+        }
+        tris.push([b[0], b[3], b[2]], [b[0], b[2], b[1]]);
+        let k = 0;
+        for (const tri of tris) for (const v of tri) pos.setXYZ(k++, v[0], v[1], v[2]);
+        pos.needsUpdate = true;
+        geo.computeVertexNormals();
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+    };
+    set(pose);
+    return { geo, set };
 }
 
-/** How far out the sack's front is at height y (its sides lean in toward the top). */
-export const sackFrontAt = (d: number, h: number, taper: number, y: number) => (d / 2) * (1 - (1 - taper) * Math.min(1, Math.max(0, y / h)));
-/** The closed sack is narrower at the top, where it's folded; opened, the top's unrolled and wider. */
-export const SACK_TAPER = { closed: 0.78, open: 0.88 } as const;
+/** Where the sack's front is at height y (it leans back toward a pinched top). */
+export const sackFrontAt = (d: number, pose: SackPose, y: number) => {
+    const f = Math.min(1, Math.max(0, y / pose.h));
+    return (d / 2) * (1 - f) + (pose.topD / 2) * f;
+};
+/** How far the front leans back (radians), for things stuck on it. */
+export const sackLean = (d: number, pose: SackPose) => Math.atan((d - pose.topD) / 2 / pose.h);
+
+/** Closed (pinched and rolled down), and opened (unrolled, its mouth pulled open). */
+export const sackPose = (w: number, d: number, h: number, open: number): SackPose => {
+    const e = Math.min(1, Math.max(0, open));
+    return { h: h * (0.82 + 0.18 * e), topD: d * (0.1 + 0.85 * e), topW: w * (1.04 - 0.06 * e) };
+};
+/** The roll at a closed sack's top: its radius, shrinking to nothing as it's unrolled. */
+export const sackRoll = (open: number) => 0.075 * (1 - Math.min(1, Math.max(0, open)));
