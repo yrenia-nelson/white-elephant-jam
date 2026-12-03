@@ -403,9 +403,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // under the table can be below the fold). Gifts tumble, get shaken and the camera moves in to look
     // closer, so the ring follows its gift every frame (on its own: the table doesn't re-render for it).
 
-    // Shaking the phone shakes the selected wrapped gift (iPhones ask permission once, on the Shake button).
-    const [motionOn, setMotionOn] = useState(() => typeof window !== 'undefined' && 'DeviceMotionEvent' in window
-        && typeof (DeviceMotionEvent as unknown as { requestPermission?: unknown }).requestPermission !== 'function');
+    // Shaking the phone shakes the selected wrapped gift, where the browser gives motion without asking
+    // (Android). iPhones and iPads would ask permission with a popup, and shaking one also pops iOS's
+    // "Undo Typing" box, so there the Shake button is the way: never ask.
+    const motionOn = typeof window !== 'undefined' && 'DeviceMotionEvent' in window
+        && typeof (DeviceMotionEvent as unknown as { requestPermission?: unknown }).requestPermission !== 'function';
     const shakeTarget = selected && !selected.isUnwrapped && canHandle ? selected.id : null;
     const onShakeRef = useRef(onShake);
     useEffect(() => {
@@ -435,13 +437,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         window.addEventListener('devicemotion', onMotion);
         return () => window.removeEventListener('devicemotion', onMotion);
     }, [motionOn, shakeTarget]);
-    const pressShake = (giftId: string) => {
-        onShake(giftId);
-        const DM = (typeof window !== 'undefined' ? (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent : undefined);
-        if (!motionOn && DM?.requestPermission) {
-            DM.requestPermission().then(r => setMotionOn(r === 'granted')).catch(() => undefined);
-        }
-    };
     const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
     if (shakeFeel?.line && felt[shakeFeel.giftId] !== shakeFeel.line) setFelt({ ...felt, [shakeFeel.giftId]: shakeFeel.line });
@@ -696,7 +691,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         const check = stealCheck(selected);
                         if (isMyTurn && check.can) actions.push({ key: "steal", label: isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
                     } else {
-                        if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { pressShake(selected.id); setSelectedId(null); } });
+                        if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { onShake(selected.id); setSelectedId(null); } });
                         if (isMyTurn && !isFinal && !actionsDisabled) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
                     }
                     if (!actions.length) return null;
@@ -830,12 +825,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
+                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     )}
                                     <div className="flex gap-2">
-                                        <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => pressShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
+                                        <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => onShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
                                             Shake
                                         </button>
                                         <button
