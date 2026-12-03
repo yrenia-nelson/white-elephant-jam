@@ -429,10 +429,15 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestOnePage, 'Guest One Gift');
             await addGift(guestTwoPage, 'Guest Two Gift');
 
-            // The host gets a menu for each other player; guests get none.
-            await expect(hostPage.getByTestId('player-menu')).toHaveCount(2);
-            await expect(guestOnePage.getByTestId('player-menu')).toHaveCount(0);
-            await expect(guestTwoPage.getByTestId('player-menu')).toHaveCount(0);
+            // Everyone gets a menu on their own row (to change their name); the host gets one on
+            // everyone's. A guest's holds nothing but their own name.
+            await expect(hostPage.getByTestId('player-menu')).toHaveCount(3);
+            for (const page of [guestOnePage, guestTwoPage]) {
+                await expect(page.getByTestId('player-menu')).toHaveCount(1);
+                await page.getByTestId('player-menu').click();
+                await expect(page.getByRole('menuitem')).toHaveText(['Change my name']);
+                await page.keyboard.press('Escape');
+            }
             await expect(guestOnePage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
             await expect(guestTwoPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toHaveCount(0);
         } finally {

@@ -11,8 +11,8 @@
 // number). test/specRefs.test.ts fails if a snippet is no longer in its file: when it does, find
 // where that code went, check the spec still matches it, and update the line.
 // Check with:
-//   npx quint run spec/seats.qnt --max-samples 20000 --max-steps 25
-//   npx quint verify spec/seats.qnt --max-steps 8
+//   npx -y @informalsystems/quint@0.35.0 run spec/seats.qnt --max-samples 20000 --max-steps 25
+//   npx -y @informalsystems/quint@0.35.0 verify spec/seats.qnt --max-steps 8
 module seats {
   // Seat ids double as names (a seat's name is unique in a game). Renaming isn't modelled: it only
   // changes which name joinName looks a seat up by, and keeps names unique.

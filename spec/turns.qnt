@@ -12,7 +12,7 @@
 // `case` label). test/specRefs.test.ts fails if a snippet is no longer in its file: then find where
 // that code went, check the spec still matches it, and update the line.
 //
-//   npx quint run spec/turns.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust
+//   npx -y @informalsystems/quint@0.35.0 run spec/turns.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust
 module turns {
   pure val PLAYERS: Set[str] = Set("ann", "bob", "cat")
   pure val HOST: str = "ann"

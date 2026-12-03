@@ -59,11 +59,13 @@ the clock moving on, alarms, evictions), and that an eviction changes nothing th
 For an exhaustive check of every run up to a length (Java 21 needed; slow past 6 steps):
 
 ```bash
-npx quint verify spec/seats.qnt --invariant inv --max-steps 6
+npx -y @informalsystems/quint@0.35.0 verify spec/seats.qnt --invariant inv --max-steps 6
 ```
 
 Each part of the spec names the code it models (`// @code worker/gameState.ts: case "JOIN": {`), and
-`test/specRefs.test.ts` fails when that code is no longer there. When it does, check the spec still
+`test/specRefs.test.ts` fails when that code is no longer there. Quint isn't a project dependency
+(its `tar` has open advisories, and the patched `tar` breaks its download): `npm run spec` fetches
+a pinned version with `npx`. When it does, check the spec still
 matches the code, then update the line. Change the spec along with the seat code.
 
 ### Lag and dropped connections

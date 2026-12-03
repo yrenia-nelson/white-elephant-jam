@@ -37,7 +37,7 @@ test.describe('Personal links', () => {
         const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
-            await host.getByTestId('player-menu').first().click();
+            await host.getByRole('button', { name: 'Options for Guest' }).click();
             await host.getByTestId('seat-link').click();
             await expect(host.getByTestId('seat-link-dialog')).toContainText("Guest's personal link");
             const link = await readDialogLink(host);
@@ -101,7 +101,11 @@ test.describe('Personal links', () => {
             await pages[1].getByTestId('my-seat-link').click();
             await expect(pages[1].getByTestId('seat-link-dialog')).toContainText('Your personal link');
             await readDialogLink(pages[1]);
-            await expect(pages[1].getByTestId('player-menu')).toHaveCount(0); // guests can't get others' links
+            await pages[1].getByRole('button', { name: 'Done' }).click();
+            // Guests can't get others' links: their only menu is their own, to change their name.
+            await expect(pages[1].getByTestId('player-menu')).toHaveCount(1);
+            await pages[1].getByRole('button', { name: 'Options for Guest' }).click();
+            await expect(pages[1].getByRole('menuitem')).toHaveText(['Change my name']);
         } finally {
             await Promise.all(contexts.map(c => c.close()));
         }
@@ -111,7 +115,7 @@ test.describe('Personal links', () => {
         const { contexts, pages } = await lobbyWith(browser, ['Robin', 'Guest']);
         const [host, guest] = pages;
         try {
-            await host.getByTestId('player-menu').first().click();
+            await host.getByRole('button', { name: 'Options for Guest' }).click();
             await host.getByTestId('seat-link').click();
             const link = await readDialogLink(host);
             await host.getByRole('button', { name: 'Done' }).click();

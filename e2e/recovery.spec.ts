@@ -142,7 +142,7 @@ test.describe('Drop-out recovery', () => {
         try {
             const [host, ghost] = t.pages;
             host.once('dialog', d => d.accept());
-            await host.getByTestId('player-menu').first().click();
+            await host.getByRole('button', { name: 'Options for Ghost' }).click();
             await host.getByTestId('remove-player').click();
             await expect(ghost.getByText('The host removed you from this game.')).toBeVisible();
             await expect(host.getByText('Robin removed Ghost.').first()).toBeVisible();
