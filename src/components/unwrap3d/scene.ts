@@ -4,7 +4,7 @@ import { requestCloth } from './clothRunner';
 import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
-import { UNTIE, FLAP_STARTS, bobAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { UNTIE, FLAP_STARTS, LID, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -147,6 +147,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // The wrapped size (a box's; for other shapes, what they stand in), and how tall it all is.
     const [w, h, d] = boxDims(shape);
     let iouCard: THREE.Mesh | null = null;
+    /** A bag's tissue on top (hidden once it's tipped out). */
+    const puffs: THREE.Object3D[] = [];
+    const flips = shape === 'bag' || shape === 'sack';
+    let sackRoll: THREE.Object3D | null = null;
     const H = shape === 'card' ? 0.5 : shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : shape === 'round' ? ROUND.h + 0.1
         : shape === 'sack' ? SACK_H + 0.1 : h;
     // The gift turns about its middle; this group carries it in from the table.
@@ -236,15 +240,15 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             handle.position.set(s * 0.02, h, s * 0.14);
             box.add(handle);
         }
+        // Tissue paper puffing out of the top (it tumbles out when the bag's tipped over).
+        ['#fffdf8', '#ffd9e4', '#fffdf8'].forEach((color, i) => {
+            const t = mesh(new THREE.ConeGeometry(0.2, 0.42, 4), color, 1.06);
+            t.position.set(-0.22 + i * 0.23, h + 0.12, (i - 1) * 0.06);
+            t.rotation.z = (i - 1) * 0.35;
+            puffs.push(t);
+            box.add(t);
+        });
         lidY = h;
-        if (inside) {
-            // A little box in the bag, under the tissue: it's pulled up and out once the tissue's gone.
-            const small = new THREE.Group();
-            const b = insideBox({ kw: w * 0.8, kh: h * 0.8, kd: d * 0.8 });
-            cardboardBox(small, b.kw, b.kh, b.kd, b.lidH, insideColor, insideLid, false);
-            small.position.y = -b.kh * 0.6;
-            lid.add(small);
-        }
     } else if (shape === 'card') {
         // An IOU card: an envelope, its flap (the "lid") opens and the card slides up out of it.
         const env = mesh(new THREE.BoxGeometry(CARD.w, 0.05, CARD.d), '#fbf6ea', 1.06);
@@ -279,12 +283,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         sticker.position.set(0.04, SACK_H * 0.42, SACK_D / 2 + 0.006);
         box.add(bag, hole, glow, sticker);
         // The fold, hinged at the back of the sack's top edge.
+        // The lid group is hinged along the sack's top front edge: the flap hangs down the front from
+        // there, and unrolling swings it up to stand as the sack's open top; the roll on top shrinks away.
         const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, SACK_W + 0.01, 6), opts.paper, 1.06);
         roll.rotation.z = Math.PI / 2;
-        roll.position.set(0, 0.04, SACK_D * 0.15);
+        roll.position.set(0, 0.04, -SACK_D * 0.35);
+        sackRoll = roll;
         const flap = mesh(new THREE.BoxGeometry(SACK_W + 0.01, 0.22, 0.035), opts.paper, 1.05);
-        flap.position.set(0, -0.07, SACK_D / 2 + 0.02);
-        flap.rotation.x = -0.1;
+        flap.position.set(0, -0.11, 0.02);
         lid.add(roll, flap);
         lidY = SACK_H;
     } else if (shape === 'lumpy' && !inside) {
@@ -312,7 +318,36 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     }
     lid.position.y = lidY;
     box.add(lid);
-    body.add(box);
+    // A bag or sack turns over about its middle (see flipAt); everything else stays put.
+    const bagH = shape === 'bag' ? h : SACK_H;
+    const tip = new THREE.Group();
+    if (flips) {
+        tip.position.y = bagH / 2;
+        box.position.y = -bagH / 2;
+        tip.add(box);
+        body.add(tip);
+    } else body.add(box);
+    /** What tumbles out of a tipped bag or sack: tissue (a bag) or crumpled paper (a sack), and the little box when there's one. */
+    type Tossed = { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; delay: number };
+    const tossed: Tossed[] = [];
+    if (flips) {
+        const bits = shape === 'bag'
+            ? ['#fffdf8', '#ffd9e4', '#fffdf8'].map(color => mesh(new THREE.BoxGeometry(0.38, 0.02, 0.3), color, 1.06))
+            : [0, 1, 2].map(() => {
+                const ball = mesh(new THREE.IcosahedronGeometry(0.1, 0), '#efe6d2', 1.05);
+                ball.scale.set(1.2, 0.8, 1);
+                return ball;
+            });
+        bits.forEach((obj, i) => tossed.push({ obj, vx: -0.5 - i * 0.25, vy: 0.6 - i * 0.2, vz: (i - 1) * 0.35, spin: 3 + i * 2, delay: i * 90 }));
+        if (inside) {
+            const b = insideBox({ kw: (shape === 'bag' ? w : SACK_W) * 0.8, kh: bagH * 0.8, kd: (shape === 'bag' ? d : SACK_D) * 0.8 });
+            const small = mesh(new THREE.BoxGeometry(b.kw, b.kh, b.kd), insideColor, 1.04);
+            const band = mesh(new THREE.BoxGeometry(b.kw + 0.005, Math.min(0.05, b.kh * 0.15), b.kd + 0.005), insideColor === KRAFT ? KRAFT_DARK : opts.ribbon, 0);
+            small.add(band);
+            tossed.push({ obj: small, vx: -0.25, vy: 0.2, vz: 0.15, spin: 1.6, delay: 160 });
+        }
+        for (const t of tossed) { t.obj.visible = false; body.add(t.obj); }
+    }
 
     // ---- The paper ----
     // While it's whole the paper has the table's outline; it goes as soon as it starts to come off.
@@ -681,9 +716,15 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 iouCard.position.set(0, 0.04 + up * CARD.d * 0.45, up * 0.05);
                 iouCard.rotation.x = -Math.PI / 2 + up * (Math.PI / 2 - 0.2);
             }
-            if (shape === 'sack' || shape === 'card') {
-                // The top unrolls: the fold swings up and back, then stands open.
-                lid.position.set(0, lidY + l.lift * 0.5, shape === 'card' ? -CARD.d / 2 : 0);
+            const fl = flipAt(ms);
+            if (shape === 'sack') {
+                // The top unrolls: the fold swings up off the front and stands as the open top.
+                lid.position.set(0, lidY, SACK_D / 2);
+                lid.rotation.set(-fl.unroll * Math.PI, 0, 0);
+                sackRoll?.scale.setScalar(Math.max(0.0001, 1 - fl.unroll));
+            } else if (shape === 'card') {
+                // The flap swings up and back.
+                lid.position.set(0, lidY + l.lift * 0.5, -CARD.d / 2);
                 lid.rotation.set(-Math.min(1, l.off * 1.4 + l.tilt * 2) * 2.6, 0, 0);
             } else {
                 lid.position.set(l.off * 0.6, lidY + l.lift, 0);
@@ -691,9 +732,27 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             }
             glowMat.opacity = l.glow;
             const gone = boxGoneAt(ms);
-            box.scale.setScalar(Math.max(0.0001, 1 - gone));
-            box.position.y = -gone * 0.6;
-            box.visible = gone < 0.999;
+            if (flips) {
+                // Lifted and turned over (toward the left), then out of the way like any box.
+                tip.rotation.z = fl.tip;
+                tip.position.set(0, bagH / 2 + fl.lift - gone * 0.6, 0);
+                tip.scale.setScalar(Math.max(0.0001, 1 - gone));
+                tip.visible = gone < 0.999;
+                for (const p of puffs) p.visible = fl.toss <= 0;
+                // The mouth, wherever the turn has it: everything tumbles out from there.
+                const mx = -Math.sin(fl.tip) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
+                for (const t of tossed) {
+                    const s = Math.max(0, (ms - (LID + 250) - t.delay) / 1000);
+                    t.obj.visible = fl.toss > 0 && s > 0 && s < 1.3;
+                    t.obj.position.set(mx + t.vx * s, my + t.vy * s - 2.6 * s * s, t.vz * s);
+                    t.obj.rotation.set(t.spin * s * 0.6, t.spin * s * 0.3, t.spin * s);
+                    t.obj.scale.setScalar(Math.max(0.0001, 1 - Math.max(0, s - 0.9) / 0.4));
+                }
+            } else {
+                box.scale.setScalar(Math.max(0.0001, 1 - gone));
+                box.position.y = -gone * 0.6;
+                box.visible = gone < 0.999;
+            }
 
             if (compiled) renderer.render(scene, camera);
             else renderer.clear();

@@ -41,15 +41,14 @@ const VARIANTS = 4;
 const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 const KRAFT = '#b98a5a', WHITE_SACK = '#efe9dc';
 /**
- * Paper sacks: mostly brown kraft and white, and every so often colored kraft (a paper's color,
- * toned down toward brown). The accent is the sticker, stamp or doodle on the front.
+ * Paper sacks come in bright colors (each paper's color, just a touch toward kraft so it still reads
+ * as a paper bag), with plain brown kraft and white now and then. The accent is the sticker, stamp
+ * or doodle on the front, in the paper's ribbon color so it stands out.
  */
-const colored = (i: number) => ({ bg: mix(PAPERS[i].bg, KRAFT, 0.45), accent: mix(PAPERS[i].ribbon, '#2b2118', 0.15) });
+const colored = (i: number) => ({ bg: mix(PAPERS[i].bg, KRAFT, 0.12), accent: PAPERS[i].ribbon });
 export const SACKS: ReadonlyArray<{ bg: string; accent: string }> = [
-    { bg: KRAFT, accent: '#d42426' }, { bg: WHITE_SACK, accent: '#165b33' }, colored(1),
-    { bg: KRAFT, accent: '#1d4e89' }, { bg: WHITE_SACK, accent: '#c25e1c' }, colored(0),
-    { bg: KRAFT, accent: '#165b33' }, colored(5), { bg: WHITE_SACK, accent: '#d42426' },
-    colored(2), { bg: KRAFT, accent: '#6b2d8f' }, colored(3),
+    colored(0), colored(1), { bg: KRAFT, accent: '#d42426' }, colored(2), colored(3), colored(5),
+    { bg: WHITE_SACK, accent: '#165b33' }, colored(4), colored(7), colored(9), { bg: KRAFT, accent: '#1d4e89' }, colored(6),
 ];
 export const SACK_CLOSURES = ['staple', 'tape', 'clip'] as const;
 export const SACK_MARKS = ['sticker', 'stamp', 'doodle'] as const;

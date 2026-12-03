@@ -70,8 +70,9 @@ export function plansFor(spec: UnwrapSpec): ClothPlan[] {
     const boxy = isBoxy(shape);
     const [w, h, d] = boxDims(shape);
     const plans: ClothPlan[] = [];
-    // A paper sack or an IOU card's envelope has nothing to tear: its top unrolls, its flap opens (scene.ts).
-    if (shape === 'sack' || shape === 'card') return plans;
+    // A gift bag, paper sack or IOU card's envelope has nothing to tear: a bag or sack is tipped out,
+    // an envelope's flap opens (scene.ts).
+    if (shape === 'sack' || shape === 'card' || shape === 'bag') return plans;
     const plan = (part: ClothPlan['part'], recipe: Recipe, solid: ClothBox, window: ClothWindow) =>
         plans.push({ key: JSON.stringify([part, recipe]), part, recipe, solid, window });
     if (boxy || shape === 'tube' || shape === 'round') {

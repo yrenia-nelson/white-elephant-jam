@@ -120,13 +120,14 @@ describe('wrapping shapes', () => {
         }
     });
 
-    it('sacks are mostly kraft and white, colors handed out in turn, and so are their closures', () => {
-        const plain = SACKS.filter(s => s.bg === SACKS[0].bg || s.bg === SACKS[1].bg).length;
-        expect(plain).toBeGreaterThan(SACKS.length / 2);
+    it('sacks come in bright colors, with kraft and white now and then, and so are their closures handed out', () => {
+        const plain = SACKS.filter(x => x.bg === '#b98a5a' || x.bg === '#efe9dc').length;
+        expect(plain).toBeGreaterThan(0);
+        expect(plain).toBeLessThan(SACKS.length / 3);
         const looks = Array.from({ length: 12 }, (_, i) => giftLookAt(i).sack);
         expect(new Set(looks.map(l => l.closure)).size).toBe(3);
         expect(new Set(looks.map(l => l.mark)).size).toBe(3);
-        expect(new Set(looks.map(l => l.bg)).size).toBeGreaterThan(3);
+        expect(new Set(looks.map(l => l.bg)).size).toBeGreaterThan(6);
     });
 
     it('the 3D unwrap has a plan for every shape: long and tall boxes are boxes, a sack only unrolls', () => {

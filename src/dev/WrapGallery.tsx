@@ -60,7 +60,7 @@ function sections(): Section[] {
         { title: 'Every size and shape, wrapped', note: 'Rows: shapes (the last three only our guess makes). Columns: pocket, shoebox, big, huge. A paper sack only comes pocket or shoebox.', rows: grid(false) },
         { title: 'Every size and shape, opened', note: 'With nothing else inside, the inside follows the outside: lids off, the paper torn away.', rows: grid(true) },
         {
-            title: 'Papers and paper sacks', note: 'Wrapped boxes in each paper; sacks in kraft, white and toned-down colors, with a staple, tape or clothespin and a sticker, stamp or doodle.',
+            title: 'Papers and paper sacks', note: 'Wrapped boxes in each paper; sacks in bright colors (now and then plain kraft or white), with a staple, tape or clothespin and a sticker, stamp or doodle.',
             rows: [
                 { label: 'Papers', cells: papers.map(i => ({ id: `paper-${i}`, wrap: W('shoebox', 'box'), look: i, opened: false, label: `#${i}` })) },
                 { label: 'Sacks', cells: sackLooks.map(i => ({ id: `sack-${i}`, wrap: W('shoebox', 'sack'), look: i, opened: false, label: `#${i}` })) },

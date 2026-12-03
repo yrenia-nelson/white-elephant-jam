@@ -39,3 +39,16 @@ describe('3D unwrap timeline', () => {
         expect(boxGoneAt(OPEN + 1000)).toBe(1);
     });
 });
+
+describe('a gift bag or paper sack is tipped out', () => {
+    it('opens after the paper beat, turns over around the lid beat, and what is inside tumbles out after', async () => {
+        const { flipAt } = await import('../src/components/unwrap3d/timeline');
+        expect(flipAt(PAPER - 1)).toMatchObject({ unroll: 0, tip: 0, toss: 0 });
+        expect(flipAt(LID - 300).unroll).toBe(1);
+        expect(flipAt(LID - 300).tip).toBe(0);
+        expect(flipAt(LID + 600).tip).toBeGreaterThan(Math.PI * 0.8); // upside down
+        expect(flipAt(LID + 200).toss).toBe(0);
+        expect(flipAt(OPEN).toss).toBeGreaterThan(0);
+        expect(flipAt(OPEN + 2000).toss).toBe(1);
+    });
+});

@@ -144,7 +144,7 @@ describe('unwrap recipes (what the worker builds and runs)', () => {
             expect(plans.map(p => p.part)).toEqual(['ribbon', 'paper']);
             expect(plans.map(p => p.key)).toEqual(plansFor({ shape, seed: 4, quality: 'high' }).map(p => p.key));
         }
-        expect(plansFor({ shape: 'bag', seed: 4, quality: 'high' }).map(p => p.part)).toEqual(['paper']);
+        expect(plansFor({ shape: 'bag', seed: 4, quality: 'high' })).toEqual([]); // tipped out, not torn (scene.ts)
     });
     it('slow devices get coarser paper: far fewer points, and still comes off cleanly', async () => {
         const { plansFor, buildFromRecipe } = await import('../src/components/unwrap3d/recipe');

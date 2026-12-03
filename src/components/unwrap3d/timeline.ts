@@ -93,3 +93,13 @@ export function flapAt(ms: number, start: number) {
         loose: p > 0,
     };
 }
+
+/**
+ * A gift bag or paper sack has no lid: once it's open (a sack's top unrolls just after the paper
+ * beat), it's lifted and tipped upside down, and what's inside tumbles out. `tip` is how far it's
+ * turned (radians), `lift` how high it's raised, `toss` 0 to 1 over the tumble.
+ */
+export function flipAt(ms: number) {
+    const t = easeInOut(span(ms, LID - 250, LID + 550));
+    return { unroll: easeInOut(span(ms, PAPER, PAPER + 700)), tip: t * 2.7, lift: t * 0.35, toss: span(ms, LID + 250, LID + 1450) };
+}
