@@ -54,3 +54,17 @@ export function wrapJitter(giftId: string): [number, number, number] {
     const at = (n: number) => 0.93 + (((h >>> (n * 8)) & 0xff) / 255) * 0.14;
     return [at(0), at(1), at(2)];
 }
+
+/**
+ * How a gift's ribbon is tied: crossed both ways with a bow (most often), once round with a bow, just
+ * a stick-on bow, or crossed with curling ribbon trailing from the bow. Only looks, from the gift's ID
+ * (the same on every screen, and in a replay), and never a hint at what's inside.
+ */
+export const RIBBON_TIES = ["cross", "band", "bow", "curl"] as const;
+export type RibbonTie = (typeof RIBBON_TIES)[number];
+const TIE_MIX: readonly RibbonTie[] = ["cross", "cross", "band", "bow", "curl"];
+export function ribbonTie(giftId: string): RibbonTie {
+    let h = 5381;
+    for (const c of giftId) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0;
+    return TIE_MIX[h % TIE_MIX.length];
+}

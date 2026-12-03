@@ -3,7 +3,8 @@ import { clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
 import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
-import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
+import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
+import { curlGeometries } from '../ribbonCurls';
 import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
@@ -23,6 +24,8 @@ export type Unwrap3DOptions = {
     jitter?: [number, number, number];
     /** A paper sack's closure and decoration (paper is its color, ribbon its accent). */
     sack?: { closure: 'staple' | 'tape' | 'clip'; mark: 'sticker' | 'stamp' | 'doodle' };
+    /** How its ribbon is tied (as on the table; crossed if missing). */
+    tie?: RibbonTie;
     /** The paper's pattern, in its own color (as on the table). None: plain paper. */
     pattern?: { kind: PatternKind; fg: string };
     paper: string;
@@ -565,7 +568,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             standIn.position.y = h / 2;
             body.add(standIn);
         }
-        for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high' })) {
+        for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high', tie: opts.tie })) {
             const part: Part = { plan, tracks: [], offset: 0, ready: false };
             parts.push(part);
             // Everything but a box's wrap is quick to build: draw it now, wrapped (the worker builds the same).
@@ -621,7 +624,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const bands = [bandX, bandZ];
     // As cloth, the ribbon is two floppy strips instead (a part, above), cut at the knot: one end of
     // each is pulled back the way it came, and the ribbon slithers round the box after it and falls away.
-    if (tear !== 'cloth' && boxy) body.add(bandX, bandZ);
+    const tie = opts.tie ?? 'cross';
+    if (tear !== 'cloth' && boxy && tie !== 'bow') body.add(...(tie === 'band' ? [bandX] : [bandX, bandZ]));
     const bow = new THREE.Group();
     for (const s of [-1, 1]) {
         // A loop: a ring of ribbon standing up, leaning out.
@@ -673,6 +677,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         }
         bow.scale.setScalar(0.85);
         bowY = closed.h + sackRoll(0) * 1.1;
+    }
+    if (tie === 'curl' && shape !== 'card' && shape !== 'sack' && shape !== 'bag') {
+        // Curling ribbon trailing from the bow: it pops off with it.
+        for (const geo of curlGeometries(Math.min(0.8, Math.max(dims.w, dims.d) * 0.6), Math.min(0.35, H * 0.7))) bow.add(mesh(geo, opts.ribbon, 0));
     }
     bow.position.y = bowY;
     if (shape !== 'bag') body.add(bow);

@@ -1,5 +1,5 @@
 import type { WrapShape } from '../../../shared/wrap';
-import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
+import { SHAPE_DIMS, dimsOf, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
 import {
     PAPER_WINDOW, RIBBON_WINDOW, buildBoxWrap, buildLumpySheets, buildPosterRibbon, buildPosterSheets, buildRibbons, buildTissue, buildTubeRibbon, buildTubeSheets, vary,
     type ClothBox, type ClothWindow, type Sheet,
@@ -13,7 +13,8 @@ import {
 export type GiftShape = WrapShape;
 /** 'low': coarser paper, for slow devices (it runs about three times faster). */
 export type ClothQuality = 'high' | 'low';
-export type UnwrapSpec = { shape: GiftShape; seed: number; quality: ClothQuality };
+/** `tie`: how its ribbon is tied (ribbonTie; crossed if missing). */
+export type UnwrapSpec = { shape: GiftShape; seed: number; quality: ClothQuality; tie?: RibbonTie };
 
 // The gifts' sizes (as the table draws them), and what's inside each, which the paper can't pass through.
 export const TUBE = { r: 0.32, body: 1.0, neck: 0.17, top: 1.32 };
@@ -55,7 +56,7 @@ export function solidFor(shape: GiftShape): ClothBox {
 /** How to build a set of sheets (cheap to send; the worker builds them). */
 export type Recipe =
     | { make: 'boxWrap'; w: number; h: number; d: number; seed: number; spacing: number }
-    | { make: 'tube' | 'round' | 'lumpy' | 'tissue' | 'poster' | 'boxRibbons' | 'tubeRibbon' | 'roundRibbon' | 'posterRibbon'; shape: GiftShape; seed: number };
+    | { make: 'tube' | 'round' | 'lumpy' | 'tissue' | 'poster' | 'boxRibbons' | 'tubeRibbon' | 'roundRibbon' | 'posterRibbon'; shape: GiftShape; seed: number; /** A box's ribbon once round, not both ways. */ one?: true };
 export type ClothPlan = { key: string; part: 'paper' | 'ribbon'; recipe: Recipe; solid: ClothBox; window: ClothWindow };
 
 export function buildFromRecipe(r: Recipe): Sheet[] {
@@ -68,14 +69,14 @@ export function buildFromRecipe(r: Recipe): Sheet[] {
         : r.make === 'poster' ? buildPosterSheets(POSTER.r, POSTER.len, POSTER.ends, r.seed)
         : r.make === 'posterRibbon' ? [buildPosterRibbon(POSTER.r + RT, POSTER.r, RW)]
         : r.make === 'tissue' ? buildTissue(w, d, h * 0.7, 1.2)
-        : r.make === 'boxRibbons' ? buildRibbons(w, h, d, RW, RT)
+        : r.make === 'boxRibbons' ? buildRibbons(w, h, d, RW, RT).slice(0, r.one ? 1 : 2)
         : [buildTubeRibbon(TUBE.r + RT, 0.62, RW)];
     return vary(sheets, r.seed);
 }
 
 /** Everything a gift's unwrap simulates, the one needed first (the ribbon) first. */
 export function plansFor(spec: UnwrapSpec): ClothPlan[] {
-    const { shape, seed, quality } = spec;
+    const { shape, seed, quality, tie = 'cross' } = spec;
     const boxy = isBoxy(shape);
     const [w, h, d] = boxDims(shape);
     const plans: ClothPlan[] = [];
@@ -84,12 +85,13 @@ export function plansFor(spec: UnwrapSpec): ClothPlan[] {
     if (shape === 'sack' || shape === 'card' || shape === 'bag') return plans;
     const plan = (part: ClothPlan['part'], recipe: Recipe, solid: ClothBox, window: ClothWindow) =>
         plans.push({ key: JSON.stringify([part, recipe]), part, recipe, solid, window });
-    if (boxy || shape === 'tube' || shape === 'round' || shape === 'poster') {
+    // A stick-on bow has no ribbon round it.
+    if ((boxy || shape === 'tube' || shape === 'round' || shape === 'poster') && tie !== 'bow') {
         const wrapped: ClothBox = boxy ? { hx: w / 2, hz: d / 2, top: h } : shape === 'round' ? { hx: ROUND.r, hz: ROUND.r, top: ROUND.h, round: true }
             : shape === 'poster' ? { hx: POSTER.len / 2, hz: POSTER.r * 0.6, top: POSTER.r * 1.6, bottom: POSTER.r * 0.4 }
             : { hx: TUBE.r, hz: TUBE.r, top: TUBE.body, round: true };
         const ribbon = boxy ? 'boxRibbons' : shape === 'round' ? 'roundRibbon' : shape === 'poster' ? 'posterRibbon' : 'tubeRibbon';
-        plan('ribbon', { make: ribbon, shape, seed }, wrapped, RIBBON_WINDOW);
+        plan('ribbon', { make: ribbon, shape, seed, ...(boxy && tie === 'band' ? { one: true as const } : {}) }, wrapped, RIBBON_WINDOW);
     }
     const paper: Recipe = boxy ? { make: 'boxWrap', w, h, d, seed, spacing: quality === 'low' ? 0.13 : 0.09 }
         : { make: shape === 'tube' ? 'tube' : shape === 'round' ? 'round' : shape === 'lumpy' ? 'lumpy' : shape === 'poster' ? 'poster' : 'tissue', shape, seed };

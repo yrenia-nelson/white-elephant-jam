@@ -7,7 +7,7 @@ import {
     AUTO_SHAPES, PICK_SHAPES, asIouCard, autoWrap, shapeWord, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
     type VisibleWrap, type WrapShape, type WrapSize,
 } from '../../shared/wrap';
-import { dimsOf } from '../../shared/wrapDims';
+import { RIBBON_TIES, dimsOf, type RibbonTie } from '../../shared/wrapDims';
 
 /**
  * The dev room's gallery of wrappings: tables of every size and shape, wrapped and opened, every
@@ -18,6 +18,8 @@ export type GallerySpec = {
     id: string; wrap: VisibleWrap; look: number; opened: boolean; label: string;
     /** A sack's color, closure and mark chosen on their own (otherwise they come with the look). */
     sack?: Partial<GiftLook['sack']>;
+    /** How the ribbon's tied, chosen (otherwise it comes from the ID, as in a game). */
+    tie?: RibbonTie;
 };
 const lookOf = (spec: GallerySpec): GiftLook => {
     const look = giftLookAt(spec.look);
@@ -70,9 +72,13 @@ function sections(): Section[] {
         { title: 'Every size and shape, wrapped', note: 'Rows: shapes (the last five only our guess makes). Columns: pocket, shoebox, big, huge. A paper sack only comes pocket or shoebox.', rows: grid(false) },
         { title: 'Every size and shape, opened', note: 'With nothing else inside, the inside follows the outside: lids off, the paper torn away.', rows: grid(true) },
         {
-            title: 'Papers and paper sacks', note: 'Wrapped boxes in each paper; sacks in bright colors (now and then plain kraft or white), with a staple, tape or clothespin and a sticker, stamp or doodle.',
+            title: 'Papers, ribbons and paper sacks', note: 'Wrapped boxes in each paper; ribbons tied four ways (each gift gets one from its ID, crossed most often); sacks in bright colors (now and then plain kraft or white), with a staple, tape or clothespin and a sticker, stamp or doodle.',
             rows: [
                 { label: 'Papers', cells: papers.map(i => ({ id: `paper-${i}`, wrap: W('shoebox', 'box'), look: i, opened: false, label: `#${i}` })) },
+                ...RIBBON_TIES.map(tie => ({
+                    label: TIE_LABELS[tie],
+                    cells: (['box', 'flat', 'longbox', 'tallbox', 'round', 'tube', 'poster', 'lumpy'] as const).map((sh, i): GallerySpec => ({ id: `tie-${tie}-${sh}`, wrap: W('shoebox', sh), look: i + RIBBON_TIES.indexOf(tie) * 3, opened: false, label: shapeLabel(sh), tie })),
+                })),
                 { label: 'Sacks', cells: sackLooks.map(i => ({ id: `sack-${i}`, wrap: W('shoebox', 'sack'), look: i, opened: false, label: `#${i}` })) },
                 { label: 'Sacks, opened', cells: sackLooks.map(i => ({ id: `sackopen-${i}`, wrap: W('pocket', 'sack'), look: i, opened: true, label: `#${i}` })) },
             ],
@@ -104,6 +110,7 @@ function sections(): Section[] {
     ];
 }
 
+const TIE_LABELS: Record<RibbonTie, string> = { cross: 'Ribbon: crossed', band: 'Ribbon: once round', bow: 'Stick-on bow', curl: 'Curling ribbon' };
 const GAP = 0.45, MARGIN = 0.8;
 /** How much room a cell needs (its size and shape, wrapped or opened). */
 const cellWidth = (s: GallerySpec | null) => {
@@ -158,7 +165,7 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
             const scene = createTableScene(canvas);
             sceneRef.current = scene;
             const gifts: SceneGift[] = lay.placed.map(({ spec, x, z }) => ({
-                id: spec.id, state: spec.opened ? 'opened' : 'wrapped', ...sceneLook(spec, lookOf(spec)), k: SIZE_K[spec.wrap.size],
+                id: spec.id, state: spec.opened ? 'opened' : 'wrapped', ...sceneLook(spec, lookOf(spec)), ...(spec.tie ? { tie: spec.tie } : {}), k: SIZE_K[spec.wrap.size],
                 ...(spec.opened ? { inside: sceneInside(spec.wrap) } : {}), x, y: 0, z, rotY: spec.opened ? 0 : 0.35,
             }));
             const label = () => {

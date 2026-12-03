@@ -8,7 +8,8 @@ import { MAX_POSES_PER_MESSAGE, type GiftPose, type PresenceKind } from '../../.
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { WRAP_SHAPES, type InsideKind, type WrapShape } from '../../../shared/wrap';
-import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
+import { SHAPE_DIMS, dimsOf, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
+import { curlGeometries } from '../ribbonCurls';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
@@ -34,6 +35,8 @@ export type SceneGift = {
     pattern?: { kind: PatternKind; fg: string };
     /** A paper sack's closure and decoration (from the gift's look). */
     sack?: { closure: SackClosure; mark: SackMark };
+    /** How its ribbon is tied (ribbonTie; crossed if missing). */
+    tie?: RibbonTie;
     /** Opened: what turned out to be inside (insideOf), drawn at its own size (k, like the gift's). */
     inside?: { shape: WrapShape; k: number; kind: InsideKind };
 };
@@ -350,16 +353,25 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const { ribbon } = g;
         const paper = paperOf(g);
         const dims = dimsOf(g.shape);
+        // The ribbon: round it both ways, once round (the long way), or none (a stick-on bow).
+        const tie = g.tie ?? 'cross';
+        const bands = tie === 'bow' ? 0 : tie === 'band' ? 1 : 2;
         let top = 0;
         if (isBoxy(g.shape)) {
             const { w, h, d } = dims;
             const body = mesh(new THREE.BoxGeometry(w, h, d), paper, 1.05, true);
             body.position.y = h / 2;
-            const b1 = mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.16), ribbon, 0);
-            b1.position.y = h / 2;
-            const b2 = mesh(new THREE.BoxGeometry(0.16, h + 0.02, d + 0.02), ribbon, 0);
-            b2.position.y = h / 2;
-            grp.add(body, b1, b2);
+            grp.add(body);
+            if (bands >= 1) {
+                const b1 = mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.16), ribbon, 0);
+                b1.position.y = h / 2;
+                grp.add(b1);
+            }
+            if (bands >= 2) {
+                const b2 = mesh(new THREE.BoxGeometry(0.16, h + 0.02, d + 0.02), ribbon, 0);
+                b2.position.y = h / 2;
+                grp.add(b2);
+            }
             top = h;
         } else if (g.shape === 'round') {
             // A hatbox: a drum with a lid, the ribbon crossed over the top.
@@ -368,20 +380,29 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             body.position.y = (h * 0.82) / 2;
             const lid = mesh(new THREE.CylinderGeometry(r, r, h * 0.2, 10), paper, 1.05);
             lid.position.y = h * 0.9;
-            const b1 = mesh(new THREE.BoxGeometry(r * 2 + 0.02, h + 0.02, 0.15), ribbon, 0);
-            b1.position.y = h / 2;
-            const b2 = mesh(new THREE.BoxGeometry(0.15, h + 0.02, r * 2 + 0.02), ribbon, 0);
-            b2.position.y = h / 2;
-            grp.add(body, lid, b1, b2);
+            grp.add(body, lid);
+            if (bands >= 1) {
+                const b1 = mesh(new THREE.BoxGeometry(r * 2 + 0.02, h + 0.02, 0.15), ribbon, 0);
+                b1.position.y = h / 2;
+                grp.add(b1);
+            }
+            if (bands >= 2) {
+                const b2 = mesh(new THREE.BoxGeometry(0.15, h + 0.02, r * 2 + 0.02), ribbon, 0);
+                b2.position.y = h / 2;
+                grp.add(b2);
+            }
             top = h;
         } else if (g.shape === 'tube') {
             const body = mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 6), paper, 1.06, true);
             body.position.y = 0.5;
             const neck = mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.32, 6), paper, 1.08);
             neck.position.y = 1.16;
-            const band = mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.14, 6), ribbon, 0);
-            band.position.y = 0.62;
-            grp.add(body, neck, band);
+            grp.add(body, neck);
+            if (bands >= 1) {
+                const band = mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.14, 6), ribbon, 0);
+                band.position.y = 0.62;
+                grp.add(band);
+            }
             top = 1.32;
         } else if (g.shape === 'poster') {
             // A poster tube lying on its side, the paper rolled round it and twisted shut past each end
@@ -390,10 +411,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const body = mesh(new THREE.CylinderGeometry(r, r, len, 8), paper, 1.06, true);
             body.rotation.z = Math.PI / 2;
             body.position.y = r;
-            const band = mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.14, 8), ribbon, 0);
-            band.rotation.z = Math.PI / 2;
-            band.position.y = r;
-            grp.add(body, band);
+            grp.add(body);
+            if (bands >= 1) {
+                const band = mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.14, 8), ribbon, 0);
+                band.rotation.z = Math.PI / 2;
+                band.position.y = r;
+                grp.add(band);
+            }
             for (const s of [-1, 1]) {
                 // Pinched in past the cap, then flaring out a little.
                 const pinch = mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.97, e1, 8), paper, 1.08);
@@ -445,6 +469,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             top = 0.86;
         }
         if (top > 0) grp.add(bow(ribbon, top, g.id));
+        if (top > 0 && tie === 'curl') {
+            // Curling ribbon trailing from the bow, across the top and over the edge.
+            const curls = new THREE.Group();
+            for (const geo of curlGeometries(Math.min(0.8, Math.max(dims.w, dims.d) * 0.6), Math.min(0.35, top * 0.7))) curls.add(mesh(geo, ribbon, 0));
+            curls.position.y = top + 0.03;
+            grp.add(curls);
+        }
         return grp;
     };
     const grabSphere = (giftId: string, r: number, y: number) => {
