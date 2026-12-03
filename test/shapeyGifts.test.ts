@@ -158,8 +158,18 @@ const RESEARCH: Record<string, Row[]> = {
         ['sled', 'big', 'flat', 'light', 'thud'],
         ['basketball', 'big', 'lumpy', 'medium', 'thud'],
     ],
-    'party games named for odd things are still boxes of cards': [
+    'things named for a poster, a map or a blanket that are something else': [
         ['Red Flags party game', 'shoebox', 'box', 'medium', 'rattle'],
+        ['world map jigsaw puzzle', 'shoebox', 'box', 'medium', 'rattle'],
+        ['movie poster puzzle', 'shoebox', 'box', 'medium', 'rattle'],
+        ['flag football set', 'big', 'lumpy', 'medium', 'thud'],
+        ['vacuum insulated tumbler', 'shoebox', 'tallbox', 'medium', 'thud'],
+        ['stick vacuum', 'big', 'longbox', 'heavy', 'thud'],
+    ],
+    'giant things a size up (only plush to huge)': [
+        ['giant chocolate bar', 'big', 'bag', 'light', 'thud'],
+        ['giant candy cane', 'big', 'longbox', 'light', 'thud'],
+        ['oversized throw blanket', 'big', 'bag', 'light', 'rustle'],
     ],
 };
 
@@ -231,6 +241,11 @@ describe('the AI knows the new shape and how things are packed', () => {
         expect(examples).toContainEqual({ size: 'shoebox', shape: 'flat', weight: 'light', sound: 'rustle' });
     });
 
+    it('never answers an IOU card (that is ours to make, with the real thing inside)', () => {
+        expect(AI_WRAP_SYSTEM_PROMPT).toMatch(/never card/);
+        expect(parseAiWrap('huge card light rustle')).toEqual({ size: 'huge', shape: 'box', weight: 'light', sound: 'rustle' });
+    });
+
     it('reads "poster tube" as the poster tube, and a plain "tube" as a bottle', () => {
         expect(parseAiWrap('Big poster tube, light, rustle.')).toEqual({ size: 'big', shape: 'poster', weight: 'light', sound: 'rustle' });
         expect(parseAiWrap('shoebox tube heavy slosh')?.shape).toBe('tube');
@@ -269,14 +284,24 @@ describe('a shop link: how it is packed beats the numbers', () => {
         expect(wrapHintFrom({ dimsIn: [5.43, 11.02], weightLb: 1.2 }).shape).toBe('tube');
         expect(wrapHintFrom({ dimsIn: [14, 12], weightLb: 6 }).shape).not.toBe('poster');
         expect(wrapHintFrom({ dimsIn: [24, 36, 1.5], weightLb: 4 }).shape).toBe('flat');
+        // Square isn't a poster: a vinyl record, a 12 x 12 calendar.
+        expect(wrapHintFrom({ dimsIn: [12.3, 12.3, 0.2], weightLb: 0.4 }).shape).not.toBe('poster');
+        expect(wrapHintFrom({ dimsIn: [12, 12] }).shape).not.toBe('poster');
         // A framed poster is as the numbers say (a flat box), not rolled.
         expect(wrapHintFrom({ dimsIn: [25, 37, 1.2], weightLb: 5 }, 'Framed Poster').shape).toBe('flat');
     });
 
-    it('the detector puts fabric before paper and skips party games', () => {
+    it('the detector puts fabric before paper and skips things only named for them', () => {
         expect(packedAs('Tapestry Funny Poster')?.kind).toBe('folded');
         expect(packedAs('Framed Art Print')?.kind).toBe('framed');
-        expect(packedAs('Red Flags: The Party Game')).toBeUndefined();
+        expect(packedAs('Unframed Version, Wall Poster')?.kind).toBe('rolled');
+        for (const t of ['Red Flags: The Party Game', 'World Map Jigsaw Puzzle 1000 Pieces', 'Rustic Blanket Ladder', 'Heated Towel Warmer', 'Flag Football Set']) expect(packedAs(t)).toBeUndefined();
+    });
+
+    it('numbers too thick or heavy for paper or a folded flag win over the word', () => {
+        expect(wrapHintFrom({ dimsIn: [27, 39, 2], weightLb: 9 }, 'Movie Poster in Black Frame Wall Decor').shape).toBe('flat');
+        expect(wrapHintFrom({ dimsIn: [16, 12, 6], weightLb: 4 }, 'Poster Board Pack').shape).not.toBe('poster');
+        expect(wrapHintFrom({ dimsIn: [20, 14, 8], weightLb: 7 }, 'American Flag Display Case Shadow Box')).not.toMatchObject({ shape: 'flat', size: 'shoebox' });
     });
 
     it('keeps the sound a link said, and only known words', () => {
