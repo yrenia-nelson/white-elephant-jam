@@ -180,11 +180,23 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
         setIcon("");
         setWrap(null);
     };
+    // Changed their mind: close the form and forget what was typed (focus goes back to the button).
+    const [closedByCancel, setClosedByCancel] = useState(false);
+    const cancel = () => {
+        setName("");
+        setGift("");
+        setIcon("");
+        setWrap(null);
+        setClosedByCancel(true);
+        setOpen(false);
+    };
+    const escToCancel = (e: React.KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } };
     if (!open) {
         return (
             <button
                 type="button"
                 onClick={() => setOpen(true)}
+                autoFocus={closedByCancel}
                 data-testid="add-seat-open"
                 className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-1"
             >
@@ -193,7 +205,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
         );
     }
     return (
-        <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat">
+        <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat" onKeyDown={escToCancel}>
             <p className="text-xs text-gray-500">
                 {late
                     ? "Did someone arrive late? Add them with the gift that they brought. They play after everyone already in line. Then send them their personal link."
@@ -236,6 +248,11 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                 />
             </IconPicker>
             {gift.trim() && <WrapPicker description={gift} value={wrap} onChange={setWrap} disabled={disabled} />}
+            <div className="flex justify-end">
+                <button type="button" onClick={cancel} data-testid="add-seat-cancel" className="text-xs font-bold text-gray-500 hover:text-gray-700 px-2 py-1">
+                    Cancel
+                </button>
+            </div>
         </div>
     );
 };

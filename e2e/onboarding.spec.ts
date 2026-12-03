@@ -61,6 +61,18 @@ test('host adds someone by name and their link drops them straight into the lobb
         await host.click('button:has-text("Create New Game")');
         await expect(host.locator(LOBBY_TITLE)).toBeVisible();
 
+        // Opened by mistake: Cancel closes it and forgets what was typed, as does Escape.
+        await host.getByTestId('add-seat-open').click();
+        await host.getByTestId('add-seat-name').fill('Oops');
+        await host.getByTestId('add-seat-cancel').click();
+        await expect(host.getByTestId('add-seat')).toHaveCount(0);
+        await expect(host.getByTestId('add-seat-open')).toBeFocused();
+        await host.getByTestId('add-seat-open').click();
+        await expect(host.getByTestId('add-seat-name')).toHaveValue('');
+        await host.keyboard.press('Escape');
+        await expect(host.getByTestId('add-seat')).toHaveCount(0);
+        await expect(host.locator('[data-player-name="Oops"]')).toHaveCount(0);
+
         await host.getByTestId('add-seat-open').click();
         await host.getByTestId('add-seat-name').fill('Nana');
         await host.getByTestId('add-seat-submit').click();

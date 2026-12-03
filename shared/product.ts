@@ -61,6 +61,25 @@ export function shopHref(link: string): string {
     return u.toString();
 }
 
+/**
+ * Which product a link is for, so a giver who pastes a link to something else starts fresh (a new
+ * name, a new wrapping) while tidying the same product's link doesn't: an Amazon product by its
+ * ASIN (any Amazon country, any tracking clutter), anything else by its address without the query.
+ * Empty for no link.
+ */
+export function productKey(link: string): string {
+    let u: URL;
+    try {
+        u = new URL(link);
+    } catch {
+        return "";
+    }
+    const host = u.hostname.toLowerCase().replace(/^(www|smile|m)\./, "");
+    const asin = /(^|\.)amazon\./.test(host) ? u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?:[/?]|$)/i)?.[1] : undefined;
+    if (asin) return `amazon:${asin.toUpperCase()}`;
+    return `${host}${u.pathname.replace(/\/+$/, "")}`;
+}
+
 /** The shop's photo of the gift (https only). Empty when it isn't one. */
 export function sanitizePhotoUrl(raw: unknown): string {
     return cleanUrl(raw, MAX_PHOTO_URL_LEN, ["https:"]);

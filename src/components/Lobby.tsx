@@ -25,7 +25,7 @@ import { playerColor } from './playerColor';
 import { sameWrap, sanitizeWrap, wrapKey, type Wrap } from '../../shared/wrap';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
-import { findLink, sanitizeProductLink } from '../../shared/product';
+import { findLink, productKey, sanitizeProductLink } from '../../shared/product';
 import { ProductLinkField } from './ProductLink';
 import { DeliveryEditor } from './EndDelivery';
 
@@ -98,17 +98,35 @@ export const Lobby = () => {
     const giftPhoto = !safeLink ? "" : preview ? preview.photo ?? "" : safeLink === myGiftLink ? myGiftPhoto : "";
     const linkStatus: 'none' | 'looking' | 'found' | 'nothing' = !safeLink ? 'none'
         : giftPhoto ? 'found' : (preview || safeLink === myGiftLink) ? 'nothing' : 'looking';
-    // When the shop names the product, use that name (unless the giver has typed their own).
+    // A link to a different product starts the gift over: the name and the wrapping were about the
+    // old one, so the name comes from the new link (then its shop) and the wrapping goes back to Auto,
+    // sized from the new listing. Tidying the same product's link changes neither.
+    const linkProduct = safeLink ? productKey(safeLink) : "";
+    const [shownProduct, setShownProduct] = useState(() => productKey(sanitizeProductLink(myGiftLink)));
+    const [wrapRound, setWrapRound] = useState(0);
     const [namedFrom, setNamedFrom] = useState("");
-    if (preview?.title && namedFrom !== safeLink) {
+    // (A first link keeps a name the giver typed, but its listing still re-sizes the wrapping.)
+    let relinked = false;
+    if (linkProduct && linkProduct !== shownProduct) {
+        relinked = !!shownProduct;
+        setShownProduct(linkProduct);
+        setGiftWrap(null);
+        setWrapRound(r => r + 1);
+    }
+    if (relinked) {
+        setGiftDesc(giftNameFromLink(safeLink) ?? "");
+        setNamedFrom("");
+    }
+    // When the shop names the product, use that name (unless the giver has typed their own).
+    if (!relinked && preview?.title && namedFrom !== safeLink) {
         setNamedFrom(safeLink);
         const current = sanitizeGiftDescription(giftDesc);
         if (!current || current === giftNameFromLink(safeLink)) setGiftDesc(preview.title);
     }
-    /** Typing or pasting the gift's name; a pasted shop link moves to the link field. */
+    /** Typing or pasting the gift's name; a pasted shop link moves to the link field (replacing one that's there). */
     const changeGiftDesc = (value: string) => {
         const link = findLink(value);
-        if (link && !giftLink.trim()) {
+        if (link && (!giftLink.trim() || productKey(link) !== productKey(sanitizeProductLink(giftLink.trim())))) {
             setGiftLink(link);
             const rest = sanitizeGiftDescription(value.replace(/https?:\/\/\S+|www\.\S+|\b[a-z0-9-]+\.(?:com|co|net|org|shop|store|ca|co\.uk|io)\/\S*/i, ""));
             setGiftDesc(rest || (giftNameFromLink(link) ?? ""));
@@ -673,7 +691,7 @@ export const Lobby = () => {
                                     }}
                                 />
                             </IconPicker>
-                            {giftDesc.trim() && <WrapPicker description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
+                            {giftDesc.trim() && <WrapPicker key={wrapRound} description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting. You can play again when the connection is back.

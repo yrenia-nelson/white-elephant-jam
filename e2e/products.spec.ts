@@ -138,3 +138,56 @@ test('the gift form asks for the shop link first; typing a name is the fallback'
     await link.fill('https://www.amazon.com/dp/B0B4MJ197N');
     await expect(page.getByText('Name it (change it if you like)')).toBeVisible();
 });
+
+test('a link to a different product starts the gift over: a new name and the new listing’s wrapping; tidying the same link keeps both', async ({ page }) => {
+    test.setTimeout(60_000);
+    const SOCKS = 'https://shop.example.test/p/fuzzy-socks';
+    const answers: Record<string, unknown> = {
+        [LINK]: { title: 'Glowing Lava Lamp', photo: PHOTO, wrap: { size: 'big', shape: 'tube', weight: 'heavy' } },
+        [SOCKS]: { title: 'Fuzzy Socks', photo: PHOTO, wrap: { size: 'shoebox', shape: 'flat', weight: 'light' } },
+    };
+    await page.context().route('**/img?**', route => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+    await page.routeWebSocket(/\/ws\/game\//, ws => {
+        const server = ws.connectToServer();
+        ws.onMessage(message => {
+            const data = JSON.parse(String(message));
+            if (data.type === 'PREVIEW_LINK') {
+                const known = answers[data.url.replace(/\?.*$/, '')] ?? { title: null, photo: null };
+                ws.send(JSON.stringify({ type: 'LINK_PREVIEW', url: data.url, ...(known as object) }));
+                return;
+            }
+            server.send(message);
+        });
+        server.onMessage(message => ws.send(message));
+    });
+    await page.goto('/');
+    await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.locator('h2:has-text("Game Lobby")')).toBeVisible();
+
+    // The lava lamp, saved with a wrapping of Maker's own choosing.
+    await page.getByTestId('gift-link').fill(LINK);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
+    await page.getByTestId('wrap-change').click();
+    await page.getByTestId('wrap-size').selectOption('huge');
+    await page.click('button:has-text("Add to Pile")');
+    await expect(page.getByText(/Gift submitted|Update/).first()).toBeVisible();
+
+    // A different product: its name, and the wrapping its listing suggests (Maker's "huge" was for the lamp).
+    await page.getByTestId('gift-link').fill(SOCKS);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Fuzzy Socks');
+    await expect(page.getByTestId('wrap-summary')).toHaveText(/^light shoebox · flat/);
+    await expect(page.getByTestId('wrap-from-shop')).toBeVisible();
+
+    // A name of Maker's own, then the same product's link with tracking clutter: nothing starts over.
+    await page.fill(GIFT_INPUT, 'Socks for cold feet');
+    await page.getByTestId('gift-link').fill(`${SOCKS}?ref=sr_1_2`);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Socks for cold feet');
+    await expect(page.getByTestId('wrap-summary')).toHaveText(/^light shoebox · flat/);
+
+    // Pasting yet another product's link into the name box swaps the link too.
+    await page.fill(GIFT_INPUT, `look ${LINK}`);
+    await expect(page.getByTestId('gift-link')).toHaveValue(LINK);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
+    await expect(page.getByTestId('wrap-summary')).toHaveText(/^heavy big box · tube/);
+});

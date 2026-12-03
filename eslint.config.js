@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.wrangler', 'playwright-report', 'test-results', 'worker-configuration.d.ts']),
+  globalIgnores(['dist', '.wrangler', '.claude', 'playwright-report', 'test-results', 'worker-configuration.d.ts']),
   {
     // The React app.
     files: ['src/**/*.{ts,tsx}'],

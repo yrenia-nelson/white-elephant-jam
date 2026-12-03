@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanProductTitle, findLink, photoSrc, sanitizePhotoUrl, sanitizeProductLink } from '../shared/product';
+import { cleanProductTitle, findLink, photoSrc, productKey, sanitizePhotoUrl, sanitizeProductLink } from '../shared/product';
 import { fetchLinkPreview, parseProductPage, readMeasurements, servePhoto } from '../worker/linkPreview';
 import { sanitizeWrapHint, wrapHintFrom } from '../shared/wrap';
 import { sanitizeDelivery } from '../shared/text';
@@ -8,6 +8,17 @@ const page = (head: string) => `<!doctype html><html><head>${head}</head><body><
 const html = (body: string, init: ResponseInit = {}) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' }, ...init });
 
 describe('product links', () => {
+    it('tells one product from another: Amazon by its ASIN whatever the clutter, others by address without the query', () => {
+        const asin = 'amazon:B017S9THMC';
+        expect(productKey('https://www.amazon.com/Trends-International-Attack-Poster-22-375/dp/B017S9THMC/ref=sr_1_32?crid=X&th=1')).toBe(asin);
+        expect(productKey('https://amazon.com/dp/b017s9thmc')).toBe(asin);
+        expect(productKey('https://www.amazon.co.uk/gp/product/B017S9THMC')).toBe(asin);
+        expect(productKey('https://www.amazon.com/dp/B0D3Q91PWS')).not.toBe(asin);
+        expect(productKey('https://www.target.com/p/lava-lamp/-/A-123?preselect=1')).toBe(productKey('https://target.com/p/lava-lamp/-/A-123/'));
+        expect(productKey('https://www.target.com/p/lava-lamp/-/A-123')).not.toBe(productKey('https://www.target.com/p/socks/-/A-456'));
+        expect(productKey('')).toBe('');
+    });
+
     it('accepts shop links and photos, and turns away anything that points inward', () => {
         expect(sanitizeProductLink('https://www.target.com/p/lava-lamp/-/A-123')).toBe('https://www.target.com/p/lava-lamp/-/A-123');
         expect(sanitizeProductLink('http://shop.example.com/x')).toBe('http://shop.example.com/x');
