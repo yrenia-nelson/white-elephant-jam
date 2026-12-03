@@ -57,7 +57,8 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     // Having looked, the count starts over. Checked in the same frame the drawer closes: the demo's
     // bots keep moving, so a moment later there can rightly be a new unread move.
     const badgeAtClose = await page.evaluate(async () => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        // (A made-up Escape event doesn't close a native dialog; closing it does what Escape does.)
+        document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
         await new Promise(r => requestAnimationFrame(() => r(null)));
         return document.querySelector('[data-testid="drawer-unread"]')?.textContent ?? '';
     });
@@ -69,7 +70,14 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     await fab.click();
     await expect(drawer).toBeVisible();
     // Wait for it to finish sliding up (on a busy machine it's still near the bottom for a while).
-    await expect.poll(async () => (await drawer.boundingBox())?.y ?? 999, { timeout: 5000 }).toBeLessThan(400);
+    // (Settled: two looks a moment apart agree, so the grab lands on the sheet, not where it was.)
+    let lastY = -1;
+    await expect.poll(async () => {
+        const y = Math.round((await drawer.boundingBox())?.y ?? 999);
+        const still = y === lastY && y < 400;
+        lastY = y;
+        return still;
+    }, { timeout: 5000, intervals: [150] }).toBe(true);
     const handle = (await drawer.boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 10);
     await page.mouse.down();
