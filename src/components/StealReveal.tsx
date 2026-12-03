@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion, type Variants } from 'framer-motion';
+import { motion, useReducedMotion, type Transition, type Variants } from 'framer-motion';
 import { Lock } from 'lucide-react';
 import type { Gift } from '../../shared/protocol';
 import { displayGiftText } from '../../shared/text';
@@ -33,7 +33,7 @@ const LOOT: Variants = {
         x: [`calc(-1 * ${REACH})`, '0px', REACH], y: [0, -40, 0], rotate: [0, -20, 0], scale: [1, 1.12, 1],
         transition: { duration: (STEAL_STAGES.land - STEAL_STAGES.snatch) / 1000, times: [0, 0.5, 1], ease: ['easeOut', 'easeIn'] },
     },
-    // Landed with the thief: a little bounce, then still. Evenly, never squashed: on a shop photo a
+    // Set down with the thief: a little bounce, then still. Evenly, never squashed: on a shop photo a
     // squash reads as a stretched picture.
     land: { x: REACH, y: [0, 4, 0], rotate: 0, scale: [1.12, 0.96, 1], transition: { duration: 0.35 } },
 };
@@ -42,21 +42,20 @@ const LOOT: Variants = {
  * catching up). Starting on the 'land' variant itself would begin from its first keyframe, mid-bounce.
  */
 const LANDED = { x: REACH, y: 0, rotate: 0, scale: 1 };
+/** How long the burglar takes to carry the loot across (the loot's snatch keyframes, in step with it). */
+const CARRY: Transition = { duration: (STEAL_STAGES.land - STEAL_STAGES.snatch) / 1000, times: [0, 0.5, 1], ease: ['easeOut', 'easeIn'] };
 const BURGLAR: Variants = {
     // Waiting off to the thief's side.
-    rest: { x: REACH, y: -10, opacity: 0, scale: 0.6, rotate: 0 },
-    // Tiptoes over to the gift.
+    rest: { x: `calc(${REACH} + 40px)`, y: 10, opacity: 0, scale: 0.6, rotate: 0 },
+    // Tiptoes over and gets under the gift, hands up.
     creep: {
-        x: [REACH, `calc(-1 * ${REACH} + 46px)`], y: [-10, -24, -14, -28, -20], opacity: 1, scale: 1, rotate: [-8, 8, -8, 8, -4],
+        x: [`calc(${REACH} + 40px)`, `calc(-1 * ${REACH})`], y: [10, -4, 8, -6, 0], opacity: 1, scale: 1, rotate: [-8, 8, -8, 8, 0],
         transition: { duration: (STEAL_STAGES.snatch - STEAL_STAGES.creep) / 1000, ease: 'easeInOut' },
     },
-    // Runs off with it, ahead of the loot.
-    snatch: {
-        x: [`calc(-1 * ${REACH} + 46px)`, `calc(${REACH} + 52px)`], y: [-20, -70, -26], rotate: [-4, -16, -8], opacity: 1, scale: 1,
-        transition: { duration: (STEAL_STAGES.land - STEAL_STAGES.snatch) / 1000, times: [0, 0.5, 1], ease: 'easeInOut' },
-    },
-    // Done: a smug little hop beside the thief.
-    land: { x: `calc(${REACH} + 52px)`, y: [-26, -70, -56], rotate: 12, opacity: 1, scale: 0.85, transition: { duration: 0.4 } },
+    // Carries it off overhead: the same path as the loot, so it's plainly the burglar taking it.
+    snatch: { x: [`calc(-1 * ${REACH})`, '0px', REACH], y: [0, -40, 0], rotate: [0, -10, 0], opacity: 1, scale: 1, transition: CARRY },
+    // Sets it down with the thief and hops away, pleased with itself.
+    land: { x: [REACH, `calc(${REACH} + 64px)`], y: [0, -30, 8], rotate: 12, opacity: 1, scale: 0.85, transition: { duration: 0.45 } },
 };
 
 const PULSE: Variants = { still: { scale: 1 }, pulse: { scale: [1, 1.12, 1], transition: { duration: 0.35 } } };
@@ -84,7 +83,7 @@ const LINE: Variants = {
 
 /**
  * A steal, as a moment as big as an unwrap: a short full-screen cutscene. The gift sits with the one
- * being robbed; the thief lunges, a burglar tiptoes over, snatches it and bounds across to the thief;
+ * being robbed; the thief lunges, a burglar tiptoes over, lifts it overhead and carries it across to the thief;
  * then a dark banner slams in ("Bea stole a yodeling pickle." / "Ann has been robbed."), the gift's
  * steal ring loses an arc and, if that was its last, a padlock slams on it ("Locked"). Picture and sound
  * run off the same beats (STEAL_STAGES). Like UnwrapReveal it clears itself, or on Skip, and clicks pass
@@ -227,11 +226,11 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         </div>
                     </motion.div>
 
-                    {/* The burglar who does the deed. */}
+                    {/* The burglar who does the deed: under the gift, holding it up as it carries it across. */}
                     {!reduced && (
                         <motion.div
                             aria-hidden
-                            className="absolute top-8"
+                            className="absolute top-[5.25rem] sm:top-[5.75rem]"
                             variants={v(BURGLAR)}
                             initial="rest"
                             animate={landed ? 'land' : past('snatch') ? 'snatch' : past('creep') ? 'creep' : 'rest'}

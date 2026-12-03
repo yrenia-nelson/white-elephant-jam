@@ -1,7 +1,8 @@
 import { shopHref } from '../../shared/product';
+import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, Lock, MousePointer2, Vibrate } from 'lucide-react';
+import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, MousePointer2, Vibrate } from 'lucide-react';
 import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
@@ -680,7 +681,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
                             <StealRing left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
-                            {locked && <Lock className={`absolute rounded-full bg-red-700 text-white ${layout.dense ? "-top-1 -right-1 w-3 h-3 p-0.5" : "-top-1.5 -right-1.5 w-4 h-4 p-0.5"}`} aria-hidden />}
+                            {locked && <LockBadge small={layout.dense} className={layout.dense ? "-top-1.5 -right-1.5" : "-top-2 -right-2"} aria-hidden />}
                         </motion.button>
                     );
                 })}

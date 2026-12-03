@@ -8,6 +8,7 @@ import { giftLookAt } from '../giftLook';
 import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
 import { StealRing } from '../StealRing';
+import { LockBadge } from '../LockBadge';
 import { SoundToggle } from '../../audio/SoundToggle';
 import * as sfx from '../../audio/sfx';
 import { createFilmSound, type FilmSound } from './narration';
@@ -291,6 +292,8 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
     const card = CHAPTERS[chapter].card;
     const lobby = !!CHAPTERS[chapter].lobby;
     const caption = captionAt(ms);
+    /** The narrator is explaining the steal ring: the opened gifts get bigger and their rings light up. */
+    const ringCallout = !!caption?.startsWith('See the ring');
     // The opening: once playing, the company mark fades up, the title card slowly pushes in, and the
     // music has the room to itself for a few seconds before the host speaks.
     const intro = chapter === 0 && ms > 0 ? {
@@ -378,7 +381,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 onClick={toggle}
             >
                 {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
-                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
+                <canvas ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
                 {noGl && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">This film needs 3D graphics, which this browser has turned off.</p>}
 
                 {!card && !lobby && overlay.seats.map(s => (
@@ -394,12 +397,26 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 {!card && !lobby && overlay.items.map(it => {
                     const g = table.gifts.find(x => x.id === it.id)!;
                     return (
-                        <span key={it.id} className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white shadow-md p-1 flex items-center justify-center text-xl sm:text-2xl" style={{ left: it.x, top: it.y }} title={g.description}>
+                        <span
+                            key={it.id}
+                            data-testid="film-opened"
+                            data-callout={ringCallout || undefined}
+                            className="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white shadow-md p-1 flex items-center justify-center text-xl sm:text-2xl transition-transform duration-500"
+                            style={{ left: it.x, top: it.y, transform: `translate(-50%, -50%) scale(${ringCallout ? 1.35 : 1})`, zIndex: ringCallout ? 5 : undefined }}
+                            title={g.description}
+                        >
                             <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                 fallback={<span aria-hidden>{PROPS.find(p => p.id === it.id)!.emoji}</span>} />
                             {/* The same marks as the game's table: a ring of steals left, red with a lock once it's locked. */}
-                            <StealRing left={g.stealsLeft} selected={false} next={false} />
-                            {g.stealsLeft <= 0 && <Lock className="absolute -top-1.5 -right-1.5 w-4 h-4 p-0.5 rounded-full bg-red-700 text-white" data-testid="film-locked" aria-label="Locked" />}
+                            {/* While the narrator explains the ring, it lights up: gold arcs, the next one to go blinking, and how many are left. */}
+                            {ringCallout && <span aria-hidden className="absolute -inset-1.5 rounded-full ring-2 ring-festive-gold/70 animate-ping" />}
+                            <StealRing left={g.stealsLeft} selected={ringCallout} next={ringCallout} />
+                            {ringCallout && g.stealsLeft > 0 && (
+                                <span data-testid="film-ring-left" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-festive-gold px-1.5 text-[9px] font-black leading-4 text-on-gold shadow">
+                                    {g.stealsLeft} left
+                                </span>
+                            )}
+                            {g.stealsLeft <= 0 && <LockBadge className="-top-2 -right-2" data-testid="film-locked" role="img" aria-label="Locked" />}
                         </span>
                     );
                 })}
