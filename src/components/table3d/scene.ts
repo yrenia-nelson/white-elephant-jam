@@ -590,7 +590,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const lid = mesh(shape === 'tube' ? new THREE.CylinderGeometry(0.2, 0.14, 0.32, 6) : new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.12, 10), color, 1.06);
                 lid.rotation.z = Math.PI / 2;
                 lid.position.set(r + (shape === 'tube' ? 0.25 : 0.08), shape === 'tube' ? 0.16 : r * 0.9, 0.15);
-                box.add(body, hole(r * 1.5, r * 1.5, h + 0.002), lid);
+                const opening = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, shape === 'tube' ? 6 : 10), mat('#3b2a20'));
+                opening.rotation.x = -Math.PI / 2;
+                opening.position.y = h + 0.002;
+                box.add(body, opening, lid);
                 if (packing) box.add(packingPaper(r * 1.4, r * 1.4, h));
                 return box;
             }

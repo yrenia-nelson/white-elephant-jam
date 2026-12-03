@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SceneGift, TableScene } from '../components/table3d/scene';
 import { SIZE_K } from '../components/table3d/layout';
 import { sceneInside, sceneLook } from '../components/table3d/sceneGift';
-import { PAPER_COUNT, SACKS, giftLookAt } from '../components/giftLook';
+import { PAPER_COUNT, SACKS, SACK_CLOSURES, SACK_MARKS, giftLookAt, type GiftLook } from '../components/giftLook';
 import {
     AUTO_SHAPES, PICK_SHAPES, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
     type VisibleWrap, type WrapShape, type WrapSize,
@@ -12,9 +12,17 @@ import { dimsOf } from '../../shared/wrapDims';
 /**
  * The dev room's gallery of wrappings: tables of every size and shape, wrapped and opened, every
  * paper and paper sack, the shapes only our guess makes, what can be inside, and how each gift is
- * stretched a little. Each table is the game's own 3D table. Tap a gift to watch it unwrap.
+ * stretched a little. Each table is the game's own 3D table. Tap a gift to inspect it up close or watch it unwrap.
  */
-export type GallerySpec = { id: string; wrap: VisibleWrap; look: number; opened: boolean; label: string };
+export type GallerySpec = {
+    id: string; wrap: VisibleWrap; look: number; opened: boolean; label: string;
+    /** A sack's color, closure and mark chosen on their own (otherwise they come with the look). */
+    sack?: Partial<GiftLook['sack']>;
+};
+const lookOf = (spec: GallerySpec): GiftLook => {
+    const look = giftLookAt(spec.look);
+    return spec.sack ? { ...look, sack: { ...look.sack, ...spec.sack } } : look;
+};
 
 type Section = { title: string; note: string; rows: { label: string; cells: (GallerySpec | null)[] }[] };
 
@@ -130,7 +138,7 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
             const scene = createTableScene(canvas);
             sceneRef.current = scene;
             const gifts: SceneGift[] = lay.placed.map(({ spec, x, z }) => ({
-                id: spec.id, state: spec.opened ? 'opened' : 'wrapped', ...sceneLook(spec, giftLookAt(spec.look)), k: SIZE_K[spec.wrap.size],
+                id: spec.id, state: spec.opened ? 'opened' : 'wrapped', ...sceneLook(spec, lookOf(spec)), k: SIZE_K[spec.wrap.size],
                 ...(spec.opened ? { inside: sceneInside(spec.wrap) } : {}), x, y: 0, z, rotY: spec.opened ? 0 : 0.35,
             }));
             const label = () => {
@@ -177,7 +185,7 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
     return (
         <section className="mb-6 scroll-mt-10" data-testid="gallery-table" id={`gallery-${section.title.replace(/\W+/g, '-').toLowerCase()}`}>
             <h2 className="font-bold text-gray-800">{section.title}</h2>
-            <p className="text-xs text-gray-500 mb-1">{section.note} Tap a gift to watch it unwrap.</p>
+            <p className="text-xs text-gray-500 mb-1">{section.note}</p>
             <div ref={boxRef} className="relative w-full rounded-lg overflow-hidden bg-[#cfe0c3]" style={{ aspectRatio: `${Math.min(2.6, Math.max(0.7, aspect * 0.95)).toFixed(2)}` }}>
                 <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
                 {labels.map(l => (
@@ -190,23 +198,144 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
     );
 }
 
+type Filters = {
+    sizes: WrapSize[]; shapes: WrapShape[]; state: 'wrapped' | 'opened' | 'both';
+    paper: number; sackColor: number | 'auto'; closure: GiftLook['sack']['closure'] | 'auto'; mark: GiftLook['sack']['mark'] | 'auto';
+    nested: boolean; inside: WrapShape | ''; insideSize: WrapSize;
+};
+const FILTERS: Filters = {
+    sizes: [...WRAP_SIZES], shapes: ['box', 'sack', 'longbox', 'tallbox', 'round'], state: 'both',
+    paper: 0, sackColor: 'auto', closure: 'auto', mark: 'auto', nested: false, inside: '', insideSize: 'pocket',
+};
+
+/** The browse table: the sizes and shapes picked, wrapped and/or opened, with the paper, sack and inside picked. */
+function browseSection(f: Filters): Section {
+    const states = f.state === 'both' ? [false, true] : [f.state === 'opened'];
+    const sack = {
+        ...(f.sackColor === 'auto' ? {} : { bg: SACKS[f.sackColor].bg, accent: SACKS[f.sackColor].accent }),
+        ...(f.closure === 'auto' ? {} : { closure: f.closure }), ...(f.mark === 'auto' ? {} : { mark: f.mark }),
+    };
+    const extra: Partial<VisibleWrap> = { ...(f.nested ? { nested: true } : {}) };
+    const sizes = WRAP_SIZES.filter(z => f.sizes.includes(z)), shapes = WRAP_SHAPES.filter(x => f.shapes.includes(x));
+    return {
+        title: 'Browse', note: 'The sizes and shapes picked above.',
+        rows: shapes.map(shape => ({
+            label: shapeLabel(shape),
+            cells: sizes.flatMap(size => states.map(opened => {
+                if (!can(size, shape)) return null;
+                const inside = f.inside ? { inside: { size: WRAP_SIZES.indexOf(f.insideSize) > WRAP_SIZES.indexOf(size) ? size : f.insideSize, shape: f.inside } } : {};
+                const nested = f.nested && size !== 'pocket' ? extra : {};
+                return { id: `browse-${shape}-${size}-${opened ? 'o' : 'w'}`, wrap: W(size, shape, { ...inside, ...nested }), look: f.paper, sack, opened, label: opened ? 'opened' : sizeLabel(size) };
+            })),
+        })),
+    };
+}
+
+const chip = (on: boolean) => `rounded px-2 py-0.5 text-xs font-semibold ring-1 ${on ? 'bg-gray-800 text-white ring-gray-800' : 'bg-white text-gray-700 ring-gray-300 hover:bg-gray-100'}`;
+
+function Browse({ onPick }: { onPick: (s: GallerySpec) => void }) {
+    const [f, setF] = useState<Filters>(() => {
+        try { return { ...FILTERS, ...JSON.parse(localStorage.getItem('white_elephant_gallery') ?? '{}') }; } catch { return FILTERS; }
+    });
+    useEffect(() => { try { localStorage.setItem('white_elephant_gallery', JSON.stringify(f)); } catch { /* fine */ } }, [f]);
+    const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+    const section = useMemo(() => browseSection(f), [f]);
+    const sel = 'rounded border border-gray-300 bg-white px-1 py-0.5 text-xs';
+    return (
+        <div className="mb-6 rounded-lg bg-white p-3 ring-1 ring-gray-200" data-testid="gallery-browse">
+            <div className="flex flex-wrap items-center gap-1 mb-1.5">
+                <span className="w-14 text-xs font-bold text-gray-600">Size</span>
+                {WRAP_SIZES.map(z => <button key={z} type="button" className={chip(f.sizes.includes(z))} onClick={() => setF(p => ({ ...p, sizes: toggle(p.sizes, z) }))}>{sizeLabel(z)}</button>)}
+            </div>
+            <div className="flex flex-wrap items-center gap-1 mb-1.5">
+                <span className="w-14 text-xs font-bold text-gray-600">Shape</span>
+                {WRAP_SHAPES.map(x => (
+                    <button key={x} type="button" data-testid={`browse-shape-${x}`} className={chip(f.shapes.includes(x))} onClick={() => setF(p => ({ ...p, shapes: toggle(p.shapes, x) }))}>
+                        {shapeLabel(x)}{(AUTO_SHAPES as readonly string[]).includes(x) ? ' · auto' : ''}
+                    </button>
+                ))}
+                <button type="button" className="text-xs underline text-gray-500" onClick={() => setF(p => ({ ...p, shapes: [...WRAP_SHAPES] }))}>all</button>
+                <button type="button" className="text-xs underline text-gray-500" onClick={() => setF(p => ({ ...p, shapes: [...AUTO_SHAPES] }))}>auto only</button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-700">
+                <span className="flex gap-1">
+                    {(['wrapped', 'opened', 'both'] as const).map(v => <button key={v} type="button" className={chip(f.state === v)} onClick={() => setF(p => ({ ...p, state: v }))}>{v}</button>)}
+                </span>
+                <label>Paper <input type="range" min={0} max={PAPER_COUNT * 6 - 1} value={f.paper} onChange={e => setF(p => ({ ...p, paper: Number(e.target.value) }))} /> #{f.paper}</label>
+                <label>Sack <select className={sel} value={f.sackColor} onChange={e => setF(p => ({ ...p, sackColor: e.target.value === 'auto' ? 'auto' : Number(e.target.value) }))}>
+                    <option value="auto">with the paper</option>
+                    {SACKS.map((c, i) => <option key={i} value={i} style={{ background: c.bg }}>color {i}</option>)}
+                </select></label>
+                <label>Closure <select className={sel} value={f.closure} onChange={e => setF(p => ({ ...p, closure: e.target.value as Filters['closure'] }))}>
+                    <option value="auto">with the paper</option>{SACK_CLOSURES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select></label>
+                <label>Mark <select className={sel} value={f.mark} onChange={e => setF(p => ({ ...p, mark: e.target.value as Filters['mark'] }))}>
+                    <option value="auto">with the paper</option>{SACK_MARKS.map(c => <option key={c} value={c}>{c}</option>)}
+                </select></label>
+                <label className="flex items-center gap-1"><input type="checkbox" checked={f.nested} onChange={e => setF(p => ({ ...p, nested: e.target.checked }))} /> Box in a box</label>
+                <label>Inside <select className={sel} value={f.inside} onChange={e => setF(p => ({ ...p, inside: e.target.value as Filters['inside'] }))}>
+                    <option value="">same as outside</option>{WRAP_SHAPES.map(x => <option key={x} value={x}>{shapeLabel(x)}</option>)}
+                </select>
+                {f.inside && <select className={sel} value={f.insideSize} onChange={e => setF(p => ({ ...p, insideSize: e.target.value as WrapSize }))}>
+                    {WRAP_SIZES.map(z => <option key={z} value={z}>{sizeLabel(z)}</option>)}
+                </select>}</label>
+                <button type="button" className="underline text-gray-500" onClick={() => setF(FILTERS)}>reset</button>
+            </div>
+            {section.rows.length && section.rows[0].cells.length
+                ? <div className="mt-2"><GalleryTable section={section} onPick={onPick} /></div>
+                : <p className="mt-2 text-xs text-gray-500">Pick at least one size and one shape.</p>}
+        </div>
+    );
+}
+
+/** One gift up close, wrapped and opened: drag to turn the table, scroll or pinch to zoom. */
+function Inspect({ spec, onClose, onUnwrap }: { spec: GallerySpec; onClose: () => void; onUnwrap: (s: GallerySpec) => void }) {
+    const section = useMemo<Section>(() => ({
+        title: `Inspect: ${spec.label} (${shapeLabel(spec.wrap.shape).toLowerCase()})`, note: `${sizeLabel(spec.wrap.size)} ${shapeLabel(spec.wrap.shape).toLowerCase()}${spec.wrap.nested ? ', box in a box' : ''}${spec.wrap.inside ? `, ${sizeLabel(spec.wrap.inside.size).toLowerCase()} ${shapeLabel(spec.wrap.inside.shape).toLowerCase()} inside` : ''}. Drag to turn, scroll to zoom.`,
+        rows: [{ label: '', cells: [{ ...spec, id: `${spec.id}-iw`, opened: false, label: 'Wrapped' }, { ...spec, id: `${spec.id}-io`, opened: true, label: 'Opened' }] }],
+    }), [spec]);
+    return (
+        <div className="mb-6 rounded-lg bg-white p-3 ring-2 ring-amber-400" data-testid="gallery-inspect">
+            <div className="flex gap-2 mb-1">
+                <button type="button" className={chip(false)} onClick={() => onUnwrap(spec)}>▶ Watch it unwrap</button>
+                <button type="button" className={chip(false)} onClick={onClose}>Close</button>
+            </div>
+            <GalleryTable key={spec.id} section={section} onPick={() => undefined} />
+        </div>
+    );
+}
+
 export function WrapGallery({ onPick }: { onPick: (s: GallerySpec) => void }) {
     const all = useMemo(() => sections(), []);
+    const [inspect, setInspect] = useState<GallerySpec | null>(null);
+    const [tap, setTap] = useState<'inspect' | 'unwrap'>('inspect');
+    const pick = (s: GallerySpec) => {
+        if (tap === 'unwrap') { onPick(s); return; }
+        setInspect(s);
+        document.getElementById('gallery-top')?.scrollIntoView({ behavior: 'smooth' });
+    };
     return (
         <div className="h-full overflow-y-auto p-4 bg-gray-50" data-testid="wrap-gallery">
-            <p className="text-xs text-gray-500 mb-3">
-                The manual picker offers {PICK_SHAPES.length} shapes and {WRAP_SIZES.length} sizes; the auto guess adds {AUTO_SHAPES.join(', ')}.
-            </p>
+            <div id="gallery-top" className="flex flex-wrap items-center gap-2 mb-3 text-xs text-gray-500">
+                <span>The manual picker offers {PICK_SHAPES.length} shapes and {WRAP_SIZES.length} sizes; the auto guess adds {AUTO_SHAPES.join(', ')}. Drag a table to turn it, scroll to zoom.</span>
+                <span className="flex items-center gap-1">Tap a gift to
+                    <button type="button" data-testid="gallery-tap-inspect" className={chip(tap === 'inspect')} onClick={() => setTap('inspect')}>inspect it</button>
+                    <button type="button" data-testid="gallery-tap-unwrap" className={chip(tap === 'unwrap')} onClick={() => setTap('unwrap')}>watch it unwrap</button>
+                </span>
+            </div>
+            {inspect && <Inspect spec={inspect} onClose={() => setInspect(null)} onUnwrap={onPick} />}
             {/* The tables take the mouse wheel (to zoom), so jump between them from here. */}
             <nav className="sticky top-0 z-10 -mx-4 mb-3 flex flex-wrap gap-1 bg-gray-50/95 px-4 py-1">
+                <button type="button" className={chip(false)} onClick={() => document.getElementById('gallery-top')?.scrollIntoView({ behavior: 'smooth' })}>Browse</button>
                 {all.map(s => (
-                    <button key={s.title} type="button" className="rounded bg-white px-2 py-0.5 text-xs font-semibold text-gray-700 ring-1 ring-gray-300 hover:bg-gray-100"
+                    <button key={s.title} type="button" className={chip(false)}
                         onClick={() => document.getElementById(`gallery-${s.title.replace(/\W+/g, '-').toLowerCase()}`)?.scrollIntoView({ behavior: 'smooth' })}>
                         {s.title}
                     </button>
                 ))}
             </nav>
-            {all.map(s => <GalleryTable key={s.title} section={s} onPick={onPick} />)}
+            <Browse onPick={pick} />
+            {all.map(s => <GalleryTable key={s.title} section={s} onPick={pick} />)}
         </div>
     );
 }

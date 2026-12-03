@@ -56,18 +56,33 @@ test('dev room: a gallery of every wrapping on the real table, and a tap plays t
     await page.reload();
     await page.getByTestId('dev-screen-gallery').click();
     const gallery = page.getByTestId('wrap-gallery');
-    await expect(gallery.getByTestId('gallery-table')).toHaveCount(5);
-    await expect(gallery.locator('canvas')).toHaveCount(5);
+    // A browsable table up top, then five fixed ones.
+    await expect(gallery.getByTestId('gallery-table')).toHaveCount(6);
+    await expect(gallery.locator('canvas')).toHaveCount(6);
+    const fixed = gallery.getByTestId('gallery-table');
     // Every shape has a row, the auto-only ones marked.
     for (const row of ['Paper sack', 'Long box (auto only)', 'Tall box (auto only)', 'Round box (auto only)']) {
-        await expect(gallery.getByTestId('gallery-table').first().getByText(row, { exact: true })).toBeVisible();
+        await expect(fixed.nth(1).getByText(row, { exact: true })).toBeVisible();
     }
-    // Tap the kayak (just above its label): it plays opening, with what's inside set to its own box.
-    const inside = gallery.getByTestId('gallery-table').nth(3);
-    await inside.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(800); // the labels follow the table once it's drawn
-    const label = (await inside.getByText('Link: kayak', { exact: true }).first().boundingBox())!;
-    await page.mouse.click(label.x + label.width / 2, label.y - 18);
+    // Browsing: shapes toggle in and out of the browse table.
+    const browse = gallery.getByTestId('gallery-browse');
+    await gallery.getByRole('button', { name: 'reset' }).click();
+    await expect(browse.getByTestId('gallery-table').getByText('Long box', { exact: true })).toBeVisible();
+    await gallery.getByTestId('browse-shape-longbox').click();
+    await expect(browse.getByTestId('gallery-table').getByText('Long box', { exact: true })).toHaveCount(0);
+
+    // Tap the kayak (just above its label) to inspect it up close; then to watch it open.
+    const inside = gallery.locator('#gallery-inside-differs-from-outside');
+    const tapKayak = async () => {
+        await inside.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(800); // the labels follow the table once it's drawn
+        const label = (await inside.getByText('Link: kayak', { exact: true }).first().boundingBox())!;
+        await page.mouse.click(label.x + label.width / 2, label.y - 18);
+    };
+    await tapKayak();
+    await expect(gallery.getByTestId('gallery-inspect')).toContainText('long box, huge long box inside');
+    await gallery.getByTestId('gallery-tap-unwrap').click();
+    await tapKayak();
     await expect(page.getByTestId('dev-frame')).toBeVisible();
     await expect(page.getByTestId('dev-inside')).toHaveValue('longbox');
     await expect(page.frameLocator('[data-testid="dev-frame"]').getByTestId('unwrap-reveal')).toBeVisible();
