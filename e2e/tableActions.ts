@@ -38,7 +38,11 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
             await selectGift(page, opened.nth(i));
             const steal = page.getByTestId('table-steal');
             if (await steal.isEnabled({ timeout: LOOK })) {
-                await steal.click({ timeout: 3000 });
+                // A click can go through and still time out on a starved machine (it was sent, but didn't
+                // report back in time): then Steal is spent (or gone with the turn), so it did steal.
+                await steal.click({ timeout: 3000 }).catch(async () => {
+                    if (await steal.isEnabled({ timeout: LOOK }).catch(() => false)) throw new Error('not stolen');
+                });
                 return true;
             }
         } catch {

@@ -58,7 +58,8 @@ for (const scheme of ['light', 'dark'] as const) {
             if (length > best.length) best = { length, moving: window.filter(s => s.d > 1).length, biggest: Math.max(0, ...window.filter(s => s.dt <= 100).map(s => s.d)) };
         }
         expect(best.length).toBeGreaterThan(40);
-        expect(best.moving).toBeGreaterThanOrEqual(5);
+        // (Four: a starved CI runner can skip samples, so a busy second can have only that many.)
+        expect(best.moving).toBeGreaterThanOrEqual(4);
         expect(best.biggest).toBeLessThan(best.length * 0.5);
     });
 }

@@ -86,7 +86,10 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await first.getByTestId('table-shake').click();
         await expect(first.getByTestId('table-feel')).not.toHaveText(/Shake it/);
         // Shaken from the panel, the ring stays open while "You shook it" shows: its buttons keep clear of it.
-        const feel = (await first.getByTestId('shake-feel').boundingBox())!;
+        // (The newest banner: the first shake's can still be fading out.)
+        const feelBanner = first.getByTestId('shake-feel').last();
+        await expect(feelBanner).toBeVisible();
+        const feel = (await feelBanner.boundingBox())!;
         for (const key of ['quick-shake', 'quick-unwrap']) {
             await expect(first.getByTestId(key)).toBeVisible();
             await expect.poll(async () => {
