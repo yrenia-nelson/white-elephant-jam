@@ -320,7 +320,7 @@ function Room() {
                             </select>
                         </label>
                         <label className={row}>Shape
-                            <select className={input} value={s.shape} onChange={e => set('shape', e.target.value as WrapShape)}>
+                            <select data-testid="dev-shape" className={input} value={s.shape} onChange={e => set('shape', e.target.value as WrapShape)}>
                                 {WRAP_SHAPES.map(k => <option key={k} value={k}>{SHAPE_LABELS[k]}</option>)}
                             </select>
                         </label>

@@ -144,11 +144,11 @@ export function boxShapeFrom(dimsIn: number[]): "box" | "flat" | "tube" | "longb
     const [a, b, c] = [...listed].sort((x, y) => y - x);
     if (b === undefined) return "box";
     if (c !== undefined && c <= 2 && c <= b * 0.2) return "flat";
+    // Height is the last number listed: a box taller than it is wide (much taller and thin is a tube).
+    if (listed.length === 3 && listed[2] === a && a >= b * 1.6 && a < b * 2.6) return "tallbox";
     // Shops give a round thing two numbers (width and height), or two short sides that match.
     if (a >= b * 1.8 && (c === undefined || b <= c * 1.4)) return "tube";
     if (a >= b * 2) return "longbox";
-    // Height is the last number listed: taller than it is wide.
-    if (listed.length === 3 && listed[2] === a && a >= b * 1.6) return "tallbox";
     return "box";
 }
 
@@ -173,7 +173,8 @@ export function wrapHintFrom(m: Measurements): WrapHint {
         if (hint.size === "shoebox" && volume > 700) hint.size = "big";
         else if (hint.size === "big" && volume > 6000) hint.size = "huge";
         const shape = boxShapeFrom(m.dimsIn ?? []);
-        hint.inside = { size: ownSize, shape };
+        // A small thing's own box is just a little box (a tube of lip balm comes on a card in one).
+        hint.inside = { size: ownSize, shape: ownSize === "pocket" ? "box" : shape };
         // Small things go in a little box whatever their shape, so leave those to the name.
         if (hint.size === "pocket") return hint;
         if (shape !== "box") hint.shape = shape;

@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { SHAPE_DIMS, layoutTable } from '../src/components/table3d/layout';
 import type { Gift } from '../shared/protocol';
-import type { WrapShape, WrapSize } from '../shared/wrap';
+import { WRAP_SHAPES, type WrapShape, type WrapSize } from '../shared/wrap';
 
 const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
-const SHAPES: WrapShape[] = ['box', 'flat', 'tube', 'bag', 'lumpy'];
+const SHAPES: WrapShape[] = [...WRAP_SHAPES];
 const SIZES: WrapSize[] = ['pocket', 'shoebox', 'big', 'huge'];
 const gifts = (n: number): Gift[] => Array.from({ length: n }, (_, i) => ({
     id: `g${i}`, description: '', submittedById: null, ownerId: null, isUnwrapped: false, stealsLeft: 3,
-    wrap: { size: SIZES[(i * 7) % 4], shape: SHAPES[(i * 3) % 5] },
+    wrap: { size: SIZES[(i * 7) % 4], shape: SHAPES[(i * 3) % SHAPES.length] },
 }));
 
 describe('3D table layout', () => {

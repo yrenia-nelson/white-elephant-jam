@@ -119,17 +119,23 @@ describe("a product's real size and weight", () => {
     });
 
     it('turns them into rough wrapping, never the numbers', () => {
-        expect(wrapHintFrom({ weightLb: 1.2, dimsIn: [5.43, 11.02] })).toEqual({ weight: 'medium', size: 'shoebox', shape: 'tube' }); // a tumbler
-        expect(wrapHintFrom({ weightLb: 5.8, dimsIn: [17.75, 10.13, 2] })).toEqual({ weight: 'heavy', size: 'big', shape: 'flat' }); // a baking sheet
-        expect(wrapHintFrom({ weightLb: 0.2, dimsIn: [4, 3, 1.5] })).toEqual({ weight: 'light', size: 'pocket' }); // a box: shape left to the name
-        expect(wrapHintFrom({ weightLb: 0.22, dimsIn: [0.65, 0.71, 1.59] })).toEqual({ weight: 'light', size: 'pocket' }); // earbuds: small things get no shape
-        expect(wrapHintFrom({ weightLb: 14.6, dimsIn: [12.2, 13.38, 12.48] })).toEqual({ weight: 'heavy', size: 'big' }); // a pressure cooker: bulky
-        expect(wrapHintFrom({ weightLb: 1, dimsIn: [13, 7.5, 4.5] })).toEqual({ weight: 'medium', size: 'shoebox' }); // an actual shoebox
-        expect(wrapHintFrom({ dimsIn: [40, 30, 20] })).toEqual({ size: 'huge' });
+        expect(wrapHintFrom({ weightLb: 1.2, dimsIn: [5.43, 11.02] })).toEqual({ weight: 'medium', size: 'shoebox', shape: 'tube', inside: { size: 'shoebox', shape: 'tube' } }); // a tumbler
+        expect(wrapHintFrom({ weightLb: 5.8, dimsIn: [17.75, 10.13, 2] })).toEqual({ weight: 'heavy', size: 'big', shape: 'flat', inside: { size: 'big', shape: 'flat' } }); // a baking sheet
+        expect(wrapHintFrom({ weightLb: 0.2, dimsIn: [4, 3, 1.5] })).toEqual({ weight: 'light', size: 'pocket', inside: { size: 'pocket', shape: 'box' } }); // a box: shape left to the name
+        expect(wrapHintFrom({ weightLb: 0.22, dimsIn: [0.65, 0.71, 1.59] })).toEqual({ weight: 'light', size: 'pocket', inside: { size: 'pocket', shape: 'box' } }); // earbuds: small things get no shape
+        expect(wrapHintFrom({ weightLb: 14.6, dimsIn: [12.2, 13.38, 12.48] })).toEqual({ weight: 'heavy', size: 'big', inside: { size: 'shoebox', shape: 'box' } }); // a pressure cooker: bulky, in a bigger box than its own
+        expect(wrapHintFrom({ weightLb: 1, dimsIn: [13, 7.5, 4.5] })).toEqual({ weight: 'medium', size: 'shoebox', inside: { size: 'shoebox', shape: 'box' } }); // an actual shoebox
+        expect(wrapHintFrom({ dimsIn: [40, 30, 20] })).toEqual({ size: 'huge', inside: { size: 'huge', shape: 'box' } });
+        // Long and tall boxes (only our guess makes these shapes): a kayak, a stand mixer (height listed last).
+        expect(wrapHintFrom({ weightLb: 40, dimsIn: [140, 30, 14] })).toMatchObject({ size: 'huge', shape: 'longbox', inside: { size: 'huge', shape: 'longbox' } });
+        expect(wrapHintFrom({ dimsIn: [9, 9, 17] })).toMatchObject({ shape: 'tallbox', inside: { shape: 'tallbox' } });
+        // The same numbers with the long side first: we can't tell it stands up, so long and thin is a tube.
+        expect(wrapHintFrom({ dimsIn: [17, 9, 9] }).shape).toBe('tube');
         expect(wrapHintFrom({ weightLb: 2 })).toEqual({ weight: 'medium' });
         expect(wrapHintFrom({})).toEqual({});
         expect(sanitizeWrapHint({ size: 'big', shape: 'blob', weight: 9 })).toEqual({ size: 'big' });
         expect(sanitizeWrapHint({ shape: 'blob' })).toBeUndefined();
+        expect(sanitizeWrapHint({ inside: { size: 'pocket', shape: 'blob' } })).toEqual({ inside: { size: 'pocket', shape: 'box' } });
     });
 
     it("comes with the name and photo when the page has them", async () => {
@@ -140,7 +146,7 @@ describe("a product's real size and weight", () => {
         expect(amazon.length).toBeGreaterThan(1024 * 1024); // the details are past where we look for tags
         const ok = (async () => html(amazon)) as unknown as typeof fetch;
         expect(await fetchLinkPreview('https://www.amazon.com/dp/B0CJZMP7L1', ok)).toEqual({
-            title: 'STANLEY Quencher', photo: 'https://m.media-amazon.com/images/I/s.jpg', wrap: { weight: 'medium', size: 'shoebox', shape: 'tube' },
+            title: 'STANLEY Quencher', photo: 'https://m.media-amazon.com/images/I/s.jpg', wrap: { weight: 'medium', size: 'shoebox', shape: 'tube', inside: { size: 'shoebox', shape: 'tube' } },
         });
     });
 });

@@ -252,7 +252,9 @@ test('the giver wraps their gift; others see its size and shape on the pile; who
         await expect(host.getByTestId('wrap-summary')).toHaveText('light pocket-sized · lumpy · hardly a sound');
         await host.getByTestId('wrap-change').click();
         await expect(host.getByTestId('wrap-size')).toHaveValue('pocket');
-        await expect(host.getByTestId('wrap-shape')).toHaveValue('lumpy');
+        // Our guess is its own choice in the list ("Auto: lumpy"), so it can be picked again after a change.
+        await expect(host.getByTestId('wrap-shape')).toHaveValue('auto');
+        await expect(host.getByTestId('wrap-shape').locator('option[value="auto"]')).toHaveText('Auto: lumpy');
         await expect(host.getByTestId('wrap-sound')).toHaveValue('rustle');
         // ...but it's the giver's call: a tiny gift in a huge flat box, with a few coins for a decoy rattle.
         await host.getByTestId('wrap-size').selectOption('huge');

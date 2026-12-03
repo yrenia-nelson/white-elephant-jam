@@ -44,7 +44,7 @@ test('dev test room plays the 3D unwrap prototype for a box', async ({ page }) =
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 8000 });
     await expect(frame.getByTestId('unwrap-reveal-description')).not.toBeEmpty();
     // Every shape unwraps in 3D (as cloth), a lumpy one too.
-    await page.getByRole('combobox').filter({ has: page.locator('option[value="lumpy"]') }).selectOption('lumpy');
+    await page.getByTestId('dev-shape').selectOption('lumpy');
     await expect(frame.getByTestId('unwrap3d-canvas')).toBeVisible();
     await expect(frame.getByTestId('reveal-box')).toHaveCount(0);
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 8000 });

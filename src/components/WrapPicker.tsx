@@ -67,7 +67,8 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     }, [ownPick, description, guess, value, onChange]);
 
     const current = value ?? guess;
-    const isAuto = !ownPick || sameWrap(current, { ...guess, ...(current.nested ? { nested: true } : {}) });
+    // "Auto" while it's our guess (box-in-a-box aside: that's a toggle of its own).
+    const isAuto = sameWrap(current, { ...guess, ...(current.nested ? { nested: true } : {}) });
     const [editing, setEditing] = useState(false);
     const set = (patch: Partial<Wrap>) => {
         setOwnPick(true);
