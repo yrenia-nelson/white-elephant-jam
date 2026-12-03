@@ -187,10 +187,10 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
         <section className="mb-6 scroll-mt-10" data-testid="gallery-table" id={`gallery-${section.title.replace(/\W+/g, '-').toLowerCase()}`}>
             <h2 className="font-bold text-gray-800">{section.title}</h2>
             <p className="text-xs text-gray-500 mb-1">{section.note}</p>
-            <div ref={boxRef} className="relative w-full rounded-lg overflow-hidden bg-[#cfe0c3]" style={{ aspectRatio: `${Math.min(2.6, Math.max(0.7, aspect * 0.95)).toFixed(2)}` }}>
+            <div ref={boxRef} className="relative w-full rounded-lg overflow-hidden bg-film-room" style={{ aspectRatio: `${Math.min(2.6, Math.max(0.7, aspect * 0.95)).toFixed(2)}` }}>
                 <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
                 {labels.map(l => (
-                    <span key={l.key} className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap rounded bg-white/80 px-1 text-[10px] text-gray-700 ${l.key.startsWith('row-') ? 'translate-x-0 font-bold' : ''}`} style={{ left: l.x, top: l.y }}>
+                    <span key={l.key} className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap rounded bg-paper/85 px-1 text-[10px] text-gray-700 ${l.key.startsWith('row-') ? 'translate-x-0 font-bold' : ''}`} style={{ left: l.x, top: l.y }}>
                         {l.text}
                     </span>
                 ))}
@@ -232,7 +232,7 @@ function browseSection(f: Filters): Section {
     };
 }
 
-const chip = (on: boolean) => `rounded px-2 py-0.5 text-xs font-semibold ring-1 ${on ? 'bg-gray-800 text-white ring-gray-800' : 'bg-white text-gray-700 ring-gray-300 hover:bg-gray-100'}`;
+const chip = (on: boolean) => `rounded px-2 py-0.5 text-xs font-semibold ring-1 ${on ? 'bg-festive-green text-white ring-festive-green' : 'bg-paper text-gray-700 ring-gray-300 hover:bg-gray-100'}`;
 
 function Browse({ onPick }: { onPick: (s: GallerySpec) => void }) {
     const [f, setF] = useState<Filters>(() => {
@@ -241,9 +241,9 @@ function Browse({ onPick }: { onPick: (s: GallerySpec) => void }) {
     useEffect(() => { try { localStorage.setItem('white_elephant_gallery', JSON.stringify(f)); } catch { /* fine */ } }, [f]);
     const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
     const section = useMemo(() => browseSection(f), [f]);
-    const sel = 'rounded border border-gray-300 bg-white px-1 py-0.5 text-xs';
+    const sel = 'rounded border border-gray-300 bg-paper px-1 py-0.5 text-xs';
     return (
-        <div className="mb-6 rounded-lg bg-white p-3 ring-1 ring-gray-200" data-testid="gallery-browse">
+        <div className="mb-6 rounded-lg bg-paper p-3 ring-1 ring-gray-200" data-testid="gallery-browse">
             <div className="flex flex-wrap items-center gap-1 mb-1.5">
                 <span className="w-14 text-xs font-bold text-gray-600">Size</span>
                 {WRAP_SIZES.map(z => <button key={z} type="button" className={chip(f.sizes.includes(z))} onClick={() => setF(p => ({ ...p, sizes: toggle(p.sizes, z) }))}>{sizeLabel(z)}</button>)}
@@ -296,7 +296,7 @@ function Inspect({ spec, onClose, onUnwrap }: { spec: GallerySpec; onClose: () =
         rows: [{ label: '', cells: [{ ...spec, id: `${spec.id}-iw`, opened: false, label: 'Wrapped' }, { ...spec, id: `${spec.id}-io`, opened: true, label: 'Opened' }] }],
     }), [spec]);
     return (
-        <div className="mb-6 rounded-lg bg-white p-3 ring-2 ring-amber-400" data-testid="gallery-inspect">
+        <div className="mb-6 rounded-lg bg-paper p-3 ring-2 ring-amber-400" data-testid="gallery-inspect">
             <div className="flex gap-2 mb-1">
                 <button type="button" className={chip(false)} onClick={() => onUnwrap(spec)}>▶ Watch it unwrap</button>
                 <button type="button" className={chip(false)} onClick={onClose}>Close</button>
