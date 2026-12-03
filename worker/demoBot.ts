@@ -1,4 +1,5 @@
 import type { Gift } from "../shared/protocol";
+import { knownShape, type WrapShape } from "../shared/wrap";
 import { STEALS_PER_GIFT } from "../shared/protocol";
 import { displayGiftText } from "../shared/text";
 
@@ -52,10 +53,13 @@ export function shortName(description: string): string {
 }
 
 const wrappedName = (g: Gift) => {
-    const shape = g.wrap?.shape ?? "box";
+    const shape = knownShape(g.wrap?.shape);
     const size = g.wrap?.size ?? "shoebox";
     const big = size === "big" || size === "huge" ? "big " : size === "pocket" ? "little " : "";
-    return shape === "bag" ? `the ${big}gift bag` : shape === "tube" ? `the ${big}tube` : shape === "flat" ? `the ${big}flat one` : shape === "lumpy" ? `the ${big}lumpy one` : `the ${big}box`;
+    const name: Record<WrapShape, string> = {
+        bag: "gift bag", tube: "tube", flat: "flat one", lumpy: "lumpy one", sack: "paper sack", longbox: "long box", tallbox: "tall box", round: "round one", box: "box",
+    };
+    return `the ${big}${name[knownShape(shape)]}`;
 };
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length) % items.length];

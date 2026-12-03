@@ -6,6 +6,7 @@ import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TableBackdrop } from './TableBackdrop';
+import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
 import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
 
@@ -43,12 +44,17 @@ const MONO = { fontFamily: '"SF Mono", "Cascadia Mono", Menlo, Consolas, ui-mono
 const KEY = 'white_elephant_devroom';
 
 type Settings = {
-    screen: 'unwrap' | 'steal';
+    screen: 'unwrap' | 'steal' | 'gallery';
     gift: number;
     customDescription: string;
     customPhoto: string;
     size: WrapSize;
     shape: WrapShape;
+    /** What's inside, when it isn't the wrapping's own box ('' : the same). */
+    insideSize: WrapSize;
+    insideShape: WrapShape | '';
+    /** Box-in-a-box. */
+    nested: boolean;
     look: number;
     me: 'opener' | 'watcher';
     giver: 'none' | 'someone' | 'me';
@@ -73,13 +79,20 @@ type Settings = {
     workerDelay: number;
 };
 const DEFAULTS: Settings = {
-    screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', look: 0,
+    screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
 };
 function loadSettings(): Settings {
     try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULTS; }
 }
+
+/** The wrapping these settings describe (as the server would show it once opened). */
+const devWrap = (s: Settings) => ({
+    size: s.size, shape: s.shape,
+    ...(s.insideShape ? { inside: { size: s.insideSize, shape: s.insideShape } } : {}),
+    ...(s.nested ? { nested: true as const } : {}),
+});
 
 /** One reveal, as these settings describe it (full window: in a frame, it runs inside an iframe). */
 function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => void }) {
@@ -90,8 +103,8 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
         icon: preset.icon,
         photo: s.customPhoto.trim() || preset.photo,
         submittedById: null, ownerId: 'opener', isUnwrapped: true, stealsLeft: s.stealsLeft,
-        wrap: { size: s.size, shape: s.shape },
-    }), [s.gift, s.customDescription, s.customPhoto, s.size, s.shape, s.stealsLeft, preset]);
+        wrap: devWrap(s),
+    }), [s, preset]);
 
     const done = onDone;
     const Unwrap = s.unwrap3d ? Unwrap3DReveal : UnwrapReveal;
@@ -137,7 +150,7 @@ function Embedded() {
             const st: Settings = e.data.s;
             // Work the unwrap out ahead (as a game would when the turn comes), so a replay is ready at once.
             if (st.screen === 'unwrap' && st.unwrap3d && st.tear === 'cloth' && !st.workerDelay) {
-                prepareUnwrap3D({ id: `dev-${st.gift}`, wrap: { size: st.size, shape: st.shape } }, { tearSeed: st.tearSeed, quality: st.quality === 'auto' ? undefined : st.quality });
+                prepareUnwrap3D({ id: `dev-${st.gift}`, wrap: devWrap(st) }, { tearSeed: st.tearSeed, quality: st.quality === 'auto' ? undefined : st.quality });
             }
             setMsg({ s: e.data.s, run: e.data.run });
         };
@@ -198,6 +211,11 @@ function Room() {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    // A gift tapped in the gallery: watch it unwrap.
+    const pick = (g: GallerySpec) => update(p => ({
+        ...p, screen: 'unwrap', startAt: 0, size: g.wrap.size, shape: g.wrap.shape, look: g.look,
+        insideShape: g.wrap.inside?.shape ?? '', insideSize: g.wrap.inside?.size ?? p.insideSize, nested: !!g.wrap.nested,
+    }));
     const total = s.screen === 'unwrap' ? UNWRAP_REVEAL_MS : 5500;
     const marks = s.screen === 'unwrap'
         ? Object.entries(REVEAL_STAGES)
@@ -216,7 +234,7 @@ function Room() {
             {/* The stage: everything above the panel. The screen plays in a real page (an iframe), so
                 vw, vh and media queries are the device's; a device bigger than the stage is scaled down. */}
             <div ref={stageRef} data-testid="dev-stage" className="relative flex items-center justify-center overflow-hidden" style={{ height: panelOpen ? '60vh' : 'calc(100vh - 26px)' }}>
-                <div style={{ width: shownW * scale, height: shownH * scale }} className="relative shrink-0">
+                {s.screen === 'gallery' ? <div className="absolute inset-0"><WrapGallery onPick={pick} /></div> : <div style={{ width: shownW * scale, height: shownH * scale }} className="relative shrink-0">
                     <iframe
                         ref={frameRef}
                         data-testid="dev-frame"
@@ -225,8 +243,8 @@ function Room() {
                         className="absolute left-0 top-0 origin-top-left bg-paper shadow-xl ring-1 ring-gray-300"
                         style={{ width: shownW, height: shownH, transform: `scale(${scale})` }}
                     />
-                </div>
-                {scale < 1 && <span className="absolute bottom-1 right-2 text-[11px] text-gray-500" style={MONO}>{shownW}×{shownH} shown at {Math.round(scale * 100)}%</span>}
+                </div>}
+                {s.screen !== 'gallery' && scale < 1 && <span className="absolute bottom-1 right-2 text-[11px] text-gray-500" style={MONO}>{shownW}×{shownH} shown at {Math.round(scale * 100)}%</span>}
             </div>
 
             {/* The controls: a debug panel docked along the bottom, above everything. */}
@@ -244,11 +262,11 @@ function Room() {
                 {panelOpen && <div className="p-2 grid gap-x-4 gap-y-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-start">
                     <div className="space-y-1.5">
                     <div className="flex gap-1">
-                        {(['unwrap', 'steal'] as const).map(k => (
+                        {(['unwrap', 'steal', 'gallery'] as const).map(k => (
                             <button key={k} type="button" data-testid={`dev-screen-${k}`} aria-pressed={s.screen === k}
                                 onClick={() => update(p => ({ ...p, screen: k, startAt: 0 }))}
                                 className={`flex-1 px-2 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
-                                {k === 'unwrap' ? 'Gift opens' : 'Steal'}
+                                {k === 'unwrap' ? 'Gift opens' : k === 'steal' ? 'Steal' : 'Wrappings'}
                             </button>
                         ))}
                     </div>
@@ -265,7 +283,7 @@ function Room() {
                     </div>
 
                     <div className="space-y-1.5">
-                    {s.screen === 'unwrap' ? <>
+                    {s.screen !== 'steal' ? <>
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
                         <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>
                         {s.unwrap3d && <label className={row}>Paper comes off
@@ -306,6 +324,16 @@ function Room() {
                                 {WRAP_SHAPES.map(k => <option key={k} value={k}>{SHAPE_LABELS[k]}</option>)}
                             </select>
                         </label>
+                        <label className={row}>Inside
+                            <select data-testid="dev-inside" className={input} value={s.insideShape} onChange={e => set('insideShape', e.target.value as Settings['insideShape'])}>
+                                <option value="">Same as outside</option>
+                                {WRAP_SHAPES.map(k => <option key={k} value={k}>{SHAPE_LABELS[k]}</option>)}
+                            </select>
+                            {s.insideShape && <select className={input} value={s.insideSize} onChange={e => set('insideSize', e.target.value as WrapSize)}>
+                                {WRAP_SIZES.map(k => <option key={k} value={k}>{SIZE_LABELS[k]}</option>)}
+                            </select>}
+                        </label>
+                        <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.nested} onChange={e => set('nested', e.target.checked)} /> Box in a box</label>
                         <label className={row}>Paper #{s.look}
                             <input type="range" min={0} max={23} value={s.look} onChange={e => set('look', Number(e.target.value))} />
                         </label>

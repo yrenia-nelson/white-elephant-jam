@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { knownShape } from '../../../shared/wrap';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
 import { Burglar } from '../Burglar';
@@ -178,7 +179,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 if (p && table.onTable) gifts.push({ id: g.id, state: 'wrapped', shape: p.shape, k: p.k, paper: paper.bg, ribbon: paper.ribbon, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
             } else if (g.ownerId) {
                 const spot = layout.spots.get(g.ownerId);
-                if (spot) gifts.push({ id: g.id, state: 'opened', shape: g.wrap?.shape ?? 'box', k: 1, paper: paper.bg, ribbon: paper.ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
+                if (spot) gifts.push({ id: g.id, state: 'opened', shape: knownShape(g.wrap?.shape), k: 1, paper: paper.bg, ribbon: paper.ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
             }
         });
         const seats = layout.seats.map(s => ({ playerId: s.playerId, x: s.x, z: s.z, scale: s.scale, color: playerColor(ORDER.indexOf(s.playerId as never)), active: s.playerId === table.activeId }));
@@ -274,7 +275,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 const sh = b.shake;
                 const wrap = PROPS.find(p => p.id === sh.gift)!.wrap;
                 scene.shake(sh.gift);
-                sfx.shakeInside(wrap.weight, wrap.shape, wrap.sound);
+                sfx.shakeInside(wrap.weight, knownShape(wrap.shape), wrap.sound);
                 shook = { who: sh.who, line: sh.feel, key: b.t };
             }
             // A steal is acted out at the table: the thief runs over, grabs it and runs back (the others react).

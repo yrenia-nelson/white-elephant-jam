@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { SIZE_SCALE, type GiftLook, type PatternKind } from './giftLook';
-import type { VisibleWrap, WrapShape } from '../../shared/wrap';
+import { knownShape, type VisibleWrap, type WrapShape } from '../../shared/wrap';
 
 function PatternDef({ id, kind, fg }: { id: string; kind: PatternKind; fg: string }) {
     switch (kind) {
@@ -81,6 +81,14 @@ function geometry(shape: WrapShape, variant: number): { base: Pt[]; rings: Ring[
             };
         case "bag":
             return { base: rect(32, 18), rings: [{ z: 0, s: 1 }, { z: 36, s: 1.06 }] };
+        case "sack":
+            return { base: rect(26, 17), rings: [{ z: 0, s: 1 }, { z: 40, s: 1 }] };
+        case "longbox":
+            return { base: rect(60, 22), rings: [{ z: 0, s: 1 }, { z: 15, s: 1 }] };
+        case "tallbox":
+            return { base: rect(26, 26), rings: [{ z: 0, s: 1 }, { z: 50, s: 1 }] };
+        case "round":
+            return { base: ngon(10, 21), rings: [{ z: 0, s: 1 }, { z: 22, s: 1 }] };
         case "lumpy": {
             const base = ngon(7, 22, 0.35, variant);
             return { base, rings: [{ z: 0, s: 0.78 }, { z: 9, s: 1 }, { z: 21, s: 0.9 }, { z: 30, s: 0.5 }] };
@@ -108,7 +116,10 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
     const paperOn = layer !== "ribbon", ribbonOn = layer !== "paper";
     const uid = useId().replace(/:/g, '');
     const { paper, pattern, variant } = look;
-    const shape = wrap?.shape ?? "box";
+    const shape = knownShape(wrap?.shape);
+    // A paper sack is plain kraft (or white, or a toned-down color): no pattern, no ribbon.
+    const sack = shape === "sack";
+    const bg = sack ? look.sack.bg : paper.bg;
     const k = fit ? 1 : SIZE_SCALE[wrap?.size ?? "shoebox"];
     const geo = geometry(shape, variant);
     const base = geo.base.map(([x, y]): Pt => [x * k, y * k]);
@@ -118,8 +129,8 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
     const ring = (pts: Pt[], s: number, z: number) => pts.map(([x, y]) => P(x * s, y * s, z * k)).join(" ");
     const fills = (key: string, points: string, shade: number) => (
         <g key={key}>
-            <polygon points={points} fill={paper.bg} />
-            <polygon points={points} fill={`url(#p${uid})`} />
+            <polygon points={points} fill={bg} />
+            {!sack && <polygon points={points} fill={`url(#p${uid})`} />}
             <polygon points={points} fill={shade < 0 ? "white" : "black"} opacity={Math.abs(shade)} />
             <polygon points={points} fill="none" stroke="black" strokeOpacity="0.12" strokeWidth="0.6" strokeLinejoin="round" />
         </g>
@@ -164,7 +175,7 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
 
     let decorations: React.ReactNode = null;
     let bowAt: [number, number, number] = [0, 0, topZ];
-    if (shape === "box" || shape === "flat") {
+    if (shape === "box" || shape === "flat" || shape === "longbox" || shape === "tallbox" || shape === "round") {
         decorations = [
             band(`${P(w2, -r, 0)} ${P(w2, r, 0)} ${P(w2, r, topZ)} ${P(w2, -r, topZ)}`, "rb1", 0.3),
             band(`${P(-r, d2, 0)} ${P(r, d2, 0)} ${P(r, d2, topZ)} ${P(-r, d2, topZ)}`, "rb2"),
@@ -195,6 +206,17 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
             </>
         );
         bowAt = [w2 * 0.55, d2, topZ * 0.75];
+    } else if (sack) {
+        // The top folded over toward you, and a sticker on the front.
+        const fold = topZ - 8 * k;
+        const [sx, sy] = P(w2 * 0.35, d2, topZ * 0.45).split(",").map(Number);
+        decorations = (
+            <>
+                <polygon points={`${P(-w2, d2, fold)} ${P(w2, d2, fold)} ${P(w2, d2, topZ)} ${P(-w2, d2, topZ)}`} fill="white" opacity="0.25" />
+                <polyline points={`${P(-w2, d2, fold)} ${P(w2, d2, fold)}`} stroke="black" strokeOpacity="0.25" strokeWidth={0.8} />
+                <circle cx={sx} cy={sy} r={4 * k} fill={look.sack.accent} />
+            </>
+        );
     } else if (shape === "lumpy") {
         // Tied at the top, the way you'd wrap something with no box.
         bowAt = [0, 0, topZ];
@@ -214,7 +236,7 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
             {paperOn && shape === "tube" && geo.neck && stack(geo.neck.base.map(([x, y]): Pt => [x * k, y * k]), [{ z: 0, s: 1 }, { z: geo.neck.z1, s: 1 }], "neck", topZ)}
             {ribbonOn && decorations}
             {/* a chunky bow */}
-            {ribbonOn && <>
+            {ribbonOn && !sack && <>
             <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 1.1},${by + b * 0.15}`} fill={ribbon} />
             <polygon points={`${bx},${by} ${bx + b},${by - b * 0.85} ${bx + b * 1.1},${by + b * 0.15}`} fill={ribbon} />
             <polygon points={`${bx},${by} ${bx - b},${by - b * 0.85} ${bx - b * 0.55},${by - b * 0.3}`} fill="black" opacity="0.15" />

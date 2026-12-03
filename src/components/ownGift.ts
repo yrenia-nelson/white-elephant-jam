@@ -1,5 +1,5 @@
 import type { Gift } from '../../shared/protocol';
-import { SHAPE_LABELS, SIZE_LABELS, shakeLine, soundOf } from '../../shared/wrap';
+import { knownShape, shakeLine, shapeLabel, sizeLabel, soundOf } from '../../shared/wrap';
 import { displayGiftText } from '../../shared/text';
 
 /**
@@ -12,8 +12,8 @@ export function ownGiftNotes(gift: Gift, playerId: string | null): { name: strin
     const wrap = gift.wrap;
     return {
         name: displayGiftText(gift.description),
-        wrapped: wrap ? `${SIZE_LABELS[wrap.size]} · ${SHAPE_LABELS[wrap.shape]}` : 'Wrapped gift',
+        wrapped: wrap ? `${sizeLabel(wrap.size)} · ${shapeLabel(wrap.shape)}${wrap.nested ? ' · box in a box' : ''}` : 'Wrapped gift',
         // The very line a player gets when they shake it (it's picked by gift, so it's the same for everyone).
-        shaken: wrap?.weight ? shakeLine(wrap.weight, gift.id, wrap.shape, soundOf(wrap)) : null,
+        shaken: wrap?.weight ? shakeLine(wrap.weight, gift.id, knownShape(wrap.shape), soundOf(wrap)) : null,
     };
 }

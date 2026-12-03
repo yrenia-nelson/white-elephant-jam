@@ -33,13 +33,33 @@ const PAPERS = [
 export type PatternKind = 'stripes' | 'dots' | 'stars' | 'zigzag' | 'plaid' | 'confetti';
 const PATTERNS: PatternKind[] = ['stripes', 'dots', 'stars', 'zigzag', 'plaid', 'confetti'];
 
+export const PAPER_COUNT = PAPERS.length;
 /** Small per-gift variations (box proportions, how lumpy a lumpy one is), so two "shoebox" gifts differ. */
 const VARIANTS = 4;
+
+/** Mixes two #rrggbb colors (t = 0: a, 1: b). */
+const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+const KRAFT = '#b98a5a', WHITE_SACK = '#efe9dc';
+/**
+ * Paper sacks: mostly brown kraft and white, and every so often colored kraft (a paper's color,
+ * toned down toward brown). The accent is the sticker, stamp or doodle on the front.
+ */
+const colored = (i: number) => ({ bg: mix(PAPERS[i].bg, KRAFT, 0.45), accent: mix(PAPERS[i].ribbon, '#2b2118', 0.15) });
+export const SACKS: ReadonlyArray<{ bg: string; accent: string }> = [
+    { bg: KRAFT, accent: '#d42426' }, { bg: WHITE_SACK, accent: '#165b33' }, colored(1),
+    { bg: KRAFT, accent: '#1d4e89' }, { bg: WHITE_SACK, accent: '#c25e1c' }, colored(0),
+    { bg: KRAFT, accent: '#165b33' }, colored(5), { bg: WHITE_SACK, accent: '#d42426' },
+    colored(2), { bg: KRAFT, accent: '#6b2d8f' }, colored(3),
+];
+export const SACK_CLOSURES = ['staple', 'tape', 'clip'] as const;
+export const SACK_MARKS = ['sticker', 'stamp', 'doodle'] as const;
 
 export type GiftLook = {
     paper: (typeof PAPERS)[number];
     pattern: PatternKind;
     variant: number;
+    /** If it's wrapped in a paper sack: its color, how it's closed and what's drawn on it. */
+    sack: { bg: string; accent: string; closure: (typeof SACK_CLOSURES)[number]; mark: (typeof SACK_MARKS)[number] };
 };
 
 /**
@@ -52,6 +72,11 @@ export function giftLookAt(index: number): GiftLook {
         paper: PAPERS[i % PAPERS.length],
         pattern: PATTERNS[(i + Math.floor(i / PAPERS.length)) % PATTERNS.length],
         variant: (i * 3 + Math.floor(i / PAPERS.length)) % VARIANTS,
+        sack: {
+            ...SACKS[(i * 7) % SACKS.length],
+            closure: SACK_CLOSURES[i % SACK_CLOSURES.length],
+            mark: SACK_MARKS[(i + Math.floor(i / SACK_CLOSURES.length)) % SACK_MARKS.length],
+        },
     };
 }
 

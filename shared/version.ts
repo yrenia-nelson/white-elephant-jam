@@ -8,8 +8,10 @@
  */
 declare const __BUILD_ID__: string | undefined;
 export const BUILD_ID: string = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev";
-export const PROTOCOL = 4;
-export const MIN_CLIENT_PROTOCOL = 4;
+// 5: new wrapping shapes (paper sack, long, tall and round boxes) and what's inside. A page from
+// before them indexes its tables by shape and would break on a word it doesn't know.
+export const PROTOCOL = 5;
+export const MIN_CLIENT_PROTOCOL = 5;
 
 /** What `/version` answers. */
 export type VersionInfo = { build: string; protocol: number; minProtocol: number };

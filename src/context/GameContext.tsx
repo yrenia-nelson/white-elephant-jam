@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { GameState } from '../../shared/protocol';
 import { sanitizePlayerName } from '../../shared/text';
 import { aiIconKey } from '../../shared/aiIcon';
-import { WRAP_SOUNDS, WRAP_WEIGHTS, sanitizeWrapHint, type Wrap, type WrapHint, type WrapSound, type WrapWeight } from '../../shared/wrap';
+import { WRAP_SOUNDS, WRAP_WEIGHTS, sanitizeWrap, sanitizeWrapHint, type Wrap, type WrapHint, type WrapSound, type WrapWeight } from '../../shared/wrap';
 
 /** What a shop's page said about a gift link (for the giver only). */
 /** Bots and you; a bot hosts and you join; or a bot hosts and you bring friends. */
@@ -455,7 +455,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 } else if (data.type === "LINK_PREVIEW" && typeof data.url === "string") {
                     setLinkPreviews(prev => ({ ...prev, [data.url]: { title: typeof data.title === "string" ? data.title : null, photo: typeof data.photo === "string" ? data.photo : null, wrap: sanitizeWrapHint(data.wrap) } }));
                 } else if (data.type === "WRAP_SUGGESTION") {
-                    setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: data.wrap ?? null }));
+                    setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: sanitizeWrap(data.wrap) ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
                     setShakes(prev => ({ ...prev, [data.giftId]: { at: Date.now(), mine: false } }));
                 } else if (data.type === "SHAKE_RESULT" && typeof data.giftId === "string") {

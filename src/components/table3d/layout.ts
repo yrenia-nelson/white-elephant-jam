@@ -3,19 +3,16 @@
  * i.e. toward the camera). Plain math with no three.js, so it can be unit-tested.
  */
 import type { Gift, Player } from '../../../shared/protocol';
-import type { WrapShape, WrapSize } from '../../../shared/wrap';
+import { WRAP_SHAPES, knownShape, type WrapShape, type WrapSize } from '../../../shared/wrap';
+import { SHAPE_DIMS as DIMS } from '../../../shared/wrapDims';
 
 // Drawn a bit larger than life next to the table, so gifts stay legible.
 export const SIZE_K: Record<WrapSize, number> = { pocket: 0.7, shoebox: 0.98, big: 1.25, huge: 1.55 };
 
 /** Footprint (radius) and height of each shape at size 1, and whether something can rest on top of it. */
-export const SHAPE_DIMS: Record<WrapShape, { r: number; h: number; stackable: boolean }> = {
-    box: { r: 0.6, h: 0.75, stackable: true },
-    flat: { r: 0.75, h: 0.3, stackable: true },
-    tube: { r: 0.36, h: 1.3, stackable: false },
-    bag: { r: 0.5, h: 1.0, stackable: false },
-    lumpy: { r: 0.6, h: 0.88, stackable: false },
-};
+export const SHAPE_DIMS: Record<WrapShape, { r: number; h: number; stackable: boolean }> = Object.fromEntries(
+    WRAP_SHAPES.map(s => [s, { r: DIMS[s].r, h: DIMS[s].bodyH, stackable: DIMS[s].stackable }]),
+) as Record<WrapShape, { r: number; h: number; stackable: boolean }>;
 
 export type PileSpot = { giftId: string; shape: WrapShape; k: number; x: number; y: number; z: number; rotY: number };
 export type SeatSpot = { playerId: string; x: number; z: number; angle: number; scale: number; ring: 0 | 1 };
@@ -120,7 +117,7 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
     const wrapped = gifts.filter(g => !g.isUnwrapped && !g.ownerId);
     const pileScale = Math.max(0.45, Math.min(1, Math.sqrt(10 / Math.max(1, wrapped.length))));
     const sized = wrapped
-        .map(g => ({ g, shape: (g.wrap?.shape ?? "box") as WrapShape, k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
+        .map(g => ({ g, shape: knownShape(g.wrap?.shape), k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
         .sort((a, b) => b.k - a.k || a.g.id.localeCompare(b.g.id));
     const placed: Array<PileSpot & { r: number; top: number; stackable: boolean }> = [];
     // Keeps clear of the opened gifts along the edges (in SPOT_IN from it, ~0.33 across their half),

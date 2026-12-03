@@ -21,7 +21,7 @@ import { WrapPicker } from './WrapPicker';
 import { PersonAvatar } from './PersonAvatar';
 import { PlayerMenu } from './PlayerMenu';
 import { playerColor } from './playerColor';
-import { sameWrap, sanitizeWrap, type Wrap } from '../../shared/wrap';
+import { sameWrap, sanitizeWrap, wrapKey, type Wrap } from '../../shared/wrap';
 import { useLobbySounds } from '../audio/useGameSounds';
 import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
 import { findLink, sanitizeProductLink } from '../../shared/product';
@@ -67,7 +67,7 @@ export const Lobby = () => {
     const myGiftDescription = mySubmittedGift?.description;
     const myGiftIcon = mySubmittedGift?.icon ?? "";
     const myGiftWrap = sanitizeWrap(mySubmittedGift?.wrap) ?? null;
-    const myGiftWrapKey = myGiftWrap ? `${myGiftWrap.size}/${myGiftWrap.shape}/${myGiftWrap.weight}/${myGiftWrap.sound ?? ""}` : "";
+    const myGiftWrapKey = wrapKey(myGiftWrap);
     const myGiftLink = mySubmittedGift?.link ?? "";
     const myGiftPhoto = mySubmittedGift?.photo ?? "";
 

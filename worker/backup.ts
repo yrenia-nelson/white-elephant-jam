@@ -38,7 +38,14 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
         id: x.id,
         description: x.description,
         ...(x.icon ? { icon: x.icon } : {}),
-        ...(x.wrap ? { wrap: { size: x.wrap.size, shape: x.wrap.shape, weight: x.wrap.weight!, ...(x.wrap.sound ? { sound: x.wrap.sound } : {}) } } : {}),
+        ...(x.wrap ? {
+            wrap: {
+                size: x.wrap.size, shape: x.wrap.shape, weight: x.wrap.weight!, ...(x.wrap.sound ? { sound: x.wrap.sound } : {}),
+                // What's inside (secret like the weight: a backup holds the gifts still wrapped).
+                ...(x.wrap.inside ? { inside: { size: x.wrap.inside.size, shape: x.wrap.inside.shape } } : {}),
+                ...(x.wrap.nested ? { nested: true as const } : {}),
+            },
+        } : {}),
         ...(x.link ? { link: x.link } : {}),
         ...(x.photo ? { photo: x.photo } : {}),
         submittedById: x.submittedById,

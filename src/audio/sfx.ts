@@ -8,6 +8,7 @@
  */
 
 import { REVEAL_STAGES } from '../components/giftLook';
+import type { WrapShape } from '../../shared/wrap';
 
 const STORAGE_KEY = 'white_elephant_muted';
 const MASTER_VOLUME = 0.35;
@@ -371,7 +372,7 @@ export function fanfare() {
 // Built from the gift's size and shape only (what everyone can see): a gift's weight and sound stay
 // secret, so only the person shaking it hears its insides.
 // -------------------------------------------------------------------------------------------------
-type Shape = 'box' | 'flat' | 'tube' | 'bag' | 'lumpy';
+type Shape = WrapShape;
 let impactsThisSecond = 0;
 let impactWindow = 0;
 
@@ -382,6 +383,8 @@ export function pickUp(shape: Shape) {
     played('pickUp');
     noise(ac, { duration: 0.14, from: 380, to: 1100, volume: 0.1, q: 0.8 });
     if (shape === 'bag') [0.02, 0.07, 0.11].forEach(start => noise(ac, { start, duration: 0.035, from: 4200, to: 3200, volume: 0.07, q: 2 }));
+    // A paper sack crinkles, a little lower and drier than tissue.
+    if (shape === 'sack') [0.01, 0.05, 0.08, 0.12].forEach(start => noise(ac, { start, duration: 0.03, from: 3200, to: 2200, volume: 0.08, q: 2.5 }));
 }
 
 /**
@@ -409,6 +412,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
             tone(ac, { freq: 210 * low, endFreq: 160 * low, duration: 0.05, volume: 0.18 * v });
             break;
         case 'bag':
+        case 'sack':
             [0, 0.025, 0.06].forEach((start, i) => noise(ac, { start, duration: 0.03, from: 5200 - i * 600, to: 3000, volume: 0.13 * v, q: 1.6 }));
             tone(ac, { freq: 120 * low, endFreq: 90 * low, duration: 0.08, volume: 0.16 * v });
             break;
@@ -433,6 +437,16 @@ export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, sh
     // The gift's own knocks on the table stay quiet meanwhile, so what's inside is what you hear.
     insideUntil = ac.currentTime + 1;
     let at = 0;
+    if (shape === 'sack') {
+        // The paper crinkles, then whatever's inside slides down to the bottom.
+        [0, 0.05, 0.1, 0.16, 0.21].forEach((start, i) => noise(ac, { start, duration: 0.035, from: 3400 - i * 200, to: 2200, volume: INSIDE_GAIN * 0.09, q: 2.4 }));
+        noise(ac, { start: 0.24, duration: 0.12, from: 700, to: 300, volume: INSIDE_GAIN * 0.08, q: 0.8 });
+        if (!sound || sound === 'thud' || sound === 'rustle') {
+            if (weight !== 'light') tone(ac, { start: 0.34, freq: weight === 'heavy' ? 75 : 115, endFreq: 60, duration: 0.14, volume: INSIDE_GAIN * (weight === 'heavy' ? 0.36 : 0.2) });
+            return;
+        }
+        at = 0.32;
+    }
     if (shape === 'bag') {
         // Tissue paper, a card sliding, then whatever's underneath.
         [0, 0.08, 0.15, 0.24].forEach((start, i) => noise(ac, { start, duration: 0.05, from: 4800 - i * 300, to: 3000, volume: INSIDE_GAIN * 0.1, q: 1.4 }));

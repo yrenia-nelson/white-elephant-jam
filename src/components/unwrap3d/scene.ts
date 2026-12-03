@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
-import { LUMP, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
+import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
+import type { InsideKind, WrapShape } from '../../../shared/wrap';
+import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
 import { UNTIE, FLAP_STARTS, bobAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
@@ -11,7 +13,13 @@ import { UNTIE, FLAP_STARTS, bobAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, push
  * Every shape unwraps as cloth (simulated ahead of time: cloth.ts); boxes can also peel or shatter.
  */
 export type Unwrap3DOptions = {
-    shape: 'box' | 'flat' | 'tube' | 'bag' | 'lumpy';
+    shape: WrapShape;
+    /** What's inside, if it isn't the box it was wrapped as (insideOf): `scale` is its size over the wrapping's. */
+    inside?: { shape: WrapShape; scale: number; kind: InsideKind };
+    /** The gift's own slight stretch (wrapJitter), as on the table. */
+    jitter?: [number, number, number];
+    /** A paper sack's closure and decoration (paper is its color, ribbon its accent). */
+    sack?: { closure: 'staple' | 'tape' | 'clip'; mark: 'sticker' | 'stamp' | 'doodle' };
     paper: string;
     ribbon: string;
     /** How big it is (the 2D reveal's SIZE_SCALE). */
@@ -37,7 +45,9 @@ export interface Unwrap3DScene {
 }
 
 const OUTLINE = '#2b2118';
-const KRAFT = '#cf9d63', KRAFT_DARK = '#b8864f', KRAFT_LID = '#e3b77e';
+const KRAFT = '#cf9d63', KRAFT_DARK = '#b8864f', KRAFT_LID = '#e3b77e', PRODUCT_WHITE = '#f2eee6';
+/** A paper sack, as the table draws it (closed, its top folded over). */
+const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h - 0.12;
 /** How tall the gift stands on screen once it's arrived, as a share of the canvas height. */
 const SCREEN_SHARE = 0.2;
 
@@ -112,16 +122,19 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
 
     const shape = opts.shape;
-    const boxy = shape === 'box' || shape === 'flat';
+    const boxy = isBoxy(shape);
+    const inside = opts.inside && opts.inside.kind !== 'same' && opts.inside.kind !== 'item' ? opts.inside : null;
     // Peeling and shattering are for boxes; everything else comes off as cloth.
     const tear = boxy ? opts.tear : 'cloth';
     // The wrapped size (a box's; for other shapes, what they stand in), and how tall it all is.
     const [w, h, d] = boxDims(shape);
-    const H = shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : h;
+    const H = shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : shape === 'round' ? ROUND.h + 0.1
+        : shape === 'sack' ? SACK_H + 0.1 : h;
     // The gift turns about its middle; this group carries it in from the table.
     const gift = new THREE.Group();
     const body = new THREE.Group();
     body.position.y = -H / 2;
+    if (opts.jitter) body.scale.set(...opts.jitter);
     gift.add(body);
     scene.add(gift);
 
@@ -132,7 +145,41 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const lid = new THREE.Group();
     const glowMat = keep(new THREE.MeshBasicMaterial({ color: '#fff6d8', transparent: true, opacity: 0 }));
     let lidY = 0;
-    if (shape === 'tube') {
+    /**
+     * A box with a lid (cardboard, or the product's own white box), packed with crumpled paper that
+     * shows when the lid comes off. Its body goes in `into`, its lid in `lid`.
+     */
+    const cardboardBox = (into: THREE.Group, kw: number, kh: number, kd: number, lidH: number, color: string, lidColor: string, packing: boolean) => {
+        const kraft = mesh(new THREE.BoxGeometry(kw, kh - lidH * 0.5, kd), color, 1.03);
+        kraft.position.y = (kh - lidH * 0.5) / 2;
+        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(kw * 0.92, kd * 0.92)), glowMat);
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = kh - lidH * 0.5 + 0.004;
+        lid.add(mesh(new THREE.BoxGeometry(kw + 0.03, lidH, kd + 0.03), lidColor, 1.03));
+        // A darker band round the box, so its sides read as cardboard (or a printed band on a product box).
+        const band = mesh(new THREE.BoxGeometry(kw + 0.005, Math.min(0.05, kh * 0.15), kd + 0.005), color === KRAFT ? KRAFT_DARK : opts.ribbon, 0);
+        band.position.y = Math.min(0.06, kh * 0.3);
+        into.add(kraft, glow, band);
+        if (packing) {
+            [[-0.25, -0.2, '#f6f2e8'], [0.22, 0.18, '#e8e0cc'], [0.02, -0.02, '#fbf8f1']].forEach(([x, z, color], i) => {
+                const ball = mesh(new THREE.IcosahedronGeometry(Math.min(0.09 + (i % 2) * 0.03, kw * 0.25), 0), color as string, 1.04);
+                ball.position.set((x as number) * kw, kh - lidH * 0.5 + 0.02, (z as number) * kd);
+                ball.scale.set(1.2, 0.6, 1);
+                into.add(ball);
+            });
+        }
+        return kh - lidH * 0.5 + lidH / 2;
+    };
+    /** The inside's box, its size relative to the wrapping, never bigger than the room inside it. */
+    const insideBox = (room: { kw: number; kh: number; kd: number }) => {
+        const s = inside!.scale;
+        const [iw, ih, id] = inside!.shape === 'tube' ? [TUBE_CAN.r * 2, TUBE_CAN.h, TUBE_CAN.r * 2] : boxDims(inside!.shape);
+        const kw = Math.min(room.kw, iw * 0.84 * s), kh = Math.min(room.kh, ih * 0.8 * s), kd = Math.min(room.kd, id * 0.84 * s);
+        return { kw, kh, kd, lidH: Math.min(0.12, kh * 0.3) };
+    };
+    const insideColor = inside?.kind === 'product' ? PRODUCT_WHITE : KRAFT;
+    const insideLid = inside?.kind === 'product' ? PRODUCT_WHITE : KRAFT_LID;
+    if (shape === 'tube' && !inside) {
         const cr = TUBE_CAN.r, ch = TUBE_CAN.h, capH = TUBE_CAN.cap;
         const can = mesh(new THREE.CylinderGeometry(cr, cr, ch, 10), KRAFT, 1.04);
         can.position.y = ch / 2;
@@ -142,25 +189,67 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         lid.add(mesh(new THREE.CylinderGeometry(cr + 0.02, cr + 0.02, capH, 10), KRAFT_LID, 1.05));
         lidY = ch + capH / 2 - 0.02;
         box.add(can, glow);
+    } else if (shape === 'round' && !inside) {
+        // A round cardboard drum, its lid on top.
+        const r = ROUND.r * 0.84, rh = ROUND.h * 0.78;
+        const drum = mesh(new THREE.CylinderGeometry(r, r, rh, 12), KRAFT, 1.04);
+        drum.position.y = rh / 2;
+        const glow = new THREE.Mesh(keep(new THREE.CircleGeometry(r * 0.9, 12)), glowMat);
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = rh + 0.004;
+        lid.add(mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.1, 12), KRAFT_LID, 1.04));
+        lidY = rh + 0.03;
+        box.add(drum, glow);
     } else if (shape === 'bag') {
         const bag = mesh(new THREE.BoxGeometry(w, h, d), opts.paper, 1.05);
         bag.position.y = h / 2;
         const fold = mesh(new THREE.BoxGeometry(w + 0.02, 0.12, d + 0.02), opts.ribbon, 0);
         fold.position.y = h - 0.05;
-        const inside = new THREE.Mesh(keep(new THREE.PlaneGeometry(w - 0.06, d - 0.06)), mat('#3b2a20'));
-        inside.rotation.x = -Math.PI / 2;
-        inside.position.y = h - 0.01;
+        const hole = new THREE.Mesh(keep(new THREE.PlaneGeometry(w - 0.06, d - 0.06)), mat('#3b2a20'));
+        hole.rotation.x = -Math.PI / 2;
+        hole.position.y = h - 0.01;
         const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(w - 0.08, d - 0.08)), glowMat);
         glow.rotation.x = -Math.PI / 2;
         glow.position.y = h + 0.004;
-        box.add(bag, fold, inside, glow);
+        box.add(bag, fold, hole, glow);
         for (const s of [-1, 1]) {
             const handle = mesh(new THREE.TorusGeometry(0.16, 0.035, 4, 8, Math.PI), opts.ribbon, 0);
             handle.position.set(s * 0.02, h, s * 0.14);
             box.add(handle);
         }
         lidY = h;
-    } else if (shape === 'lumpy') {
+        if (inside) {
+            // A little box in the bag, under the tissue: it's pulled up and out once the tissue's gone.
+            const small = new THREE.Group();
+            const b = insideBox({ kw: w * 0.8, kh: h * 0.8, kd: d * 0.8 });
+            cardboardBox(small, b.kw, b.kh, b.kd, b.lidH, insideColor, insideLid, false);
+            small.position.y = -b.kh * 0.6;
+            lid.add(small);
+        }
+    } else if (shape === 'sack') {
+        // A paper sack: the top's folded over (that's the "lid", which unrolls), a mark on the front.
+        const bag = mesh(new THREE.BoxGeometry(SACK_W, SACK_H, SACK_D), opts.paper, 1.05);
+        bag.position.y = SACK_H / 2;
+        const hole = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_W - 0.04, SACK_D - 0.04)), mat('#3b2a20'));
+        hole.rotation.x = -Math.PI / 2;
+        hole.position.y = SACK_H + 0.002;
+        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_W - 0.06, SACK_D - 0.06)), glowMat);
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = SACK_H + 0.006;
+        const sticker = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.01, 10), opts.ribbon, 0);
+        sticker.rotation.x = Math.PI / 2;
+        sticker.position.set(0.04, SACK_H * 0.42, SACK_D / 2 + 0.006);
+        box.add(bag, hole, glow, sticker);
+        // The fold, hinged at the back of the sack's top edge.
+        const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, SACK_W + 0.01, 6), opts.paper, 1.06);
+        roll.rotation.z = Math.PI / 2;
+        roll.position.set(0, 0.04, SACK_D * 0.15);
+        const flap = mesh(new THREE.BoxGeometry(SACK_W + 0.01, 0.22, 0.035), opts.paper, 1.05);
+        flap.position.set(0, -0.07, SACK_D / 2 + 0.02);
+        flap.rotation.x = -0.1;
+        lid.add(roll, flap);
+        lidY = SACK_H;
+    } else if (shape === 'lumpy' && !inside) {
         // Something odd-shaped isn't in a box: it's bundled in crumpled tissue. The bundle wobbles
         // as the thing inside pushes (the "lid" beat), then bursts off it.
         const ball = mesh(new THREE.IcosahedronGeometry(0.4, 1), '#fffdf8', 1.03);
@@ -175,20 +264,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         lid.add(ball);
         lidY = LUMP.cy;
     } else {
-        // A box inside a box.
-        const { kw, kh, kd, lidH } = innerBox(shape);
-        const base = 0;
-        const kraft = mesh(new THREE.BoxGeometry(kw, kh - lidH * 0.5, kd), KRAFT, 1.03);
-        kraft.position.y = base + (kh - lidH * 0.5) / 2;
-        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(kw * 0.92, kd * 0.92)), glowMat);
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.y = base + kh - lidH * 0.5 + 0.004;
-        lid.add(mesh(new THREE.BoxGeometry(kw + 0.03, lidH, kd + 0.03), KRAFT_LID, 1.03));
-        lidY = base + kh - lidH * 0.5 + lidH / 2;
-        // A darker band round the box, so its sides read as cardboard.
-        const band = mesh(new THREE.BoxGeometry(kw + 0.005, 0.05, kd + 0.005), KRAFT_DARK, 0);
-        band.position.y = base + 0.06;
-        box.add(kraft, glow, band);
+        // A box inside a box: plain cardboard the wrapping's shape, or what's really inside (the
+        // product's own box, or the small box of a box-in-a-box).
+        const room = shape === 'tube' ? { kw: TUBE_CAN.r * 2, kh: TUBE_CAN.h, kd: TUBE_CAN.r * 2 }
+            : shape === 'round' ? { kw: ROUND.r * 1.3, kh: ROUND.h * 0.8, kd: ROUND.r * 1.3 }
+            : shape === 'lumpy' ? { kw: 0.7, kh: 0.6, kd: 0.7 } : innerBox(shape);
+        const b = inside ? insideBox(room) : { ...room, lidH: Math.min(0.12, room.kh * 0.3) };
+        lidY = cardboardBox(box, b.kw, b.kh, b.kd, b.lidH, inside ? insideColor : KRAFT, inside ? insideLid : KRAFT_LID, !!inside);
     }
     lid.position.y = lidY;
     box.add(lid);
@@ -204,6 +286,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         paperOutline.add(o);
     };
     if (boxy) outlineOf(new THREE.BoxGeometry(w, h, d), h / 2);
+    else if (shape === 'round') outlineOf(new THREE.CylinderGeometry(ROUND.r, ROUND.r, ROUND.h, 10), ROUND.h / 2);
     else if (shape === 'tube') {
         outlineOf(new THREE.CylinderGeometry(TUBE.r, TUBE.r, TUBE.body, 10), TUBE.body / 2);
         outlineOf(new THREE.CylinderGeometry(TUBE.neck, TUBE.r * 0.8, TUBE.top - TUBE.body, 10), (TUBE.top + TUBE.body) / 2);
@@ -428,7 +511,21 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     knot.position.y = 0.05;
     bow.add(knot);
     // On top: of the box, the bottle's neck, or the lump. A gift bag has no bow.
-    const bowY = boxy ? h + 2 * RT : shape === 'tube' ? TUBE.top : LUMP.cy + LUMP.ry - 0.03;
+    let bowY = boxy ? h + 2 * RT : shape === 'tube' ? TUBE.top : shape === 'round' ? ROUND.h + 0.02 : LUMP.cy + LUMP.ry - 0.03;
+    if (shape === 'sack') {
+        // A sack has no bow: its staple, tape or clothespin pops off instead.
+        bow.clear();
+        const c = opts.sack?.closure ?? 'staple';
+        if (c === 'staple') bow.add(mesh(new THREE.BoxGeometry(0.13, 0.022, 0.02), '#c9ccd1', 0));
+        else if (c === 'tape') bow.add(mesh(new THREE.BoxGeometry(0.11, 0.26, 0.012), '#efe2b8', 0));
+        else for (const s of [-1, 1]) {
+            const leg = mesh(new THREE.BoxGeometry(0.035, 0.24, 0.05), '#d8b27a', 1.08);
+            leg.position.set(s * 0.02, 0.08, -SACK_D * 0.2);
+            bow.add(leg);
+        }
+        bow.position.z = SACK_D / 2 + 0.045;
+        bowY = SACK_H - 0.04;
+    }
     bow.position.y = bowY;
     if (shape !== 'bag') body.add(bow);
 
@@ -534,8 +631,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             paperOutline.visible = !anyLoose;
 
             const l = lidAt(ms);
-            lid.position.set(l.off * 0.6, lidY + l.lift, 0);
-            lid.rotation.set(0, l.off * 1.5, l.tilt);
+            if (shape === 'sack') {
+                // The top unrolls: the fold swings up and back, then stands open.
+                lid.position.set(0, lidY + l.lift * 0.5, 0);
+                lid.rotation.set(-Math.min(1, l.off * 1.4 + l.tilt * 2) * 2.6, 0, 0);
+            } else {
+                lid.position.set(l.off * 0.6, lidY + l.lift, 0);
+                lid.rotation.set(0, l.off * 1.5, l.tilt);
+            }
             glowMat.opacity = l.glow;
             const gone = boxGoneAt(ms);
             box.scale.setScalar(Math.max(0.0001, 1 - gone));

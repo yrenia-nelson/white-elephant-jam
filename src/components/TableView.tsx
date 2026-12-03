@@ -7,7 +7,8 @@ import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protoco
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
-import { SHAPE_LABELS, SIZE_LABELS, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
+import { knownShape, shapeLabel, sizeLabel, weightOfShakeLine, type WrapSound, type WrapWeight } from '../../shared/wrap';
+import { sceneInside, sceneLook } from './table3d/sceneGift';
 import { displayGiftText } from '../../shared/text';
 import { playerColor } from './playerColor';
 import { ProductPhoto } from './ProductLink';
@@ -61,7 +62,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // A gift's shape, for its sounds (read from listeners that shouldn't re-subscribe on every update).
     const shapeOf = useRef<(id: string) => NonNullable<Gift["wrap"]>["shape"]>(() => 'box');
     useEffect(() => {
-        shapeOf.current = id => gameState.gifts.find(g => g.id === id)?.wrap?.shape ?? 'box';
+        shapeOf.current = id => knownShape(gameState.gifts.find(g => g.id === id)?.wrap?.shape);
     }, [gameState.gifts]);
     // Mouse hover: a small card with what's known about the gift or player under the pointer.
     const [hover, setHover] = useState<{ giftId?: string; playerId?: string; x: number; y: number } | null>(null);
@@ -127,14 +128,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const pileById = new Map(layout.pile.map(p => [p.giftId, p]));
         const gifts: SceneModel["gifts"] = [];
         for (const g of gameState.gifts) {
-            const look = lookOf(g.id);
-            const paper = look.paper.bg, ribbon = look.paper.ribbon;
+            const look = sceneLook(g, lookOf(g.id));
             if (!g.isUnwrapped && !g.ownerId) {
                 const p = pileById.get(g.id);
-                if (p) gifts.push({ id: g.id, state: 'wrapped', shape: p.shape, k: p.k, paper, ribbon, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
+                if (p) gifts.push({ id: g.id, state: 'wrapped', ...look, k: p.k, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
             } else if (g.ownerId) {
                 const spot = layout.spots.get(g.ownerId);
-                if (spot) gifts.push({ id: g.id, state: 'opened', shape: g.wrap?.shape ?? 'box', k: SIZE_K[g.wrap?.size ?? 'shoebox'], paper, ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle, hidden: layout.dense });
+                if (spot) gifts.push({ id: g.id, state: 'opened', ...look, k: SIZE_K[g.wrap?.size ?? 'shoebox'], inside: sceneInside(g.wrap), x: spot.x, y: 0, z: spot.z, rotY: -spot.angle, hidden: layout.dense });
             }
         }
         const seats = layout.seats.map(s => ({
@@ -294,7 +294,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             },
             onGrab: giftId => {
                 setSelectedId(giftId);
-                sfx.pickUp(gameState.gifts.find(g => g.id === giftId)?.wrap?.shape ?? 'box');
+                sfx.pickUp(knownShape(gameState.gifts.find(g => g.id === giftId)?.wrap?.shape));
             },
             onImpact: e => sfx.impact(e.shape, e.k, e.speed, e.soft),
             onWiggle: giftId => {
@@ -467,7 +467,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     }, [shakeKey]);
     useEffect(() => {
         if (!shakeFeel) return;
-        sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape ?? 'box', shakeFeel.sound);
+        sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
     }, [shakeKey]);
 
@@ -771,18 +771,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     type="button"
                                     data-testid="table-wrapped-gift"
                                     data-gift-id={g.id}
-                                    data-shape={g.wrap?.shape ?? "box"}
+                                    data-shape={knownShape(g.wrap?.shape)}
                                     data-screen={at ? `${Math.round(at.x)},${Math.round(at.y)}` : undefined}
                                     data-bow={at ? `${Math.round(at.bowX)},${Math.round(at.bowY)}` : undefined}
-                                    aria-label={`Wrapped gift${g.wrap ? `: ${SIZE_LABELS[g.wrap.size].toLowerCase()}, ${SHAPE_LABELS[g.wrap.shape].toLowerCase()}` : ""}`}
+                                    aria-label={`Wrapped gift${g.wrap ? `: ${sizeLabel(g.wrap.size).toLowerCase()}, ${shapeLabel(g.wrap.shape).toLowerCase()}` : ""}`}
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
                                     className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
                                     style={placed ? { left: Math.round(at.x), top: Math.round(at.y) } : undefined}
                                 >
                                     {noGl
-                                        ? <><span aria-hidden>🎁 </span>{g.wrap ? `${SIZE_LABELS[g.wrap.size]} · ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}</>
-                                        : placed && <span className="kbd-gift-label">{g.wrap ? `${SIZE_LABELS[g.wrap.size]} ${SHAPE_LABELS[g.wrap.shape]}` : "Wrapped"}</span>}
+                                        ? <><span aria-hidden>🎁 </span>{g.wrap ? `${sizeLabel(g.wrap.size)} · ${shapeLabel(g.wrap.shape)}` : "Wrapped"}</>
+                                        : placed && <span className="kbd-gift-label">{g.wrap ? `${sizeLabel(g.wrap.size)} ${shapeLabel(g.wrap.shape)}` : "Wrapped"}</span>}
                                 </button>
                             );
                         })}
@@ -822,7 +822,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     ) : (
                                     <div className="min-w-0">
                                         <p className="text-sm font-bold text-gray-800">
-                                            {selected.wrap ? `${SIZE_LABELS[selected.wrap.size]} · ${SHAPE_LABELS[selected.wrap.shape]}` : "Wrapped gift"}
+                                            {selected.wrap ? `${sizeLabel(selected.wrap.size)} · ${shapeLabel(selected.wrap.shape)}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
                                             {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
@@ -1017,7 +1017,7 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
         if (own.shaken) lines.push(`Shaken, it feels: ${own.shaken}`);
         lines.push("Only you can see this.");
     } else if (gift && !gift.isUnwrapped) {
-        title = gift.wrap ? `${SIZE_LABELS[gift.wrap.size]} · ${SHAPE_LABELS[gift.wrap.shape]}` : "Wrapped gift";
+        title = gift.wrap ? `${sizeLabel(gift.wrap.size)} · ${shapeLabel(gift.wrap.shape)}` : "Wrapped gift";
         lines.push(felt[gift.id] ? `You felt: ${felt[gift.id]}`
             : isMyTurn ? "Pick it up and shake it to feel how heavy it is."
             : takesTurns(gameState, playerId) ? "On your turn, you can shake it to feel how heavy it is."

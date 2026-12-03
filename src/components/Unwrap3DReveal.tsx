@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import type { Gift } from '../../shared/protocol';
 import { UnwrapReveal } from './UnwrapReveal';
 import { SIZE_SCALE } from './giftLook';
+import { unwrapLook } from './unwrap3d/look';
 import type { ScreenPoint } from './unwrap3d/scene';
 import { guessQuality, type ClothQuality } from './unwrap3d/recipe';
 import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
@@ -22,9 +22,6 @@ type Props = Parameters<typeof UnwrapReveal>[0] & {
 };
 
 
-/** Shapes the 3D unwrap can do (all of them now; peeling and shattering are for boxes only). */
-const UNWRAP_3D_SHAPES = ['box', 'flat', 'tube', 'bag', 'lumpy'] as const;
-const can3D = (gift: Gift) => (UNWRAP_3D_SHAPES as readonly string[]).includes(gift.wrap?.shape ?? 'box');
 
 /**
  * The unwrap in 3D. The 2D reveal still runs the show (the dimmed table, the banner, the
@@ -37,7 +34,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     // Decided once, as it starts: 3D only if the scene has already downloaded (never swapped mid-reveal).
     const [sceneMod] = useState(unwrapSceneNow);
     const hostRef = useRef<HTMLDivElement | null>(null);
-    const use3D = !!sceneMod && !reduced && !failed && can3D(props.gift);
+    const use3D = !!sceneMod && !reduced && !failed;
     const { gift, look, speed = 1, startAtMs = 0 } = props;
 
     useEffect(() => {
@@ -46,9 +43,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         let scene: ReturnType<typeof sceneMod.createUnwrap3D>;
         try {
             scene = sceneMod.createUnwrap3D({
-                shape: gift.wrap?.shape ?? 'box',
-                paper: look.paper.bg,
-                ribbon: look.paper.ribbon,
+                ...unwrapLook(gift, look),
                 size: SIZE_SCALE[gift.wrap?.size ?? 'shoebox'],
                 tear,
                 seed: tearSeed ?? seedOf(gift.id),
