@@ -31,6 +31,7 @@ import { TopicBanner, TopicEditor } from './TopicBanner';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { BackupTools } from './BackupTools';
+import { askConfirm } from './confirm';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Trophy } from 'lucide-react';
 import { ElephantMascot } from './ElephantMascot';
@@ -156,32 +157,38 @@ export const GameBoard = () => {
         sendAction({ type: "SET_AUTO_PLAY", targetPlayerId, enabled });
     };
 
-    const handleUndo = () => {
-        if (!gameState.undoLabel) return;
-        const ok = window.confirm(`Undo the last move for everyone?\n\n${gameState.undoLabel}`);
+    const handleUndo = async () => {
+        const label = gameState.undoLabel;
+        if (!label) return;
+        const ok = await askConfirm({ title: "Undo the last move for everyone?", message: label, confirmLabel: "Yes, undo" });
         if (!ok) return;
-        sendAction({ type: "UNDO", expectLabel: gameState.undoLabel });
+        sendAction({ type: "UNDO", expectLabel: label });
     };
 
-    const handleForceEndGame = () => {
-        const ok = window.confirm("End the game for everyone? You cannot undo this.");
+    const handleForceEndGame = async () => {
+        const ok = await askConfirm({ title: "End the game for everyone?", message: "You cannot undo this.", confirmLabel: "End the game", danger: true });
         if (!ok) return;
         sendAction({ type: "FORCE_END_GAME" });
     };
-    const handleLeave = () => {
+    const handleLeave = async () => {
         const me = gameState.players.find(p => p.id === playerId);
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
         if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
-            const ok = window.confirm(gameState.demoMode
-                ? "Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link."
-                : `Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, go to ${siteAddress()} again on this device: the front page has a Rejoin button. On a different device, open your personal link.`);
+            const ok = await askConfirm({
+                title: "Leave the game?",
+                message: gameState.demoMode
+                    ? "While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link."
+                    : `While you are away, the other players vote on your moves, so the game does not wait for you. To come back, go to ${siteAddress()} again on this device: the front page has a Rejoin button. On a different device, open your personal link.`,
+                confirmLabel: "Leave",
+                cancelLabel: "Stay",
+            });
             if (!ok) return;
             if (!me.autoPlay) sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: true });
             leaveGame({ away: true });
             return;
         }
-        const ok = window.confirm("Leave this game? You can rejoin using the invite link.");
+        const ok = await askConfirm({ title: "Leave this game?", message: "You can rejoin using the invite link.", confirmLabel: "Leave", cancelLabel: "Stay" });
         if (!ok) return;
         leaveGame();
     };
@@ -456,7 +463,7 @@ export const GameBoard = () => {
                                 onClick={() => playerId && handleSetAutoPlay(playerId, true)}
                                 disabled={actionsDisabled}
                                 title="The other players will vote on your moves until you're back."
-                                className="text-xs font-semibold text-gray-500 underline underline-offset-2 hover:text-gray-800 disabled:opacity-50"
+                                className="py-2 -my-2 text-xs font-semibold text-gray-500 underline underline-offset-2 hover:text-gray-800 disabled:opacity-50"
                             >
                                 Can't play now? Step away
                             </button>
@@ -617,7 +624,7 @@ export const GameBoard = () => {
                                     type="button"
                                     data-testid="rail-players-toggle"
                                     onClick={() => setShowAllPlayers(v => !v)}
-                                    className="text-[11px] font-semibold text-gray-500 hover:text-gray-700"
+                                    className="py-2 -my-2 text-[11px] font-semibold text-gray-500 hover:text-gray-700"
                                 >
                                     {showAllPlayers ? "Show fewer" : `Show all ${gameState.turnOrder.length}`}
                                 </button>

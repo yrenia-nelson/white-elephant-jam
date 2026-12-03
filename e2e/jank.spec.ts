@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = '#player-name';
@@ -522,13 +522,13 @@ test("Lobby leave confirms if gift text isn't saved (fat-finger protection)", as
 
     await page.fill('#gift-description', '  A gift I forgot to submit  ');
 
-    page.once('dialog', d => d.dismiss());
     await page.getByRole('button', { name: 'Leave' }).click();
+    await answerOnPage(page, false);
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get('game')).toBe(gameId);
 
-    page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'Leave' }).click();
+    await answerOnPage(page);
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
@@ -739,12 +739,12 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
 
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
 
-    page.once('dialog', d => d.dismiss());
     await page.getByRole('button', { name: 'Leave game' }).click();
+    await answerOnPage(page, false);
     await expect(page.getByTestId('table-view')).toBeVisible();
 
-    page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'Leave game' }).click();
+    await answerOnPage(page);
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
 });
 

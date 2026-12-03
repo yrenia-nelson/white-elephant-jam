@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { askConfirm } from './confirm';
 import { useGame, type DemoKind } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
@@ -148,7 +149,7 @@ export const Landing = () => {
             setValidationError("Enter your name to restore a game.");
             return;
         }
-        if (!window.confirm(`Start a new game from this backup?\n\n${describeBackup(checked.summary)}\n\nYou are its host. The other players join again with their name, or with a new personal link from you.`)) return;
+        if (!await askConfirm({ title: "Start a new game from this backup?", message: `${describeBackup(checked.summary)}\n\nYou are its host. The other players join again with their name, or with a new personal link from you.`, confirmLabel: "Start it" })) return;
         await restoreIntoNewGame(normalizedName, checked.backup);
     };
 
@@ -243,9 +244,9 @@ export const Landing = () => {
                     </motion.h1>
                     <div className="flex items-center justify-center mt-4">
                         <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
-                            <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
-                            <a href={INFO_PATHS.about} data-testid="link-about" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
-                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
+                            <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
+                            <a href={INFO_PATHS.about} data-testid="link-about" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
+                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
                         </nav>
                         <ThemeToggle quiet className="ml-2 -my-2" />
                     </div>
@@ -265,6 +266,7 @@ export const Landing = () => {
                         <input
                             id="player-name"
                             name="player-name"
+                            aria-describedby={!inviteLooksValid && !hasSafeName ? "name-needed" : undefined}
                             autoComplete="name"
                             autoFocus
                             maxLength={24}
@@ -288,6 +290,12 @@ export const Landing = () => {
                         {inviteLooksValid && (
                             <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2">
                                 Invite detected. Enter your name and press Enter to join.
+                            </p>
+                        )}
+                        {/* Why Create and Join are greyed out (they need a name; the demos don't). */}
+                        {!inviteLooksValid && !hasSafeName && (
+                            <p id="name-needed" data-testid="name-needed" className="text-xs text-gray-500 mt-2">
+                                Type your name to create or join a game. The demos below don't need one.
                             </p>
                         )}
                     </div>
@@ -407,7 +415,7 @@ export const Landing = () => {
                                     data-testid="landing-restore-backup"
                                     onClick={() => backupFileRef.current?.click()}
                                     disabled={isConnecting}
-                                    className="font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red disabled:opacity-50"
+                                    className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red disabled:opacity-50"
                                 >
                                     Restore a game from a backup file
                                 </button>

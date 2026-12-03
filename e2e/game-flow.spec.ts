@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
@@ -382,8 +382,8 @@ test.describe('White Elephant Game Flow', () => {
 
             await expect(hostPage.getByTestId('lobby-host-tools')).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
-            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
+            await answerOnPage(hostPage);
 
             for (const page of pages) {
                 await expect(page.locator(BOARD_TITLE)).toBeVisible();
@@ -552,8 +552,8 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
-            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'End Game' }).click();
+            await answerOnPage(hostPage);
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
             }

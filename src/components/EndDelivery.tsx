@@ -48,7 +48,15 @@ export const DeliveryEditor = ({ saved, label, hint, sendAction, disabled }: {
                 onChange={e => setText(e.target.value)}
             />
             <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-gray-600">{hint}</p>
+                <p className="text-xs text-gray-600">
+                    {hint}
+                    {changed && !disabled && <>
+                        {" "}
+                        <button type="button" data-testid="delivery-undo" onClick={() => setText(saved)} className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red">
+                            Undo changes
+                        </button>
+                    </>}
+                </p>
                 <button
                     type="button"
                     data-testid="delivery-save"

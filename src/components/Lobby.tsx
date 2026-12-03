@@ -28,6 +28,7 @@ import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../.
 import { findLink, productKey, sanitizeProductLink } from '../../shared/product';
 import { ProductLinkField } from './ProductLink';
 import { DeliveryEditor } from './EndDelivery';
+import { askConfirm } from './confirm';
 
 export const Lobby = () => {
     const { gameState, sendAction, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
@@ -195,14 +196,14 @@ export const Lobby = () => {
         sendAction({ type: "START_GAME" });
     };
 
-    const handleForceStart = () => {
-        const ok = window.confirm("Force start the game now? Use this only to recover a game that cannot start.");
+    const handleForceStart = async () => {
+        const ok = await askConfirm({ title: "Force start the game now?", message: "Use this only to recover a game that cannot start.", confirmLabel: "Force start" });
         if (!ok) return;
         sendAction({ type: "FORCE_START" });
     };
 
-    const handleSetHostPlays = (plays: boolean) => {
-        if (!plays && mySubmittedGift && !window.confirm("Just host this game? Your gift leaves the pile, and you won't take a turn.")) return;
+    const handleSetHostPlays = async (plays: boolean) => {
+        if (!plays && mySubmittedGift && !await askConfirm({ title: "Just host this game?", message: "Your gift leaves the pile, and you won't take a turn.", confirmLabel: "Just host" })) return;
         clearActionError();
         sendAction({ type: "SET_HOST_PLAYS", plays });
     };
@@ -210,20 +211,20 @@ export const Lobby = () => {
     const handleToggleCoAdmin = (targetPlayerId: string, enabled: boolean) => {
         sendAction({ type: "SET_CO_ADMIN", targetPlayerId, enabled });
     };
-    const handleRemovePlayer = (targetPlayerId: string, name: string) => {
-        if (!window.confirm(`Remove ${name} and their gift from the game?`)) return;
+    const handleRemovePlayer = async (targetPlayerId: string, name: string) => {
+        if (!await askConfirm({ title: `Remove ${name} and their gift from the game?`, confirmLabel: "Remove", danger: true })) return;
         sendAction({ type: "REMOVE_PLAYER", targetPlayerId });
     };
-        const handleLeaveLobby = () => {
+    const handleLeaveLobby = async () => {
         // Leaving the lobby is usually safe, but don't let a fat-finger wipe unsaved gift text.
         const current = sanitizeGiftDescription(giftDesc);
         const saved = sanitizeGiftDescription(mySubmittedGift?.description || "");
         const hasUnsavedGiftText = !!current && current !== saved;
         if (hasUnsavedGiftText) {
-            const ok = window.confirm("Leave this game? You did not save your gift text.");
+            const ok = await askConfirm({ title: "Leave this game?", message: "You did not save your gift text.", confirmLabel: "Leave", cancelLabel: "Stay" });
             if (!ok) return;
         } else if (mySubmittedGift && !isAdmin) {
-            const ok = window.confirm("Leave this game? Your gift leaves the pile too. You can rejoin with the invite link.");
+            const ok = await askConfirm({ title: "Leave this game?", message: "Your gift leaves the pile too. You can rejoin with the invite link.", confirmLabel: "Leave", cancelLabel: "Stay" });
             if (!ok) return;
         }
         // Leaving the lobby frees your seat, so a wrong name or a change of plans doesn't leave a
@@ -481,7 +482,7 @@ export const Lobby = () => {
                                         aria-label="Copy invite link"
                                         title="Copy invite link"
                                         data-testid="copy-invite-link"
-                                        className={`shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 transition ${inviteUrl
+                                        className={`shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-2 -my-1 transition ${inviteUrl
                                             ? "text-festive-gold hover:bg-festive-gold/10"
                                             : "text-gray-400 cursor-not-allowed"
                                             }`}
@@ -504,7 +505,7 @@ export const Lobby = () => {
                                 onClick={() => playerId && requestSeatLink(playerId)}
                                 disabled={!playerId || actionsDisabled}
                                 data-testid="my-seat-link"
-                                className="text-xs font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
+                                className="py-2 -my-2 text-xs font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
                             >
                                 Your personal link (play from another device)
                             </button>}
@@ -728,7 +729,7 @@ export const Lobby = () => {
                                         type="button"
                                         data-testid="discard-gift-changes"
                                         onClick={handleDiscardGiftChanges}
-                                        className="font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red"
+                                        className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red"
                                     >
                                         Undo changes
                                     </button>
@@ -756,7 +757,7 @@ export const Lobby = () => {
                                         data-testid="host-just-host"
                                         onClick={() => handleSetHostPlays(false)}
                                         disabled={actionsDisabled}
-                                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                                        className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
                                     >
                                         Just host
                                     </button>
@@ -770,7 +771,7 @@ export const Lobby = () => {
                                         data-testid="retract-gift"
                                         onClick={handleRetractGift}
                                         disabled={actionsDisabled}
-                                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                                        className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
                                     >
                                         Retract
                                     </button>}

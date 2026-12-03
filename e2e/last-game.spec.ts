@@ -67,6 +67,8 @@ test('"Not now" puts it away for good', async ({ browser }) => {
     const gameId = await createGame(page, 'Homer');
     await page.goto('/');
     await expect(page.getByTestId('last-game-label')).toHaveText(gameId);
+    // The words say it's for good.
+    await expect(page.getByTestId('last-game-not-now')).toHaveText('Forget this game');
     await page.getByTestId('last-game-not-now').click();
     await expect(page.getByTestId('last-game-card')).toHaveCount(0);
     await page.reload();

@@ -13,7 +13,12 @@ const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 
 async function createGame(page: Page, name: string) {
     await page.goto('/');
+    // Create and Join are greyed out until there's a name, and the page says why.
+    await page.fill(NAME_INPUT, '');
+    await expect(page.getByTestId('name-needed')).toBeVisible();
+    await expect(page.locator(NAME_INPUT)).toHaveAttribute('aria-describedby', 'name-needed');
     await page.fill(NAME_INPUT, name);
+    await expect(page.getByTestId('name-needed')).toHaveCount(0);
     await page.click('button:has-text("Create New Game")');
     await expect(page.locator(LOBBY_TITLE)).toBeVisible();
 }
@@ -34,6 +39,10 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
     const page = await context.newPage();
     try {
         await createGame(page, 'Hosty');
+        // Small links get a phone-sized tap area (their padding, without moving anything).
+        for (const id of ['my-seat-link', 'copy-invite-link', 'add-seat-open']) {
+            expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(32);
+        }
         await page.fill(GIFT_INPUT, 'fuzzy socks');
 
         // The icon picker: Escape closes it, back on the icon.
@@ -57,6 +66,14 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         // An edit to a saved gift can be taken back.
         await page.click('button:has-text("Add to Pile")');
         await expect(page.getByTestId('retract-gift')).toBeVisible();
+        expect((await page.getByTestId('retract-gift').boundingBox())!.height).toBeGreaterThanOrEqual(32);
+        // So can an address you started typing.
+        await page.getByTestId('lobby-delivery').locator('summary').click();
+        await expect(page.getByTestId('delivery-undo')).toHaveCount(0);
+        await page.getByTestId('delivery-input').fill('12 Oak St');
+        await page.getByTestId('delivery-undo').click();
+        await expect(page.getByTestId('delivery-input')).toHaveValue('');
+        await expect(page.getByTestId('delivery-undo')).toHaveCount(0);
         await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
         await page.fill(GIFT_INPUT, 'fuzzy wool socks');
         await page.getByTestId('discard-gift-changes').click();
@@ -95,10 +112,33 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         await page.keyboard.press('Escape');
         await expect(form).toHaveCount(0);
 
-        // How it works: focus goes in, and comes back out.
+        // A new name is asked on the page (not a browser pop-up): Escape keeps the old one, and focus
+        // goes back to the ⋯ it came from.
+        let popups = 0;
+        page.on('dialog', d => { popups++; void d.dismiss(); });
+        const myMenu = page.locator('[data-player-name="Hosty"]').getByTestId('player-menu');
+        await myMenu.click();
+        await page.getByRole('menuitem', { name: 'Change my name' }).click();
+        await expect(page.getByTestId('confirm-input')).toBeFocused();
+        await expect(page.getByTestId('confirm-input')).toHaveValue('Hosty');
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+        await expect(myMenu).toBeFocused();
+        await myMenu.click();
+        await page.getByRole('menuitem', { name: 'Change my name' }).click();
+        await page.getByTestId('confirm-input').fill('Hostess');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-player-name="Hostess"]')).toHaveCount(1);
+        expect(popups).toBe(0);
+
+        // How it works: focus goes in, stays in (Tab doesn't wander to the page behind), and comes back out.
         await page.getByTestId('how-it-works').click();
         await expect(page.getByTestId('how-it-works-close')).toBeFocused();
         await big(page, 'how-it-works-close');
+        for (let i = 0; i < 4; i++) {
+            await page.keyboard.press('Tab');
+            expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="how-it-works-dialog"]') || document.activeElement === document.body)).toBe(true);
+        }
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('how-it-works-dialog')).toHaveCount(0);
         await expect(page.getByTestId('how-it-works')).toBeFocused();
@@ -182,6 +222,16 @@ test('table: Escape closes one thing at a time (host tools, a chosen gift, the d
         await host.keyboard.press('Escape');
         await expect(host.getByRole('menu')).toHaveCount(0);
         await expect(host.getByTestId('activity-drawer')).toBeVisible();
+        // A personal link opened from the drawer sits on top of it: Escape closes just the link, and
+        // focus is back on that player's ⋯.
+        const guestMenu = host.getByTestId('activity-drawer').getByRole('button', { name: 'Options for Guesty' });
+        await guestMenu.click();
+        await host.getByRole('menuitem', { name: 'Personal link' }).click();
+        await expect(host.getByTestId('seat-link-dialog')).toBeVisible();
+        await host.keyboard.press('Escape');
+        await expect(host.getByTestId('seat-link-dialog')).toHaveCount(0);
+        await expect(host.getByTestId('activity-drawer')).toBeVisible();
+        await expect(guestMenu).toBeFocused();
         await host.keyboard.press('Escape');
         await expect(host.getByTestId('activity-drawer')).toHaveCount(0);
         await expect(host.getByTestId('drawer-open')).toBeFocused();

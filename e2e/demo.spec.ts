@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readyUp } from './lobby';
+import { readyUp, answerOnPage } from './lobby';
 
 // The demo as a guest: what someone invited to a game sees, without setting one up.
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -198,7 +198,6 @@ test('Try being a host on a phone in dark mode: the Demos list and the host lobb
 
 test('Try being a host: a Play too switch lets you just run the game, and the bots play without you', async ({ page }, testInfo) => {
     test.setTimeout(120_000);
-    page.on('dialog', d => d.accept()); // "your gift leaves the pile"
     await page.goto('/');
     await page.getByTestId('demo-as-host').click();
     const sw = page.getByRole('switch', { name: /Play too/ });
@@ -206,6 +205,7 @@ test('Try being a host: a Play too switch lets you just run the game, and the bo
     await page.fill(GIFT_INPUT, 'a jar of fancy pickles');
     await page.click('button:has-text("Add to Pile")');
     await sw.click();
+    await answerOnPage(page); // "your gift leaves the pile"
     await expect(sw).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('just-hosting')).toBeVisible();
     await expect(page.getByTestId('host-play-too')).toHaveCount(0); // the switch does it
@@ -290,8 +290,8 @@ test('Try being a host: practice sending a bot AFK, in the lobby and at the tabl
     await expect(page.getByTestId('host-tools-panel')).toBeVisible();
     await expect(page.getByRole('button', { name: /Stop Demo/i })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    page.once('dialog', d => d.accept());
     await tablePractice.getByTestId('practice-end').click();
+    await answerOnPage(page);
     await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 15_000 });
 });
 

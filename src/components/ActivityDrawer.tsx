@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useModalDialog } from './useModalDialog';
 import { ScrollText, X } from 'lucide-react';
 import type { GameEvent } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
@@ -21,28 +22,6 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
     if (open && seenMoves !== moveCount) setSeenMoves(moveCount);
     const unread = Math.max(0, moveCount - seenMoves);
 
-    // Closing puts focus back on the Activity button (opening puts it on the sheet's Close button).
-    const openerRef = useRef<HTMLButtonElement>(null);
-    const close = () => {
-        setOpen(false);
-        openerRef.current?.focus({ preventScroll: true });
-    };
-    useEffect(() => {
-        if (!open) return;
-        // An Escape something on top already used (a player's menu, a personal link) leaves the sheet open.
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape' || e.defaultPrevented) return;
-            setOpen(false);
-            openerRef.current?.focus({ preventScroll: true });
-        };
-        window.addEventListener('keydown', onKey);
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden'; // the page doesn't scroll behind the sheet
-        return () => {
-            window.removeEventListener('keydown', onKey);
-            document.body.style.overflow = previousOverflow;
-        };
-    }, [open]);
 
     const tabButton = (value: Tab, label: string) => (
         <button
@@ -59,10 +38,8 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
     return (
         <div className="lg:hidden">
             <motion.button
-                ref={openerRef}
                 type="button"
                 data-testid="drawer-open"
-                aria-label={unread ? `Activity, ${unread} new` : "Activity"}
                 onClick={() => setOpen(true)}
                 whileTap={{ scale: 0.92 }}
                 className="fixed bottom-5 right-5 z-[65] flex items-center gap-2 rounded-full bg-ink text-white pl-4 pr-5 py-3 shadow-2xl"
@@ -79,41 +56,15 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                             exit={{ scale: 0 }}
                             className="absolute -top-1.5 -right-1.5 min-w-6 h-6 px-1.5 rounded-full bg-festive-red text-white text-xs font-black flex items-center justify-center ring-2 ring-white"
                         >
-                            {unread > 99 ? "99+" : unread}
+                            {unread > 99 ? "99+" : unread}<span className="sr-only"> new</span>
                         </motion.span>
                     )}
                 </AnimatePresence>
             </motion.button>
 
-            <AnimatePresence>
-                {open && (
+            {open && (
+                <Sheet onClosed={() => setOpen(false)}>
                     <>
-                        <motion.div
-                            key="scrim"
-                            className="fixed inset-0 z-[70] bg-black/40"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={close}
-                        />
-                        <motion.div
-                            key="sheet"
-                            role="dialog"
-                            aria-modal="true"
-                            aria-label="Players and activity"
-                            data-testid="activity-drawer"
-                            className="fixed inset-x-0 bottom-0 z-[75] h-[78vh] bg-paper rounded-t-3xl shadow-2xl flex flex-col"
-                            initial={{ y: "100%" }}
-                            animate={{ y: 0 }}
-                            exit={{ y: "100%" }}
-                            transition={{ type: "spring", stiffness: 380, damping: 36 }}
-                            drag="y"
-                            dragConstraints={{ top: 0, bottom: 0 }}
-                            dragElastic={{ top: 0, bottom: 0.7 }}
-                            onDragEnd={(_, info) => {
-                                if (info.offset.y > 120 || info.velocity.y > 600) close();
-                            }}
-                        >
                             <div className="pt-3 pb-2 px-4 cursor-grab active:cursor-grabbing">
                                 <div className="mx-auto w-10 h-1.5 rounded-full bg-gray-300" aria-hidden />
                                 <div className="mt-3 flex items-center gap-2">
@@ -121,9 +72,11 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                                         {tabButton("players", "Players")}
                                         {tabButton("log", "Activity")}
                                     </div>
-                                    <button type="button" onClick={close} aria-label="Close" data-testid="drawer-close" autoFocus className="p-2 rounded-lg text-gray-500 hover:bg-gray-100">
-                                        <X className="w-5 h-5" />
-                                    </button>
+                                    <form method="dialog">
+                                        <button type="submit" aria-label="Close" data-testid="drawer-close" data-autofocus className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100">
+                                            <X className="w-5 h-5" />
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                             {/* Content scrolls; dragging it doesn't move the sheet. */}
@@ -136,10 +89,57 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                                     </div>
                                 )}
                             </div>
-                        </motion.div>
                     </>
-                )}
-            </AnimatePresence>
+                </Sheet>
+            )}
         </div>
+    );
+};
+
+/**
+ * The sheet, in a native modal dialog that fills the screen (so a tap on the dimmed part closes it, as
+ * does Escape, the back gesture or a swipe down). Focus moves into it and back to Activity after.
+ * A player's ⋯ menu inside opens in this dialog, and a dialog opened from it sits on top: Escape
+ * closes the top one only.
+ */
+const Sheet = ({ onClosed, children }: { onClosed: () => void; children: ReactNode }) => {
+    const ref = useModalDialog(false);
+    const close = () => ref.current?.close();
+    useEffect(() => {
+        // The page doesn't scroll behind the sheet (Safari doesn't keep a scroll inside the dialog).
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = previousOverflow; };
+    }, []);
+    return (
+        <dialog
+            ref={ref}
+            aria-label="Players and activity"
+            onClose={onClosed}
+            className="fixed inset-0 m-0 p-0 w-full h-full max-w-none max-h-none bg-transparent overflow-hidden overscroll-contain backdrop:bg-transparent"
+        >
+            <motion.div
+                className="absolute inset-0 bg-black/40"
+                aria-hidden
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                onClick={close}
+            />
+            <motion.div
+                data-testid="activity-drawer"
+                className="absolute inset-x-0 bottom-0 h-[78vh] bg-paper text-gray-900 rounded-t-3xl shadow-2xl flex flex-col"
+                initial={{ y: "100%" }}
+                animate={{ y: 0 }}
+                transition={{ type: "spring", stiffness: 380, damping: 36 }}
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragElastic={{ top: 0, bottom: 0.7 }}
+                onDragEnd={(_, info) => {
+                    if (info.offset.y > 120 || info.velocity.y > 600) close();
+                }}
+            >
+                {children}
+            </motion.div>
+        </dialog>
     );
 };

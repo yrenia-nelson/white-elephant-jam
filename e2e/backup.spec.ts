@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { tryUnwrapFromTable } from './tableActions';
-import { readyUp } from './lobby';
+import { readyUp, answerOnPage } from './lobby';
 
 // Game backups: the host downloads the whole game as a file, restores it over the game (everyone
 // else is signed out and joins again by name), and starts a brand-new game from it.
@@ -63,11 +63,10 @@ test('a host downloads a backup, restores it over the game and into a new game',
         await expect(host.page.getByTestId('backup-download')).toHaveText('Downloaded');
 
         // Restoring over the game takes a clear warning.
-        let warning = '';
-        host.page.once('dialog', d => { warning = d.message(); void d.accept(); });
         const [chooser] = await Promise.all([host.page.waitForEvent('filechooser'), host.page.getByTestId('backup-restore-here').click()]);
         await chooser.setFiles(file);
-        await expect.poll(() => warning).toContain('Replace this whole game');
+        const warning = await answerOnPage(host.page);
+        expect(warning).toContain('Replace this whole game');
         expect(warning).toContain('Everyone else is signed out');
 
         // The guest is signed out, told why, and gets their seat back by typing their name (their address they enter again).
@@ -85,8 +84,8 @@ test('a host downloads a backup, restores it over the game and into a new game',
         const page = await fresh.newPage();
         await page.goto('/');
         await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Maker');
-        page.once('dialog', d => void d.accept());
         await page.getByTestId('landing-backup-file').setInputFiles(file);
+        await answerOnPage(page);
         await expect(page.locator('h2:has-text("Game Lobby")')).toBeVisible();
         expect(new URL(page.url()).searchParams.get('game')).not.toBe(gameId);
         await openHostTools(page);
@@ -138,9 +137,9 @@ test('a host backs up during play and after the end; a restore mid-game carries 
         expect(backup.game.gifts.filter((g: { isUnwrapped: boolean }) => g.isUnwrapped)).toHaveLength(1);
 
         // Restore it over the game: the opened gift stays open, and it's the same player's turn.
-        host.page.once('dialog', d => void d.accept());
         const [chooser] = await Promise.all([host.page.waitForEvent('filechooser'), host.page.getByTestId('backup-restore-here').click()]);
         await chooser.setFiles(file);
+        await answerOnPage(host.page);
         await expect(guest.page.getByText(/restored this game from a backup/)).toBeVisible();
         await guest.page.fill('input[placeholder="e.g. Jolly Nick"]', 'Guest');
         await guest.page.click('button:has-text("Join Game")');
@@ -151,8 +150,8 @@ test('a host backs up during play and after the end; a restore mid-game carries 
 
         // End it, then back up the finished game from the results screen.
         if (!(await host.page.getByRole('button', { name: 'End Game' }).isVisible())) await host.page.getByRole('button', { name: 'Host tools' }).click();
-        host.page.once('dialog', d => void d.accept());
         await host.page.getByRole('button', { name: 'End Game' }).click();
+        await answerOnPage(host.page);
         await expect(host.page.getByText('The Exchange is Complete!')).toBeVisible();
         await expect(guest.page.getByTestId('backup-tools')).toHaveCount(0);
         const [endDownload] = await Promise.all([host.page.waitForEvent('download'), host.page.getByTestId('backup-download').click()]);

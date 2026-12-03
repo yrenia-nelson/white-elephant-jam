@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp, startGame as startFromLobby } from './lobby';
+import { readyUp, startGame as startFromLobby, answerOnPage } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Drop-out recovery: hosts can keep a game moving when someone is away, nobody gets kicked mid-game.
@@ -108,8 +108,8 @@ test.describe('Drop-out recovery', () => {
             await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
             const host = t.pages[0];
             await host.getByRole('button', { name: 'Host tools' }).click();
-            host.once('dialog', d => d.accept());
             await host.getByTestId('undo-move').click();
+            await answerOnPage(host);
             await expect.poll(() => activeIndex(t), { timeout: 15000 }).toBe(idx);
             await expect(host.getByText(`Robin undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
             await expect(t.pages[1].getByRole('button', { name: 'Host tools' })).toHaveCount(0);
@@ -141,9 +141,9 @@ test.describe('Drop-out recovery', () => {
         const t = await openLobby(browser, ['Robin', 'Ghost']);
         try {
             const [host, ghost] = t.pages;
-            host.once('dialog', d => d.accept());
             await host.getByRole('button', { name: 'Options for Ghost' }).click();
             await host.getByTestId('remove-player').click();
+            await answerOnPage(host);
             await expect(ghost.getByText('The host removed you from this game.')).toBeVisible();
             await expect(host.getByText('Robin removed Ghost.').first()).toBeVisible();
         } finally {
@@ -183,8 +183,8 @@ test.describe('Drop-out recovery', () => {
             await expect(other.getByTestId('turn-countdown')).toHaveAttribute('aria-label', 'Turn timer paused');
             await expect(host.getByTestId('timer-pause')).toHaveText('Resume');
 
-            host.once('dialog', d => d.accept());
             await host.getByTestId('pick-now').click();
+            await answerOnPage(host);
             await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
             await expect(host.getByText(`Robin picked for ${t.names[idx]}.`).first()).toBeVisible();
         } finally {
@@ -197,8 +197,8 @@ test.describe('Drop-out recovery', () => {
         try {
             await startGame(t);
             const bob = t.pages[1];
-            bob.once('dialog', d => d.accept());
             await bob.getByRole('button', { name: 'Leave game' }).click();
+            await answerOnPage(bob);
             await expect(bob.locator('input[placeholder="e.g. Jolly Nick"]')).toBeVisible();
             await expect(t.pages[0].getByText('Bob stepped away.').first()).toBeVisible();
             await bob.goto(t.pages[0].url());

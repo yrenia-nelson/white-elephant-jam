@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 // A host who runs the game without playing: no gift, no seat at the table, no turn, but every host tool.
@@ -68,8 +68,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await host.click('button:has-text("Add to Pile")');
         await expect(host.getByText(/3\s*\/\s*3\s*gifts ready/)).toBeVisible();
         // ...and going back to just hosting takes that gift off the pile.
-        host.once('dialog', d => d.accept());
         await host.getByTestId('host-just-host').click();
+        await answerOnPage(host);
         await expect(host.getByTestId('just-hosting')).toBeVisible();
         await expect(host.getByText(/2\s*\/\s*2\s*gifts ready/)).toBeVisible();
 

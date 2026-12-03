@@ -109,7 +109,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                         disabled={disabled}
                         onClick={() => setEditing(true)}
                         title="Everyone sees the size and shape on the pile. Players shake the gift to feel the weight and hear the sound."
-                        className="font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
+                        className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2 disabled:opacity-50"
                     >
                         Change
                     </button>
@@ -147,7 +147,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                     </label>
                     <p className="flex flex-wrap items-baseline gap-x-1.5">
                         <span>Everyone sees the size and shape. Players shake the gift to feel the weight and hear the sound.</span>
-                        <button type="button" data-testid="wrap-done" onClick={finish} className="font-bold text-gray-700 underline underline-offset-2">Done</button>
+                        <button type="button" data-testid="wrap-done" onClick={finish} className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2">Done</button>
                     </p>
                 </div>
             )}

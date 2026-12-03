@@ -23,7 +23,7 @@ export const LastGameCard = ({ onRejoin, disabled }: { onRejoin: (game: LastGame
         return (
             <p data-testid="last-game-ended" className="flex items-center gap-2 text-xs text-gray-500 border border-gray-200 rounded-xl px-3 py-2">
                 <span className="flex-1 min-w-0">Your last game, <span className="font-semibold text-gray-700 break-words">{lastGameLabel(game)}</span>, has ended.</span>
-                <button type="button" data-testid="last-game-dismiss" onClick={dismiss} className="shrink-0 -m-1 p-1 rounded-full text-gray-400 hover:text-gray-700" aria-label="Dismiss">
+                <button type="button" data-testid="last-game-dismiss" onClick={dismiss} className="shrink-0 -m-2 p-2 rounded-full text-gray-500 hover:text-gray-700" aria-label="Dismiss">
                     <X className="w-4 h-4" aria-hidden />
                 </button>
             </p>
@@ -41,8 +41,9 @@ export const LastGameCard = ({ onRejoin, disabled }: { onRejoin: (game: LastGame
                     <RotateCcw className="w-4 h-4" aria-hidden />
                     Rejoin
                 </button>
-                <button type="button" data-testid="last-game-not-now" onClick={dismiss} className="text-sm font-semibold text-gray-600 underline underline-offset-2 hover:text-festive-red">
-                    Not now
+                {/* It's gone for good (the card doesn't come back), so the words say so. */}
+                <button type="button" data-testid="last-game-not-now" onClick={dismiss} className="py-2 -my-2 text-sm font-semibold text-gray-600 underline underline-offset-2 hover:text-festive-red">
+                    Forget this game
                 </button>
             </footer>
         </article>

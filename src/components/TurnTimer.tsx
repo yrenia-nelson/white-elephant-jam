@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { askConfirm } from './confirm';
 import { Pause, Timer } from 'lucide-react';
 import { TURN_TIMER_OPTIONS_MS, type GameState } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
@@ -135,8 +136,12 @@ export const HostTurnControls = ({ gameState, disabled, sendAction }: { gameStat
     const active = gameState.players.find(p => p.id === gameState.activePlayerId);
     const inPlay = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
     if (!inPlay || !active) return null;
-    const pickNow = () => {
-        if (!window.confirm(`Pick for ${active.name} now? The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn, they keep their gift)" : ""}.`)) return;
+    const pickNow = async () => {
+        if (!await askConfirm({
+            title: `Pick for ${active.name} now?`,
+            message: `The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn, they keep their gift)" : ""}.`,
+            confirmLabel: "Pick for them",
+        })) return;
         sendAction({ type: "PICK_NOW", targetPlayerId: active.id });
     };
     return (
