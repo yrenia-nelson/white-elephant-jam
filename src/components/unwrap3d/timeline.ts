@@ -100,7 +100,18 @@ export function flapAt(ms: number, start: number) {
  * turned (radians), `lift` how high it's raised, `toss` 0 to 1 over the tumble.
  */
 export function flipAt(ms: number) {
-    const t = easeInOut(span(ms, LID - 250, LID + 550));
+    const t = easeInOut(span(ms, FLIP.tipFrom, FLIP.tipTo));
     // Held up over where the gift will appear and turned right over, so what's inside drops into it.
-    return { unroll: easeInOut(span(ms, PAPER, PAPER + 700)), tip: t * Math.PI, lift: t * 1.05, toss: span(ms, LID + 250, LID + 1450) };
+    return { unroll: easeInOut(span(ms, PAPER, PAPER + FLIP.unrollMs)), tip: t * Math.PI, lift: t * 1.05, toss: span(ms, FLIP.tossFrom, FLIP.tossFrom + 1200) };
 }
+
+/**
+ * A bag's or sack's beats (ms): a sack's top unrolls over `unrollMs` from the paper beat; it's lifted
+ * and turned over from `tipFrom` to `tipTo`; things start dropping out at `tossFrom`, each `tossGap`
+ * after the last (tissue or crumpled paper), and the little box inside, if any, `boxDelay` in.
+ */
+export const FLIP = { unrollMs: 700, tipFrom: LID - 250, tipTo: LID + 550, tossFrom: LID + 250, tossGap: 90, boxDelay: 160 } as const;
+
+/** When the lid (or flap, or tissue bundle) is pushed up and falls back, as fractions of the strain (lidAt). */
+export const LID_PUSHES = [1 / 12, 5 / 12, 9 / 12] as const;
+export const LID_DROPS = [2 / 12, 6 / 12, 10 / 12] as const;

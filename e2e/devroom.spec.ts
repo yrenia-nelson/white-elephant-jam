@@ -87,3 +87,72 @@ test('3D unwrap with late results: the paper waits, then tears', async ({ page }
     await expect(frame.getByTestId('unwrap3d-canvas')).toHaveAttribute('data-cloth', 'late', { timeout: 8000 });
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 8000 });
 });
+
+// Each wrapping sounds like what the 3D unwrap shows (src/audio/unwrapSounds.ts): a bag or paper sack
+// is tipped out, not torn, and a sack's closure comes off its own way.
+test('3D unwrap sounds: each wrapping its own, a bag or sack never tears', async ({ page }) => {
+    await page.goto('/dev');
+    const show = async (s: Record<string, unknown>) => {
+        await page.evaluate(s => localStorage.setItem('white_elephant_devroom', JSON.stringify({ screen: 'unwrap', unwrap3d: true, speed: 1, backdrop: 'plain', ...s })), s);
+        await page.reload();
+        const frame = page.frameLocator('[data-testid="dev-frame"]');
+        if (s.unwrap3d !== false) await expect(frame.getByTestId('unwrap3d-canvas')).toBeVisible();
+        else await expect(frame.getByTestId('unwrap-reveal')).toBeVisible();
+        return (await frame.getByTestId('unwrap-reveal').getAttribute('data-sound-plan'))!.split(' ');
+    };
+    const box = await show({ shape: 'box' });
+    expect(box).toEqual(expect.arrayContaining(['ribbon', 'tear', 'knock', 'lidOff']));
+    const bag = await show({ shape: 'bag' });
+    expect(bag).toEqual(expect.arrayContaining(['lift', 'spill', 'land']));
+    expect(bag).not.toContain('tear');
+    // The look picks a sack's closure: a staple, tape, then a clothespin.
+    for (const [look, closure] of [[0, 'staple'], [1, 'tape'], [2, 'clip']] as const) {
+        const sack = await show({ shape: 'sack', look });
+        expect(sack).toEqual(expect.arrayContaining([closure, 'unroll', 'sackOpen', 'spill', 'land']));
+        expect(sack).not.toContain('tear');
+    }
+    expect(await show({ shape: 'card' })).toEqual(expect.arrayContaining(['seal', 'flutter', 'cardSlide']));
+    expect(await show({ shape: 'box', nested: true, size: 'huge' })).toContain('packing');
+    // Without the 3D unwrap the flat reveal tears its paper whatever the shape, and sounds it.
+    expect(await show({ shape: 'bag', unwrap3d: false })).toContain('tear');
+});
+
+// Every wrapping's score plays without an error (a bad time or ramp would throw in Web Audio, and only
+// with sound on) and makes a sound; a bag is quiet where a box's paper rips.
+test('every unwrap score renders (offline), and a bag makes no ripping noise', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/dev');
+    const result = await page.evaluate(async () => {
+        const sfx = await import('/src/audio/sfx.ts' as string);
+        const u = await import('/src/audio/unwrapSounds.ts' as string);
+        const shapes = ['box', 'flat', 'tube', 'bag', 'lumpy', 'sack', 'longbox', 'tallbox', 'round', 'card'];
+        const wraps: Array<[string, unknown, string?]> = [];
+        for (const shape of shapes) {
+            wraps.push([shape, { size: 'shoebox', shape }]);
+            wraps.push([`${shape}+box`, { size: 'big', shape, nested: true }]);
+            wraps.push([`${shape}+pocket`, { size: 'pocket', shape }]);
+        }
+        for (const c of ['tape', 'clip']) wraps.push([`sack:${c}`, { size: 'shoebox', shape: 'sack' }, c]);
+        const plans: Array<[string, unknown]> = [...wraps.map(([k, w, c]) => [k, u.unwrapSoundPlan(u.unwrapSoundGift(w, c))] as [string, unknown]),
+            ['flat-reveal', u.unwrapSoundPlan(null)], ['reduced', u.unwrapSoundPlan(null, true)]];
+        const out: Record<string, { peak: number; paper: number }> = {};
+        for (const [k, plan] of plans) {
+            const buf: AudioBuffer = await sfx.renderCeremony(plan, 7);
+            const d = buf.getChannelData(0);
+            let peak = 0;
+            for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+            // How loud the paper beat is (2.0 to 2.8 s in), as RMS.
+            let sum = 0;
+            const a = Math.floor(2.0 * buf.sampleRate), b = Math.floor(2.8 * buf.sampleRate);
+            for (let i = a; i < b; i++) sum += d[i] * d[i];
+            out[k] = { peak, paper: Math.sqrt(sum / (b - a)) };
+        }
+        return out;
+    });
+    for (const [k, r] of Object.entries(result)) {
+        expect([k, r.peak > 0.01]).toEqual([k, true]);
+        expect([k, Number.isFinite(r.peak) && r.peak < 4]).toEqual([k, true]);
+    }
+    expect(result.bag.paper).toBeLessThan(result.box.paper / 4);
+    expect(result.card.paper).toBeLessThan(result.box.paper / 4);
+});

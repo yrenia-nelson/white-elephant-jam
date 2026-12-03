@@ -7,7 +7,7 @@
  * silently skipped. Muting is remembered per browser (localStorage).
  */
 
-import { REVEAL_STAGES } from '../components/giftLook';
+import type { UnwrapCue } from './unwrapSounds';
 import type { WrapShape } from '../../shared/wrap';
 
 const STORAGE_KEY = 'white_elephant_muted';
@@ -158,35 +158,38 @@ const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, G4 = 392, B4 = 493.88,
 const CEREMONY_GAIN = 2.2;
 
 /**
- * The unwrap reveal's sound, start to finish (see scoreCeremony). Returns a stop that fades it out,
- * for Skip or a newer reveal. `short`: reduced motion, just the opening chord. `speed`: a sped-up reveal's.
+ * The unwrap reveal's sound, start to finish: `plan` says what plays when (unwrapSounds.ts, one per
+ * wrapping). Returns a stop that fades it out, for Skip or a newer reveal. `speed`: a sped-up reveal's.
  */
-export function unwrapCeremony(short = false, speed = 1): () => void {
+export function unwrapCeremony(plan: UnwrapCue[], speed = 1): () => void {
     const ac = audio();
     if (!ac || !master) return () => undefined;
     played('unwrap');
     const bus = ac.createGain();
     bus.gain.value = CEREMONY_GAIN;
     bus.connect(master);
-    const ms = REVEAL_STAGES;
-    const k = 1000 * speed; // faster: its cues come sooner (the notes themselves keep their length)
-    scoreCeremony(ac, bus, ac.currentTime + 0.02, { untie: ms.untie / k, paper: ms.paper / k, lid: ms.lid / k, open: ms.open / k }, short);
+    scoreCeremony(ac, bus, ac.currentTime + 0.02, plan, speed);
     return () => {
         bus.gain.setTargetAtTime(0, ac.currentTime, 0.08);
         window.setTimeout(() => bus.disconnect(), 800);
     };
 }
 
-/** Dev only: render the ceremony offline to WAV bytes (to listen to it outside the game). */
-export async function renderCeremonyWav(seconds = 8): Promise<Uint8Array> {
+/** Dev and tests: render an unwrap's sound offline (to listen to it outside the game, or check it). */
+export async function renderCeremony(plan: UnwrapCue[], seconds = 8): Promise<AudioBuffer> {
     const rate = 44100;
     const off = new OfflineAudioContext(2, rate * seconds, rate);
     const g = off.createGain();
     g.gain.value = MASTER_VOLUME * CEREMONY_GAIN;
     g.connect(off.destination);
-    const ms = REVEAL_STAGES;
-    scoreCeremony(off, g, 0.02, { untie: ms.untie / 1000, paper: ms.paper / 1000, lid: ms.lid / 1000, open: ms.open / 1000 });
-    const buf = await off.startRendering();
+    scoreCeremony(off, g, 0.02, plan);
+    return off.startRendering();
+}
+
+/** Dev only: an unwrap's sound as WAV bytes. */
+export async function renderCeremonyWav(plan: UnwrapCue[], seconds = 8): Promise<Uint8Array> {
+    const buf = await renderCeremony(plan, seconds);
+    const rate = buf.sampleRate;
     const n = buf.length, out = new DataView(new ArrayBuffer(44 + n * 4));
     const w = (o: number, str: string) => [...str].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
     w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); out.setUint32(16, 16, true);
@@ -504,9 +507,9 @@ export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, sh
 }
 
 // -------------------------------------------------------------------------------------------------
-// The unwrap ceremony: one score, timed to the reveal's stages (REVEAL_STAGES), on its own bus so
-// Skip (or a newer reveal) can fade it out mid-way. Soft and warm on purpose: a satin ribbon sliding
-// off, paper crinkling (not ripping), a quiet roll while the lid strains, then a chord that rings.
+// The unwrap ceremony: each wrapping's cues (unwrapSounds.ts), timed to the reveal's stages, on its
+// own bus so Skip (or a newer reveal) can fade it out mid-way. Soft and warm on purpose, and each
+// wrapping sounds like itself: ribbon and paper, a staple or tape, tissue, a can's cap, a card.
 // -------------------------------------------------------------------------------------------------
 
 /** A room to play in: a short synthetic reverb (decaying noise), made once per audio context. */
@@ -617,58 +620,207 @@ function brass(ac: BaseAudioContext, dry: AudioNode, wet: AudioNode, t0: number,
 const B4n = 493.88, D5n = 587.33;
 const A3 = 220, C4 = 261.63, E4 = 329.63, G4b = 392, C5b = 523.25, E5b = 659.25, G5b = 783.99, C6b = 1046.5, E6b = 1318.5, G6 = 1567.98, C7 = 2093;
 
-/** Schedules the whole ceremony on `ac` from `t0`, into `out`. Times in seconds come from REVEAL_STAGES. */
-export function scoreCeremony(ac: BaseAudioContext, out: AudioNode, t0: number, s: { untie: number; paper: number; lid: number; open: number }, short = false) {
+/**
+ * Schedules an unwrap's cues on `ac` from `t0`, into `out`. Cue times (and the lengths of the ones
+ * that follow a move) are at normal speed: `speed` brings them in sooner. Notes keep their length.
+ */
+export function scoreCeremony(ac: BaseAudioContext, out: AudioNode, t0: number, plan: UnwrapCue[], speed = 1) {
     const wet = room(ac, out);
-    const open = short ? 0 : s.open;
-    if (!short) {
-        // The gift rises into the light: a soft held swell.
-        voice(ac, out, wet, t0, { freq: C4 / 2, at: 0.05, dur: 1.5, vol: 0.07, type: 'triangle', attack: 0.5 });
-        voice(ac, out, wet, t0, { freq: G5b, at: 0.15, dur: 1.4, vol: 0.025, attack: 0.6, wet: true });
-        voice(ac, out, wet, t0, { freq: C6b * 1.003, at: 0.25, dur: 1.3, vol: 0.018, attack: 0.6, wet: true });
-        hiss(ac, out, wet, t0, { at: 0, dur: 1.1, vol: 0.04, from: 300, to: 1400, type: 'lowpass', q: 0.5, attack: 0.5 });
+    for (const c of plan) playCue(ac, out, wet, t0, { ...c, at: c.at / speed, ...(c.dur ? { dur: c.dur / speed } : {}) });
+}
 
-        // The ribbon slides off (satin), and the bow lets go with a little pluck.
-        hiss(ac, out, wet, t0, { at: s.untie, dur: 0.5, vol: 0.11, from: 1400, to: 3000, q: 0.9, attack: 0.18 });
-        hiss(ac, out, wet, t0, { at: s.untie + 0.45, dur: 0.35, vol: 0.07, from: 2600, to: 1800, q: 0.9, attack: 0.08 });
-        voice(ac, out, wet, t0, { freq: E6b, at: s.untie + 0.42, dur: 0.6, vol: 0.05, wet: true });
-        voice(ac, out, wet, t0, { freq: E6b * 2, at: s.untie + 0.42, dur: 0.25, vol: 0.012, wet: true });
+/** A crackle of paper: `rate` crackles a second. */
+const crinkle = (ac: BaseAudioContext, out: AudioNode, wet: AudioNode | null, t0: number, at: number, dur: number, vol: number, from: number, to: number, rate: number, q = 0.8) =>
+    hiss(ac, out, wet, t0, { at, dur, vol, from, to, q, attack: Math.min(0.03, dur / 3), crinkle: rate });
 
-        // The paper tears (a quick, dense crackle that rises as the rip runs), the halves crinkle as
-        // they peel away, and land with a soft flop.
-        hiss(ac, out, wet, t0, { at: s.paper, dur: 0.42, vol: 0.5, from: 1500, to: 4200, q: 0.9, attack: 0.03, crinkle: 2400 });
-        hiss(ac, out, null, t0, { at: s.paper + 0.02, dur: 0.38, vol: 0.12, from: 500, to: 900, q: 0.8, attack: 0.03 }); // body of the rip
-        hiss(ac, out, wet, t0, { at: s.paper + 0.4, dur: 0.6, vol: 0.22, from: 3800, to: 2600, q: 0.7, attack: 0.05, crinkle: 320 });
-        hiss(ac, out, null, t0, { at: s.paper + 0.95, dur: 0.28, vol: 0.1, from: 700, to: 220, type: 'lowpass', q: 0.6, attack: 0.03 });
-
-        // The lid strains: a quiet mallet roll, quickening and growing, under a rising tone. It stops
-        // just short of the open, for a breath of silence, while a whoosh swells into it.
-        const span = s.open - s.lid;
-        const hush = 0.22;
-        for (let x = 0; x < span - hush;) {
-            const p = x / (span - hush);
-            voice(ac, out, wet, t0, { freq: 150, endFreq: 105, at: s.lid + x, dur: 0.09, vol: 0.03 + 0.17 * p * p });
-            hiss(ac, out, null, t0, { at: s.lid + x, dur: 0.04, vol: 0.02 + 0.08 * p * p, from: 420, to: 260, q: 1.2, attack: 0.004 });
-            x += 0.15 - 0.115 * p;
+function playCue(ac: BaseAudioContext, out: AudioNode, wet: AudioNode, t0: number, c: UnwrapCue) {
+    const at = c.at, p = c.pitch ?? 1, loud = c.loud ?? 1, dur = c.dur ?? 1;
+    switch (c.cue) {
+        case 'rise':
+            // The gift rises into the light: a soft held swell.
+            voice(ac, out, wet, t0, { freq: C4 / 2, at: at + 0.05, dur: 1.5, vol: 0.07, type: 'triangle', attack: 0.5 });
+            voice(ac, out, wet, t0, { freq: G5b, at: at + 0.15, dur: 1.4, vol: 0.025, attack: 0.6, wet: true });
+            voice(ac, out, wet, t0, { freq: C6b * 1.003, at: at + 0.25, dur: 1.3, vol: 0.018, attack: 0.6, wet: true });
+            hiss(ac, out, wet, t0, { at, dur: 1.1, vol: 0.04, from: 300, to: 1400, type: 'lowpass', q: 0.5, attack: 0.5 });
+            return;
+        case 'ribbon':
+            // Satin sliding off.
+            hiss(ac, out, wet, t0, { at, dur: 0.5, vol: 0.11, from: 1400, to: 3000, q: 0.9, attack: 0.18 });
+            hiss(ac, out, wet, t0, { at: at + 0.45, dur: 0.35, vol: 0.07, from: 2600, to: 1800, q: 0.9, attack: 0.08 });
+            return;
+        case 'bow':
+            // The bow lets go with a little pluck.
+            voice(ac, out, wet, t0, { freq: E6b, at, dur: 0.6, vol: 0.05, wet: true });
+            voice(ac, out, wet, t0, { freq: E6b * 2, at, dur: 0.25, vol: 0.012, wet: true });
+            return;
+        case 'seal':
+            // The envelope's sticker peels off (a short sticky crackle) and comes free with a tick.
+            crinkle(ac, out, null, t0, at, 0.14, 0.16, 2400, 5200, 3500, 1);
+            hiss(ac, out, wet, t0, { at: at + 0.14, dur: 0.03, vol: 0.08, from: 4200, to: 3600, q: 5, attack: 0.002 });
+            return;
+        case 'staple':
+            // A staple pings off: a tiny bright metal ring, with a tick as it lets go.
+            hiss(ac, out, null, t0, { at, dur: 0.025, vol: 0.12, from: 6000, to: 5000, q: 6, attack: 0.002 });
+            voice(ac, out, wet, t0, { freq: 3950, endFreq: 3700, at: at + 0.01, dur: 0.32, vol: 0.045, attack: 0.003, wet: true });
+            voice(ac, out, wet, t0, { freq: 3950 * 1.48, at: at + 0.01, dur: 0.12, vol: 0.015, attack: 0.003, wet: true });
+            // ...and lands, tink.
+            voice(ac, out, wet, t0, { freq: 4600, at: at + 0.42, dur: 0.09, vol: 0.02, attack: 0.002, wet: true });
+            return;
+        case 'tape':
+            // Tape peeling off paper: a quick, dense, rising crackle.
+            crinkle(ac, out, null, t0, at, 0.3, 0.2, 1600, 4400, 5000, 1.1);
+            hiss(ac, out, null, t0, { at, dur: 0.3, vol: 0.05, from: 700, to: 1500, q: 0.8, attack: 0.05 });
+            return;
+        case 'clip':
+            // A wooden clothespin: its spring lets go, clack-clack.
+            [0, 0.08].forEach((d, i) => {
+                voice(ac, out, wet, t0, { freq: (i ? 1150 : 900), endFreq: (i ? 1000 : 780), at: at + d, dur: 0.05, vol: 0.12, attack: 0.002 });
+                hiss(ac, out, null, t0, { at: at + d, dur: 0.025, vol: 0.1, from: 2200, to: 1800, q: 4, attack: 0.002 });
+            });
+            voice(ac, out, wet, t0, { freq: 1900, endFreq: 1700, at: at + 0.01, dur: 0.12, vol: 0.01, type: 'triangle', attack: 0.003, wet: true }); // the spring
+            return;
+        case 'tear':
+            // The paper tears (a quick, dense crackle that rises as the rip runs), the halves crinkle as
+            // they peel away, and land with a soft flop.
+            hiss(ac, out, wet, t0, { at, dur: 0.42, vol: 0.5, from: 1500, to: 4200, q: 0.9, attack: 0.03, crinkle: 2400 });
+            hiss(ac, out, null, t0, { at: at + 0.02, dur: 0.38, vol: 0.12, from: 500, to: 900, q: 0.8, attack: 0.03 }); // body of the rip
+            hiss(ac, out, wet, t0, { at: at + 0.4, dur: 0.6, vol: 0.22, from: 3800, to: 2600, q: 0.7, attack: 0.05, crinkle: 320 });
+            hiss(ac, out, null, t0, { at: at + 0.95, dur: 0.28, vol: 0.1, from: 700, to: 220, type: 'lowpass', q: 0.6, attack: 0.03 });
+            return;
+        case 'unroll':
+            // A paper sack's rolled top undone: stiff kraft paper crinkling, drier and slower than a rip.
+            crinkle(ac, out, wet, t0, at, dur, 0.24, 2800, 1900, 170, 0.9);
+            hiss(ac, out, null, t0, { at, dur, vol: 0.04, from: 600, to: 900, q: 0.7, attack: dur * 0.3 });
+            return;
+        case 'sackOpen':
+            // The mouth pulled open: a papery "fwump" of air.
+            hiss(ac, out, null, t0, { at, dur: 0.2, vol: 0.18, from: 1100, to: 260, type: 'lowpass', q: 0.7, attack: 0.01 });
+            crinkle(ac, out, null, t0, at, 0.12, 0.12, 3000, 2200, 900);
+            voice(ac, out, wet, t0, { freq: 150, endFreq: 95, at, dur: 0.14, vol: 0.07, attack: 0.005 });
+            return;
+        case 'tension':
+            // A rising tone under the strain.
+            voice(ac, out, wet, t0, { freq: A3, endFreq: A3 * 2, at, dur: Math.max(0.1, dur - 0.02), vol: 0.035, type: 'triangle', attack: dur * 0.8, wet: true });
+            return;
+        case 'roll': {
+            // The lid strains: a quiet mallet roll, quickening and growing. It stops just short of the
+            // open, for a breath of silence. A can's is hollower and higher; a hatbox's lower and rounder.
+            const [f, to] = c.lid === 'can' ? [260, 200] : c.lid === 'hatbox' ? [120, 85] : [150, 105];
+            for (let x = 0; x < dur;) {
+                const k = x / dur;
+                voice(ac, out, wet, t0, { freq: f * p, endFreq: to * p, at: at + x, dur: 0.09, vol: 0.03 + 0.17 * k * k, type: c.lid === 'can' ? 'triangle' : 'sine' });
+                hiss(ac, out, null, t0, { at: at + x, dur: 0.04, vol: 0.02 + 0.08 * k * k, from: 420 * p, to: 260 * p, q: 1.2, attack: 0.004 });
+                x += 0.15 - 0.115 * k;
+            }
+            return;
         }
-        voice(ac, out, wet, t0, { freq: A3, endFreq: A3 * 2, at: s.lid, dur: span - 0.02, vol: 0.035, type: 'triangle', attack: span * 0.8, wet: true });
-        hiss(ac, out, null, t0, { at: s.open - 1.1, dur: 1.08, vol: 0.13, from: 600, to: 7000, type: 'bandpass', q: 0.7, attack: 1.05 }); // the whoosh in
-        // The lid knocking as it lifts.
-        [0.28, 0.6, 0.95].forEach((k, i) => hiss(ac, out, null, t0, { at: s.lid + span * k, dur: 0.05, vol: 0.06 + i * 0.03, from: 1700, to: 1500, q: 6, attack: 0.003 }));
+        case 'knock':
+            // The lid dropping back after a push.
+            if (c.lid === 'can') {
+                voice(ac, out, wet, t0, { freq: 520 * p, endFreq: 470 * p, at, dur: 0.12, vol: 0.05 + 0.05 * loud, type: 'triangle', attack: 0.003 });
+                hiss(ac, out, null, t0, { at, dur: 0.03, vol: 0.05 * loud + 0.03, from: 2400, to: 1800, q: 5, attack: 0.003 });
+            } else if (c.lid === 'hatbox') {
+                voice(ac, out, wet, t0, { freq: 190 * p, endFreq: 140 * p, at, dur: 0.1, vol: 0.06 + 0.06 * loud, attack: 0.003 });
+                hiss(ac, out, null, t0, { at, dur: 0.05, vol: 0.04 + 0.05 * loud, from: 1100 * p, to: 900 * p, q: 3, attack: 0.003 });
+            } else hiss(ac, out, null, t0, { at, dur: 0.05, vol: 0.03 + 0.09 * loud, from: 1700 * p, to: 1500 * p, q: 6, attack: 0.003 });
+            return;
+        case 'wobble':
+            // A tissue bundle pushed from inside: a soft rustle.
+            crinkle(ac, out, wet, t0, at - 0.06, 0.24, 0.06 + 0.08 * loud, 4600, 3200, 900, 0.7);
+            return;
+        case 'flutter':
+            // An envelope's flap lifting and settling: a light paper flick.
+            crinkle(ac, out, null, t0, at, 0.07, 0.04 + 0.05 * loud, 3200, 2200, 1200, 1.4);
+            hiss(ac, out, null, t0, { at: at + 0.08, dur: 0.03, vol: 0.02 + 0.03 * loud, from: 2600, to: 2200, q: 4, attack: 0.002 });
+            return;
+        case 'whoosh':
+            // Air swelling into the open.
+            hiss(ac, out, null, t0, { at, dur, vol: 0.13, from: 600, to: 7000, type: 'bandpass', q: 0.7, attack: dur * 0.97 });
+            return;
+        case 'lift':
+            // A bag or sack lifted and turned over: a soft swing of air, and its paper (or tissue) rustling.
+            hiss(ac, out, null, t0, { at, dur, vol: 0.07, from: 300, to: 1300, type: 'lowpass', q: 0.6, attack: dur * 0.5 });
+            if (c.what === 'tissue') crinkle(ac, out, wet, t0, at + 0.1, dur * 0.8, 0.07, 4800, 3400, 500, 0.7);
+            else crinkle(ac, out, wet, t0, at + 0.1, dur * 0.8, 0.1, 2700, 2000, 160, 0.9);
+            return;
+        case 'spill':
+            // One thing tumbling out: a tuft of tissue (an airy rustle) or a ball of crumpled paper (a crackle).
+            if (c.what === 'tissue') crinkle(ac, out, wet, t0, at, 0.26, 0.06 + 0.06 * loud, 4200, 2600, 800, 0.6);
+            else {
+                crinkle(ac, out, wet, t0, at, 0.14, 0.1 + 0.08 * loud, 2600, 1700, 1300, 1);
+                voice(ac, out, wet, t0, { freq: 320, endFreq: 240, at: at + 0.12, dur: 0.04, vol: 0.03 * loud, attack: 0.002 });
+            }
+            return;
+        case 'lidOff':
+            if (c.lid === 'can') {
+                // A cardboard tube's cap pulled off: the hollow "pomp" of air rushing in.
+                voice(ac, out, wet, t0, { freq: 190 * p, endFreq: 480 * p, at, dur: 0.09, vol: 0.42, attack: 0.004 });
+                voice(ac, out, wet, t0, { freq: 380 * p, endFreq: 300 * p, at: at + 0.06, dur: 0.22, vol: 0.06, type: 'triangle', attack: 0.004, wet: true });
+                hiss(ac, out, wet, t0, { at, dur: 0.18, vol: 0.16, from: 2200, to: 400, type: 'lowpass', q: 0.7, attack: 0.004 });
+            } else if (c.lid === 'hatbox') {
+                // A round lid sliding up off its drum: a low whump and a breath of air.
+                voice(ac, out, wet, t0, { freq: 120 * p, endFreq: 45 * p, at, dur: 0.34, vol: 0.45, attack: 0.006 });
+                hiss(ac, out, wet, t0, { at, dur: 0.35, vol: 0.22, from: 1600, to: 260, type: 'lowpass', q: 0.7, attack: 0.01 });
+            } else {
+                // A punchy hit: a kick and a burst of air.
+                voice(ac, out, wet, t0, { freq: 160 * p, endFreq: 42 * p, at, dur: 0.38, vol: 0.55, attack: 0.004 });
+                hiss(ac, out, wet, t0, { at, dur: 0.3, vol: 0.28, from: 3000, to: 300, type: 'lowpass', q: 0.7, attack: 0.004 });
+            }
+            return;
+        case 'burst':
+            // The tissue bundle bursts off: a big airy rustle and a soft pop.
+            crinkle(ac, out, wet, t0, at, 0.5, 0.24, 5200, 2400, 1400, 0.7);
+            hiss(ac, out, wet, t0, { at, dur: 0.3, vol: 0.18, from: 3000, to: 300, type: 'lowpass', q: 0.7, attack: 0.004 });
+            voice(ac, out, wet, t0, { freq: 130, endFreq: 55, at, dur: 0.22, vol: 0.25, attack: 0.004 });
+            return;
+        case 'cardSlide':
+            // The flap swings open and the card slides up out of the envelope: paper on paper.
+            hiss(ac, out, null, t0, { at, dur: 0.12, vol: 0.07, from: 2400, to: 1500, q: 1.2, attack: 0.01 });
+            hiss(ac, out, wet, t0, { at: at + 0.08, dur: 0.4, vol: 0.13, from: 800, to: 2800, q: 0.6, attack: 0.12 });
+            hiss(ac, out, null, t0, { at: at + 0.5, dur: 0.03, vol: 0.05, from: 3000, to: 2600, q: 4, attack: 0.002 });
+            return;
+        case 'packing':
+            // The crumpled packing paper in the opened box.
+            crinkle(ac, out, wet, t0, at, 0.45, 0.13, 3600, 2400, 700, 0.8);
+            return;
+        case 'land': {
+            // What's inside slides out of the mouth and lands.
+            hiss(ac, out, null, t0, { at: Math.max(0, at - 0.22), dur: 0.22, vol: 0.07, from: 1300, to: 500, q: 0.8, attack: 0.05 });
+            if (c.land === 'box') {
+                // A little cardboard box: a thump.
+                voice(ac, out, wet, t0, { freq: 150 * p, endFreq: 80 * p, at, dur: 0.15, vol: 0.4, attack: 0.003 });
+                hiss(ac, out, null, t0, { at, dur: 0.06, vol: 0.2, from: 420 * p, to: 160 * p, q: 0.9, attack: 0.003 });
+            } else if (c.land === 'thud') {
+                // Something solid.
+                voice(ac, out, wet, t0, { freq: 110 * p, endFreq: 52 * p, at, dur: 0.22, vol: 0.45, attack: 0.003 });
+                hiss(ac, out, null, t0, { at, dur: 0.08, vol: 0.16, from: 320, to: 120, q: 0.8, attack: 0.003 });
+            } else if (c.land === 'clink') {
+                // Something small and hard: it clinks and skitters.
+                [0, 0.07, 0.15].forEach((d, i) => {
+                    const f = (2300 + i * 380) * p;
+                    voice(ac, out, wet, t0, { freq: f, at: at + d, dur: 0.12 - i * 0.02, vol: 0.05 - i * 0.012, attack: 0.002, wet: true });
+                    voice(ac, out, wet, t0, { freq: f * 2.76, at: at + d, dur: 0.05, vol: 0.012, attack: 0.002 });
+                    hiss(ac, out, null, t0, { at: at + d, dur: 0.018, vol: 0.06 - i * 0.015, from: 5200, to: 4000, q: 6, attack: 0.002 });
+                });
+            } else {
+                // Something soft: a flop.
+                hiss(ac, out, null, t0, { at, dur: 0.18, vol: 0.2, from: 800, to: 200, type: 'lowpass', q: 0.6, attack: 0.004 });
+                voice(ac, out, wet, t0, { freq: 95 * p, endFreq: 60 * p, at, dur: 0.12, vol: 0.18, attack: 0.004 });
+            }
+            return;
+        }
+        case 'fanfare':
+            // It opens: a brassy "ta-daa", a run of bells going up, and a warm chord that rings out.
+            [G4b, B4n, D5n].forEach(f => brass(ac, out, wet, t0, f, at + 0.02, 0.13, 0.03)); // ta-
+            [C4, E4, G4b, C5b].forEach(f => brass(ac, out, wet, t0, f, at + 0.17, 1.5, 0.032)); // -daa
+            [C6b, E6b, G6, C7, E6b * 2].forEach((f, i) => {
+                voice(ac, out, wet, t0, { freq: f, at: at + 0.32 + i * 0.075, dur: 1.1, vol: 0.045, wet: true });
+                voice(ac, out, wet, t0, { freq: f * 2.76, at: at + 0.32 + i * 0.075, dur: 0.35, vol: 0.007, wet: true }); // the bell's ring
+            });
+            [C4, E4, G4b, C5b, E5b, G5b].forEach((f, i) => {
+                voice(ac, out, wet, t0, { freq: f, at: at + 0.17 + i * 0.012, dur: 3.6, vol: 0.035, type: 'triangle', attack: 0.15, wet: true });
+            });
+            hiss(ac, out, wet, t0, { at: at + 0.05, dur: 1.8, vol: 0.05, from: 6000, to: 9000, type: 'highpass', q: 0.5, attack: 0.15 });
+            return;
     }
-
-    // It opens: a punchy hit (a kick and a burst of air), a brassy "ta-daa", a run of bells going
-    // up, and a warm chord underneath that rings out.
-    voice(ac, out, wet, t0, { freq: 160, endFreq: 42, at: open, dur: 0.38, vol: 0.55, attack: 0.004 });
-    hiss(ac, out, wet, t0, { at: open, dur: 0.3, vol: 0.28, from: 3000, to: 300, type: 'lowpass', q: 0.7, attack: 0.004 });
-    [G4b, B4n, D5n].forEach(f => brass(ac, out, wet, t0, f, open + 0.02, 0.13, 0.03)); // ta-
-    [C4, E4, G4b, C5b].forEach(f => brass(ac, out, wet, t0, f, open + 0.17, 1.5, 0.032)); // -daa
-    [C6b, E6b, G6, C7, E6b * 2].forEach((f, i) => {
-        voice(ac, out, wet, t0, { freq: f, at: open + 0.32 + i * 0.075, dur: 1.1, vol: 0.045, wet: true });
-        voice(ac, out, wet, t0, { freq: f * 2.76, at: open + 0.32 + i * 0.075, dur: 0.35, vol: 0.007, wet: true }); // the bell's ring
-    });
-    [C4, E4, G4b, C5b, E5b, G5b].forEach((f, i) => {
-        voice(ac, out, wet, t0, { freq: f, at: open + 0.17 + i * 0.012, dur: 3.6, vol: 0.035, type: 'triangle', attack: 0.15, wet: true });
-    });
-    hiss(ac, out, wet, t0, { at: open + 0.05, dur: 1.8, vol: 0.05, from: 6000, to: 9000, type: 'highpass', q: 0.5, attack: 0.15 });
 }

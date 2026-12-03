@@ -7,7 +7,7 @@ import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
 import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
-import { UNTIE, FLAP_STARTS, LID, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -365,13 +365,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 return ball;
             });
         // Dropping out of the mouth, spreading a little as they fall.
-        bits.forEach((obj, i) => tossed.push({ obj, vx: (i - 1) * 0.35, vy: 0.15, vz: (i % 2 ? 0.2 : -0.15), spin: 3 + i * 2, delay: i * 90 }));
+        bits.forEach((obj, i) => tossed.push({ obj, vx: (i - 1) * 0.35, vy: 0.15, vz: (i % 2 ? 0.2 : -0.15), spin: 3 + i * 2, delay: i * FLIP.tossGap }));
         if (inside) {
             const b = insideBox({ kw: (shape === 'bag' ? w : SACK_W) * 0.8, kh: bagH * 0.8, kd: (shape === 'bag' ? d : SACK_D) * 0.8 });
             const small = mesh(new THREE.BoxGeometry(b.kw, b.kh, b.kd), insideColor, 1.04);
             const band = mesh(new THREE.BoxGeometry(b.kw + 0.005, Math.min(0.05, b.kh * 0.15), b.kd + 0.005), insideColor === KRAFT ? KRAFT_DARK : opts.ribbon, 0);
             small.add(band);
-            tossed.push({ obj: small, vx: 0.05, vy: 0, vz: 0.1, spin: 1.2, delay: 160 });
+            tossed.push({ obj: small, vx: 0.05, vy: 0, vz: 0.1, spin: 1.2, delay: FLIP.boxDelay });
         }
         for (const t of tossed) { t.obj.visible = false; body.add(t.obj); }
     }
@@ -799,7 +799,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 // The mouth, wherever the turn has it: everything tumbles out from there.
                 const mx = -Math.sin(fl.tip) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
                 for (const t of tossed) {
-                    const s = Math.max(0, (ms - (LID + 250) - t.delay) / 1000);
+                    const s = Math.max(0, (ms - FLIP.tossFrom - t.delay) / 1000);
                     t.obj.visible = fl.toss > 0 && s > 0 && s < 1.3;
                     t.obj.position.set(mx + t.vx * s, my + t.vy * s - 2.6 * s * s, t.vz * s);
                     t.obj.rotation.set(t.spin * s * 0.6, t.spin * s * 0.3, t.spin * s);

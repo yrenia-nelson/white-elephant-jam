@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion, type Variant, type Variants } from 'framer-motion';
 import type { Gift } from '../../shared/protocol';
 import { WrappedGiftArt } from './GiftArt';
@@ -8,6 +8,7 @@ import { ProductPhoto } from './ProductLink';
 import { photoSrc } from '../../shared/product';
 import { displayGiftText } from '../../shared/text';
 import * as sfx from '../audio/sfx';
+import { unwrapSoundGift, unwrapSoundPlan } from '../audio/unwrapSounds';
 import { faster, fasterTransition } from './revealSpeed';
 
 type Stage = 'present' | 'untie' | 'paper' | 'lid' | 'open';
@@ -106,9 +107,17 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     // The plain box inside is about the size of the wrapped gift.
     const boxScale = 0.8 * SIZE_SCALE[gift.wrap?.size ?? 'shoebox'];
 
+    // What it sounds like: the 3D unwrap's wrapping (a bag tips out, a sack's staple pings...), or the
+    // flat reveal's paper and kraft box, whatever the shape (that's what it draws).
+    const soundPlan = useMemo(
+        () => unwrapSoundPlan(art || reduced ? null : unwrapSoundGift(gift.wrap, look.sack.closure), reduced),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
+        [gift.id, art, reduced],
+    );
+
     useEffect(() => {
         const timers: number[] = [];
-        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(reduced, speed);
+        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(soundPlan, speed);
         const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
         if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
         timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
@@ -134,6 +143,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         <motion.div
             data-testid="unwrap-reveal"
             data-stage={stage}
+            data-sound-plan={soundPlan.map(c => c.cue).join(' ')}
             // Clicks pass through: the reveal is a show, never a wall in front of the next turn.
             // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it.
             className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-black/55 backdrop-blur-[3px]' : 'bg-black/70 backdrop-blur-md'}`}
