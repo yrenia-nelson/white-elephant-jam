@@ -267,7 +267,7 @@ export const CHAPTERS: Chapter[] = [
         captions: [
             { at: 600, text: 'If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.', say: 'If someone wanders off on their turn, the host can let them go last, so the game keeps moving. <short pause> Or mark them away, and everyone else votes on their moves. <short pause> Democracy.', note: 'clear and practical, then dry' },
             { at: 11983, text: 'Not everyone has a steady connection, or a phone from this decade. If someone drops out, the host can send them their own link back in, with their seat and gift right where they left them.', say: 'Not everyone has a steady connection, or a phone from this decade. <short pause> If someone drops out, the host can send them their own link back in, with their seat and gift right where they left them.', note: 'kind and practical, a light smile on the phone bit' },
-            { at: 24600, text: 'Closed the tab? Open the site again on this device. Your game waits on the front page. Tap Rejoin.', say: 'Closed the tab? <short pause> Open the site again on this device. Your game waits on the front page. <short pause> Tap Rejoin.', note: 'reassuring and easy, like it happens to everyone' },
+            { at: 24600, text: 'Closed the tab? No need to dig up the link. Go to WhiteElephantJam.com on this device, and tap Rejoin.', say: 'Closed the tab? <short pause> No need to dig up the link. Go to WhiteElephantJam.com on this device, <short pause> and tap Rejoin.', note: 'reassuring and easy, like it happens to everyone; say the address clearly, as White Elephant Jam dot com' },
         ],
         beats: [],
         ms: 31400,

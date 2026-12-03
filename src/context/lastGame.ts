@@ -140,3 +140,12 @@ export function lastGameLabel(game: LastGame): string {
     if (!topic) return game.gameId;
     return topic.length > 48 ? `${topic.slice(0, 47).trimEnd()}…` : topic;
 }
+
+/** This site's address as people type it ("whiteelephantjam.com"; staging and dev say their own). */
+export function siteAddress(): string {
+    try {
+        return (globalThis as { location?: { host?: string } }).location?.host?.replace(/^www\./, "") || "whiteelephantjam.com";
+    } catch {
+        return "whiteelephantjam.com";
+    }
+}

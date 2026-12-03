@@ -58,7 +58,7 @@ const STUCK_AWAY = 6200;
 const RELINK_COPY = 6400;
 const RELINK_BACK = 9200;
 /** Into the "closed the tab" line: the front page's Rejoin is tapped, and D is back. */
-const REJOIN_TAP = 4600;
+const REJOIN_TAP = 5400;
 const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**

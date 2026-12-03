@@ -1,3 +1,4 @@
+import { siteAddress } from '../context/lastGame';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HelpCircle, X } from 'lucide-react';
@@ -91,8 +92,8 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                                 </p>
                                 {!demo && (
                                     <p>
-                                        <span className="font-bold text-gray-900">Closed the tab or dropped out?</span> Open this site again on the same
-                                        device: the front page has your game, with a Rejoin button that puts you back in your seat.
+                                        <span className="font-bold text-gray-900">Closed the tab or dropped out?</span> No need to dig up the link: go to {siteAddress()} on
+                                        the same device. The front page has your game, with a Rejoin button that puts you back in your seat.
                                     </p>
                                 )}
                                 <p>
