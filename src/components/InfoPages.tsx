@@ -77,6 +77,7 @@ export const HowToPlayPage = () => (
                 have {Math.round(VOTE_MS / 1000)} seconds to vote on the move each time it is that player's turn. If a turn
                 does not move for {minutes(ANYONE_CAN_NUDGE_MS)} minutes, any player can do this.
             </p>
+            <p>Closed the tab or lost your connection? Open this site again on the same device. The start page shows your game with a Rejoin button, and you get your seat back.</p>
             <p>Your personal link signs you in on a different device. Do not share it. A person with your link can play as you.</p>
         </Section>
         <p>

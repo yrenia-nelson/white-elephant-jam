@@ -373,7 +373,7 @@ export const GameBoard = () => {
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                            {connectionError || "You are not connected to the game. Refresh the page, or open the invite link again."}
+                            {connectionError || "You are not connected to the game. Refresh the page, or come back later: the front page has a Rejoin button for this game."}
                         </p>
                     </div>
                 )}

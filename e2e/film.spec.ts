@@ -174,7 +174,7 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await shot('5-pile');
 });
 
-test('if something goes wrong: a stuck turn can go last or be marked away, and the host sends a dropped player their own link back in', async ({ page }) => {
+test('if something goes wrong: a stuck turn can go last or be marked away, the host sends a dropped player their own link back in, and a closed tab rejoins from the front page', async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto('/how-to-play');
     const film = page.getByTestId('orientation-film');
@@ -191,6 +191,12 @@ test('if something goes wrong: a stuck turn can go last or be marked away, and t
     await expect(film.getByTestId('film-relink')).toHaveText('Link copied', { timeout: 8_000 });
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/11b-relink.png` });
     await expect(insert).toContainText('Gifter D is back', { timeout: 5_000 });
+    await expect(film.getByTestId('film-seat-away')).toHaveCount(0);
+    // Closed the tab: the front page's card, and Rejoin puts them back.
+    await expect(insert).toContainText('Back to your game', { timeout: 8_000 });
+    await expect(film.getByTestId('film-seat-away')).toContainText('Offline');
+    await expect(film.getByTestId('film-rejoin')).toHaveAttribute('data-lit', 'true', { timeout: 10_000 });
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/11c-rejoin.png` });
     await expect(film.getByTestId('film-seat-away')).toHaveCount(0);
 });
 

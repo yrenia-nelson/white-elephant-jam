@@ -395,7 +395,7 @@ export const Lobby = () => {
                 <div className="md:col-start-1 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:[&>.section-flat]:border-t-0 lg:[&>.section-flat]:pt-0 order-1 min-w-0 md:border-r md:border-gray-200 md:pr-8 md:pb-8">
                     {!isConnected && (
                         <p role="status" aria-live="polite" className="lg:col-span-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                            {connectionError || "Disconnected from server. Rejoin this game from the link or refresh to reconnect."}
+                            {connectionError || "Disconnected from server. Refresh to reconnect, or come back later: the front page has a Rejoin button for this game."}
                         </p>
                     )}
                     {/* In a practice lobby, say plainly that you can bring someone along to try it with you. */}

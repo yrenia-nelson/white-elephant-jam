@@ -28,11 +28,12 @@ const GAME_ID_RE = /^[a-z0-9]{7}$/;
 /** Past this, the game has most likely closed (an idle real game closes after 28 days). */
 export const LAST_GAME_MAX_AGE_MS = 28 * 24 * 60 * 60 * 1000;
 
-type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** The bits of localStorage this uses (the tests pass an in-memory one). */
+type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
 
 function store(): Store | null {
     try {
-        return globalThis.localStorage ?? null;
+        return (globalThis as { localStorage?: Store }).localStorage ?? null;
     } catch {
         return null;
     }
