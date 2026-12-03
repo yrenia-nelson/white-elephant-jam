@@ -166,7 +166,9 @@ export const GameBoard = () => {
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
         if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
-            const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open this site again on this device: the front page has a Rejoin button. On a different device, open your personal link.");
+            const ok = window.confirm(gameState.demoMode
+                ? "Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link."
+                : "Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open this site again on this device: the front page has a Rejoin button. On a different device, open your personal link.");
             if (!ok) return;
             if (!me.autoPlay) sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: true });
             leaveGame({ away: true });
@@ -250,7 +252,7 @@ export const GameBoard = () => {
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
                     className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
-                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} compact /><ThemeToggle /><SoundToggle /></div>
+                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} demo={!!gameState.demoMode} compact /><ThemeToggle /><SoundToggle /></div>
                     <TopicBanner gameState={gameState} className="mb-6 text-left sm:mr-36" />
                     <motion.div
                         className="inline-flex mb-6"
@@ -373,7 +375,7 @@ export const GameBoard = () => {
                 {!isConnected && (
                     <div className="max-w-7xl mx-auto mb-3">
                         <p role="status" aria-live="polite" className="text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                            {connectionError || "You are not connected to the game. Refresh the page, or come back later: the front page has a Rejoin button for this game."}
+                            {connectionError || (gameState.demoMode ? "You are not connected to the game. Refresh the page, or open the invite link again." : "You are not connected to the game. Refresh the page, or come back later: the front page has a Rejoin button for this game.")}
                         </p>
                     </div>
                 )}
@@ -518,7 +520,7 @@ export const GameBoard = () => {
                                 )}
                             </div>
                         )}
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} demo={!!gameState.demoMode} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button

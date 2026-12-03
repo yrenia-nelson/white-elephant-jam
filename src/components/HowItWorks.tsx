@@ -8,7 +8,7 @@ const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(m
 
 
 /** The rules, in a dialog anyone can open from any screen. */
-export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; compact?: boolean; quiet?: boolean }) => {
+export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = false, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; /** A demo: the front page never offers it back. */ demo?: boolean; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -89,10 +89,12 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, compact 
                                     them away: then everyone else gets {Math.round(VOTE_MS / 1000)} seconds to vote on their move each time they're up.
                                     If a turn is stuck for {minutes(ANYONE_CAN_NUDGE_MS)}, anyone can do this. Nobody gets kicked out, and everyone ends up with a gift.
                                 </p>
-                                <p>
-                                    <span className="font-bold text-gray-900">Closed the tab or dropped out?</span> Open this site again on the same
-                                    device: the front page has your game, with a Rejoin button that puts you back in your seat.
-                                </p>
+                                {!demo && (
+                                    <p>
+                                        <span className="font-bold text-gray-900">Closed the tab or dropped out?</span> Open this site again on the same
+                                        device: the front page has your game, with a Rejoin button that puts you back in your seat.
+                                    </p>
+                                )}
                                 <p>
                                     <span className="font-bold text-gray-900">Your personal link</span> signs you in on any device. Keep it to yourself:
                                     anyone with it can play as you.

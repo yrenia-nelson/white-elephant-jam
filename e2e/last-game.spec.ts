@@ -133,3 +133,47 @@ test('a game that is gone is forgotten', async ({ browser }) => {
     await expect(page.getByTestId('last-game-card')).toHaveCount(0);
     await ctx.close();
 });
+
+test('a friend who joins a demo by its link is not offered it either', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const ctx = await browser.newContext();
+    try {
+        const a = await hostCtx.newPage();
+        await a.goto('/');
+        await a.getByTestId('demo-as-guest').click();
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+
+        // This tab never started the demo, so only the game's own state says it's one.
+        const b = await ctx.newPage();
+        await b.goto(a.url());
+        await b.fill(NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join Game")');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        await expect.poll(() => b.evaluate(() => localStorage.getItem('white_elephant_last_game'))).toBeNull();
+
+        const fresh = await ctx.newPage();
+        await fresh.goto('/');
+        await expect(fresh.getByTestId('demo-play')).toBeVisible();
+        await expect(fresh.getByTestId('last-game-card')).toHaveCount(0);
+    } finally {
+        await ctx.close();
+        await hostCtx.close();
+    }
+});
+
+test('a game that has ended gets a quiet line, no Rejoin, and it can be put away', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+        localStorage.setItem('white_elephant_token_endd123', 'some-secret-token');
+        localStorage.setItem('white_elephant_last_game', JSON.stringify({ gameId: 'endd123', name: 'Ned', joinedAt: Date.now(), topic: 'Team party', ended: true }));
+    });
+    await page.reload();
+    const line = page.getByTestId('last-game-ended');
+    await expect(line).toContainText('Your last game, Team party, has ended.');
+    await expect(page.getByTestId('last-game-rejoin')).toHaveCount(0);
+    await line.getByTestId('last-game-dismiss').click();
+    await expect(line).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-ended')).toHaveCount(0);
+});

@@ -418,8 +418,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
                     // Keep the front page's "Back to your game" card current (only touches that game's record).
-                    if (gameIdRef.current && data.state && !data.state.demoMode && !data.state.practice) {
-                        updateLastGame(gameIdRef.current, {
+                    // A demo joined by its link isn't marked as one in this tab: the state says so, so forget it.
+                    if (gameIdRef.current && data.state) {
+                        if (data.state.demoMode || data.state.practice) forgetLastGame(gameIdRef.current);
+                        else updateLastGame(gameIdRef.current, {
                             topic: typeof data.state.details?.topic === "string" ? data.state.details.topic : "",
                             ended: data.state.status === "ENDED",
                         });
@@ -709,7 +711,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const leaveGame = (opts?: { away?: boolean }) => {
         // You left it: the front page stops offering it (unless you only stepped away mid-game).
-        if (gameIdRef.current && !opts?.away) forgetLastGame(normalizeGameId(gameIdRef.current));
+        // Watching, or playing someone else's seat from their link in this tab, isn't this browser's own seat.
+        const leaving = gameIdRef.current ? normalizeGameId(gameIdRef.current) : "";
+        if (leaving && !opts?.away && !watchingRef.current && !usingTabToken(leaving)) forgetLastGame(leaving);
         resetClientState();
         window.history.pushState({}, "", "/");
     };
