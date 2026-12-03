@@ -4,6 +4,8 @@ import { requestCloth } from './clothRunner';
 import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
+import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
+import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
 import { UNTIE, FLAP_STARTS, LID, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
@@ -21,6 +23,8 @@ export type Unwrap3DOptions = {
     jitter?: [number, number, number];
     /** A paper sack's closure and decoration (paper is its color, ribbon its accent). */
     sack?: { closure: 'staple' | 'tape' | 'clip'; mark: 'sticker' | 'stamp' | 'doodle' };
+    /** The paper's pattern, in its own color (as on the table). None: plain paper. */
+    pattern?: { kind: PatternKind; fg: string };
     paper: string;
     ribbon: string;
     /** How big it was wrapped (the 2D reveal's SIZE_SCALE). The 3D unwrap draws every gift the same size. */
@@ -147,6 +151,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
 
     const shape = opts.shape;
+    /** The paper's pattern, as a texture (none for plain paper). */
+    const paperMap = opts.pattern ? paperTexture(opts.pattern.kind, opts.paper, opts.pattern.fg) : null;
     const boxy = isBoxy(shape);
     const inside = opts.inside && opts.inside.kind !== 'same' && opts.inside.kind !== 'item' ? opts.inside : null;
     // Peeling and shattering are for boxes; everything else comes off as cloth.
@@ -235,7 +241,16 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         lidY = rh + 0.03;
         box.add(drum, glow);
     } else if (shape === 'bag') {
-        const bag = mesh(new THREE.BoxGeometry(w, h, d), opts.paper, 1.05);
+        const bag = paperMap
+            ? (() => {
+                const g = keep(boxProjectUVs(new THREE.BoxGeometry(w, h, d)));
+                const m = new THREE.Mesh(g, keep(new THREE.MeshLambertMaterial({ map: paperMap, flatShading: true })));
+                const o = new THREE.Mesh(g, outlineMat);
+                o.scale.setScalar(1.05);
+                m.add(o);
+                return m;
+            })()
+            : mesh(new THREE.BoxGeometry(w, h, d), opts.paper, 1.05);
         bag.position.y = h / 2;
         const fold = mesh(new THREE.BoxGeometry(w + 0.02, 0.12, d + 0.02), opts.ribbon, 0);
         fold.position.y = h - 0.05;
@@ -475,7 +490,12 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const parts: Part[] = [];
     const cloth: Track[] = [];
     const ribbonCloth: Track[] = [];
-    const clothFront = keep(new THREE.MeshLambertMaterial({ color: opts.paper, flatShading: true, transparent: true }));
+    // The paper's pattern rides on it as it tears: each point keeps the spot it started on (restUVs).
+    const clothFront = keep(new THREE.MeshLambertMaterial(paperMap ? { map: paperMap, flatShading: true, transparent: true } : { color: opts.paper, flatShading: true, transparent: true }));
+    /** The middle and half-size of what the paper's wrapped round, for laying its pattern out. */
+    const wrapCenter: [number, number, number] = shape === 'lumpy' ? [0, LUMP.cy, 0] : shape === 'tube' ? [0, TUBE.top / 2, 0] : shape === 'round' ? [0, ROUND.h / 2, 0] : [0, h / 2, 0];
+    const wrapHalf: [number, number, number] = shape === 'lumpy' ? [LUMP.rx, LUMP.ry, LUMP.rz] : shape === 'tube' ? [TUBE.r, TUBE.top / 2, TUBE.r]
+        : shape === 'round' ? [ROUND.r, ROUND.h / 2, ROUND.r] : [w / 2, h / 2, d / 2];
     const clothBack = keep(new THREE.MeshLambertMaterial({ color: '#fbf8f1', flatShading: true, side: THREE.BackSide, transparent: true }));
     // A gift bag's tissue is thin, so it shows the same both sides.
     const tissueMat = keep(new THREE.MeshLambertMaterial({ color: '#fffdf8', flatShading: true, side: THREE.DoubleSide, transparent: true }));
@@ -503,7 +523,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             geo.setIndex(indexOf(sh));
             if (part.plan.part === 'ribbon') body.add(new THREE.Mesh(geo, ribbonMat));
             else if (shape === 'bag') body.add(new THREE.Mesh(geo, n === 1 ? tissuePink : tissueMat));
-            else body.add(new THREE.Mesh(geo, clothFront), new THREE.Mesh(geo, clothBack));
+            else {
+                if (paperMap) geo.setAttribute('uv', new THREE.BufferAttribute(restUVs(sh.rest, wrapCenter, wrapHalf), 2));
+                body.add(new THREE.Mesh(geo, clothFront), new THREE.Mesh(geo, clothBack));
+            }
             const track: Track = { pos, frames: null, buf: new Float32Array(sh.rest.length) };
             part.tracks.push(track);
             (part.plan.part === 'ribbon' ? ribbonCloth : cloth).push(track);
@@ -512,7 +535,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
     if (tear === 'cloth') {
         if (boxy) {
-            standIn.add(new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat(opts.paper)));
+            standIn.add(new THREE.Mesh(keep(paperMap ? boxProjectUVs(new THREE.BoxGeometry(w, h, d)) : new THREE.BoxGeometry(w, h, d)), paperMap ? keep(new THREE.MeshLambertMaterial({ map: paperMap, flatShading: true })) : mat(opts.paper)));
             standIn.position.y = h / 2;
             body.add(standIn);
         }

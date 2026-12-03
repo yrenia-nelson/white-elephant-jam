@@ -9,7 +9,7 @@ import type { GiftLook } from '../giftLook';
 import { SIZE_K } from './layout';
 import type { SceneGift } from './scene';
 
-export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLook): Pick<SceneGift, 'shape' | 'paper' | 'ribbon' | 'jitter' | 'sack'> {
+export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLook): Pick<SceneGift, 'shape' | 'paper' | 'ribbon' | 'jitter' | 'sack' | 'pattern'> {
     const shape = knownShape(gift.wrap?.shape);
     const sack = shape === 'sack';
     return {
@@ -18,6 +18,7 @@ export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLo
         ribbon: sack ? look.sack.accent : look.paper.ribbon,
         jitter: wrapJitter(gift.id),
         ...(sack ? { sack: { closure: look.sack.closure, mark: look.sack.mark } } : {}),
+        ...(sack || shape === 'card' ? {} : { pattern: { kind: look.pattern, fg: look.paper.fg } }),
     };
 }
 

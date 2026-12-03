@@ -14,6 +14,8 @@ import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emot
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
+import { boxProjectUVs, paperTexture } from '../paperTexture';
+import type { PatternKind } from '../giftLook';
 
 export type SceneGift = {
     id: string;
@@ -28,11 +30,15 @@ export type SceneGift = {
     hidden?: boolean;
     /** Its own slight stretch (width, height, depth: wrapJitter), so a pile doesn't look cloned. */
     jitter?: [number, number, number];
+    /** The paper's pattern (giftLook's), drawn on it in its own color. A paper sack and an IOU card have none. */
+    pattern?: { kind: PatternKind; fg: string };
     /** A paper sack's closure and decoration (from the gift's look). */
     sack?: { closure: SackClosure; mark: SackMark };
     /** Opened: what turned out to be inside (insideOf), drawn at its own size (k, like the gift's). */
     inside?: { shape: WrapShape; k: number; kind: InsideKind };
 };
+/** A color, or a material (patterned wrapping paper). */
+type Paint = string | THREE.Material;
 export type SackClosure = 'staple' | 'tape' | 'clip';
 export type SackMark = 'sticker' | 'stamp' | 'doodle';
 export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean };
@@ -139,6 +145,19 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (!m) mats.set(color, (m = new THREE.MeshLambertMaterial({ color, flatShading: true })));
         return m;
     };
+    /** Wrapping paper with its pattern on (paperTexture.ts), one material per paper and pattern. */
+    const patternMats = new Map<string, THREE.Material>();
+    const paperOf = (g: SceneGift): Paint => {
+        if (!g.pattern) return g.paper;
+        const key = `${g.pattern.kind}|${g.paper}|${g.pattern.fg}`;
+        let m = patternMats.get(key);
+        if (!m) {
+            m = new THREE.MeshLambertMaterial({ map: paperTexture(g.pattern.kind, g.paper, g.pattern.fg), flatShading: true });
+            m.userData.patterned = true;
+            patternMats.set(key, m);
+        }
+        return m;
+    };
     const outlineMat = new THREE.MeshBasicMaterial({ color: OUTLINE, side: THREE.BackSide });
     const selectedMat = new THREE.MeshBasicMaterial({ color: SELECTED, side: THREE.BackSide });
     const shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false });
@@ -150,8 +169,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
      * stands on the table or floor, so its outline grows outward and upward only. Grown evenly, its
      * bottom would sink below the surface, and the surface would hide the outline's bottom edge.
      */
-    const mesh = (geo: THREE.BufferGeometry, color: string, outline = 1.06, grounded = false) => {
-        const m = new THREE.Mesh(geo, mat(color));
+    const mesh = (shape: THREE.BufferGeometry, color: Paint, outline = 1.06, grounded = false) => {
+        // Patterned paper: texture coordinates laid out so the pattern stays square on every face.
+        const geo = typeof color !== 'string' && color.userData.patterned ? boxProjectUVs(shape) : shape;
+        const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color) : color);
         if (outline) {
             const o = new THREE.Mesh(geo, outlineMat);
             if (grounded) geo.computeBoundingBox();
@@ -326,7 +347,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     /** The wrapped present, at size 1 (the group is scaled). */
     const buildWrapped = (g: SceneGift) => {
         const grp = new THREE.Group();
-        const { paper, ribbon } = g;
+        const { ribbon } = g;
+        const paper = paperOf(g);
         const dims = dimsOf(g.shape);
         let top = 0;
         if (isBoxy(g.shape)) {
@@ -386,7 +408,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             top = -1;
         } else if (g.shape === 'card') {
             // An IOU card: an envelope lying on the pile, sealed with a dab of the ribbon's color.
-            grp.add(...envelope(paper, ribbon, false));
+            grp.add(...envelope(g.paper, ribbon, false));
             grp.add(grabSphere(g.id, 0.42, 0.06));
             top = -1;
         } else if (g.shape === 'sack') {
@@ -411,7 +433,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return hit;
     };
     /** A gift bag's body, folded rim and rope handles. */
-    const giftBag = (paper: string, ribbon: string) => {
+    const giftBag = (paper: Paint, ribbon: string) => {
         const body = mesh(new THREE.BoxGeometry(0.85, 0.95, 0.5), paper, 1.05, true);
         body.position.y = 0.475;
         const fold = mesh(new THREE.BoxGeometry(0.87, 0.12, 0.52), ribbon, 0);
@@ -600,7 +622,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
      */
     const buildOpened = (g: SceneGift) => {
         const grp = new THREE.Group();
-        const { paper, ribbon } = g;
+        const { ribbon } = g;
+        const paper = paperOf(g);
         const inside = g.inside ?? { shape: g.shape, k: g.k, kind: 'same' as const };
         const ratio = Math.min(1, inside.k / g.k);
         const hole = (w: number, d: number, y: number) => {
@@ -639,7 +662,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
         };
         /** An open box (of `color`), lid off and leaning on it; a flat one's lid goes under it. */
-        const openBox = (shape: WrapShape, color: string, scale: number, at: THREE.Vector3, packing: boolean) => {
+        const openBox = (shape: WrapShape, color: Paint, scale: number, at: THREE.Vector3, packing: boolean) => {
             const box = new THREE.Group();
             box.position.copy(at);
             box.scale.setScalar(scale);
@@ -693,7 +716,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const reach = Math.max(outerDims.w, outerDims.d) / 2;
         if (inside.kind === 'iou' || g.shape === 'card') {
             // An IOU card: the envelope's open and the card stands up (the real thing comes later).
-            grp.add(...envelope(paper, ribbon, true));
+            grp.add(...envelope(g.paper, ribbon, true));
         } else if (inside.kind === 'nested') {
             // Box-in-a-box: the big box, opened and empty but for paper; the small one beside it, opened too.
             grp.add(openBox(isBoxy(g.shape) ? g.shape : 'box', paper, 1, new THREE.Vector3(-0.15, 0, 0), true));
@@ -959,7 +982,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         wrapped.delete(id);
         return w;
     };
-    const wrappedKey = (g: SceneGift) => `${g.shape}|${g.k.toFixed(3)}|${g.paper}|${g.ribbon}|${g.jitter?.join() ?? ''}|${g.sack?.closure ?? ''}${g.sack?.mark ?? ''}`;
+    const wrappedKey = (g: SceneGift) => `${g.shape}|${g.k.toFixed(3)}|${g.paper}|${g.pattern?.kind ?? ''}${g.pattern?.fg ?? ''}|${g.ribbon}|${g.jitter?.join() ?? ''}|${g.sack?.closure ?? ''}${g.sack?.mark ?? ''}`;
     const shadowTurn = new THREE.Euler();
     const syncWrapped = (w: Wrapped) => {
         w.outer.position.set(w.body.position.x, w.body.position.y, w.body.position.z);
@@ -1116,7 +1139,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             // Opened: the wrapped gift (wherever it is now) becomes an open box that flies to its holder.
             const target = new THREE.Vector3(g.x, g.y, g.z);
-            const key = `${g.paper}|${g.ribbon}|${g.shape}|${g.k}|${g.hidden ? 1 : 0}|${g.jitter?.join() ?? ''}|${g.sack?.closure ?? ''}${g.sack?.mark ?? ''}|${g.inside ? `${g.inside.kind}/${g.inside.shape}/${g.inside.k}` : ''}`;
+            const key = `${g.paper}|${g.pattern?.kind ?? ''}${g.pattern?.fg ?? ''}|${g.ribbon}|${g.shape}|${g.k}|${g.hidden ? 1 : 0}|${g.jitter?.join() ?? ''}|${g.sack?.closure ?? ''}${g.sack?.mark ?? ''}|${g.inside ? `${g.inside.kind}/${g.inside.shape}/${g.inside.k}` : ''}`;
             let o = opened.get(g.id);
             if (!o || o.key !== key) {
                 const from = wrapped.get(g.id)?.body.position ?? o?.group.position ?? target;
