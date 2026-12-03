@@ -191,3 +191,45 @@ test('a link to a different product starts the gift over: a new name and the new
     await expect(page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
     await expect(page.getByTestId('wrap-summary')).toHaveText(/^heavy big box · tube/);
 });
+
+test('changed your mind about a new link: Undo changes brings back the saved link, name and wrapping', async ({ page }) => {
+    test.setTimeout(60_000);
+    const SOCKS = 'https://shop.example.test/p/fuzzy-socks';
+    const answers: Record<string, unknown> = {
+        [LINK]: { title: 'Glowing Lava Lamp', photo: PHOTO, wrap: { size: 'big', shape: 'tube', weight: 'heavy' } },
+        [SOCKS]: { title: 'Fuzzy Socks', photo: PHOTO, wrap: { size: 'shoebox', shape: 'flat', weight: 'light' } },
+    };
+    await page.context().route('**/img?**', route => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+    await page.routeWebSocket(/\/ws\/game\//, ws => {
+        const server = ws.connectToServer();
+        ws.onMessage(message => {
+            const data = JSON.parse(String(message));
+            if (data.type === 'PREVIEW_LINK') {
+                const known = answers[data.url.replace(/\?.*$/, '')] ?? { title: null, photo: null };
+                ws.send(JSON.stringify({ type: 'LINK_PREVIEW', url: data.url, ...(known as object) }));
+                return;
+            }
+            server.send(message);
+        });
+        server.onMessage(message => ws.send(message));
+    });
+    await page.goto('/');
+    await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Maker');
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.locator('h2:has-text("Game Lobby")')).toBeVisible();
+
+    await page.getByTestId('gift-link').fill(LINK);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
+    await page.click('button:has-text("Add to Pile")');
+    await expect(page.getByTestId('retract-gift')).toBeVisible();
+    await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
+
+    await page.getByTestId('gift-link').fill(SOCKS);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Fuzzy Socks');
+    await page.getByTestId('discard-gift-changes').click();
+    await expect(page.getByTestId('gift-link')).toHaveValue(LINK);
+    await expect(page.locator(GIFT_INPUT)).toHaveValue('Glowing Lava Lamp');
+    await expect(page.getByTestId('wrap-summary')).toHaveText(/^heavy big box · tube/);
+    await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
+});

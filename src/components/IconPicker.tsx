@@ -70,7 +70,9 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     }, [needsAi, description]);
     // The guess is worked out here, so hand it to the form: the gift is saved with what the giver saw.
     // Once the giver picks one themselves, it stays (until the form is cleared for the next gift).
-    const [ownPick, setOwnPick] = useState(false);
+    // A saved icon that isn't our rule's guess was the giver's pick (or the guess they saw): it stays, even
+    // after a reload, instead of quietly turning back into the guess.
+    const [ownPick, setOwnPick] = useState(() => !!value && value !== guessGiftIcon(description));
     const cleared = !description.trim() && !value;
     if (ownPick && cleared) setOwnPick(false);
     useEffect(() => {

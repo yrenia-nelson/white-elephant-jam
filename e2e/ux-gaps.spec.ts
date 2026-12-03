@@ -63,6 +63,18 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         await expect(page.locator(GIFT_INPUT)).toHaveValue('fuzzy socks');
         await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+        // An icon the giver picked stays theirs after a reload (it used to turn back into our guess,
+        // leaving an untouched gift with changes to save).
+        await page.getByTestId('icon-change').click();
+        await page.getByTestId('icon-search').fill('candle');
+        await page.getByTestId('icon-panel').getByTestId('icon-option').first().click();
+        const picked = await page.getByTestId('icon-current').textContent();
+        await page.getByRole('button', { name: 'Save Changes' }).click();
+        await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+        await page.reload();
+        await expect(page.getByTestId('icon-current')).toHaveText(picked!);
+        await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+        await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
 
         // Escape in a picker inside Add someone yourself closes the picker, not the form.
         await page.getByTestId('add-seat-open').click();
@@ -96,6 +108,16 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         await expect(page.getByTestId('seat-link-copy')).toBeFocused();
         await page.getByTestId('seat-link-copy').click();
         await expect(page.getByTestId('seat-link-copy-failed')).toBeVisible();
+        // Someone joining while it's open doesn't pull focus back to Copy.
+        await page.getByTestId('seat-link-value').focus();
+        const guestContext = await browser.newContext();
+        const guest = await guestContext.newPage();
+        await guest.goto(page.url());
+        await guest.fill(NAME_INPUT, 'Guesty');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(page.locator('[data-player-name="Guesty"]')).toHaveCount(1);
+        await expect(page.getByTestId('seat-link-value')).toBeFocused();
+        await guestContext.close();
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('seat-link-dialog')).toHaveCount(0);
         await expect(page.getByTestId('my-seat-link')).toBeFocused();
@@ -144,6 +166,12 @@ test('table: Escape closes one thing at a time (host tools, a chosen gift, the d
         await host.keyboard.press('Escape');
         await expect(host.getByTestId('table-actions')).toHaveCount(0);
         await expect(gift).toHaveAttribute('aria-pressed', 'false');
+        // Chosen with a tap (focus on nothing in particular): Escape too.
+        await gift.dispatchEvent('click');
+        await host.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await expect(host.getByTestId('table-actions')).toBeVisible();
+        await host.keyboard.press('Escape');
+        await expect(host.getByTestId('table-actions')).toHaveCount(0);
 
         // The phone drawer: focus goes in; Escape closes a player's menu first, then the drawer.
         await host.getByTestId('drawer-open').click();

@@ -104,6 +104,8 @@ export const Lobby = () => {
     const linkProduct = safeLink ? productKey(safeLink) : "";
     const [shownProduct, setShownProduct] = useState(() => productKey(sanitizeProductLink(myGiftLink)));
     const [wrapRound, setWrapRound] = useState(0);
+    // Undo changes starts the icon picker over too, from the saved icon.
+    const [iconRound, setIconRound] = useState(0);
     const [namedFrom, setNamedFrom] = useState("");
     // (A first link keeps a name the giver typed, but its listing still re-sizes the wrapping.)
     let relinked = false;
@@ -180,6 +182,7 @@ export const Lobby = () => {
         setShownProduct(productKey(savedLink));
         setNamedFrom(savedLink);
         setWrapRound(r => r + 1);
+        setIconRound(r => r + 1);
     };
 
     const handleRetractGift = () => {
@@ -686,7 +689,7 @@ export const Lobby = () => {
                             <label htmlFor="gift-description" className="block text-xs font-bold text-gray-600">
                                 {safeLink ? "Name it (change it if you like)" : "Or just type what it is"}
                             </label>
-                            <IconPicker description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={giftDisabled}>
+                            <IconPicker key={`icon-${iconRound}`} description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={giftDisabled}>
                             <input
                                     id="gift-description"
                                     className="input-field h-full disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
@@ -705,7 +708,7 @@ export const Lobby = () => {
                                     }}
                                 />
                             </IconPicker>
-                            {giftDesc.trim() && <WrapPicker key={wrapRound} description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
+                            {giftDesc.trim() && <WrapPicker key={`wrap-${wrapRound}`} description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
                             {actionsDisabled && (
                                 <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
                                     Reconnecting. You can play again when the connection is back.

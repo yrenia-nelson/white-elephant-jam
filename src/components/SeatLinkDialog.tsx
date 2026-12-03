@@ -17,6 +17,9 @@ export const SeatLinkDialog = () => {
     // Escape closes this, and only this (it listens first, so a drawer it was opened from stays open).
     // Focus goes back where it was when the link opened, if that's still on the page.
     const open = !!seatLink;
+    // (clearSeatLink is a new function each render: the effect runs once per opening, not per update.)
+    const clearRef = useRef(clearSeatLink);
+    useEffect(() => { clearRef.current = clearSeatLink; });
     useEffect(() => {
         if (!open) return;
         const before = document.activeElement as HTMLElement | null;
@@ -24,14 +27,14 @@ export const SeatLinkDialog = () => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || e.defaultPrevented) return;
             e.preventDefault();
-            clearSeatLink();
+            clearRef.current();
         };
         document.addEventListener('keydown', onKey);
         return () => {
             document.removeEventListener('keydown', onKey);
             if (before?.isConnected) before.focus({ preventScroll: true });
         };
-    }, [open, clearSeatLink]);
+    }, [open]);
 
     if (!seatLink || !gameState) return null;
     const isMe = seatLink.playerId === playerId;

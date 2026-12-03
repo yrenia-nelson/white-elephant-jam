@@ -313,6 +313,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     useEffect(() => {
         if (ready) sceneRef.current?.setCanHandle(canHandle);
     }, [ready, canHandle]);
+    // Escape puts a chosen gift back (and the view with it), as tapping the table does: when focus is on
+    // the table, or on nothing (after a tap on the 3D table), not in a dialog or menu that has its own Escape.
+    const tableRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!selectedId) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            const at = document.activeElement;
+            if (at && at !== document.body && !tableRef.current?.contains(at)) return;
+            e.preventDefault();
+            setSelectedId(null);
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [selectedId]);
     // Nothing selected (deselected, unwrapped, stolen): back to the view you had.
     useEffect(() => {
         const scene = sceneRef.current;
@@ -521,16 +536,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
-        <div
-            data-testid="table-view"
-            className="space-y-3"
-            // Escape puts a chosen gift back (and the view with it), as tapping the table does.
-            onKeyDown={e => {
-                if (e.key !== 'Escape' || !selectedId || e.defaultPrevented) return;
-                e.preventDefault();
-                setSelectedId(null);
-            }}
-        >
+        <div ref={tableRef} data-testid="table-view" className="space-y-3">
             <div
                 ref={boxRef}
                 // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.
