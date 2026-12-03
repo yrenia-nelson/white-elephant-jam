@@ -338,13 +338,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 ball.scale.set(1.2, 0.8, 1);
                 return ball;
             });
-        bits.forEach((obj, i) => tossed.push({ obj, vx: -0.5 - i * 0.25, vy: 0.6 - i * 0.2, vz: (i - 1) * 0.35, spin: 3 + i * 2, delay: i * 90 }));
+        // Dropping out of the mouth, spreading a little as they fall.
+        bits.forEach((obj, i) => tossed.push({ obj, vx: (i - 1) * 0.35, vy: 0.15, vz: (i % 2 ? 0.2 : -0.15), spin: 3 + i * 2, delay: i * 90 }));
         if (inside) {
             const b = insideBox({ kw: (shape === 'bag' ? w : SACK_W) * 0.8, kh: bagH * 0.8, kd: (shape === 'bag' ? d : SACK_D) * 0.8 });
             const small = mesh(new THREE.BoxGeometry(b.kw, b.kh, b.kd), insideColor, 1.04);
             const band = mesh(new THREE.BoxGeometry(b.kw + 0.005, Math.min(0.05, b.kh * 0.15), b.kd + 0.005), insideColor === KRAFT ? KRAFT_DARK : opts.ribbon, 0);
             small.add(band);
-            tossed.push({ obj: small, vx: -0.25, vy: 0.2, vz: 0.15, spin: 1.6, delay: 160 });
+            tossed.push({ obj: small, vx: 0.05, vy: 0, vz: 0.1, spin: 1.2, delay: 160 });
         }
         for (const t of tossed) { t.obj.visible = false; body.add(t.obj); }
     }
@@ -733,9 +734,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             glowMat.opacity = l.glow;
             const gone = boxGoneAt(ms);
             if (flips) {
-                // Lifted and turned over (toward the left), then out of the way like any box.
+                // Lifted up over the middle and turned right over; then it floats off upward, empty.
                 tip.rotation.z = fl.tip;
-                tip.position.set(0, bagH / 2 + fl.lift - gone * 0.6, 0);
+                tip.position.set(0, bagH / 2 + fl.lift + gone * 0.8, 0);
                 tip.scale.setScalar(Math.max(0.0001, 1 - gone));
                 tip.visible = gone < 0.999;
                 for (const p of puffs) p.visible = fl.toss <= 0;

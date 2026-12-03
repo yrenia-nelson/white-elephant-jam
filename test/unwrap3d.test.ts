@@ -46,7 +46,8 @@ describe('a gift bag or paper sack is tipped out', () => {
         expect(flipAt(PAPER - 1)).toMatchObject({ unroll: 0, tip: 0, toss: 0 });
         expect(flipAt(LID - 300).unroll).toBe(1);
         expect(flipAt(LID - 300).tip).toBe(0);
-        expect(flipAt(LID + 600).tip).toBeGreaterThan(Math.PI * 0.8); // upside down
+        expect(flipAt(LID + 600).tip).toBeCloseTo(Math.PI); // right over, mouth down
+        expect(flipAt(LID + 600).lift).toBeGreaterThan(1); // held up over where the gift appears
         expect(flipAt(LID + 200).toss).toBe(0);
         expect(flipAt(OPEN).toss).toBeGreaterThan(0);
         expect(flipAt(OPEN + 2000).toss).toBe(1);
