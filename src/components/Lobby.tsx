@@ -168,6 +168,20 @@ export const Lobby = () => {
         sendAction({ type: "UPDATE_GIFT", giftId: mySubmittedGift.id, description: safeGiftDesc, icon: giftIcon, wrap: giftWrap, product });
     };
 
+    // Changed your mind about an edit: back to the gift as it was saved (name, icon, wrapping, link).
+    // The link's product and name-from-shop markers go back too, so the restored link doesn't rename it.
+    const handleDiscardGiftChanges = () => {
+        if (!mySubmittedGift) return;
+        const savedLink = sanitizeProductLink(myGiftLink);
+        setGiftDesc(myGiftDescription ?? "");
+        setGiftIcon(myGiftIcon);
+        setGiftWrap(myGiftWrap);
+        setGiftLink(myGiftLink);
+        setShownProduct(productKey(savedLink));
+        setNamedFrom(savedLink);
+        setWrapRound(r => r + 1);
+    };
+
     const handleRetractGift = () => {
         if (!mySubmittedGift) return;
         clearActionError();
@@ -704,6 +718,19 @@ export const Lobby = () => {
                             >
                                 {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                             </button>
+                            {myHasSubmittedGift && hasGiftChanges && !giftDisabled && (
+                                <p className="-mt-1 text-xs text-center text-gray-500">
+                                    Not saved yet.{" "}
+                                    <button
+                                        type="button"
+                                        data-testid="discard-gift-changes"
+                                        onClick={handleDiscardGiftChanges}
+                                        className="font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red"
+                                    >
+                                        Undo changes
+                                    </button>
+                                </p>
+                            )}
                             {myHasSubmittedGift && gameState.delivery && (
                                 <details data-testid="lobby-delivery" className="rounded-xl border border-gray-200 bg-paper px-3 py-2" open={!!gameState.delivery.mine || undefined}>
                                     <summary className="cursor-pointer text-sm font-bold text-gray-700">Where should the gift you win be sent? <span className="font-normal text-gray-500">(optional)</span></summary>

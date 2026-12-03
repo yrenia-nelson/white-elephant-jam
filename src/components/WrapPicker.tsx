@@ -55,6 +55,18 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     // "Auto" while it's our guess (box-in-a-box aside: that's a toggle of its own).
     const isAuto = sameWrap(current, { ...guess, ...(current.nested ? { nested: true } : {}) });
     const [editing, setEditing] = useState(false);
+    // Done (or Escape) folds the choices away and puts focus back on Change.
+    const refocusChange = useRef(false);
+    const changeRef = (el: HTMLButtonElement | null) => {
+        if (el && refocusChange.current) {
+            refocusChange.current = false;
+            el.focus({ preventScroll: true });
+        }
+    };
+    const finish = () => {
+        refocusChange.current = true;
+        setEditing(false);
+    };
     const set = (patch: Partial<Wrap>) => {
         setOwnPick(true);
         const next: Wrap = { ...current, ...patch };
@@ -91,6 +103,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                     <span>Wrapped as <span className="font-semibold text-gray-700" data-testid="wrap-summary">{summary}</span></span>
                     {shopHint && sameWrap(current, guess) && <span data-testid="wrap-from-shop">(sized from the shop's listing)</span>}
                     <button
+                        ref={changeRef}
                         type="button"
                         data-testid="wrap-change"
                         disabled={disabled}
@@ -102,7 +115,11 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                     </button>
                 </p>
             ) : (
-                <div className="space-y-1.5">
+                <div
+                    className="space-y-1.5"
+                    // Escape folds just these choices away (not a form they sit in, like Add someone yourself).
+                    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } }}
+                >
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         <select aria-label="Wrapping size" data-testid="wrap-size" className={select} disabled={disabled} value={current.size} onChange={e => set({ size: e.target.value as Wrap["size"] })}>
                             {WRAP_SIZES.map(s => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
@@ -130,7 +147,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
                     </label>
                     <p className="flex flex-wrap items-baseline gap-x-1.5">
                         <span>Everyone sees the size and shape. Players shake the gift to feel the weight and hear the sound.</span>
-                        <button type="button" onClick={() => setEditing(false)} className="font-bold text-gray-700 underline underline-offset-2">Done</button>
+                        <button type="button" data-testid="wrap-done" onClick={finish} className="font-bold text-gray-700 underline underline-offset-2">Done</button>
                     </p>
                 </div>
             )}

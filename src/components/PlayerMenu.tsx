@@ -52,7 +52,9 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
             if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) close();
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !e.defaultPrevented) {
+                // Used here: a drawer the menu sits in stays open.
+                e.preventDefault();
                 close();
                 buttonRef.current?.focus();
             }

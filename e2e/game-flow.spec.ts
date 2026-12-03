@@ -844,6 +844,12 @@ test.describe('White Elephant Game Flow', () => {
             let popups = 0;
             host.on('dialog', d => { popups++; void d.dismiss(); });
             await host.getByTestId('undo-move').click();
+            // Asked with the safe choice focused; Escape (or Cancel) backs out.
+            await expect(host.getByTestId('undo-cancel')).toBeFocused();
+            await host.keyboard.press('Escape');
+            await expect(host.getByTestId('undo-confirm')).toHaveCount(0);
+            await expect(host.getByText('The Exchange is Complete!')).toBeVisible();
+            await host.getByTestId('undo-move').click();
             await host.getByTestId('undo-confirm').click();
             for (const page of pages) await expect(page.getByText('The Exchange is Complete!')).toHaveCount(0, { timeout: 10000 });
             expect(popups).toBe(0);

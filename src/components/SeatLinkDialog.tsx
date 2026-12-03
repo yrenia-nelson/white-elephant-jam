@@ -10,14 +10,28 @@ import { useGame } from '../context/GameContext';
 export const SeatLinkDialog = () => {
     const { gameState, playerId, seatLink, requestSeatLink, clearSeatLink } = useGame();
     const [copied, setCopied] = useState<string | null>(null);
+    const [copyFailed, setCopyFailed] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const copyRef = useRef<HTMLButtonElement>(null);
 
+    // Escape closes this, and only this (it listens first, so a drawer it was opened from stays open).
+    // Focus goes back where it was when the link opened, if that's still on the page.
+    const open = !!seatLink;
     useEffect(() => {
-        if (!seatLink) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && clearSeatLink();
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [seatLink, clearSeatLink]);
+        if (!open) return;
+        const before = document.activeElement as HTMLElement | null;
+        copyRef.current?.focus({ preventScroll: true });
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            e.preventDefault();
+            clearSeatLink();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            if (before?.isConnected) before.focus({ preventScroll: true });
+        };
+    }, [open, clearSeatLink]);
 
     if (!seatLink || !gameState) return null;
     const isMe = seatLink.playerId === playerId;
@@ -27,8 +41,11 @@ export const SeatLinkDialog = () => {
         try {
             await navigator.clipboard.writeText(seatLink.url);
             setCopied(seatLink.url);
+            setCopyFailed(null);
         } catch {
-            // Clipboard blocked: select the text so it can be copied by hand.
+            // Clipboard blocked: say so, and select the text so it can be copied by hand.
+            setCopyFailed(seatLink.url);
+            inputRef.current?.focus();
             inputRef.current?.select();
         }
     };
@@ -58,7 +75,7 @@ export const SeatLinkDialog = () => {
                         <KeyRound className="w-5 h-5 text-festive-gold" />
                         {isMe ? "Your personal link" : `${name}'s personal link`}
                     </h2>
-                    <button type="button" onClick={clearSeatLink} aria-label="Close" className="p-1 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
+                    <button type="button" onClick={clearSeatLink} aria-label="Close" className="-m-1 shrink-0 w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -82,12 +99,18 @@ export const SeatLinkDialog = () => {
                         type="button"
                         onClick={copy}
                         data-testid="seat-link-copy"
-                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-amber-800 hover:bg-paper hover:shadow-sm"
+                        ref={copyRef}
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-amber-800 hover:bg-paper hover:shadow-sm"
                     >
                         {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-700" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
                         {copied === seatLink.url ? "Copied" : "Copy"}
                     </button>
                 </div>
+                {copyFailed === seatLink.url && (
+                    <p role="status" data-testid="seat-link-copy-failed" className="-mt-2 text-xs font-semibold text-festive-red">
+                        Could not copy automatically. The link is selected: copy it by hand.
+                    </p>
+                )}
                 <div className="flex items-center justify-between gap-3">
                     <button
                         type="button"

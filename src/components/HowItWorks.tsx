@@ -1,5 +1,5 @@
 import { siteAddress } from '../context/lastGame';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HelpCircle, X } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS, type GameDetails } from '../../shared/protocol';
@@ -11,10 +11,21 @@ const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(m
 /** The rules, in a dialog anyone can open from any screen. */
 export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = false, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; /** A demo: the front page never offers it back. */ demo?: boolean; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
+    // Opening moves focus into the dialog (its Close button); closing puts it back on this button.
+    const openerRef = useRef<HTMLButtonElement>(null);
+    const close = () => {
+        setOpen(false);
+        openerRef.current?.focus({ preventScroll: true });
+    };
 
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            e.preventDefault();
+            setOpen(false);
+            openerRef.current?.focus({ preventScroll: true });
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [open]);
@@ -22,6 +33,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
     return (
         <>
             <button
+                ref={openerRef}
                 type="button"
                 onClick={() => setOpen(true)}
                 data-testid="how-it-works"
@@ -44,7 +56,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={() => setOpen(false)}
+                        onClick={close}
                     >
                         <motion.div
                             role="dialog"
@@ -60,7 +72,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <h2 id="how-it-works-title" className="font-display font-bold text-xl text-festive-red">How it works</h2>
-                                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="p-1 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
+                                <button type="button" onClick={close} aria-label="Close" data-testid="how-it-works-close" autoFocus className="-m-1 shrink-0 w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>

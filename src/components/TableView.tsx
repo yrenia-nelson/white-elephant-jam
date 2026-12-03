@@ -521,7 +521,16 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
-        <div data-testid="table-view" className="space-y-3">
+        <div
+            data-testid="table-view"
+            className="space-y-3"
+            // Escape puts a chosen gift back (and the view with it), as tapping the table does.
+            onKeyDown={e => {
+                if (e.key !== 'Escape' || !selectedId || e.defaultPrevented) return;
+                e.preventDefault();
+                setSelectedId(null);
+            }}
+        >
             <div
                 ref={boxRef}
                 // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.

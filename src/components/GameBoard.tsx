@@ -41,11 +41,17 @@ export const GameBoard = () => {
     const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const hostToolsRef = useRef<HTMLDivElement | null>(null);
-    // The host tools panel closes on a click elsewhere or Escape.
+    const hostToolsButtonRef = useRef<HTMLButtonElement | null>(null);
+    // The host tools panel closes on a click elsewhere or Escape (focus goes back to its button). An
+    // Escape that something inside already used (cancelling Add a late arrival, say) leaves it open.
     useEffect(() => {
         if (!hostToolsOpen) return;
         const onPointer = (e: PointerEvent) => { if (!hostToolsRef.current?.contains(e.target as Node)) setHostToolsOpen(false); };
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setHostToolsOpen(false); };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            setHostToolsOpen(false);
+            if (hostToolsRef.current?.contains(document.activeElement)) hostToolsButtonRef.current?.focus();
+        };
         document.addEventListener('pointerdown', onPointer);
         document.addEventListener('keydown', onKey);
         return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
@@ -324,7 +330,10 @@ export const GameBoard = () => {
                                     </button>
                                 </p>
                             ) : (
-                                <p className="flex flex-wrap items-center justify-center gap-2">
+                                <p
+                                    className="flex flex-wrap items-center justify-center gap-2"
+                                    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setConfirmEndUndo(false); } }}
+                                >
                                     <span>Undo it for everyone? The game goes back to the last turn.</span>
                                     <button
                                         type="button"
@@ -334,7 +343,7 @@ export const GameBoard = () => {
                                     >
                                         Yes, undo
                                     </button>
-                                    <button type="button" onClick={() => setConfirmEndUndo(false)} className="font-bold text-gray-700 underline underline-offset-2">
+                                    <button type="button" data-testid="undo-cancel" autoFocus onClick={() => setConfirmEndUndo(false)} className="font-bold text-gray-700 underline underline-offset-2 px-2 py-1">
                                         Cancel
                                     </button>
                                 </p>
@@ -458,7 +467,9 @@ export const GameBoard = () => {
                         {canManage && (
                             <div className="relative" ref={hostToolsRef}>
                                 <button
+                                    ref={hostToolsButtonRef}
                                     type="button"
+                                    data-testid="host-tools-toggle"
                                     onClick={() => setHostToolsOpen(v => !v)}
                                     disabled={actionsDisabled}
                                     aria-expanded={hostToolsOpen}

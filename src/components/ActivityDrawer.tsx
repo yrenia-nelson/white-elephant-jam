@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ScrollText, X } from 'lucide-react';
 import type { GameEvent } from '../../shared/protocol';
@@ -21,9 +21,20 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
     if (open && seenMoves !== moveCount) setSeenMoves(moveCount);
     const unread = Math.max(0, moveCount - seenMoves);
 
+    // Closing puts focus back on the Activity button (opening puts it on the sheet's Close button).
+    const openerRef = useRef<HTMLButtonElement>(null);
+    const close = () => {
+        setOpen(false);
+        openerRef.current?.focus({ preventScroll: true });
+    };
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+        // An Escape something on top already used (a player's menu, a personal link) leaves the sheet open.
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            setOpen(false);
+            openerRef.current?.focus({ preventScroll: true });
+        };
         window.addEventListener('keydown', onKey);
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden'; // the page doesn't scroll behind the sheet
@@ -48,6 +59,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
     return (
         <div className="lg:hidden">
             <motion.button
+                ref={openerRef}
                 type="button"
                 data-testid="drawer-open"
                 aria-label={unread ? `Activity, ${unread} new` : "Activity"}
@@ -82,7 +94,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
-                            onClick={() => setOpen(false)}
+                            onClick={close}
                         />
                         <motion.div
                             key="sheet"
@@ -99,7 +111,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                             dragConstraints={{ top: 0, bottom: 0 }}
                             dragElastic={{ top: 0, bottom: 0.7 }}
                             onDragEnd={(_, info) => {
-                                if (info.offset.y > 120 || info.velocity.y > 600) setOpen(false);
+                                if (info.offset.y > 120 || info.velocity.y > 600) close();
                             }}
                         >
                             <div className="pt-3 pb-2 px-4 cursor-grab active:cursor-grabbing">
@@ -109,7 +121,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                                         {tabButton("players", "Players")}
                                         {tabButton("log", "Activity")}
                                     </div>
-                                    <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100">
+                                    <button type="button" onClick={close} aria-label="Close" data-testid="drawer-close" autoFocus className="p-2 rounded-lg text-gray-500 hover:bg-gray-100">
                                         <X className="w-5 h-5" />
                                     </button>
                                 </div>
