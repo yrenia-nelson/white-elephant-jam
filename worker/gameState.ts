@@ -405,8 +405,8 @@ export class GameState extends DurableObject<Env> {
      * Everything this game has stored, exactly as stored, for the debug route (worker/index.ts).
      * Holds every secret (seat tokens, addresses), so only that route, behind its token, calls it.
      */
-    async debugDump() {
-        const stored = Object.fromEntries(await this.ctx.storage.list());
+    async debugDump(): Promise<{ stored: Record<string, any>; alarmAt: number | null; sockets: number }> {
+        const stored: Record<string, any> = Object.fromEntries(await this.ctx.storage.list());
         return { stored, alarmAt: await this.ctx.storage.getAlarm(), sockets: this.ctx.getWebSockets().length };
     }
 

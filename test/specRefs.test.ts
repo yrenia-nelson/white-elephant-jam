@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { describe, it, expect } from 'vitest';
 // Read at build time by Vite, so this works inside workerd (which has no file system).
 const specs = import.meta.glob('../spec/*.qnt', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
