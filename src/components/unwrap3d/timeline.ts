@@ -102,5 +102,5 @@ export function flapAt(ms: number, start: number) {
 export function flipAt(ms: number) {
     const t = easeInOut(span(ms, LID - 250, LID + 550));
     // Held up over where the gift will appear and turned right over, so what's inside drops into it.
-    return { unroll: easeInOut(span(ms, PAPER, PAPER + 700)), tip: t * Math.PI, lift: t * 1.15, toss: span(ms, LID + 250, LID + 1450) };
+    return { unroll: easeInOut(span(ms, PAPER, PAPER + 700)), tip: t * Math.PI, lift: t * 1.05, toss: span(ms, LID + 250, LID + 1450) };
 }

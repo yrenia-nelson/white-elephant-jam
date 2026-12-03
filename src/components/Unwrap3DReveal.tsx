@@ -69,7 +69,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             // The reveal's own clock, at normal speed (startAtMs is in sped-up ms, as for the 2D reveal).
             const ms = (startAtMs + (now - t0)) * speed;
             const spot = document.querySelector('[data-testid="unwrap-reveal-spot"]')?.getBoundingClientRect();
-            const to = spot ? { x: spot.left + spot.width / 2, y: spot.top + spot.height * 0.55 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+            const to = spot ? { x: spot.left + spot.width / 2, y: spot.top + spot.height * 0.55, size: Math.min(spot.width, spot.height) } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
             scene.renderAt(ms, start, to);
             // Once the box has dropped away, what's inside is all 2D: stop drawing.
             if (ms < OPEN + 1200) raf = requestAnimationFrame(frame);

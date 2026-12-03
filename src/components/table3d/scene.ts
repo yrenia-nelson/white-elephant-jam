@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { WRAP_SHAPES, type InsideKind, type WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
+import { SACK_TAPER, sackFrontAt, sackGeometry } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
@@ -433,26 +434,32 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const closure = g.sack?.closure ?? 'staple', mark = g.sack?.mark ?? 'sticker';
         const bodyH = open ? SHAPE_DIMS.sack.h + 0.06 : SHAPE_DIMS.sack.h - 0.12;
         const parts: THREE.Object3D[] = [];
-        const body = mesh(new THREE.BoxGeometry(w, bodyH, d), paper, 1.05, true);
-        body.position.y = bodyH / 2;
-        // The gusset creases down each side.
+        // Narrower at the top than the bottom, like a real lunch sack.
+        const taper = open ? SACK_TAPER.open : SACK_TAPER.closed;
+        const tw = w * taper, td = d * taper;
+        const body = mesh(sackGeometry(w, bodyH, d, taper), paper, 1.05, true);
+        // The gusset creases down each side, leaning in with it.
+        const lean = Math.atan(((w - tw) / 2) / bodyH);
         for (const s of [-1, 1]) {
-            const crease = mesh(new THREE.BoxGeometry(0.012, bodyH * 0.9, d * 0.5), shade(paper, -0.12), 0);
-            crease.position.set(s * (w / 2 + 0.002), bodyH * 0.48, 0);
+            const crease = mesh(new THREE.BoxGeometry(0.012, bodyH * 0.92, d * 0.45), shade(paper, -0.12), 0);
+            crease.position.set(s * ((w + tw) / 4 + 0.004), bodyH * 0.48, 0);
+            crease.rotation.z = s * lean;
             parts.push(crease);
         }
         parts.push(body);
-        const front = d / 2 + 0.006;
+        const markY = bodyH * 0.42;
+        const front = sackFrontAt(d, bodyH, taper, markY) + 0.016;
+        const faceTilt = -Math.atan(((d - td) / 2) / bodyH);
         if (!open) {
             // The top, folded over toward you: a roll along the top and a flap down the front.
-            const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, w + 0.01, 6), shade(paper, 0.06), 1.06);
+            const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, tw + 0.01, 6), shade(paper, 0.06), 1.06);
             roll.rotation.z = Math.PI / 2;
-            roll.position.set(0, bodyH + 0.04, d * 0.15);
-            const flap = mesh(new THREE.BoxGeometry(w + 0.01, 0.22, 0.035), shade(paper, 0.1), 1.05);
-            flap.position.set(0, bodyH - 0.07, d / 2 + 0.02);
-            flap.rotation.x = -0.1;
+            roll.position.set(0, bodyH + 0.04, td * 0.15);
+            const flap = mesh(new THREE.BoxGeometry(tw + 0.01, 0.22, 0.035), shade(paper, 0.1), 1.05);
+            flap.position.set(0, bodyH - 0.07, td / 2 + 0.03);
+            flap.rotation.x = faceTilt - 0.06;
             parts.push(roll, flap);
-            const at = new THREE.Vector3(0, bodyH - 0.02, d / 2 + 0.045);
+            const at = new THREE.Vector3(0, bodyH - 0.02, td / 2 + 0.055);
             if (closure === 'staple') {
                 const staple = mesh(new THREE.BoxGeometry(0.13, 0.022, 0.02), '#c9ccd1', 0);
                 staple.position.copy(at);
@@ -464,14 +471,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 tape.rotation.z = -0.08;
                 parts.push(tape);
             } else {
-                parts.push(clothespin(new THREE.Vector3(0.08, bodyH + 0.02, d * 0.3), false));
+                parts.push(clothespin(new THREE.Vector3(0.08, bodyH + 0.02, td * 0.3), false));
             }
         } else {
-            const hole = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, d - 0.04), mat('#3b2a20'));
+            const hole = new THREE.Mesh(new THREE.PlaneGeometry(tw - 0.04, td - 0.04), mat('#3b2a20'));
             hole.rotation.x = -Math.PI / 2;
             hole.position.y = bodyH + 0.002;
             // The unrolled top still shows its creases.
-            const crease = mesh(new THREE.BoxGeometry(w + 0.004, 0.014, d + 0.004), shade(paper, -0.1), 0);
+            const at = (bodyH - 0.12) / bodyH;
+            const crease = mesh(new THREE.BoxGeometry(w * (1 - (1 - taper) * at) + 0.006, 0.014, d * (1 - (1 - taper) * at) + 0.006), shade(paper, -0.1), 0);
             crease.position.y = bodyH - 0.12;
             parts.push(hole, crease);
             // The closure, off and lying on the table.
@@ -483,8 +491,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 parts.push(bit);
             }
         }
-        // The decoration on the front.
-        const markY = bodyH * 0.42;
+        // The decoration on the front (leaning back with it).
         if (mark === 'sticker') {
             const dot = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.01, 10), accent, 0);
             dot.rotation.x = Math.PI / 2;

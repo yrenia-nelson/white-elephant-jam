@@ -69,7 +69,7 @@ export function FilmUnwrap3D({ gift, look, at, fit, onFail }: { gift: Gift; look
             const w = host.clientWidth, h = host.clientHeight;
             const spot = host.parentElement?.querySelector('[data-testid="unwrap-reveal-spot"]')?.getBoundingClientRect();
             const to = spot && spot.width
-                ? { x: (spot.left - box.left + spot.width / 2) * k, y: (spot.top - box.top + spot.height * 0.55) * k }
+                ? { x: (spot.left - box.left + spot.width / 2) * k, y: (spot.top - box.top + spot.height * 0.55) * k, size: Math.min(spot.width, spot.height) * k }
                 : { x: w / 2, y: h / 2 };
             scene.renderAt(Math.max(0, at), { x: w / 2, y: h * 0.85 }, to);
             raf = requestAnimationFrame(frame);

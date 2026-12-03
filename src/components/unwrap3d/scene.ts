@@ -4,6 +4,7 @@ import { requestCloth } from './clothRunner';
 import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
+import { SACK_TAPER, sackFrontAt, sackGeometry } from '../sackShape';
 import { UNTIE, FLAP_STARTS, LID, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
@@ -22,8 +23,8 @@ export type Unwrap3DOptions = {
     sack?: { closure: 'staple' | 'tape' | 'clip'; mark: 'sticker' | 'stamp' | 'doodle' };
     paper: string;
     ribbon: string;
-    /** How big it is (the 2D reveal's SIZE_SCALE). */
-    size: number;
+    /** How big it was wrapped (the 2D reveal's SIZE_SCALE). The 3D unwrap draws every gift the same size. */
+    size?: number;
     /** How the paper comes off: peeled in flaps, or shattered into triangles. */
     tear: 'peel' | 'shatter' | 'cloth';
     /** Which way this gift comes apart (0: the plain way). The same seed tears the same way every time. */
@@ -34,7 +35,8 @@ export type Unwrap3DOptions = {
     workerDelayMs?: number;
 };
 /** Where things are on the canvas, in CSS pixels: where it starts (on the table) and where it ends up. */
-export type ScreenPoint = { x: number; y: number };
+/** `size`: for where it ends up, how big the reveal's spot is (px): the gift is drawn about that big. */
+export type ScreenPoint = { x: number; y: number; size?: number };
 
 export interface Unwrap3DScene {
     /** Where it's drawn: the one canvas every unwrap shares (put it on the page; take it off after). */
@@ -66,8 +68,15 @@ const iouFace = (color: string) => {
     return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
 };
 const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h - 0.12;
+/** Its top, folded (narrower than its bottom). */
+const SACK_TW = SACK_W * SACK_TAPER.closed, SACK_TD = SACK_D * SACK_TAPER.closed;
 /** How tall the gift stands on screen once it's arrived, as a share of the canvas height. */
-const SCREEN_SHARE = 0.2;
+/**
+ * How big every gift is on screen once it's arrived, whatever its size or shape: its biggest side is
+ * this share of the reveal's spot (as big as the item that comes out of it), or of the canvas height
+ * when there's no spot.
+ */
+const SPOT_SHARE = 0.62, SCREEN_SHARE = 0.26;
 
 /** A number from 0 to 1 that's the same every time for the same input (so the tear is the same on a replay). */
 const rand = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -158,6 +167,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const body = new THREE.Group();
     body.position.y = -H / 2;
     if (opts.jitter) body.scale.set(...opts.jitter);
+    // Its biggest side (across or up), for sizing it on screen the same as every other gift.
+    const dims = SHAPE_DIMS[shape] ?? SHAPE_DIMS.box;
+    const EXTENT = Math.max(H, dims.w, dims.d, 0.6);
     gift.add(body);
     scene.add(gift);
 
@@ -270,26 +282,26 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         lidY = 0.056;
     } else if (shape === 'sack') {
         // A paper sack: the top's folded over (that's the "lid", which unrolls), a mark on the front.
-        const bag = mesh(new THREE.BoxGeometry(SACK_W, SACK_H, SACK_D), opts.paper, 1.05);
-        bag.position.y = SACK_H / 2;
-        const hole = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_W - 0.04, SACK_D - 0.04)), mat('#3b2a20'));
+        // Narrower at the top than the bottom, like a real lunch sack (as on the table).
+        const bag = mesh(sackGeometry(SACK_W, SACK_H, SACK_D, SACK_TAPER.closed), opts.paper, 1.05);
+        const hole = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_TW - 0.04, SACK_TD - 0.04)), mat('#3b2a20'));
         hole.rotation.x = -Math.PI / 2;
         hole.position.y = SACK_H + 0.002;
-        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_W - 0.06, SACK_D - 0.06)), glowMat);
+        const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(SACK_TW - 0.06, SACK_TD - 0.06)), glowMat);
         glow.rotation.x = -Math.PI / 2;
         glow.position.y = SACK_H + 0.006;
         const sticker = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.01, 10), opts.ribbon, 0);
         sticker.rotation.x = Math.PI / 2;
-        sticker.position.set(0.04, SACK_H * 0.42, SACK_D / 2 + 0.006);
+        sticker.position.set(0.04, SACK_H * 0.42, sackFrontAt(SACK_D, SACK_H, SACK_TAPER.closed, SACK_H * 0.42) + 0.014);
         box.add(bag, hole, glow, sticker);
         // The fold, hinged at the back of the sack's top edge.
         // The lid group is hinged along the sack's top front edge: the flap hangs down the front from
         // there, and unrolling swings it up to stand as the sack's open top; the roll on top shrinks away.
-        const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, SACK_W + 0.01, 6), opts.paper, 1.06);
+        const roll = mesh(new THREE.CylinderGeometry(0.06, 0.06, SACK_TW + 0.01, 6), opts.paper, 1.06);
         roll.rotation.z = Math.PI / 2;
-        roll.position.set(0, 0.04, -SACK_D * 0.35);
+        roll.position.set(0, 0.04, -SACK_TD * 0.35);
         sackRoll = roll;
-        const flap = mesh(new THREE.BoxGeometry(SACK_W + 0.01, 0.22, 0.035), opts.paper, 1.05);
+        const flap = mesh(new THREE.BoxGeometry(SACK_TW + 0.01, 0.22, 0.035), opts.paper, 1.05);
         flap.position.set(0, -0.11, 0.02);
         lid.add(roll, flap);
         lidY = SACK_H;
@@ -603,7 +615,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             leg.position.set(s * 0.02, 0.08, -SACK_D * 0.2);
             bow.add(leg);
         }
-        bow.position.z = SACK_D / 2 + 0.045;
+        bow.position.z = SACK_TD / 2 + 0.055;
         bowY = SACK_H - 0.04;
     }
     bow.position.y = bowY;
@@ -663,7 +675,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             const fly = flyAt(ms);
             toWorld(from, fromW);
             toWorld(to, toW);
-            const target = (visibleHeight() * SCREEN_SHARE * opts.size) / Math.max(H, 0.75);
+            const onScreen = to.size ? Math.min(to.size * SPOT_SHARE, height * 0.34) / height : SCREEN_SHARE;
+            const target = (visibleHeight() * onScreen) / EXTENT;
             gift.position.lerpVectors(fromW, toW, fly.t);
             gift.position.y += fly.arc + bobAt(ms);
             gift.scale.setScalar(target * (0.25 + 0.75 * fly.t) * pushInAt(ms));
@@ -720,7 +733,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             const fl = flipAt(ms);
             if (shape === 'sack') {
                 // The top unrolls: the fold swings up off the front and stands as the open top.
-                lid.position.set(0, lidY, SACK_D / 2);
+                lid.position.set(0, lidY, SACK_TD / 2);
                 lid.rotation.set(-fl.unroll * Math.PI, 0, 0);
                 sackRoll?.scale.setScalar(Math.max(0.0001, 1 - fl.unroll));
             } else if (shape === 'card') {
