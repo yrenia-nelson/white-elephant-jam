@@ -47,9 +47,9 @@
             "file": "2-2-d2ba4f93.mp3"
         },
         "2-3": {
-            "text": "The link is optional. You can change the name, pick its size, shape and weight yourself, or skip the link and just type what it is.",
-            "ms": 7629,
-            "file": "2-3-3dafaed5.mp3"
+            "text": "The link is optional. You can change the name, and pick its size, shape, weight, and how it sounds when shaken. Or skip the link and just type what it is.",
+            "ms": 9801,
+            "file": "2-3-0fc4e9be.mp3"
         },
         "2-4": {
             "text": "Nobody else can see your gift until it is opened.",
@@ -181,20 +181,35 @@
             "ms": 6629,
             "file": "10-2-1ca72ca3.mp3"
         },
+        "10-3": {
+            "text": "Then everyone finds out who brought what. Or the host can show it as each gift is opened. Either way, act surprised.",
+            "ms": 6804,
+            "file": "10-3-9627fb08.mp3"
+        },
         "11-0": {
-            "text": "Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.",
-            "ms": 6033,
-            "file": "11-0-a2824996.mp3"
+            "text": "If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.",
+            "ms": 10209,
+            "file": "11-0-bad857d0.mp3"
         },
         "11-1": {
-            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
-            "ms": 6369,
-            "file": "11-1-92c30cf5.mp3"
+            "text": "Not everyone has a steady connection, or a phone from this decade. If someone drops out, the host can send them their own link back in, with their seat and gift right where they left them.",
+            "ms": 11128,
+            "file": "11-1-002a3bcb.mp3"
         },
-        "11-2": {
+        "12-0": {
+            "text": "Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.",
+            "ms": 5530,
+            "file": "12-0-a2824996.mp3"
+        },
+        "12-1": {
+            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
+            "ms": 6239,
+            "file": "12-1-92c30cf5.mp3"
+        },
+        "12-2": {
             "text": "Thank you, gifters. You may now begin. Please steal responsibly.",
-            "ms": 4841,
-            "file": "11-2-a7f43532.mp3"
+            "ms": 5144,
+            "file": "12-2-a7f43532.mp3"
         }
     }
 }

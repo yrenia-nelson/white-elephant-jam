@@ -27,18 +27,18 @@ const MANUAL_NAME = 'A very nice pan';
  * - the gift line: the shop link is pasted (all at once, a "⌘V" by the field), looked up, and the
  *   name, photo and wrapping come in from the shop;
  * - the "link is optional" line: the link is cleared, a name typed by hand, and the wrapping opened
- *   and changed (shape, then weight);
+ *   and changed (shape, weight, then the sound it makes: a pan and its lid rattle);
  * - the "nobody else can see it" line: the shop link goes back in, and Add to Pile (the script adds
  *   the gift at READD + 300), so the game plays with the skillet.
  */
 const PASTE = 2400, LOOKING = 2500, FOUND = 4000;
-const CLEAR = 900, NAME_FROM = 1700, NAME_TO = 2900, CHANGE = 3300, SIZE_AT = 3800, SHAPE_AT = 4300, WEIGHT_AT = 4900, DONE = 6200;
+const CLEAR = 900, NAME_FROM = 1700, NAME_TO = 2900, CHANGE = 3300, SIZE_AT = 3800, SHAPE_AT = 4300, WEIGHT_AT = 4900, SOUND_AT = 5600, DONE = 7000;
 const REPASTE = 500, REFOUND = 1300, READD = 2300;
 
 type Form = { link: string; status: 'none' | 'looking' | 'found'; name: string; wrap: Wrap | null; fromShop: boolean; editing: boolean; pasting: boolean; adding: boolean };
 const EMPTY: Form = { link: '', status: 'none', name: '', wrap: null, fromShop: false, editing: false, pasting: false, adding: false };
 const SHOP: Form = { ...EMPTY, link: SHOP_LINK, status: 'found', name: GIFT_NAME, wrap: SHOP_WRAP, fromShop: true };
-const manualWrap = (into: number): Wrap => ({ ...DEFAULT_WRAP, ...(into >= SHAPE_AT ? { shape: 'flat' } : {}), ...(into >= WEIGHT_AT ? { weight: 'heavy' } : {}) });
+const manualWrap = (into: number): Wrap => ({ ...DEFAULT_WRAP, ...(into >= SHAPE_AT ? { shape: 'flat' } : {}), ...(into >= WEIGHT_AT ? { weight: 'heavy' } : {}), ...(into >= SOUND_AT ? { sound: 'rattle' } : {}) });
 const MANUAL: Form = { ...EMPTY, name: MANUAL_NAME, wrap: manualWrap(Infinity) };
 
 /** The host's gift form at this moment: `line` is which of the three lines is being said (or before/after them). */
@@ -75,7 +75,7 @@ const lineOf = (local: number, cues: Array<{ at: number }>) => {
     return { i, into: i < 0 ? local : local - cues[i].at };
 };
 
-type Spot = 'rest' | 'copy' | 'link' | 'clear' | 'name' | 'change' | 'size' | 'shape' | 'weight' | 'done' | 'add' | 'start';
+type Spot = 'rest' | 'copy' | 'link' | 'clear' | 'name' | 'change' | 'size' | 'shape' | 'weight' | 'sound' | 'done' | 'add' | 'start';
 /** The host's cursor: where it is at each moment (it travels between spots, and clicks some). */
 type Key = { t: number; at: Spot; click?: boolean };
 const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] => {
@@ -89,12 +89,13 @@ const keysFor = (cues: Array<{ at: number; text: string }>, end: number): Key[] 
         { t: invite + 200, at: 'rest' }, { t: invite + 1100, at: 'copy', click: true }, { t: invite + 1500, at: 'copy' }, { t: invite + 2400, at: 'rest' },
         // Paste the shop link.
         { t: gift, at: 'rest' }, { t: gift + PASTE - 700, at: 'link', click: true },
-        // Clear it, type a name, open the wrapping and change the shape and weight.
+        // Clear it, type a name, open the wrapping and change the shape, weight and sound.
         { t: opt + 200, at: 'link' }, { t: opt + CLEAR, at: 'clear', click: true }, { t: opt + CLEAR + 300, at: 'clear' },
         { t: opt + NAME_FROM - 300, at: 'name', click: true }, { t: opt + NAME_TO + 100, at: 'name' },
         { t: opt + CHANGE, at: 'change', click: true }, { t: opt + CHANGE + 200, at: 'change' }, { t: opt + SIZE_AT, at: 'size' },
         { t: opt + SHAPE_AT, at: 'shape', click: true }, { t: opt + SHAPE_AT + 300, at: 'shape' },
         { t: opt + WEIGHT_AT, at: 'weight', click: true }, { t: opt + WEIGHT_AT + 300, at: 'weight' },
+        { t: opt + SOUND_AT, at: 'sound', click: true }, { t: opt + SOUND_AT + 300, at: 'sound' },
         { t: opt + DONE, at: 'done', click: true }, { t: opt + DONE + 300, at: 'done' },
         // The shop link back in, and add it.
         { t: nob + REPASTE - 600, at: 'link', click: true }, { t: nob + REPASTE + 300, at: 'link' },
@@ -292,7 +293,7 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                                 ] as const).map(([k, label]) => (
                                                     <span
                                                         key={k}
-                                                        ref={el => { if (k !== 'sound') spots.current[k] = el; }}
+                                                        ref={el => { spots.current[k] = el; }}
                                                         className="flex items-center justify-between gap-1 rounded-lg border border-gray-200 bg-paper px-2 py-1.5 text-sm font-semibold text-gray-700 min-w-0"
                                                     >
                                                         <span className="truncate">{label}</span>

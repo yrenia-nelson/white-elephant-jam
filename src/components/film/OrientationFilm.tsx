@@ -49,6 +49,12 @@ const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode
 const LOBBY_CHAPTER = CHAPTERS.findIndex(c => c.lobby);
 const REWIND_IN_MS = 1600;
 const REWIND_OUT_MS = 700;
+/** Into the "wanders off" line: "Let them go last" is pointed out, then "Mark Gifter D away". */
+const STUCK_LAST = 2400;
+const STUCK_AWAY = 6200;
+/** Into the "drops out" line: the link is copied, then D is back. */
+const RELINK_COPY = 6400;
+const RELINK_BACK = 9200;
 const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
@@ -294,6 +300,19 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
     const caption = captionAt(ms);
     /** The narrator is explaining the steal ring: the opened gifts get bigger and their rings light up. */
     const ringCallout = !!caption?.startsWith('See the ring');
+    // The line being said, and how far into it (for the little scenes that act a line out).
+    const cue = (() => {
+        const local = ms - CHAPTER_STARTS[chapter];
+        const said = CHAPTERS[chapter].captions.filter(c => c.at <= local).at(-1);
+        return said ? { text: said.text, into: local - said.at } : null;
+    })();
+    /** "If someone wanders off": the game's stuck-turn banner for Gifter D (go last, or mark them away). */
+    const stuck = cue?.text.startsWith('If someone wanders off') ? cue.into : null;
+    /** "If someone drops out": the host copies D's own link, and D is back. */
+    const relink = cue?.text.startsWith('Not everyone has a steady') ? cue.into : null;
+    const dAway = (stuck !== null && stuck >= STUCK_AWAY) || (relink !== null && relink < RELINK_BACK);
+    /** "Who brought what": each opened gift says whose it was. */
+    const givers = !!cue?.text.includes('who brought what');
     // The opening: once playing, the company mark fades up, the title card slowly pushes in, and the
     // music has the room to itself for a few seconds before the host speaks.
     const intro = chapter === 0 && ms > 0 ? {
@@ -387,11 +406,15 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 {!card && !lobby && overlay.seats.map(s => (
                     <span
                         key={s.id}
-                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
+                        data-testid={s.id === 'd' && dAway ? 'film-seat-away' : undefined}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${s.id === 'd' && dAway ? 'bg-gray-400 text-gray-800' : s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
                         style={{ left: s.x, top: s.y }}
                     >
                         <span className="sm:hidden">{s.id.toUpperCase()}</span>
                         <span className="hidden sm:inline">{CAST.find(c => c.id === s.id)!.name}</span>
+                        {s.id === 'd' && dAway && (
+                            <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded-full bg-gray-700 px-1.5 text-[9px] leading-4 text-white">{relink !== null ? 'Offline' : 'Away'}</span>
+                        )}
                     </span>
                 ))}
                 {!card && !lobby && overlay.items.map(it => {
@@ -414,6 +437,11 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             {ringCallout && g.stealsLeft > 0 && (
                                 <span data-testid="film-ring-left" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-festive-gold px-1.5 text-[9px] font-black leading-4 text-on-gold shadow">
                                     {g.stealsLeft} left
+                                </span>
+                            )}
+                            {givers && (
+                                <span data-testid="film-giver" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#3d342c] px-1.5 text-[9px] font-bold leading-4 text-white shadow">
+                                    from {CAST.find(c => c.id === PROPS.find(p => p.id === it.id)!.from)!.name}
                                 </span>
                             )}
                             {g.stealsLeft <= 0 && <LockBadge className="-top-2 -right-2" data-testid="film-locked" role="img" aria-label="Locked" />}
@@ -515,6 +543,30 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                         <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You brought this</span>
                         <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
                     </span>
+                )}
+
+                {/* Acting out the "wanders off" and "drops out" lines: the game's own banners, small, bottom left. */}
+                {(stuck !== null || relink !== null) && (
+                    <div data-testid="film-insert" className="absolute z-30 left-2 bottom-2 sm:left-3 sm:bottom-3 w-48 sm:w-56 rounded-xl border-2 border-outline bg-paper p-2.5 text-left shadow-xl pointer-events-none">
+                        {stuck !== null ? (
+                            <>
+                                <p className="text-[11px] sm:text-xs font-bold text-amber-900">Gifter D has been up for 2:00. Keep things moving?</p>
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    <span data-testid="film-stuck-last" data-lit={stuck >= STUCK_LAST && stuck < STUCK_AWAY || undefined} className={`rounded-lg border border-amber-400 bg-paper px-2 py-1 text-[11px] font-bold text-amber-900 transition-shadow ${stuck >= STUCK_LAST && stuck < STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Let them go last</span>
+                                    <span data-testid="film-stuck-away" data-lit={stuck >= STUCK_AWAY || undefined} className={`rounded-lg bg-amber-800 px-2 py-1 text-[11px] font-bold text-white transition-shadow ${stuck >= STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Mark Gifter D away</span>
+                                </div>
+                                {stuck >= STUCK_AWAY && <p className="mt-1 text-[10px] text-amber-800">Away players stay in the game. The other players vote on their moves until they come back.</p>}
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Host tools</p>
+                                <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-gray-800">{relink! < RELINK_BACK ? 'Gifter D lost connection.' : 'Gifter D is back.'}</p>
+                                <div data-testid="film-relink" className={`mt-1.5 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-bold transition-colors ${relink! >= RELINK_COPY ? 'bg-green-700 text-white' : 'bg-festive-red text-white'}`}>
+                                    {relink! >= RELINK_COPY ? <><Check className="w-3.5 h-3.5" aria-hidden /> Link copied</> : "Copy Gifter D's link"}
+                                </div>
+                            </>
+                        )}
+                    </div>
                 )}
 
                 {/* Into the lobby, the film goes back in time (the game just shown hasn't started yet): the picture

@@ -148,7 +148,7 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     await expect(lobby.getByTestId('gift-link')).toHaveValue('');
     await expect(lobby.getByTestId('film-lobby-wrap-editor')).toHaveAttribute('data-open', 'true', { timeout: 5_000 });
     await shot('3b-manual');
-    await expect(lobby.getByTestId('film-lobby-wrap')).toContainText('heavy shoebox · flat', { timeout: 8_000 });
+    await expect(lobby.getByTestId('film-lobby-wrap')).toContainText('heavy shoebox · flat · rattles', { timeout: 10_000 });
     // Then the shop link goes back in, for the game.
     await expect(lobby.getByTestId('gift-link')).toHaveValue('https://www.amazon.com/dp/B00006JSUA', { timeout: 10_000 });
     await expect(lobby.getByTestId('film-lobby-name')).toHaveText('Cast iron skillet', { timeout: 5_000 });
@@ -172,6 +172,37 @@ test('the lobby section: gifters join, the host pastes a shop link, everyone rea
     // On the pile, the gift the viewer brought is pointed out (each gifter knows their own).
     await expect(film.getByTestId('film-mine')).toContainText('You brought this', { timeout: 10_000 });
     await shot('5-pile');
+});
+
+test('if something goes wrong: a stuck turn can go last or be marked away, and the host sends a dropped player their own link back in', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/how-to-play');
+    const film = page.getByTestId('orientation-film');
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^If something goes wrong/ }).click();
+    const insert = film.getByTestId('film-insert');
+    await expect(insert).toContainText('Gifter D has been up for 2:00. Keep things moving?', { timeout: 10_000 });
+    await expect(film.getByTestId('film-stuck-last')).toHaveAttribute('data-lit', 'true', { timeout: 8_000 });
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/11a-stuck.png` });
+    await expect(film.getByTestId('film-stuck-away')).toHaveAttribute('data-lit', 'true', { timeout: 12_000 });
+    await expect(film.getByTestId('film-seat-away')).toContainText('Away');
+    await expect(insert).toContainText('The other players vote on their moves');
+    await expect(insert).toContainText('Gifter D lost connection', { timeout: 15_000 });
+    await expect(film.getByTestId('film-seat-away')).toContainText('Offline');
+    await expect(film.getByTestId('film-relink')).toHaveText('Link copied', { timeout: 8_000 });
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/11b-relink.png` });
+    await expect(insert).toContainText('Gifter D is back', { timeout: 5_000 });
+    await expect(film.getByTestId('film-seat-away')).toHaveCount(0);
+});
+
+test('the end: each opened gift says who brought it', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/how-to-play');
+    const film = page.getByTestId('orientation-film');
+    await page.getByTestId('film-chapters').getByRole('button', { name: /^The end/ }).click();
+    await expect(film.getByTestId('film-giver').first()).toBeVisible({ timeout: 40_000 });
+    await expect(film.getByTestId('film-giver')).toHaveCount(4);
+    await expect(film).toContainText('from Gifter C');
+    if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/10-givers.png` });
 });
 
 test('the shaking section: a player shakes a wrapped gift, it hops, and they are told how it feels', async ({ page }) => {
