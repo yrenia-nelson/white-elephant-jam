@@ -15,6 +15,9 @@ import { FilmLobby } from './FilmLobby';
 import { UnwrapReveal } from '../UnwrapReveal';
 import { StealReveal } from '../StealReveal';
 import { revealAt } from './filmReveals';
+import { FilmUnwrap3D } from './FilmUnwrap3D';
+import { canFilm3D } from './film3d';
+import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
@@ -41,6 +44,10 @@ const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode
     steal: p => <Burglar {...p} />,
     lock: p => <Lock {...p} aria-hidden />,
 };
+/** The lobby chapter: the film rewinds into it. */
+const LOBBY_CHAPTER = CHAPTERS.findIndex(c => c.lobby);
+const REWIND_IN_MS = 1600;
+const REWIND_OUT_MS = 700;
 const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
@@ -94,6 +101,17 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
             sceneRef.current = null;
         };
     }, [started]);
+
+    // 3D once its scene has arrived (seconds in, long before the first unwrap); 2D if WebGL fails.
+    const [scene3D, setScene3D] = useState(false);
+    const [no3D, setNo3D] = useState(false);
+    // The game's 3D unwrap: fetch its scene and work out each gift's paper ahead of time, as a game does.
+    useEffect(() => {
+        let live = true;
+        void loadUnwrapScene().then(m => live && setScene3D(!!m));
+        void prepareWrappedGifts(PROPS.map(p => ({ id: p.id, wrap: p.wrap })));
+        return () => { live = false; };
+    }, []);
 
     // The narrator and music follow the clock: they start with Play (a click, so the browser allows
     // sound), stop on pause and pick up mid-line after a jump.
@@ -283,6 +301,14 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
     const ended = ms >= FILM_MS;
     const reveal = revealAt(ms);
     /** The unwrap and steal moments need about 600 by 560 px to lay out without cutting anything off. */
+    // The rewind into the lobby: it builds over the end of the chapter before, flashes at the cut, and clears.
+    const sinceLobby = ms - CHAPTER_STARTS[LOBBY_CHAPTER];
+    const rewind = sinceLobby >= -REWIND_IN_MS && sinceLobby < REWIND_OUT_MS ? {
+        drain: sinceLobby < 0 ? Math.min(1, (sinceLobby + REWIND_IN_MS) / 500) : 1 - sinceLobby / REWIND_OUT_MS,
+        roll: (sinceLobby + REWIND_IN_MS) * 0.25,
+        flash: sinceLobby < 0 ? Math.max(0, 1 + sinceLobby / 200) : Math.max(0, 1 - sinceLobby / 350),
+    } : null;
+    const use3D = scene3D && !no3D && reveal?.reveal.kind === 'open' && canFilm3D(table.gifts.find(g => g.id === reveal.reveal.gift)!);
     const revealFit = size.w && size.h ? Math.min(1, size.w / 600, size.h / 560) : 1;
     /** Jump to any moment (the moves up to then are on the table; the emotes skipped over don't play). */
     const seekTo = (to: number) => {
@@ -408,6 +434,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             >
                             {reveal.reveal.kind === 'open' ? (
                             <UnwrapReveal
+                                art={!use3D}
                                 contained
                                 sound={false}
                                 speed={reveal.reveal.speed}
@@ -434,6 +461,18 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             </motion.div>
                         )}
                     </AnimatePresence>
+                    {/* The 3D gift over the reveal: outside the keyed reveal (a pause or a seek restarts the 2D
+                        one), since it's drawn straight from the clock; one per unwrap. */}
+                    {reveal?.reveal.kind === 'open' && use3D && !card && !lobby && (
+                        <FilmUnwrap3D
+                            key={reveal.reveal.beat}
+                            gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
+                            look={giftLookAt(table.gifts.findIndex(g => g.id === reveal.reveal.gift))}
+                            at={reveal.into * reveal.reveal.speed}
+                            fit={revealFit}
+                            onFail={() => setNo3D(true)}
+                        />
+                    )}
                 </div>
                 {lobby && <FilmLobby table={table} local={ms - CHAPTER_STARTS[chapter]} cues={CHAPTERS[chapter].captions} end={CHAPTERS[chapter].ms} />}
 
@@ -459,6 +498,31 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                         <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You brought this</span>
                         <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
                     </span>
+                )}
+
+                {/* Into the lobby, the film goes back in time (the game just shown hasn't started yet): the picture
+                    drains to an old tape's colours, tracking lines roll and it rewinds, then flashes into the lobby. */}
+                {rewind && (
+                    <div
+                        data-testid="film-rewind"
+                        aria-hidden
+                        className="absolute inset-0 z-40 pointer-events-none overflow-hidden"
+                        style={{ backdropFilter: `grayscale(${rewind.drain}) sepia(${rewind.drain * 0.5}) contrast(${1 + rewind.drain * 0.15}) blur(${rewind.drain * 0.6}px)` }}
+                    >
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                opacity: rewind.drain * 0.5,
+                                backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.35) 0 2px, transparent 2px 5px)',
+                                backgroundPositionY: `${rewind.roll}px`,
+                            }}
+                        />
+                        <div className="absolute inset-x-0 h-[14%] bg-white/25 blur-[2px]" style={{ top: `${(rewind.roll * 0.7) % 120 - 10}%`, opacity: rewind.drain }} />
+                        <span className="absolute left-3 bottom-3 font-mono text-base sm:text-xl font-bold tracking-widest text-white [text-shadow:0_0_6px_rgba(0,0,0,0.9)]" style={{ opacity: rewind.drain }}>
+                            ◀◀ REWIND
+                        </span>
+                        <div className="absolute inset-0 bg-white" style={{ opacity: rewind.flash }} />
+                    </div>
                 )}
 
                 {/* The activity feed, like a game's HUD: a line for each thing that happens, top right, straight on
