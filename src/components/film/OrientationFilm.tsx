@@ -3,9 +3,10 @@ import { knownShape } from '../../../shared/wrap';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
 import { Burglar } from '../Burglar';
-import { layoutTable } from '../table3d/layout';
+import { layoutTable, SIZE_K } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
+import { sceneInside, sceneLook } from '../table3d/sceneGift';
 import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
 import { StealRing } from '../StealRing';
@@ -173,13 +174,14 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
         const pile = new Map(layout.pile.map(p => [p.giftId, p]));
         const gifts: SceneModel['gifts'] = [];
         table.gifts.forEach((g, i) => {
-            const paper = giftLookAt(i).paper;
+            // The same look as in a game: paper and its pattern, a sack's own colors, each gift's stretch.
+            const look = sceneLook(g, giftLookAt(i));
             if (!g.isUnwrapped) {
                 const p = pile.get(g.id);
-                if (p && table.onTable) gifts.push({ id: g.id, state: 'wrapped', shape: p.shape, k: p.k, paper: paper.bg, ribbon: paper.ribbon, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
+                if (p && table.onTable) gifts.push({ id: g.id, state: 'wrapped', ...look, k: p.k, x: p.x, y: p.y, z: p.z, rotY: p.rotY });
             } else if (g.ownerId) {
                 const spot = layout.spots.get(g.ownerId);
-                if (spot) gifts.push({ id: g.id, state: 'opened', shape: knownShape(g.wrap?.shape), k: 1, paper: paper.bg, ribbon: paper.ribbon, x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
+                if (spot) gifts.push({ id: g.id, state: 'opened', ...look, k: SIZE_K[g.wrap?.size ?? 'shoebox'], inside: sceneInside(g.wrap), x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
             }
         });
         const seats = layout.seats.map(s => ({ playerId: s.playerId, x: s.x, z: s.z, scale: s.scale, color: playerColor(ORDER.indexOf(s.playerId as never)), active: s.playerId === table.activeId }));

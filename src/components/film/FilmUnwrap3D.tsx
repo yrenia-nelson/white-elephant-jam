@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { knownShape } from '../../../shared/wrap';
 import { useReducedMotion } from 'framer-motion';
 import type { Gift } from '../../../shared/protocol';
 import { SIZE_SCALE, type GiftLook } from '../giftLook';
 import { seedOf, unwrapSceneNow } from '../unwrap3d/prepare';
 import { OPEN } from '../unwrap3d/timeline';
+import { unwrapLook } from '../unwrap3d/look';
 import { guessQuality } from '../unwrap3d/recipe';
 
 /**
@@ -27,9 +27,7 @@ export function FilmUnwrap3D({ gift, look, at, fit, onFail }: { gift: Gift; look
         let s: ReturnType<typeof mod.createUnwrap3D>;
         try {
             s = mod.createUnwrap3D({
-                shape: knownShape(gift.wrap?.shape),
-                paper: look.paper.bg,
-                ribbon: look.paper.ribbon,
+                ...unwrapLook(gift, look),
                 size: SIZE_SCALE[gift.wrap?.size ?? 'shoebox'],
                 tear: 'cloth',
                 seed: seedOf(gift.id),
