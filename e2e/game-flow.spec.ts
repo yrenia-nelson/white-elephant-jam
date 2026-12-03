@@ -558,7 +558,7 @@ test.describe('White Elephant Game Flow', () => {
             await expect(givers.filter({ hasText: /^from Maker$/ })).toHaveCount(1);
             await expect(givers.filter({ hasText: /^from you$/ })).toHaveCount(1);
 
-            await hostPage.getByRole('button', { name: 'Play Again' }).click();
+            await hostPage.getByRole('link', { name: 'Back to the home page' }).click();
             await expect(hostPage.locator(PLAYER_NAME_INPUT)).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'Create New Game' })).toBeVisible();
         } finally {
@@ -819,7 +819,7 @@ test.describe('White Elephant Game Flow', () => {
 
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 10000 });
-                await expect(page.getByText('Play Again')).toBeVisible();
+                await expect(page.getByRole('link', { name: 'Back to the home page' })).toBeVisible();
             }
         } finally {
             await closeContexts(contexts);

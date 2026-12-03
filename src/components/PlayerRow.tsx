@@ -16,10 +16,12 @@ type Props = {
     /** Opens a player's personal link (their own, or anyone's for hosts). */
     onSeatLink: (playerId: string) => void;
     onSetAutoPlay: (playerId: string, enabled: boolean) => void;
+    /** Changes a player's name (their own, or anyone's but the host's for hosts who may get links). */
+    onRename: (player: Player, isMe: boolean) => void;
 };
 
 /** One row of the in-game "Player Rotation" list. */
-export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, canLink, actionsDisabled, dense = false, onSeatLink, onSetAutoPlay }: Props) => {
+export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManage, canLink, actionsDisabled, dense = false, onSeatLink, onSetAutoPlay, onRename }: Props) => {
     if (!player) return null;
     const isHuman = !player.isBot;
     return (
@@ -56,6 +58,7 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                     ...(isMe ? [{ label: player.autoPlay ? "I'm back" : "Step away", onSelect: () => onSetAutoPlay(player.id, !player.autoPlay) }] : []),
                     ...(!isMe && canManage ? [{ label: player.autoPlay ? "Mark back" : "Mark away", testId: "toggle-autoplay", onSelect: () => onSetAutoPlay(player.id, !player.autoPlay) }] : []),
                     ...(isMe || (canLink && !player.isAdmin) ? [{ label: isMe ? "My personal link" : "Personal link", testId: "seat-link", onSelect: () => onSeatLink(player.id) }] : []),
+                    ...(isMe || (canLink && !player.isAdmin) ? [{ label: isMe ? "Change my name" : "Change name", testId: "rename", onSelect: () => onRename(player, isMe) }] : []),
                 ]}
             />
         </div>

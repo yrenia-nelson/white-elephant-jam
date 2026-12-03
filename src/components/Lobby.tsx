@@ -14,6 +14,7 @@ import { BackupTools } from './BackupTools';
 import { PracticeControls } from './PracticeControls';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
+import { askToRename } from './renamePrompt';
 import { TopicBanner } from './TopicBanner';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
@@ -823,9 +824,12 @@ export const Lobby = () => {
                                     <PlayerMenu
                                         name={p.name}
                                         disabled={actionsDisabled}
-                                        items={p.id === playerId || p.isAdmin || p.isBot ? [] : [
+                                        items={p.isBot ? [] : p.id === playerId ? [
+                                            { label: "Change my name", testId: "rename", onSelect: () => askToRename(sendAction, p, true) },
+                                        ] : p.isAdmin ? [] : [
                                             ...(isAdmin ? [{ label: p.isCoAdmin ? "Remove co-host" : "Make co-host", testId: "toggle-coadmin", onSelect: () => handleToggleCoAdmin(p.id, !p.isCoAdmin) }] : []),
                                             ...(canLink ? [{ label: "Personal link", testId: "seat-link", onSelect: () => requestSeatLink(p.id) }] : []),
+                                            ...(canLink ? [{ label: "Change name", testId: "rename", onSelect: () => askToRename(sendAction, p, false) }] : []),
                                             ...(canManage ? [{ label: "Remove from game", testId: "remove-player", danger: true, onSelect: () => handleRemovePlayer(p.id, p.name) }] : []),
                                         ]}
                                     />

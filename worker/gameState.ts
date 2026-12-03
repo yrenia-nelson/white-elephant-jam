@@ -1530,6 +1530,7 @@ export class GameState extends DurableObject<Env> {
                 "VOTE",
                 "UNDO",
                 "SEAT_LINK",
+                "RENAME",
                 "ADD_SEAT",
                 "LEAVE_LOBBY",
                 "SUGGEST_ICON",
@@ -2172,6 +2173,12 @@ export class GameState extends DurableObject<Env> {
                         }
                         this.send(ws, { type: "SEAT_LINK", playerId: targetPlayerId, token: token! });
                         if (!regenerate) return; // nothing changed for anyone else
+                    }
+                    break;
+                case "RENAME":
+                    if (playerId) {
+                        const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : playerId;
+                        if (!this.game.renamePlayer(playerId, targetPlayerId, action.name)) return;
                     }
                     break;
                 case "VOTE":

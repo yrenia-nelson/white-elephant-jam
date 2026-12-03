@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import { GameProvider, useGame } from './context/GameContext';
 import { Landing } from './components/Landing';
@@ -19,6 +19,9 @@ const GameContainer = () => {
 
     const screen = !gameState ? "landing" : gameState.status === "LOBBY" ? "lobby" : "game";
     const content = screen === "landing" ? <Landing /> : screen === "lobby" ? <Lobby /> : <GameBoard />;
+    // A new screen starts at its top. Without this the page kept the old one's scroll: starting the
+    // game from low down in a long lobby left the board scrolled past its header and turn order.
+    useLayoutEffect(() => { window.scrollTo(0, 0); }, [screen]);
 
     // Each screen fades in when it appears. Opacity only: a transform here would turn every
     // fixed/sticky element on the page into one positioned relative to this wrapper. No exit

@@ -247,6 +247,33 @@ export class GameLogic {
     }
 
     /** Gives a player co-host powers because no host is around (see GameState.checkHostPresence). */
+    /**
+     * A new name for a player: their own, or anyone's for a host or co-host the host chose (not the
+     * host's, unless it's the host). Names stay unique, ignoring case: a released seat is taken back
+     * by typing its name. Returns false when nothing changed.
+     */
+    renamePlayer(requesterId: string, targetId: string, rawName: unknown): boolean {
+        const target = this.players.get(targetId);
+        if (!target || target.isBot) throw new Error("Player not found");
+        const isSelf = requesterId === targetId;
+        if (!isSelf) {
+            if (!this.isAdminLike(requesterId) || this.standInIds.has(requesterId)) throw new Error("Only the host, or a co-host that the host chose, can change someone else's name.");
+            if (targetId === this.adminId) throw new Error("Only the host can change the host's name.");
+        }
+        const name = sanitizePlayerName(rawName);
+        if (!name) throw new Error("Type a name.");
+        if (name === target.name) return false;
+        const lower = name.toLowerCase();
+        for (const [id, p] of this.players) {
+            if (id !== targetId && sanitizePlayerName(p.name).toLowerCase() === lower) throw new Error("Someone in this game already has that name.");
+        }
+        const before = target.name;
+        target.name = name;
+        const requesterName = this.players.get(requesterId)?.name ?? "A host";
+        this.recordEvent("RENAMED", isSelf ? `${before} is now ${name}.` : `${requesterName} changed ${before}'s name to ${name}.`, requesterId);
+        return true;
+    }
+
     promoteStandInHost(playerId: string) {
         if (!this.players.has(playerId) || this.isAdminLike(playerId)) return;
         this.coAdminIds.add(playerId);

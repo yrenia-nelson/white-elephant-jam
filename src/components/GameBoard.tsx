@@ -16,6 +16,7 @@ import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
 import { ConfettiRain, EventTicker, PatternBackdrop } from './fx';
 import { PlayerRow } from './PlayerRow';
+import { askToRename } from './renamePrompt';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { PracticeControls } from './PracticeControls';
 import { useGiftMoments } from './useGiftMoments';
@@ -198,6 +199,7 @@ export const GameBoard = () => {
             dense={dense}
             onSeatLink={requestSeatLink}
             onSetAutoPlay={handleSetAutoPlay}
+            onRename={(player, isMe) => askToRename(sendAction, player, isMe)}
         />
     );
     const isFinalTurn = gameState.status === "FINAL_STEAL";
@@ -351,12 +353,10 @@ export const GameBoard = () => {
                             <BackupTools gameState={gameState} disabled={actionsDisabled} />
                         </div>
                     )}
-                    <button
-                        onClick={() => window.location.href = '/'}
-                        className="btn-primary mt-12 mx-auto"
-                    >
-                        Play Again
-                    </button>
+                    {/* The game is over: a way out, not a nudge to go again. */}
+                    <a href="/" className="mt-12 mx-auto w-fit flex items-center px-5 py-2.5 rounded-xl border border-gray-300 font-bold text-gray-700 hover:bg-gray-50" data-testid="back-home">
+                        Back to the home page
+                    </a>
                 </motion.div>
             </div>
         );

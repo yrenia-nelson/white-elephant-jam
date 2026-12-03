@@ -415,6 +415,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                    // Renamed (by us, or a host fixed it): rejoin under the new name from now on.
+                    const myName = sanitizePlayerName(data.state?.players?.find((p: { id: string }) => p.id === localPlayerIdRef.current)?.name ?? "");
+                    if (myName && joinedRef.current && myName !== joinNameRef.current) {
+                        joinNameRef.current = myName;
+                        try {
+                            if (gameIdRef.current && !usingTabToken(gameIdRef.current) && !isDemoGame(gameIdRef.current)) localStorage.setItem('white_elephant_name', myName);
+                            if (sessionStorage.getItem("white_elephant_active_game") === gameIdRef.current) sessionStorage.setItem("white_elephant_active_name", myName);
+                        } catch {
+                            // ignore
+                        }
+                    }
                 } else if (data.type === "BOT_THINKING" && typeof data.playerId === "string") {
                     const key = Date.now();
                     setBotThought({

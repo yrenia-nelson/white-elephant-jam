@@ -84,6 +84,8 @@ export const GAME_EVENT_TYPES = [
     /** The host switched between playing and just hosting (lobby only). */
     "HOST_ROLE",
     "RESTORED",
+    /** Someone's name changed (theirs, or a host fixed it). */
+    "RENAMED",
 ] as const;
 export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 

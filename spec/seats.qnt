@@ -14,7 +14,10 @@
 //   npx quint run spec/seats.qnt --max-samples 20000 --max-steps 25
 //   npx quint verify spec/seats.qnt --max-steps 8
 module seats {
-  // Seat ids double as names (a seat's name is unique in a game).
+  // Seat ids double as names (a seat's name is unique in a game). Renaming isn't modelled: it only
+  // changes which name joinName looks a seat up by, and keeps names unique.
+  // @code worker/gameState.ts: case "RENAME":
+  // @code worker/gameLogic.ts: renamePlayer(requesterId: string, targetId: string, rawName: unknown): boolean {
   pure val NAMES: Set[str] = Set("ann", "bob", "cat")
   pure val SOCKETS: Set[int] = Set(1, 2, 3)
   pure val MAX_TOKENS: int = 10
