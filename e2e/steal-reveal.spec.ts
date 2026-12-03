@@ -67,6 +67,8 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         expect(shapes.length).toBeGreaterThan(5);
         for (const r of shapes) expect(r).toBeCloseTo(1, 1);
         for (const p of [thief, opener, watcher]) {
+            // (The steal reaches the other two a moment later: on CI, over 6 s once.)
+            await expect(p.getByTestId('steal-reveal-gift')).toBeVisible({ timeout: 15000 });
             await expect.poll(async () => {
                 const box = await p.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
                 return box ? Math.round((box.width / box.height) * 100) / 100 : 0;
