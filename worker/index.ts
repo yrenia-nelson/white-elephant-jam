@@ -44,6 +44,25 @@ app.get('/ws/game/:id', async (c) => {
   return stub.fetch(c.req.raw)
 })
 
+// Debugging: everything a game has stored (seat tokens and addresses included), for whoever holds
+// the DEBUG_TOKEN secret (`wrangler secret put DEBUG_TOKEN`). Without that secret set, it isn't there.
+app.get('/debug/game/:id', async (c) => {
+  const secret = (c.env as Env & { DEBUG_TOKEN?: string }).DEBUG_TOKEN
+  if (!secret) return c.notFound()
+  if (!sameSecret(c.req.header('Authorization') ?? '', `Bearer ${secret}`)) return c.text('Unauthorized.', 401)
+  const id = c.req.param('id').trim().toLowerCase()
+  if (!GAME_ID_RE.test(id)) return c.text('Invalid game ID.', 400)
+  c.header('Cache-Control', 'no-store')
+  const dump = await c.env.GAME_STATE.get(c.env.GAME_STATE.idFromName(id)).debugDump()
+  return c.json({ id, ...dump, alarmAt: dump.alarmAt === null ? null : new Date(dump.alarmAt).toISOString() })
+})
+
+// Compares in constant time, so the response time says nothing about how much of a guess was right.
+function sameSecret(given: string, expected: string): boolean {
+  const a = new TextEncoder().encode(given), b = new TextEncoder().encode(expected)
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b)
+}
+
 export default app
 export { GameState }
 export { AiBudget } from "./aiBudget"

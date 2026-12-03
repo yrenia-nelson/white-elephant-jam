@@ -17,3 +17,6 @@ ux-screenshots/
 
 # Local reports (UX contact sheets and the like); never committed.
 artifacts/
+
+# Quint model checker output
+_apalache-out/

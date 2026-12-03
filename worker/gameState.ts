@@ -352,6 +352,8 @@ export class GameState extends DurableObject<Env> {
                 this.lastActivityAt = now;
                 this.expiresAt = now + ACTIVE_GAME_IDLE_TTL_MS;
             }
+            // A socket that still names a seat the game no longer has holds nothing.
+            for (const id of [...this.sessions.keys()]) if (!this.game.players.has(id)) this.sessions.delete(id);
             this.initialized = true;
             console.log(`GameState instance loaded for ID: ${ctx.id.toString()}. Players: ${this.game.players.size}`);
         });
@@ -397,6 +399,15 @@ export class GameState extends DurableObject<Env> {
             heartbeatAt = 0;
         }
         return Math.max(fallback, heartbeatAt);
+    }
+
+    /**
+     * Everything this game has stored, exactly as stored, for the debug route (worker/index.ts).
+     * Holds every secret (seat tokens, addresses), so only that route, behind its token, calls it.
+     */
+    async debugDump() {
+        const stored = Object.fromEntries(await this.ctx.storage.list());
+        return { stored, alarmAt: await this.ctx.storage.getAlarm(), sockets: this.ctx.getWebSockets().length };
     }
 
     async fetch(): Promise<Response> {
@@ -1772,6 +1783,8 @@ export class GameState extends DurableObject<Env> {
                         // The next person to join with this name takes the seat; the old device's
                         // token stops working so it can't snatch the seat back.
                         this.releasedSeatIds.add(targetPlayerId);
+                        // No longer saved for someone either, or nobody could take it by name.
+                        this.reservedSeatIds.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
                         this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
@@ -1926,8 +1939,10 @@ export class GameState extends DurableObject<Env> {
                         delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
                         this.reservedSeatIds.delete(playerId);
-                        // Their socket closes right after; nothing more to send it.
+                        // Their socket closes right after; nothing more to send it. It forgets the seat
+                        // too, or waking from hibernation would hand the gone seat back to it.
                         this.sessions.delete(playerId);
+                        try { ws.serializeAttachment(null); } catch { /* closing */ }
                     }
                     break;
                 case "ADD_SEAT":

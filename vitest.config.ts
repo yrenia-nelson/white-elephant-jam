@@ -9,6 +9,8 @@ export default defineConfig({
             wrangler: { configPath: './wrangler.jsonc' },
             // Tests never call Workers AI for real (that needs a Cloudflare login).
             remoteBindings: false,
+            // The debug route's secret (in production it's set with `wrangler secret put`).
+            miniflare: { bindings: { DEBUG_TOKEN: 'test-debug-token' } },
         }),
     ],
     test: {

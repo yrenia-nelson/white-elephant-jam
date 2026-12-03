@@ -43,6 +43,22 @@ npm run test:e2e       # Playwright; starts the dev server if it isn't running
 
 CI (`.github/workflows/ci.yml`) runs all of these plus a deploy dry run on every PR.
 
+### Formal spec (Quint)
+
+`spec/seats.qnt` is a [Quint](https://quint-lang.org) model of seats, personal links and connections:
+who holds which seat, the token behind each personal link, and the seat each socket remembers through
+hibernation. Gifts and turns aren't in it (`test/gameLogic.property.test.ts` covers the rules).
+`npm run spec` plays 50,000 random runs of it and checks its invariants after every step. For an
+exhaustive check of every run up to a length (Java 21 needed; slow past 6 steps):
+
+```bash
+npx quint verify spec/seats.qnt --invariant inv --max-steps 6
+```
+
+Each part of the spec names the code it models (`// @code worker/gameState.ts: case "JOIN": {`), and
+`test/specRefs.test.ts` fails when that code is no longer there. When it does, check the spec still
+matches the code, then update the line. Change the spec along with the seat code.
+
 ### Lag and dropped connections
 
 `e2e/lag.spec.ts` plays games where each browser has its own lag, jitter, held-back messages and
@@ -120,6 +136,23 @@ changed), bump `PROTOCOL` and `MIN_CLIENT_PROTOCOL` in `shared/version.ts`. Olde
 right away, and the server refuses to seat them. For such a change, deploy with
 `npx wrangler deploy --durable-objects-code-update-mode immediate` so games don't keep running the old
 server code for those 5 minutes.
+
+### Looking inside a game
+
+`GET /debug/game/<id>` returns everything a game has stored (its whole state, seat tokens and delivery
+addresses included), when its alarm next fires, and how many sockets are open. It answers only with the
+`DEBUG_TOKEN` secret, and doesn't exist at all on a Worker without one. Set the secret once per Worker:
+
+```bash
+npx wrangler secret put DEBUG_TOKEN
+npx wrangler secret put DEBUG_TOKEN --env staging
+```
+
+```bash
+curl -H "Authorization: Bearer $DEBUG_TOKEN" https://whiteelephantjam.com/debug/game/<id>
+```
+
+Asking about a game that doesn't exist returns empty storage; it doesn't create a game.
 
 ## Sound
 
