@@ -448,6 +448,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const shakeKey = shakeFeel?.key;
     // What you felt, big in the middle of the table for a moment (it's the point of shaking).
     const [bigFeel, setBigFeel] = useState<{ line: string; key: number } | null>(null);
+    // Where the "You shook it" banner sits in the table box, so the gift's action ring can keep clear of it.
+    const [feelBox, setFeelBox] = useState<Rect | null>(null);
+    const feelObserver = useRef<ResizeObserver | null>(null);
+    const feelRef = useCallback((el: HTMLDivElement | null) => {
+        feelObserver.current?.disconnect();
+        feelObserver.current = null;
+        if (!el) { setFeelBox(null); return; }
+        // Layout offsets, not the bounding box: the banner springs in with a scale, which shouldn't count.
+        const measure = () => setFeelBox({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+        measure();
+        feelObserver.current = new ResizeObserver(measure);
+        feelObserver.current.observe(el);
+    }, []);
     useEffect(() => {
         if (!shakeFeel?.line) return;
         const key = shakeFeel.key;
@@ -541,6 +554,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     {bigFeel && (
                         <motion.div
                             key={bigFeel.key}
+                            ref={feelRef}
                             data-testid="shake-feel"
                             role="status"
                             initial={{ opacity: 0, scale: 0.85, y: 8 }}
@@ -687,7 +701,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (!actions.length) return null;
                     // Opened gifts float as a round photo bubble: the ring goes around it, clear of it.
                     const gap = selected.isUnwrapped ? (layout.dense ? 14 : 26) : 0;
-                    return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} actions={actions} />;
+                    return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} avoid={feelBox} actions={actions} />;
                 })()}
 
                 {/* Other players' pointers */}
@@ -878,18 +892,21 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
 }
 
 type QuickAction = { key: string; label: string; icon: React.ReactNode; primary?: boolean; run: () => void };
+type Rect = { x: number; y: number; w: number; h: number };
 
 /**
  * A gift's actions in a little arc right next to it, on a soft dark glow, like picking an object in a
  * life-sim game. Any action closes it (so what happens next isn't covered). Above the gift, or below it when the gift is near the top edge, kept inside the table's frame.
  */
-function QuickActions({ at: fixed, sceneRef, followId: giftId, box, gap, actions }: {
+function QuickActions({ at: fixed, sceneRef, followId: giftId, box, gap, avoid, actions }: {
     /** Where the gift is on screen; or, for a wrapped gift that moves, `followId` to follow in the scene. */
     at?: { x: number; y: number };
     sceneRef: React.RefObject<TableScene | null>;
     followId?: string;
     box: { w: number; h: number };
     gap: number;
+    /** Something on the table the buttons mustn't land on (the "You shook it" banner), in table-box pixels. */
+    avoid?: Rect | null;
     actions: QuickAction[];
 }) {
     const [tracked, setTracked] = useState<{ x: number; y: number } | null>(null);
@@ -916,12 +933,24 @@ function QuickActions({ at: fixed, sceneRef, followId: giftId, box, gap, actions
     // Safari's bars showing) it must stay inside the table box, not spill under it: above if it fits,
     // else below, else nudged up or down until it does.
     const reach = R + 34;
-    const below = at.y - reach < 8 && box.h - at.y > at.y;
-    const cy = below ? Math.min(at.y, box.h - reach - 8) : Math.max(at.y, reach + 8);
     const spread = actions.length === 1 ? [0] : actions.length === 2 ? [-36, 36] : [-55, 0, 55];
     const cx = Math.max(R * 0.6 + 34, Math.min(box.w - R * 0.6 - 34, at.x));
+    // Keep clear of `avoid` (the "You shook it" banner, near the top): if the ring above the gift would
+    // reach into it, hang the ring below instead, and below the banner too when the gift is up under it.
+    // Only ever by how high the gift is, so a gift hopping as it's shaken doesn't flip the ring about.
+    const m = 16;
+    const half = R * Math.sin((Math.max(...spread.map(Math.abs)) * Math.PI) / 180) + 34;
+    const inTheWay = !!avoid && cx + half > avoid.x - m && cx - half < avoid.x + avoid.w + m;
+    const underBanner = inTheWay ? avoid!.y + avoid!.h + m : -Infinity;
+    const below = (at.y - reach < 8 && box.h - at.y > at.y) || at.y - reach < underBanner;
+    // How far below cy the nearest button's top is, when the ring hangs below (a button and its label
+    // are about 70px tall, centred on the arc).
+    const nearest = R * Math.cos((Math.max(...spread.map(Math.abs)) * Math.PI) / 180) - 36;
+    const cy = below
+        ? Math.min(Math.max(at.y, underBanner - nearest), box.h - reach - 8)
+        : Math.max(at.y, reach + 8);
     return (
-        <div data-testid="quick-actions" className="absolute z-40 pointer-events-none" style={{ left: cx, top: cy }}>
+        <div data-testid="quick-actions" data-side={below ? "below" : "above"} className="absolute z-40 pointer-events-none" style={{ left: cx, top: cy }}>
             {/* A soft dark glow behind the buttons, so they read over any paper or table. */}
             <motion.span
                 aria-hidden
