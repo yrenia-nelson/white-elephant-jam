@@ -7,8 +7,8 @@ import { aiWrapMessages, guessWrap, parseAiWrap, sameWrap, sanitizeWrap, shakeLi
 
 describe('gift wrapping (rules)', () => {
     it('guesses a wrapping from the description, and only accepts real values from players', () => {
-        expect(guessWrap('fuzzy socks')).toEqual({ wrap: { size: 'pocket', shape: 'lumpy', weight: 'light', sound: 'rustle' }, known: true });
-        expect(guessWrap('a bottle of red wine')).toEqual({ wrap: { size: 'shoebox', shape: 'tube', weight: 'heavy', sound: 'slosh' }, known: true });
+        expect(guessWrap('fuzzy socks')).toEqual({ wrap: { size: 'pocket', shape: 'lumpy', weight: 'light', sound: 'rustle' }, known: true, source: 'kind' });
+        expect(guessWrap('a bottle of red wine')).toEqual({ wrap: { size: 'shoebox', shape: 'tube', weight: 'heavy', sound: 'slosh' }, known: true, source: 'shape' });
         expect(guessWrap('box of dice').wrap.sound).toBe('rattle');
         expect(guessWrap('a movie poster').wrap.sound).toBe('rustle');
         expect(guessWrap('bottle of olive oil').wrap).toMatchObject({ shape: 'tube', weight: 'heavy' });

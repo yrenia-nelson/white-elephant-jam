@@ -410,6 +410,48 @@ export function buildTubeSheets(r: number, bodyH: number, neckR: number, top: nu
     });
 }
 
+/**
+ * A poster tube lying on its side (along x, its middle `r` up): the paper rolled round it and twisted
+ * shut past each end. It's torn along the top and taped along the bottom; a hand grabs each half at
+ * the top tear and pulls it out to its side (front or back) and away.
+ */
+export function buildPosterSheets(r: number, len: number, ends: number, seed = 0): Sheet[] {
+    // The outline along x: (x, radius), pinched in past each end and flaring out a little.
+    const profile: [number, number][] = [];
+    const nBody = 12;
+    profile.push([-len / 2 - ends, r * 0.62], [-len / 2 - ends * 0.6, r * 0.3]);
+    for (let j = 0; j <= nBody; j++) profile.push([-len / 2 + (j / nBody) * len, r]);
+    profile.push([len / 2 + ends * 0.6, r * 0.3], [len / 2 + ends, r * 0.62]);
+    const nv = profile.length - 1, nu = 7;
+    const lines = [tearLine(seed && seed * 7 + 1), tearLine(seed && seed * 7 + 2)];
+    const wander = (x: number, k: number) => (seed ? lines[k](x) * 1.6 : Math.sin(x * 9.3 + k) * 0.06 + Math.sin(x * 23.9 + k * 2) * 0.03);
+    return [0, 1].map(half => {
+        const side = half === 0 ? 1 : -1;
+        const rest: number[] = [];
+        for (const [x, rad] of profile) for (let i = 0; i <= nu; i++) {
+            // From the top tear (angle 0) round this half's side to the bottom (pi). The back half is
+            // the front mirrored, so its tears wander the other way to meet the front's.
+            const a0 = side * wander(x, 0), a1 = Math.PI + side * wander(x, 1) * 0.5;
+            const a = a0 + (i / nu) * (a1 - a0);
+            rest.push(x, r + rad * Math.cos(a), side * rad * Math.sin(a));
+        }
+        return {
+            nu, nv, rest: new Float32Array(rest), start: CLOTH_FROM + half * 80, kind: 'grab',
+            out: [half === 0 ? 0.25 : -0.25, 0.5, side], hand: column(nu, nv, 0), taped: column(nu, nv, nu), reach: 0.55, lift: 0.3, tapeMs: 160,
+        } as Sheet;
+    });
+}
+
+/** A poster tube's ribbon: one band round its middle (round the x axis), cut on top; pulled by one end, it unwinds and falls away. */
+export function buildPosterRibbon(r: number, cy: number, width: number): Sheet {
+    const nv = 30, rest: number[] = [];
+    for (let j = 0; j <= nv; j++) {
+        const a = 0.12 + (j / nv) * (Math.PI * 2 - 0.24);
+        for (const dx of [-width / 2, width / 2]) rest.push(dx, cy + r * Math.cos(a), r * Math.sin(a));
+    }
+    return { nu: 1, nv, rest: new Float32Array(rest), start: UNTIE, kind: 'ribbon', out: [0.5, 1, 0.5], bend: 0.04 };
+}
+
 /** A tube's ribbon: one band round its middle, cut at the front; pulled up by one end, it slides off over the neck. */
 export function buildTubeRibbon(r: number, y: number, width: number): Sheet {
     const nv = 30, rest: number[] = [];

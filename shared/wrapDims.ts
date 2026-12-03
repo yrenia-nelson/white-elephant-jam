@@ -32,6 +32,9 @@ export const SHAPE_DIMS: Record<WrapShape, ShapeDims> = {
     sack: { w: 0.72, h: 1.08, d: 0.46, round: false, half: [0.36, 0.54, 0.23], bodyH: 1.08, r: 0.46, stackable: false },
     // An IOU card: an envelope lying flat.
     card: { w: 0.8, h: 0.08, d: 0.56, round: false, half: [0.4, 0.06, 0.28], bodyH: 0.12, r: 0.5, stackable: true },
+    // A poster tube: a long cardboard tube lying on its side (along x), a cap on each end. Firm and low,
+    // so a light gift can rest across it, as on a long box.
+    poster: { w: 1.8, h: 0.44, d: 0.44, round: false, half: [0.9, 0.22, 0.22], bodyH: 0.44, r: 0.92, stackable: true },
     lumpy: { w: 1.1, h: 0.8, d: 1.0, round: true, half: [0.5, 0.4, 0.48], bodyH: 0.8, r: 0.6, stackable: false },
 };
 
@@ -50,4 +53,18 @@ export function wrapJitter(giftId: string): [number, number, number] {
     for (const c of giftId) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
     const at = (n: number) => 0.93 + (((h >>> (n * 8)) & 0xff) / 255) * 0.14;
     return [at(0), at(1), at(2)];
+}
+
+/**
+ * How a gift's ribbon is tied: crossed both ways with a bow (most often), once round with a bow, just
+ * a stick-on bow, or crossed with curling ribbon trailing from the bow. Only looks, from the gift's ID
+ * (the same on every screen, and in a replay), and never a hint at what's inside.
+ */
+export const RIBBON_TIES = ["cross", "band", "bow", "curl"] as const;
+export type RibbonTie = (typeof RIBBON_TIES)[number];
+const TIE_MIX: readonly RibbonTie[] = ["cross", "cross", "band", "bow", "curl"];
+export function ribbonTie(giftId: string): RibbonTie {
+    let h = 5381;
+    for (const c of giftId) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0;
+    return TIE_MIX[h % TIE_MIX.length];
 }

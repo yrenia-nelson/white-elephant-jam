@@ -87,6 +87,9 @@ function geometry(shape: WrapShape, variant: number): { base: Pt[]; rings: Ring[
             return { base: rect(44, 30), rings: [{ z: 0, s: 1 }, { z: 3, s: 1 }] };
         case "longbox":
             return { base: rect(60, 22), rings: [{ z: 0, s: 1 }, { z: 15, s: 1 }] };
+        case "poster":
+            // A poster tube on its side: long and low.
+            return { base: rect(64, 15), rings: [{ z: 0, s: 1 }, { z: 15, s: 1 }] };
         case "tallbox":
             return { base: rect(26, 26), rings: [{ z: 0, s: 1 }, { z: 50, s: 1 }] };
         case "round":
@@ -177,7 +180,7 @@ export const WrappedGiftArt = ({ look, wrap, className = "w-24 h-24", fit = fals
 
     let decorations: React.ReactNode = null;
     let bowAt: [number, number, number] = [0, 0, topZ];
-    if (shape === "box" || shape === "flat" || shape === "longbox" || shape === "tallbox" || shape === "round") {
+    if (shape === "box" || shape === "flat" || shape === "longbox" || shape === "tallbox" || shape === "round" || shape === "poster") {
         decorations = [
             band(`${P(w2, -r, 0)} ${P(w2, r, 0)} ${P(w2, r, topZ)} ${P(w2, -r, topZ)}`, "rb1", 0.3),
             band(`${P(-r, d2, 0)} ${P(r, d2, 0)} ${P(r, d2, topZ)} ${P(-r, d2, topZ)}`, "rb2"),

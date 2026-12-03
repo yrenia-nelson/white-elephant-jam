@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
-import { LUMP, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
+import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
-import { SHAPE_DIMS, isBoxy } from '../../../shared/wrapDims';
+import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
+import { curlGeometries } from '../ribbonCurls';
 import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
@@ -23,6 +24,8 @@ export type Unwrap3DOptions = {
     jitter?: [number, number, number];
     /** A paper sack's closure and decoration (paper is its color, ribbon its accent). */
     sack?: { closure: 'staple' | 'tape' | 'clip'; mark: 'sticker' | 'stamp' | 'doodle' };
+    /** How its ribbon is tied (as on the table; crossed if missing). */
+    tie?: RibbonTie;
     /** The paper's pattern, in its own color (as on the table). None: plain paper. */
     pattern?: { kind: PatternKind; fg: string };
     paper: string;
@@ -165,6 +168,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const flips = shape === 'bag' || shape === 'sack';
     /** A sack's moving parts: its body (re-shaped as it opens), the roll, the mouth and its glow, the sticker. */
     let sack: { set: (p: SackPose) => void; roll: THREE.Object3D; mouth: THREE.Object3D; glow: THREE.Object3D; face: THREE.Object3D } | null = null;
+    /** A poster tube's roll, which slides out of the open end once the cap's off (where it starts). */
+    let posterRoll: THREE.Object3D | null = null;
+    const rollX = -POSTER.len * 0.05;
     const H = shape === 'card' ? 0.5 : shape === 'tube' ? TUBE.top : shape === 'bag' ? 1.2 : shape === 'lumpy' ? LUMP.cy + LUMP.ry : shape === 'round' ? ROUND.h + 0.1
         : shape === 'sack' ? SACK_H : h;
     // The gift turns about its middle; this group carries it in from the table.
@@ -229,6 +235,27 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         lid.add(mesh(new THREE.CylinderGeometry(cr + 0.02, cr + 0.02, capH, 10), KRAFT_LID, 1.05));
         lidY = ch + capH / 2 - 0.02;
         box.add(can, glow);
+    } else if (shape === 'poster' && !inside) {
+        // A cardboard poster tube on its side, a white plastic cap on each end. The near cap (+x) is
+        // the "lid": it strains, pops off along the tube, and the rolled-up poster slides out after it.
+        const r = POSTER.r * 0.86, len = POSTER.len;
+        const tube = mesh(new THREE.CylinderGeometry(r, r, len, 10).rotateZ(Math.PI / 2), KRAFT, 1.04);
+        tube.position.y = POSTER.r;
+        const far = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.06, 10).rotateZ(Math.PI / 2), PRODUCT_WHITE, 1.05);
+        far.position.set(-len / 2 - 0.02, POSTER.r, 0);
+        // A stripe round each end, where the caps go on.
+        const stripe = mesh(new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.04, 10).rotateZ(Math.PI / 2), KRAFT_DARK, 0);
+        stripe.position.set(len * 0.3, POSTER.r, 0);
+        const roll = mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, len * 0.9, 10).rotateZ(Math.PI / 2), '#fbf8f1', 1.03);
+        roll.position.set(rollX, POSTER.r, 0);
+        posterRoll = roll;
+        const glow = new THREE.Mesh(keep(new THREE.CircleGeometry(r * 0.9, 10)), glowMat);
+        glow.rotation.y = Math.PI / 2;
+        glow.position.set(len / 2 + 0.004, POSTER.r, 0);
+        lid.add(mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.08, 10).rotateZ(Math.PI / 2), PRODUCT_WHITE, 1.05));
+        lid.position.x = len / 2 + 0.02;
+        lidY = POSTER.r;
+        box.add(tube, far, stripe, roll, glow);
     } else if (shape === 'round' && !inside) {
         // A round cardboard drum, its lid on top.
         const r = ROUND.r * 0.84, rh = ROUND.h * 0.78;
@@ -333,6 +360,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         // A box inside a box: plain cardboard the wrapping's shape, or what's really inside (the
         // product's own box, or the small box of a box-in-a-box).
         const room = shape === 'tube' ? { kw: TUBE_CAN.r * 2, kh: TUBE_CAN.h, kd: TUBE_CAN.r * 2 }
+            : shape === 'poster' ? { kw: POSTER.len * 0.8, kh: POSTER.r * 1.3, kd: POSTER.r * 1.3 }
             : shape === 'round' ? { kw: ROUND.r * 1.3, kh: ROUND.h * 0.8, kd: ROUND.r * 1.3 }
             : shape === 'lumpy' ? { kw: 0.7, kh: 0.6, kd: 0.7 } : innerBox(shape);
         const b = inside ? insideBox(room) : { ...room, lidH: Math.min(0.12, room.kh * 0.3) };
@@ -387,6 +415,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
     if (boxy) outlineOf(new THREE.BoxGeometry(w, h, d), h / 2);
     else if (shape === 'round') outlineOf(new THREE.CylinderGeometry(ROUND.r, ROUND.r, ROUND.h, 10), ROUND.h / 2);
+    else if (shape === 'poster') outlineOf(new THREE.CylinderGeometry(POSTER.r, POSTER.r, POSTER.len, 10).rotateZ(Math.PI / 2), POSTER.r);
     else if (shape === 'tube') {
         outlineOf(new THREE.CylinderGeometry(TUBE.r, TUBE.r, TUBE.body, 10), TUBE.body / 2);
         outlineOf(new THREE.CylinderGeometry(TUBE.neck, TUBE.r * 0.8, TUBE.top - TUBE.body, 10), (TUBE.top + TUBE.body) / 2);
@@ -493,8 +522,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // The paper's pattern rides on it as it tears: each point keeps the spot it started on (restUVs).
     const clothFront = keep(new THREE.MeshLambertMaterial(paperMap ? { map: paperMap, flatShading: true, transparent: true } : { color: opts.paper, flatShading: true, transparent: true }));
     /** The middle and half-size of what the paper's wrapped round, for laying its pattern out. */
-    const wrapCenter: [number, number, number] = shape === 'lumpy' ? [0, LUMP.cy, 0] : shape === 'tube' ? [0, TUBE.top / 2, 0] : shape === 'round' ? [0, ROUND.h / 2, 0] : [0, h / 2, 0];
-    const wrapHalf: [number, number, number] = shape === 'lumpy' ? [LUMP.rx, LUMP.ry, LUMP.rz] : shape === 'tube' ? [TUBE.r, TUBE.top / 2, TUBE.r]
+    const wrapCenter: [number, number, number] = shape === 'lumpy' ? [0, LUMP.cy, 0] : shape === 'poster' ? [0, POSTER.r, 0] : shape === 'tube' ? [0, TUBE.top / 2, 0] : shape === 'round' ? [0, ROUND.h / 2, 0] : [0, h / 2, 0];
+    const wrapHalf: [number, number, number] = shape === 'lumpy' ? [LUMP.rx, LUMP.ry, LUMP.rz] : shape === 'poster' ? [POSTER.len / 2 + POSTER.ends, POSTER.r, POSTER.r] : shape === 'tube' ? [TUBE.r, TUBE.top / 2, TUBE.r]
         : shape === 'round' ? [ROUND.r, ROUND.h / 2, ROUND.r] : [w / 2, h / 2, d / 2];
     const clothBack = keep(new THREE.MeshLambertMaterial({ color: '#fbf8f1', flatShading: true, side: THREE.BackSide, transparent: true }));
     // A gift bag's tissue is thin, so it shows the same both sides.
@@ -539,7 +568,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             standIn.position.y = h / 2;
             body.add(standIn);
         }
-        for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high' })) {
+        for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high', tie: opts.tie })) {
             const part: Part = { plan, tracks: [], offset: 0, ready: false };
             parts.push(part);
             // Everything but a box's wrap is quick to build: draw it now, wrapped (the worker builds the same).
@@ -595,7 +624,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const bands = [bandX, bandZ];
     // As cloth, the ribbon is two floppy strips instead (a part, above), cut at the knot: one end of
     // each is pulled back the way it came, and the ribbon slithers round the box after it and falls away.
-    if (tear !== 'cloth' && boxy) body.add(bandX, bandZ);
+    const tie = opts.tie ?? 'cross';
+    if (tear !== 'cloth' && boxy && tie !== 'bow') body.add(...(tie === 'band' ? [bandX] : [bandX, bandZ]));
     const bow = new THREE.Group();
     for (const s of [-1, 1]) {
         // A loop: a ring of ribbon standing up, leaning out.
@@ -619,7 +649,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     knot.position.y = 0.05;
     bow.add(knot);
     // On top: of the box, the bottle's neck, or the lump. A gift bag has no bow.
-    let bowY = boxy ? h + 2 * RT : shape === 'tube' ? TUBE.top : shape === 'round' ? ROUND.h + 0.02 : LUMP.cy + LUMP.ry - 0.03;
+    let bowY = boxy ? h + 2 * RT : shape === 'poster' ? POSTER.r * 2 + RT : shape === 'tube' ? TUBE.top : shape === 'round' ? ROUND.h + 0.02 : LUMP.cy + LUMP.ry - 0.03;
     if (shape === 'card') {
         // An envelope's sealed with a dab of the ribbon's color, which pops off first.
         bow.clear();
@@ -647,6 +677,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         }
         bow.scale.setScalar(0.85);
         bowY = closed.h + sackRoll(0) * 1.1;
+    }
+    if (tie === 'curl' && shape !== 'card' && shape !== 'sack' && shape !== 'bag') {
+        // Curling ribbon trailing from the bow: it pops off with it.
+        for (const geo of curlGeometries(Math.min(0.8, Math.max(dims.w, dims.d) * 0.6), Math.min(0.35, H * 0.7))) bow.add(mesh(geo, opts.ribbon, 0));
     }
     bow.position.y = bowY;
     if (shape !== 'bag') body.add(bow);
@@ -779,6 +813,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                     sack.face.position.set(0, markY, sackFrontAt(SACK_D, pose, markY) + 0.006);
                     sack.face.rotation.x = -sackLean(SACK_D, pose);
                 }
+            } else if (shape === 'poster' && posterRoll) {
+                // The cap's pushed at from inside, pops off along the tube and tumbles away; the roll
+                // slides out of the open end after it.
+                lid.position.set(POSTER.len / 2 + 0.02 + l.lift * 0.25 + l.off * 0.9, lidY + l.off * 0.5 - l.off * l.off * 0.7, 0);
+                lid.rotation.set(0, 0, l.tilt * 0.6 + l.off * 2.2);
+                // Quick, so it's out before the tube drops away.
+                posterRoll.position.x = rollX + Math.min(1, l.off * 1.8) * POSTER.len * 0.6;
             } else if (shape === 'card') {
                 // The flap swings up and back.
                 lid.position.set(0, lidY + l.lift * 0.5, -CARD.d / 2);

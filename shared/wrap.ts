@@ -13,10 +13,11 @@ export const WRAP_SIZES = ["pocket", "shoebox", "big", "huge"] as const;
 export const PICK_SHAPES = ["box", "flat", "tube", "bag", "lumpy", "sack"] as const;
 /**
  * Shapes only our guess makes (from a shop's measurements or the AI): a long box (a kayak, a rug),
- * a tall box (a stand mixer, a lamp), a round one (a hatbox, a drum). They double as the rough
+ * a tall box (a stand mixer, a lamp), a round one (a hatbox, a drum), an IOU card, and a poster
+ * tube (a long cardboard tube lying on its side, for a rolled poster or map). They double as the rough
  * proportions a box comes in (square, flat, long, tall): never the numbers, which could give the gift away.
  */
-export const AUTO_SHAPES = ["longbox", "tallbox", "round", "card"] as const;
+export const AUTO_SHAPES = ["longbox", "tallbox", "round", "card", "poster"] as const;
 export const WRAP_SHAPES = [...PICK_SHAPES, ...AUTO_SHAPES] as const;
 export const WRAP_WEIGHTS = ["light", "medium", "heavy"] as const;
 export const WRAP_SOUNDS = ["rattle", "slosh", "thud", "rustle"] as const;
@@ -41,7 +42,7 @@ export type VisibleWrap = { size: WrapSize; shape: WrapShape; weight?: WrapWeigh
 export const SIZE_LABELS: Record<WrapSize, string> = { pocket: "Pocket-sized", shoebox: "Shoebox", big: "Big box", huge: "Huge" };
 export const SHAPE_LABELS: Record<WrapShape, string> = {
     box: "Box", flat: "Flat", tube: "Tube or bottle", bag: "Gift bag", lumpy: "Lumpy", sack: "Paper sack",
-    longbox: "Long box", tallbox: "Tall box", round: "Round box", card: "IOU card",
+    longbox: "Long box", tallbox: "Tall box", round: "Round box", card: "IOU card", poster: "Poster tube",
 };
 export const WEIGHT_LABELS: Record<WrapWeight, string> = { light: "Light", medium: "Some heft", heavy: "Heavy" };
 export const SOUND_LABELS: Record<WrapSound, string> = { rattle: "Rattles", slosh: "Sloshes", thud: "Thuds", rustle: "Hardly a sound" };
@@ -59,7 +60,7 @@ export const shapeLabel = (shape: unknown) => SHAPE_LABELS[knownShape(shape)];
 export const shapeWord = (shape: unknown) => shapeLabel(shape).toLowerCase().replace(/\biou\b/, "IOU");
 export const sizeLabel = (size: unknown) => SIZE_LABELS[isOneOf(WRAP_SIZES, size) ? size : "shoebox"];
 /** Shapes that hold their form (a box of some kind, a can): the rest are soft, or are the thing itself. */
-export const SOLID_SHAPES: readonly WrapShape[] = ["box", "flat", "tube", "longbox", "tallbox", "round"];
+export const SOLID_SHAPES: readonly WrapShape[] = ["box", "flat", "tube", "longbox", "tallbox", "round", "poster"];
 const smaller = (size: WrapSize, steps: number): WrapSize => WRAP_SIZES[Math.max(0, WRAP_SIZES.indexOf(size) - steps)];
 
 /**
@@ -145,6 +146,10 @@ export type WrapHint = Partial<Wrap>;
 
 /** Size from a product's longest side (inches). */
 const sizeFromSide = (a: number): WrapSize => (a <= 6 ? "pocket" : a <= 14 ? "shoebox" : a <= 28 ? "big" : "huge");
+const weightFromLb = (lb: number): WrapWeight => (lb < 0.8 ? "light" : lb < 3 ? "medium" : "heavy");
+const sizeAt = (i: number) => WRAP_SIZES[Math.max(0, Math.min(WRAP_SIZES.length - 1, i))];
+const clampSize = (size: WrapSize, lo: WrapSize, hi: WrapSize): WrapSize =>
+    sizeAt(Math.max(WRAP_SIZES.indexOf(lo), Math.min(WRAP_SIZES.indexOf(hi), WRAP_SIZES.indexOf(size))));
 
 /**
  * A box's rough proportions, from a shop's numbers (as the shop lists them: length, width, height):
@@ -164,16 +169,60 @@ export function boxShapeFrom(dimsIn: number[]): "box" | "flat" | "tube" | "longb
 }
 
 /**
+ * Paper, going by the numbers alone: two sides of a foot or more, not square, next to no thickness
+ * (none listed, or a fraction of an inch), and light. A poster or a print, which comes rolled in a tube.
+ */
+const isSheet = (m: Measurements) => {
+    const listed = (m.dimsIn ?? []).filter(d => d > 0);
+    const [a, b, c] = [...listed].sort((x, y) => y - x);
+    // Square isn't a poster (a vinyl record, a 12 x 12 calendar).
+    if (b === undefined || b < 12 || a > 80 || a < b * 1.2 || (m.weightLb !== undefined && m.weightLb >= 2)) return false;
+    return listed.length === 2 || (c !== undefined && c <= 0.25);
+};
+
+/**
+ * Numbers too thick or heavy for paper or a folded flag: the name's word was about something else
+ * (a poster's in the title of a heavy framed print, say), so the numbers win.
+ */
+function tooSolidFor(kind: PackedKind, m: Measurements) {
+    const thick = [...(m.dimsIn ?? [])].sort((a, b) => b - a)[2] ?? 0, lb = m.weightLb ?? 0;
+    return (kind === "rolled" && (thick > 3 || lb >= 3)) || (kind === "folded" && (thick > 4 || lb >= 5));
+}
+
+/**
+ * Things that ship rolled, folded or deflated: their listed size is the thing laid out (a 2 x 3 ft
+ * flag, a 24 x 36 in poster, a 6 ft inflatable), not how it's wrapped. A rolled poster goes in a tube
+ * as long as its short side; a flag or a blanket is folded down to about a shoebox; an inflatable
+ * comes in a little box.
+ */
+function packedHint(packed: Packed, m: Measurements): WrapHint {
+    const lb = m.weightLb;
+    const weight = lb !== undefined && lb > 0 ? weightFromLb(lb) : packed.wrap.weight;
+    let size = packed.wrap.size;
+    if (packed.kind === "rolled") {
+        const short = (m.dimsIn ?? []).filter(d => d > 0).sort((a, b) => b - a)[1];
+        if (short !== undefined) size = clampSize(sizeFromSide(short), "shoebox", "big");
+    } else if (weight === "heavy" && size === "shoebox") size = "big";
+    return { size, shape: packed.wrap.shape, weight, sound: packed.wrap.sound };
+}
+
+/**
  * The wrapping a product's real size and weight suggest: weight and box size from the numbers, and
  * the shape only when the numbers are clear about it (long and thin is a tube, wide and thin is flat,
  * long or tall boxes). What's inside is the product's own box, at its rough proportions: often a
  * size smaller than the wrapping (a bulky thing needs a bigger box than its longest side says).
+ * `words` (the shop's own name for it, and its link) say when the numbers aren't how it's wrapped:
+ * a poster is rolled, a flag or a blanket folded, an inflatable flat in a little box.
  * Only these rough choices go into the game, never the numbers, which could give the gift away.
  */
-export function wrapHintFrom(m: Measurements): WrapHint {
+export function wrapHintFrom(m: Measurements, words = ""): WrapHint {
+    const packed = packedAs(words);
+    if (packed && packed.kind !== "framed" && !tooSolidFor(packed.kind, m)) return packedHint(packed, m);
+    // Two numbers and no thickness: a sheet of paper, rolled (and never a block as deep as it's wide).
+    if (isSheet(m)) return packedHint({ kind: "rolled", wrap: ROLLED_POSTER }, m);
     const hint: WrapHint = {};
     const lb = m.weightLb;
-    if (lb !== undefined && lb > 0) hint.weight = lb < 0.8 ? "light" : lb < 3 ? "medium" : "heavy";
+    if (lb !== undefined && lb > 0) hint.weight = weightFromLb(lb);
     const dims = (m.dimsIn ?? []).filter(d => d > 0).sort((a, b) => b - a);
     if (dims.length >= 2) {
         const [a, b, c] = dims;
@@ -211,6 +260,7 @@ export function sanitizeWrapHint(raw: unknown): WrapHint | undefined {
     if (isOneOf(WRAP_SIZES, r.size)) hint.size = r.size;
     if (isOneOf(WRAP_SHAPES, r.shape)) hint.shape = r.shape;
     if (isOneOf(WRAP_WEIGHTS, r.weight)) hint.weight = r.weight;
+    if (isOneOf(WRAP_SOUNDS, r.sound)) hint.sound = r.sound;
     const inside = sanitizeInside(r.inside);
     if (inside) hint.inside = inside;
     return Object.keys(hint).length ? hint : undefined;
@@ -272,14 +322,180 @@ export function asIouCard(w: Wrap): Wrap {
     return { size: "pocket", shape: "card", weight: w.weight, sound: "rustle", inside: { size: w.size, shape: w.shape } };
 }
 
-/** Things whose box has a shape of its own (only our guess makes these shapes: see AUTO_SHAPES). */
-const BY_WORD: Array<[RegExp, Wrap]> = [
-    [/\b(kayaks?|canoes?|paddleboards?|surfboards?|skis|snowboards?)\b/i, { size: "huge", shape: "longbox", weight: "heavy", sound: "thud" }],
-    [/\b(fishing rods?|golf clubs?|pool cues?|umbrellas?|rugs?|telescopes?|keyboards?|swords?|light ?sabers?)\b/i, { size: "big", shape: "longbox", weight: "medium", sound: "thud" }],
-    [/\b(stand mixers?|floor lamps?|blenders?|coffee makers?|espresso machines?|air fryers?|humidifiers?|trash cans?)\b/i, { size: "big", shape: "tallbox", weight: "heavy", sound: "thud" }],
-    [/\b(lamps?|vases?|thermos(es)?|tumblers?|pepper mills?)\b/i, { size: "shoebox", shape: "tallbox", weight: "medium", sound: "thud" }],
-    [/\b(hats?|hatbox(es)?|drums?|cakes?|cookie tins?|wreaths?|frisbees?|cheese wheels?)\b/i, { size: "shoebox", shape: "round", weight: "light", sound: "thud" }],
+const W = (size: WrapSize, shape: WrapShape, weight: WrapWeight, sound: WrapSound): Wrap => ({ size, shape, weight, sound });
+
+/**
+ * How a thing is packed when that matters more than its listed size: framed (a flat box, as listed),
+ * folded fabric (flat), soft goods (a gift bag), rolled paper (a poster tube) or deflated (a little
+ * box). Shared by the name guess and the shop-link hint, so they never disagree. In order: a framed
+ * poster isn't rolled, and a flag whose listing also says "poster" is still a flag.
+ */
+export type PackedKind = "framed" | "folded" | "soft" | "rolled" | "inflatable";
+type Packed = { kind: PackedKind; wrap: Wrap };
+const ROLLED_POSTER = W("big", "poster", "light", "rustle");
+const PACKED: Array<[RegExp, PackedKind, Wrap]> = [
+    [/\b(picture|photo|digital (?:picture|photo)) frames?\b/i, "framed", W("shoebox", "flat", "medium", "thud")],
+    [/\b(framed|frames?|canvas (?:prints?|art|paintings?)|stretched canvas|wall art|(?:oil|acrylic|original) paintings?|neon signs?|(?:wooden|metal|tin|wall) signs?)\b/i, "framed", W("big", "flat", "medium", "thud")],
+    [/\b(flags?|tapestr(?:y|ies)|banners?|pennants?|bunting)\b/i, "folded", W("shoebox", "flat", "light", "rustle")],
+    [/\bweighted blankets?\b/i, "soft", W("big", "bag", "heavy", "rustle")],
+    [/\b(comforters?|duvets?|quilts?|sleeping bags?)\b/i, "soft", W("big", "bag", "light", "rustle")],
+    [/\b(?:heated|electric) (?:blankets?|throws?)\b/i, "soft", W("shoebox", "bag", "medium", "rustle")],
+    [/\b(blankets?|throws?(?! pillows?)|afghans?|towels?|bath sheets?|hammocks?|sheet sets?|bed sheets?)\b/i, "soft", W("shoebox", "bag", "light", "rustle")],
+    [/\bmini posters?\b/i, "rolled", W("shoebox", "poster", "light", "rustle")],
+    [/\b(posters?|(?:art|wall|poster|giclee|fine art) prints?|lithographs?|maps?|blueprints?|scrolls?|wrapping paper|gift ?wrap)\b/i, "rolled", ROLLED_POSTER],
+    [/\b(inflatables?|blow[- ]?ups?|pool floats?|pool floaties|air mattress(?:es)?|air beds?)\b/i, "inflatable", W("shoebox", "box", "light", "rustle")],
 ];
+const NOT_PACKED = /\b(puzzles?|jigsaws?|games?|books?|ladders?|warmers?|racks?|holders?|hooks?|stands?|poles?|tumblers?|bottles?|mugs?|cups?|football|cases?|stickers?|magnets?|ornaments?|socks?)\b/i;
+/** How the thing named in `text` is packed, if it's one whose packing matters (see PACKED). */
+export function packedAs(text: string): Packed | undefined {
+    // Things named for a poster, a map or a blanket that aren't one: a "Red Flags" party game, a world
+    // map puzzle, a blanket ladder, a towel warmer, flag football.
+    if (!text || NOT_PACKED.test(text)) return undefined;
+    for (const [re, kind, wrap] of PACKED) if (re.test(text)) return { kind, wrap };
+    return undefined;
+}
+
+/** Things whose box (or lack of one) has a shape of its own. More specific first. */
+const BY_WORD: Array<[RegExp, Wrap]> = [
+    // A gag: something small in a moving box.
+    [/\b(moving box(?:es)?|giant box|huge box|empty box|box of air|cardboard box)\b/i, W("huge", "box", "light", "rustle")],
+    // Yard games.
+    [/\bcornhole\b/i, W("huge", "box", "heavy", "thud")],
+    [/\b(?:giant|yard|lawn|backyard|outdoor) (?:jenga|tumbling tower|blocks|dice|yahtzee|connect (?:four|4)|pong)\b|\b(tumbling tower|bocce|kubb|spikeball|lawn games?|yard games?)\b/i, W("big", "box", "heavy", "rattle")],
+    // A party or card game is a box of cards, whatever it's called ("Red Flags").
+    [/\b(?:party|card|board|drinking) games?\b/i, W("shoebox", "box", "medium", "rattle")],
+    [/\b(croquet|ladder (?:toss|golf|ball))\b/i, W("big", "longbox", "medium", "rattle")],
+    [/\bbean ?bag (?:chairs?|loungers?|sofas?)\b/i, W("huge", "lumpy", "light", "rustle")],
+    // Small things that look like the big ones below.
+    [/\b(label makers?|(?:white )?noise machines?|sound machines?)\b/i, W("shoebox", "box", "light", "thud")],
+    [/\b(sun ?glasses|reading glasses|eye ?glasses)\b/i, W("pocket", "box", "light", "thud")],
+    [/\b(bottle openers?|can openers?|corkscrews?|wine openers?|guitar picks?)\b/i, W("pocket", "box", "light", "rattle")],
+    [/\bring lights?\b/i, W("shoebox", "box", "light", "thud")],
+    [/\b(?:robot vacuums?|roombas?)\b/i, W("big", "box", "heavy", "thud")],
+    // Long, tall and round boxes.
+    [/\b(kayaks?|canoes?|paddleboards?|surfboards?|skis|snowboards?)\b/i, W("huge", "longbox", "heavy", "thud")],
+    [/\b(fishing rods?|golf clubs?|pool cues?|umbrellas?|rugs?|telescopes?|keyboards?|swords?|light ?sabers?|baseball bats?|hockey sticks?|lacrosse sticks?|skateboards?|longboards?|brooms?|rakes?|shovels?|tents?|camp(?:ing)? chairs?|curtain rods?|back scratchers?|walking (?:sticks?|canes?))\b/i, W("big", "longbox", "medium", "thud")],
+    // A vacuum cleaner (not a vacuum-insulated tumbler, a vacuum sealer).
+    [/\bvacuums?\b(?![- ](?:insulated|sealed|sealers?|flasks?|bottles?|tumblers?))/i, W("big", "longbox", "heavy", "thud")],
+    [/\b(?:giant|jumbo|huge|novelty|big) (?:pencils?|candy canes?)\b/i, W("big", "longbox", "light", "thud")],
+    [/\bpool noodles?\b/i, W("big", "longbox", "light", "rustle")],
+    [/\b(?:nerf|toy) (?:guns?|blasters?|rifles?)\b|\bblasters?\b/i, W("big", "longbox", "light", "rattle")],
+    [/\b(tripods?|selfie sticks?)\b/i, W("shoebox", "longbox", "light", "thud")],
+    [/\b(stand mixers?|floor lamps?|blenders?|coffee makers?|espresso machines?|air fryers?|humidifiers?|trash cans?)\b/i, W("big", "tallbox", "heavy", "thud")],
+    [/\b(tower fans?|(?:tabletop |mini )?christmas trees?|coat racks?)\b/i, W("big", "tallbox", "medium", "thud")],
+    [/\b(lamps?|vases?|thermos(?:es)?|tumblers?|pepper mills?)\b/i, W("shoebox", "tallbox", "medium", "thud")],
+    [/\b(nutcrackers?|tree toppers?)\b/i, W("shoebox", "tallbox", "light", "thud")],
+    [/\bdutch ovens?\b/i, W("big", "round", "heavy", "thud")],
+    [/\b(makers?|machines?|kettles?|toasters?|mini fridges?|space heaters?)\b/i, W("big", "box", "heavy", "thud")],
+    [/\b(hats?|hatbox(?:es)?|drums?|cakes?|cookie tins?|wreaths?|frisbees?|cheese wheels?|disco balls?)\b/i, W("shoebox", "round", "light", "thud")],
+    // Flat things.
+    [/\b(cutting boards?|cheese boards?|charcuterie boards?|serving trays?|butcher blocks?)\b/i, W("big", "flat", "medium", "thud")],
+    [/\badvent calendars?\b/i, W("big", "flat", "medium", "rattle")],
+    [/\bcalendars?\b/i, W("shoebox", "flat", "light", "rustle")],
+    [/\b(sleds?|saucer sleds?)\b/i, W("big", "flat", "light", "thud")],
+    // Clothes come folded in a shirt box.
+    [/\b(sweaters?|sweatshirts?|hoodies?|t-?shirts?|tee shirts?|shirts?|pajamas|pyjamas|pjs|onesies?|(?:bath ?)?robes?|jackets?|vests?|cardigans?|flannels?)\b/i, W("shoebox", "flat", "light", "rustle")],
+    // Things wrapped as they are, no box.
+    [/\b(cast iron|skillets?|frying pans?|woks?|griddles?)\b/i, W("big", "lumpy", "heavy", "thud")],
+    [/\bguitars?\b/i, W("huge", "lumpy", "medium", "thud")],
+    [/\bukuleles?\b/i, W("big", "lumpy", "light", "thud")],
+    [/\b(toilet paper|paper towels?)\b/i, W("big", "lumpy", "light", "rustle")],
+    [/\bkettlebells?\b/i, W("shoebox", "lumpy", "heavy", "thud")],
+    [/\b(pillows?|stuffed animals?|teddy bears?|plush(?:ies)?)\b/i, W("shoebox", "lumpy", "light", "rustle")],
+    // Glass clinks, little hard things rattle.
+    [/\b(wine glass(?:es)?|glasses|glassware|champagne flutes?|decanters?)\b/i, W("shoebox", "box", "medium", "rattle")],
+    [/\b(whiske?y stones|coasters?|golf balls?|golf tees)\b/i, W("pocket", "box", "medium", "rattle")],
+    [/\bornaments?\b/i, W("pocket", "box", "light", "rattle")],
+    [/\b(cocktail (?:kits?|sets?|smokers?)|bar (?:sets?|tools?|kits?)|cocktail shakers?|mixology)\b/i, W("shoebox", "box", "heavy", "rattle")],
+    [/\b(six[- ]?packs?|6[- ]?packs?|12[- ]?packs?|cases? of beer|beer flights?)\b/i, W("shoebox", "box", "heavy", "slosh")],
+    // A pickle (in a can, as a gag); a jar of them is a jar (below).
+    [/^(?!.*\bjars?\b).*\bpickles?\b/i, W("pocket", "tube", "medium", "slosh")],
+    // Boxes of their own.
+    [/\b(funko(?: pops?)?|bobble ?heads?|action figures?|figurines?)\b/i, W("shoebox", "box", "light", "thud")],
+    [/\b(dumbbells?|weight plates?|massage guns?)\b/i, W("shoebox", "box", "heavy", "thud")],
+    [/\b(bath bombs?|shower ?heads?|shower steamers?)\b/i, W("shoebox", "box", "medium", "thud")],
+    [/\b(drones?|rc cars?|remote control (?:cars?|trucks?|helicopters?))\b/i, W("shoebox", "box", "medium", "thud")],
+    [/\b(globes?|coolers?)\b/i, W("big", "box", "light", "thud")],
+    [/\b(coffee beans|ground coffee|bag of coffee|whole bean)\b/i, W("shoebox", "sack", "medium", "rustle")],
+];
+
+/**
+ * "Giant", "jumbo" and the like make a thing a size bigger (a giant plush, unboxed, is huge), but
+ * never too big to bring (that's for kayaks), and never a rolled poster past big.
+ */
+const GIANT = /\b(giant|jumbo|huge|oversized|gigantic|enormous|massive|ginormous|life[- ]?sized?|xxl)\b/i;
+function bigger(w: Wrap): Wrap {
+    const capped = w.shape === "longbox" || w.shape === "tallbox" || w.shape === "poster";
+    const up = sizeAt(WRAP_SIZES.indexOf(w.size) + 1);
+    const size = w.shape === "lumpy" ? "huge" : capped ? clampSize(up, "pocket", "big") : up;
+    return { ...w, size, shape: w.shape === "sack" && !isOneOf(SACK_SIZES, size) ? "bag" : w.shape };
+}
+
+/** Where a guess came from: how it's packed, a word for its shape, the kind of gift, or nothing (the default). */
+export type GuessSource = "packed" | "shape" | "kind" | "none";
+function ruleFor(description: string): { wrap: Wrap; source: GuessSource } {
+    const packed = packedAs(description);
+    if (packed) return { wrap: packed.wrap, source: "packed" };
+    for (const [re, wrap] of BY_WORD) if (re.test(description)) return { wrap, source: "shape" };
+    // Containers say more about the shape than the kind of gift does ("bottle of olive oil" isn't a big kitchen box).
+    if (/\b(bottles?|jars?|cans?|flasks?)\b/i.test(description)) return { wrap: CONTAINER, source: "shape" };
+    const hit = BY_ICON[guessGiftIcon(description)];
+    if (!hit) return { wrap: DEFAULT_WRAP, source: "none" };
+    const [size, shape, weight, sound] = hit;
+    return { wrap: { size, shape, weight, sound }, source: "kind" };
+}
+const CONTAINER = W("shoebox", "tube", "heavy", "slosh");
+
+/**
+ * Our guess from the description alone (instant, free). `known` is false when it's just the default;
+ * `source` says how sure it is about the shape (see autoWrap).
+ */
+export function guessWrap(description: string): { wrap: Wrap; known: boolean; source: GuessSource } {
+    const rule = ruleFor(description);
+    let wrap = rule.wrap;
+    // "Giant": a size up, unless that word is what picked the rule ("giant jenga", a "huge box" gag),
+    // or it's an inflatable (a giant one still comes in a little box).
+    if (rule.source !== "none" && GIANT.test(description) && packedAs(description)?.kind !== "inflatable") {
+        const plain = ruleFor(description.replace(new RegExp(GIANT.source, "gi"), " "));
+        if (plain.source === rule.source && sameWrap(plain.wrap, wrap)) wrap = bigger(wrap);
+    }
+    return { wrap, known: rule.source !== "none", source: rule.source };
+}
+
+/** A paper sack is for small gifts: a bigger one goes in a gift bag. */
+export const fitShape = (shape: WrapShape, size: WrapSize): WrapShape => (shape === "sack" && !isOneOf(SACK_SIZES, size) ? "bag" : shape);
+const smallest = (a: WrapSize, b: WrapSize) => (WRAP_SIZES.indexOf(a) <= WRAP_SIZES.indexOf(b) ? a : b);
+
+/**
+ * Whether to ask the AI: when our rules don't know the gift, or it's big (big things come in boxes of
+ * all shapes) and all our rules know is the kind of gift, not its shape.
+ */
+export function wantsAiWrap(description: string, shopHint?: WrapHint): boolean {
+    const rule = guessWrap(description);
+    const bigGift = ["big", "huge"].includes(shopHint?.size ?? rule.wrap.size);
+    return (!rule.known || (bigGift && rule.source === "kind" && !shopHint?.shape)) && description.trim().length >= 4;
+}
+
+/**
+ * The Auto wrapping: the shop's listing (size, shape, weight) beats our guess from the name; the AI
+ * fills in what our rules don't know (and the shape of a big thing they only know the kind of); then
+ * what's inside, and an IOU card for anything far too big to bring.
+ */
+export function autoWrap(description: string, shopHint?: WrapHint, ai?: Wrap | null): Wrap {
+    const rule = guessWrap(description);
+    const bigGift = ["big", "huge"].includes(shopHint?.size ?? rule.wrap.size);
+    const base = rule.known ? rule.wrap : ai ?? DEFAULT_WRAP;
+    const size = shopHint?.size ?? base.size, weight = shopHint?.weight ?? base.weight;
+    // A rule that knows the shape (a poster's tube, a flag folded flat) beats the AI's.
+    const aiShape = bigGift && ai && rule.source === "kind" ? ai.shape : undefined;
+    const shape = fitShape(shopHint?.shape ?? aiShape ?? base.shape, size);
+    // Only the name says what it sounds like, unless the shop's name said how it's packed.
+    const sound = shopHint?.sound ?? soundOf(base);
+    const inside = shopHint?.inside ? { size: smallest(shopHint.inside.size, size), shape: shopHint.inside.shape } : guessInside(description, { size, shape });
+    const wrap: Wrap = { size, shape, weight, sound, ...(inside ? { inside } : {}) };
+    // Far too big to bring (a kayak): it goes on the pile as an IOU card, the real thing inside.
+    return tooBigToBring(wrap) ? asIouCard(wrap) : wrap;
+}
 
 /**
  * What's in a gift bag or paper sack, as a guess from the description: something solid goes in a
@@ -296,27 +512,13 @@ export function guessInside(description: string, outer: Pick<Wrap, "size" | "sha
     return { size, shape };
 }
 
-/** Our guess from the description alone (instant, free). `known` is false when it's just the default. */
-export function guessWrap(description: string): { wrap: Wrap; known: boolean } {
-    // Containers say more about the shape than the kind of gift does ("bottle of olive oil" isn't a big kitchen box).
-    if (/\b(bottles?|jars?|cans?|flasks?|posters?)\b/i.test(description)) {
-        const poster = /\bposters?\b/i.test(description);
-        return { wrap: { size: "shoebox", shape: "tube", weight: poster ? "light" : "heavy", sound: poster ? "rustle" : "slosh" }, known: true };
-    }
-    // Long, tall and round things come in their own kind of box.
-    for (const [re, wrap] of BY_WORD) if (re.test(description)) return { wrap, known: true };
-    const hit = BY_ICON[guessGiftIcon(description)];
-    if (!hit) return { wrap: DEFAULT_WRAP, known: false };
-    const [size, shape, weight, sound] = hit;
-    return { wrap: { size, shape, weight, sound }, known: true };
-}
-
 /** Asking a model how the gift would look and feel wrapped (for anything our rules don't know). */
 export const AI_WRAP_SYSTEM_PROMPT = [
     "You estimate how a gift looks and feels once it's wrapped for a white elephant gift exchange.",
     "Reply with exactly four words, nothing else:",
     `size: one of ${WRAP_SIZES.join(", ")} (pocket fits in a hand, shoebox is up to about a shoebox, big is up to a moving box, huge is bigger);`,
-    `shape: one of ${WRAP_SHAPES.join(", ")} (box for an ordinary box; flat for books, frames, cards; tube for bottles, cans, posters; bag for soft or odd things usually given in a gift bag; lumpy for things wrapped without a box; sack for small things in a paper lunch sack; longbox for a box much longer than it is wide, like a kayak, skis or a rug; tallbox for a box taller than it is wide, like a stand mixer or a lamp; round for a round box, like a hat or a cake);`,
+    `shape: one of ${WRAP_SHAPES.join(", ")} (box for an ordinary box; flat for books, frames, cards, clothes in a shirt box, and folded flags or tapestries; tube for bottles, cans and other things that stand up round; poster for a long cardboard tube lying on its side, for rolled posters, prints and maps; bag for soft things like blankets, or odd things usually given in a gift bag; lumpy for things wrapped without a box, like a skillet or a giant plush; sack for small things in a paper lunch sack; longbox for a box much longer than it is wide, like a kayak, skis or a rug; tallbox for a box taller than it is wide, like a stand mixer or a lamp; round for a round box, like a hat or a cake; never card: for something far too big to bring, give its real size and box, like huge longbox);`,
+    "Size it as it's wrapped, not as it's used: a poster rolls up, a flag or a blanket folds down, an inflatable comes deflated in a small box.",
     `weight: one of ${WRAP_WEIGHTS.join(", ")};`,
     `sound when the box is shaken: one of ${WRAP_SOUNDS.join(", ")} (rattle for many small hard pieces, slosh for a liquid, thud for one solid thing, rustle for soft things like cloth or plush).`,
     "Make a best guess even if the description is vague.",
@@ -333,6 +535,11 @@ const WRAP_EXAMPLES: Array<[string, string]> = [
     ["stand mixer", "big tallbox heavy thud"],
     ["bag of coffee beans", "shoebox sack medium rustle"],
     ["box of dominoes", "shoebox box medium rattle"],
+    ["24x36 movie poster", "big poster light rustle"],
+    ["3x5 ft flag", "shoebox flat light rustle"],
+    ["sherpa throw blanket", "shoebox bag light rustle"],
+    ["inflatable flamingo pool float", "shoebox box light rustle"],
+    ["giant teddy bear", "huge lumpy light rustle"],
 ];
 
 export function aiWrapMessages(description: string): AiIconMessage[] {
@@ -349,7 +556,9 @@ export function parseAiWrap(reply: string): Wrap | null {
     // "long box" and the like, written as two words, are one shape.
     const words = reply.toLowerCase().replace(/\b(long|tall)[\s-]+box\b/g, "$1box").match(/[a-z]+/g) ?? [];
     const size = words.find(w => isOneOf(WRAP_SIZES, w)) as WrapSize | undefined;
-    const shape = words.find(w => isOneOf(WRAP_SHAPES, w)) as WrapShape | undefined;
+    // An IOU card is ours to make (with the real thing inside: see asIouCard), never the model's.
+    const said = words.find(w => isOneOf(WRAP_SHAPES, w)) as WrapShape | undefined;
+    const shape = said === "card" ? "box" : said;
     const weight = words.find(w => isOneOf(WRAP_WEIGHTS, w)) as WrapWeight | undefined;
     const sound = words.find(w => isOneOf(WRAP_SOUNDS, w)) as WrapSound | undefined;
     if (!size || !shape || !weight) return null;

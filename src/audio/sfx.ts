@@ -407,6 +407,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
     const low = 1 / Math.max(0.6, size); // bigger gifts sound lower
     switch (shape) {
         case 'tube':
+        case 'poster': // hollow cardboard
             tone(ac, { freq: 520 * low, endFreq: 470 * low, duration: 0.1, type: 'triangle', volume: 0.32 * v });
             noise(ac, { duration: 0.03, from: 2400, to: 1800, volume: 0.12 * v, q: 5 });
             break;

@@ -4,12 +4,12 @@
  * turned out to be inside. Shared by the game's table, the film and the dev room's gallery.
  */
 import { insideOf, knownShape, type VisibleWrap } from '../../../shared/wrap';
-import { wrapJitter } from '../../../shared/wrapDims';
+import { ribbonTie, wrapJitter } from '../../../shared/wrapDims';
 import type { GiftLook } from '../giftLook';
 import { SIZE_K } from './layout';
 import type { SceneGift } from './scene';
 
-export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLook): Pick<SceneGift, 'shape' | 'paper' | 'ribbon' | 'jitter' | 'sack' | 'pattern'> {
+export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLook): Pick<SceneGift, 'shape' | 'paper' | 'ribbon' | 'jitter' | 'sack' | 'pattern' | 'tie'> {
     const shape = knownShape(gift.wrap?.shape);
     const sack = shape === 'sack';
     return {
@@ -17,6 +17,7 @@ export function sceneLook(gift: { id: string; wrap?: VisibleWrap }, look: GiftLo
         paper: sack ? look.sack.bg : look.paper.bg,
         ribbon: sack ? look.sack.accent : look.paper.ribbon,
         jitter: wrapJitter(gift.id),
+        tie: ribbonTie(gift.id),
         ...(sack ? { sack: { closure: look.sack.closure, mark: look.sack.mark } } : {}),
         ...(sack || shape === 'card' ? {} : { pattern: { kind: look.pattern, fg: look.paper.fg } }),
     };
