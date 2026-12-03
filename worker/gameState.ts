@@ -128,6 +128,8 @@ const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 const TURN_END_LANDING_MS = 5_000;
 // Keeps the persisted game comfortably inside Durable Object storage limits.
 const MAX_PLAYERS = 60;
+/** How many old names a seat remembers (see seatFormerNames). */
+const MAX_FORMER_NAMES = 5;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
 // Each brings a real gift from Amazon (its link and photo), with the wrapping a real giver would
 // pick for it, so the demo looks like a real pile. The photos are Amazon's own; checked 2026-11-30.
@@ -232,6 +234,11 @@ export class GameState extends DurableObject<Env> {
     releasedSeatIds: Set<string> = new Set();
     /** Seats a host saved for someone: only their personal link can claim them (not typing the name). */
     reservedSeatIds: Set<string> = new Set();
+    /**
+     * Names a seat had before it was renamed (lower case, newest last). A page that was away during
+     * the rename still reconnects with the old name and its link, and must get its own seat back.
+     */
+    seatFormerNames: Map<string, string[]> = new Map();
     details: GameDetails = { budget: "", notes: "", topic: "" };
     /** Live "who's typing where" for the gift details (in memory only: it's gone in seconds anyway). */
     detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
@@ -316,6 +323,9 @@ export class GameState extends DurableObject<Env> {
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.reservedSeatIds = new Set(Array.isArray(stored.reservedSeatIds) ? stored.reservedSeatIds : []);
+                    this.seatFormerNames = new Map((Array.isArray(stored.seatFormerNames) ? stored.seatFormerNames : [])
+                        .filter((e: unknown): e is [string, string[]] => Array.isArray(e) && typeof e[0] === "string" && this.game.players.has(e[0]) && Array.isArray(e[1]))
+                        .map(([id, names]: [string, unknown[]]) => [id, names.filter((n): n is string => typeof n === "string").slice(-MAX_FORMER_NAMES)]));
                     this.details = { budget: sanitizeBudget(stored.details?.budget), notes: sanitizeNotes(stored.details?.notes), topic: sanitizeTopic(stored.details?.topic) };
                     this.demoMode = !!stored.demoMode;
                     this.demoStopReason = stored.demoStopReason ?? null;
@@ -840,6 +850,7 @@ export class GameState extends DurableObject<Env> {
         this.playerTokens.clear();
         this.releasedSeatIds.clear();
         this.reservedSeatIds.clear();
+        this.seatFormerNames.clear();
         this.details = { budget: "", notes: "", topic: "" };
         this.demoMode = false;
         this.demoWithFriends = false;
@@ -891,6 +902,22 @@ export class GameState extends DurableObject<Env> {
         const existing = this.sessions.get(playerId);
         if (!existing) return;
         existing.lastSeen = this.now();
+    }
+
+    /** The names a seat answers to with its link in the lobby (lower case): its own, and the ones it had before. */
+    private seatNames(playerId: string): string[] {
+        const current = sanitizePlayerName(this.game.players.get(playerId)?.name ?? "").toLowerCase();
+        return [current, ...(this.seatFormerNames.get(playerId) ?? [])];
+    }
+
+    /** After a rename: the old name keeps working with the seat's link (bounded, and not the new name). */
+    private noteFormerName(playerId: string, before: string) {
+        const old = sanitizePlayerName(before).toLowerCase();
+        const now = sanitizePlayerName(this.game.players.get(playerId)?.name ?? "").toLowerCase();
+        const names = (this.seatFormerNames.get(playerId) ?? []).filter(n => n !== old && n !== now);
+        if (old && old !== now) names.push(old);
+        if (names.length) this.seatFormerNames.set(playerId, names.slice(-MAX_FORMER_NAMES));
+        else this.seatFormerNames.delete(playerId);
     }
 
     private findPlayerIdByToken(token: string): string | undefined {
@@ -1361,6 +1388,7 @@ export class GameState extends DurableObject<Env> {
             playerTokens: Array.from(this.playerTokens.entries()),
             releasedSeatIds: Array.from(this.releasedSeatIds),
             reservedSeatIds: Array.from(this.reservedSeatIds),
+            ...(this.seatFormerNames.size > 0 ? { seatFormerNames: Array.from(this.seatFormerNames.entries()) } : {}),
             details: this.details,
             demoMode: this.demoMode,
             demoStopReason: this.demoStopReason,
@@ -1620,7 +1648,7 @@ export class GameState extends DurableObject<Env> {
                     }
 
                     const tokenOwner = tokenPlayerId ? this.game.players.get(tokenPlayerId) : undefined;
-                    const tokenNameMatches = !!tokenOwner && sanitizePlayerName(tokenOwner.name).toLowerCase() === normalizedName;
+                    const tokenNameMatches = !!tokenOwner && this.seatNames(tokenPlayerId!).includes(normalizedName);
 
                     if (tokenPlayerId && tokenOwner && (tokenNameMatches || this.game.status !== "LOBBY")) {
                         // Mid-game, a valid token always means "my seat", even if the name was retyped.
@@ -1790,6 +1818,7 @@ export class GameState extends DurableObject<Env> {
                         // No longer saved for someone either, or nobody could take it by name.
                         this.reservedSeatIds.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
+                        this.seatFormerNames.delete(targetPlayerId);
                         this.game.recordEvent("SEAT_RELEASED", `${actorName} released ${targetName}'s seat.`, playerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
@@ -1943,6 +1972,7 @@ export class GameState extends DurableObject<Env> {
                         delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
                         this.reservedSeatIds.delete(playerId);
+                        this.seatFormerNames.delete(playerId);
                         // Their socket closes right after; nothing more to send it. It forgets the seat
                         // too, or waking from hibernation would hand the gone seat back to it.
                         this.sessions.delete(playerId);
@@ -2178,7 +2208,9 @@ export class GameState extends DurableObject<Env> {
                 case "RENAME":
                     if (playerId) {
                         const targetPlayerId = typeof action.targetPlayerId === "string" ? action.targetPlayerId : playerId;
+                        const before = this.game.players.get(targetPlayerId)?.name ?? "";
                         if (!this.game.renamePlayer(playerId, targetPlayerId, action.name)) return;
+                        this.noteFormerName(targetPlayerId, before);
                     }
                     break;
                 case "VOTE":
@@ -2229,6 +2261,7 @@ export class GameState extends DurableObject<Env> {
                         this.lobbyReady.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
                         this.releasedSeatIds.delete(targetPlayerId);
+                        this.seatFormerNames.delete(targetPlayerId);
                         const targetSession = this.sessions.get(targetPlayerId);
                         if (targetSession) {
                             this.sessions.delete(targetPlayerId);
@@ -2348,6 +2381,7 @@ export class GameState extends DurableObject<Env> {
         this.playerTokens = new Map([[importerId, importerToken]]);
         this.releasedSeatIds = new Set(restored.otherSeatIds);
         this.reservedSeatIds = new Set();
+        this.seatFormerNames = new Map();
         this.details = restored.details;
         this.detailsEditors = {};
         this.demoMode = false;

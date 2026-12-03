@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 // Read at build time by Vite, so this works inside workerd (which has no file system).
 const specs = import.meta.glob('../spec/*.qnt', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const code = import.meta.glob(['../worker/*.ts', '../shared/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const code = import.meta.glob(['../worker/*.ts', '../shared/*.ts', '../src/context/*.{ts,tsx}', '../src/components/*.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 // Each Quint spec names the code it models (`// @code worker/gameState.ts: case "JOIN": {`). If that
 // code moves or changes, this fails: go and check the spec still says what the code does.

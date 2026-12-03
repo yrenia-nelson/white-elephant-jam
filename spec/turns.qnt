@@ -7,6 +7,9 @@
 // a move just ends the turn and the next player in line is up; after MOVES moves the game ends.
 // Time is abstract too: "the timer ran out" and "the vote's time is up" are steps of their own, and
 // the alarm may fire at any point (whatever it finds due, it does).
+// Not modelled: the lobby (its ready-up countdown, which the alarm also drives, see
+// test/lobbyCountdownEvict.test.ts), demo bots, and stand-in hosts (checkHostPresence: the host
+// here is fixed). Re-checked against the code on 2026-12-03: still what alarm() and scheduleAlarm do.
 //
 // Each part names the code it models in an `@code <file>: <exact snippet>` line (a function or
 // `case` label). test/specRefs.test.ts fails if a snippet is no longer in its file: then find where

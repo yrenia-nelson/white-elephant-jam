@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { env, evictDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { PROTOCOL } from '../shared/version';
 
@@ -71,6 +71,44 @@ describe('changing names', () => {
         expect(again.id).toBe(bob.id);
         await until(() => latest(ann.msgs)?.players.length === 2);
         expect(latest(ann.msgs).players.map((p: any) => p.name).sort()).toEqual(['Ann', 'Robert']);
+    });
+
+    // spec/seats.qnt (rename, everySeatReachable): a page that was offline during the rename still
+    // sends the old name with its link, and the link must still mean its own seat.
+    it('renamed while away in the lobby: the link still rejoins the seat under the old name', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('rename-offline'));
+        const ann = await join(stub, { name: 'Ann' });
+        const bob = await join(stub, { name: 'bbo' });
+        bob.ws.close();
+        await until(() => !latest(ann.msgs)?.connectedPlayerIds.includes(bob.id));
+        await act(ann, { type: 'RENAME', targetPlayerId: bob.id, name: 'Bob' });
+        const again = await join(stub, { name: 'bbo', playerToken: bob.token });
+        expect(again.error).toBeUndefined();
+        expect(again.id).toBe(bob.id);
+        await until(() => latest(ann.msgs)?.connectedPlayerIds.includes(bob.id));
+        expect(latest(ann.msgs).players.map((p: any) => p.name).sort()).toEqual(['Ann', 'Bob']);
+    });
+
+    it('the old name keeps working with the link after the game is evicted', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('rename-offline-evict'));
+        const ann = await join(stub, { name: 'Ann' });
+        const bob = await join(stub, { name: 'bbo' });
+        bob.ws.close();
+        await until(() => !latest(ann.msgs)?.connectedPlayerIds.includes(bob.id));
+        await act(ann, { type: 'RENAME', targetPlayerId: bob.id, name: 'Bob' });
+        await evictDurableObject(stub);
+        expect((await join(stub, { name: 'BBO', playerToken: bob.token })).id).toBe(bob.id);
+    });
+
+    it("a link with a name its seat never had is still someone else on a shared browser (lobby)", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('rename-shared-browser'));
+        await join(stub, { name: 'Ann' });
+        const bob = await join(stub, { name: 'bbo' });
+        await act(bob, { type: 'RENAME', name: 'Bob' });
+        bob.ws.close();
+        const cat = await join(stub, { name: 'Cat', playerToken: bob.token });
+        expect(cat.error).toBeUndefined();
+        expect(cat.id).not.toBe(bob.id);
     });
 
     it('a released seat is taken back by typing its new name', async () => {
