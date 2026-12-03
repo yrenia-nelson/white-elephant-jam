@@ -102,7 +102,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await expect(second.getByTestId('table-wrapped-gift')).toHaveCount(1);
 
         // The other player skips the big reveal.
-        await second.getByRole('button', { name: 'Skip' }).click().catch(() => undefined);
+        await second.getByRole('button', { name: 'Skip' }).click({ timeout: 3000 }).catch(() => undefined);
         // Everyone sees it acted out once the reveal is gone (not under it): the one who opened it
         // cheers and the other looks over and claps.
         for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:cheer\b.*:clap\b/, { timeout: 10_000 });

@@ -46,7 +46,7 @@ test('every player can download the results, with no addresses in it; it fits a 
             await expect.poll(() => visible('Your Turn!'), { timeout: 15_000 }).not.toBeNull();
             const active = (await visible('Your Turn!'))!;
             await unwrapFromTable(active);
-            await active.getByTestId('unwrap-reveal-skip').last().click().catch(() => {});
+            await active.getByTestId('unwrap-reveal-skip').last().click({ timeout: 3000 }).catch(() => {});
         }
         const keep = /Keep My Gift/i;
         await expect.poll(async () => { for (const p of pages) if (await p.getByRole('button', { name: keep }).isVisible().catch(() => false)) return true; return false; }, { timeout: 15_000 }).toBe(true);
