@@ -166,10 +166,10 @@ export const GameBoard = () => {
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
         if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
-            const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link.");
+            const ok = window.confirm("Leave the game? While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open this site again on this device: the front page has a Rejoin button. On a different device, open your personal link.");
             if (!ok) return;
             if (!me.autoPlay) sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: true });
-            leaveGame();
+            leaveGame({ away: true });
             return;
         }
         const ok = window.confirm("Leave this game? You can rejoin using the invite link.");

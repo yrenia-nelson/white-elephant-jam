@@ -1,0 +1,135 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// "Back to your game": the front page offers the real game this browser last joined, so someone who
+// closed the tab (or lost their connection) gets back to their seat with one tap.
+
+const NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
+const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
+const SHOTS = 'artifacts/last-game';
+
+async function createGame(page: Page, name: string): Promise<string> {
+    await page.goto('/');
+    await page.fill(NAME_INPUT, name);
+    await page.click('button:has-text("Create New Game")');
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    return (page.url().match(/game=([a-z0-9]{7})/) || [])[1] ?? '';
+}
+
+async function joinGame(page: Page, gameId: string, name: string) {
+    await page.goto(`/?game=${gameId}`);
+    await page.fill(NAME_INPUT, name);
+    await page.click('button:has-text("Join Game")');
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+}
+
+test('a first-time visitor sees no card', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await expect(page.getByTestId('last-game-ended')).toHaveCount(0);
+});
+
+test('after closing the tab, the front page takes you back to your seat', async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const tab = await ctx.newPage();
+    const gameId = await createGame(tab, 'Marge');
+    // A topic, so the card names the game by it.
+    const editor = tab.getByTestId('details-topic');
+    await editor.click();
+    await editor.fill('Office party on Zoom');
+    await editor.blur();
+    await expect(tab.getByTestId('topic-banner')).toContainText('Office party on Zoom');
+    await tab.close();
+
+    // A new tab on the front page (no invite in the address).
+    const page = await ctx.newPage();
+    await page.goto('/');
+    const card = page.getByTestId('last-game-card');
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('last-game-label')).toHaveText('Office party on Zoom');
+    await expect(card.getByTestId('last-game-name')).toHaveText('Marge');
+    await page.waitForTimeout(1500); // the page's entrance animation
+    await page.screenshot({ path: `${SHOTS}/front-page-card.png`, fullPage: true });
+
+    await card.getByTestId('last-game-rejoin').click();
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    expect(page.url()).toContain(`game=${gameId}`);
+    // The same seat: still the host, under the same name (no second Marge).
+    await expect(page.getByTestId('details-topic')).toBeVisible();
+    await expect(page.getByText('Marge (You)', { exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Options for Marge/ })).toHaveCount(1);
+    await ctx.close();
+});
+
+test('"Not now" puts it away for good', async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const gameId = await createGame(page, 'Homer');
+    await page.goto('/');
+    await expect(page.getByTestId('last-game-label')).toHaveText(gameId);
+    await page.getByTestId('last-game-not-now').click();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await ctx.close();
+});
+
+test('leaving the game forgets it', async ({ browser }) => {
+    const hostCtx = await browser.newContext();
+    const gameId = await createGame(await hostCtx.newPage(), 'Lisa');
+
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await joinGame(page, gameId, 'Bart');
+    await page.getByRole('button', { name: 'Leave game' }).click();
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await ctx.close();
+    await hostCtx.close();
+});
+
+test('a demo game is never offered', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('demo-as-guest').click();
+    await expect(page.locator(LOBBY_TITLE)).toBeVisible();
+    const fresh = await page.context().newPage();
+    await fresh.goto('/');
+    await expect(fresh.getByTestId('demo-play')).toBeVisible();
+    await expect(fresh.getByTestId('last-game-card')).toHaveCount(0);
+});
+
+test('an invite link shows its own game, not the card', async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await createGame(page, 'Maggie');
+    const other = await createGame(await (await browser.newContext()).newPage(), 'Patty');
+    const fresh = await ctx.newPage();
+    await fresh.goto(`/?game=${other}`);
+    await expect(fresh.getByTestId('invite-detected')).toBeVisible();
+    await expect(fresh.getByTestId('last-game-card')).toHaveCount(0);
+    await ctx.close();
+});
+
+test('a game that is gone is forgotten', async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    // As if this browser had joined a game that has since closed (its Durable Object is empty).
+    await page.goto('/');
+    await page.evaluate(() => {
+        localStorage.setItem('white_elephant_token_zzzz999', 'old-secret-token');
+        localStorage.setItem('white_elephant_last_game', JSON.stringify({ gameId: 'zzzz999', name: 'Ghost', joinedAt: Date.now() }));
+    });
+    await page.reload();
+    await expect(page.getByTestId('last-game-card')).toBeVisible();
+    await page.getByTestId('last-game-rejoin').click();
+    await expect(page.getByRole('alert')).toContainText('There is no game with that code');
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('demo-play')).toBeVisible();
+    await expect(page.getByTestId('last-game-card')).toHaveCount(0);
+    await ctx.close();
+});

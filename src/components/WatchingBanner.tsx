@@ -17,7 +17,7 @@ export const WatchingBanner = () => {
             {canJoin
                 ? <button type="button" data-testid="watch-join" onClick={stopWatching} aria-label="Join this game" className="rounded-full bg-festive-red px-3 py-1 font-bold hover:bg-festive-red-dark">Join</button>
                 : <span className="text-white/90 max-md:sr-only">Ask the host to add you.</span>}
-            <button type="button" data-testid="watch-stop" onClick={leaveGame} aria-label="Stop watching" className="rounded-full bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Stop</button>
+            <button type="button" data-testid="watch-stop" onClick={() => leaveGame()} aria-label="Stop watching" className="rounded-full bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Stop</button>
         </div>
     );
 };

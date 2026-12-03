@@ -10,6 +10,8 @@ import { ThemeToggle } from './ThemeToggle';
 import { sanitizePlayerName } from '../../shared/text';
 import { ElephantMascot } from './ElephantMascot';
 import { describeBackup, readBackupFile } from './backupFile';
+import { LastGameCard } from './LastGameCard';
+import type { LastGame } from '../context/lastGame';
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -120,6 +122,13 @@ export const Landing = () => {
         }
         setName(normalizedName);
         connect(normalizedGameId, normalizedName);
+    };
+
+    /** "Back to your game": the seat's secret says who you are; the name only matters if it's gone. */
+    const handleRejoinLast = (game: LastGame) => {
+        clearConnectionError();
+        setValidationError(null);
+        connect(game.gameId, getSeatToken(game.gameId) ? "" : game.name);
     };
 
     /** A host's backup file: a new game with them as host, holding everything the backup had. */
@@ -248,6 +257,9 @@ export const Landing = () => {
                     transition={{ delay: 0.35, type: "spring", stiffness: 200, damping: 22 }}
                     className="space-y-6"
                 >
+                    {/* Someone who closed the tab or dropped out: one tap back to their seat. (An invite has its own game.) */}
+                    {/* Keyed by the error, so a refusal (the game is gone) reads the record again and drops the card. */}
+                    {!inviteDetected && <LastGameCard key={connectionError ?? ""} onRejoin={handleRejoinLast} disabled={isConnecting} />}
                     <div>
                         <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2">Your Name</label>
                         <input

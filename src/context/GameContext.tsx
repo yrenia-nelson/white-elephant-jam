@@ -12,6 +12,7 @@ export type LinkPreviewInfo = { title: string | null; photo: string | null; wrap
 import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
+import { forgetLastGame, rememberLastGame, updateLastGame } from './lastGame';
 import type { BotAct, GiftPose, PresenceKind } from '../../shared/protocol';
 const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
 /** A demo bot's thought on its turn (see BOT_THINKING): what it looks at and says, and what comes next. */
@@ -43,7 +44,8 @@ export interface GameContextType {
     /** A demo with bots: as the host (straight into play), or as a guest (a bot hosts; add your gift first). */
     startDemoGame: (name: string, as?: DemoKind) => Promise<void>;
     stopDemoGame: () => void;
-    leaveGame: () => void;
+    /** Back to the front page. `away`: you only stepped away mid-game, so the front page still offers it. */
+    leaveGame: (opts?: { away?: boolean }) => void;
     sendAction: (action: GameAction) => void;
     isConnected: boolean;
     connectionError: string | null;
@@ -415,6 +417,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setGameState(data.state);
                     setActionError(null);
                     if (gameIdRef.current) ensureUrlHasGame(gameIdRef.current);
+                    // Keep the front page's "Back to your game" card current (only touches that game's record).
+                    if (gameIdRef.current && data.state && !data.state.demoMode && !data.state.practice) {
+                        updateLastGame(gameIdRef.current, {
+                            topic: typeof data.state.details?.topic === "string" ? data.state.details.topic : "",
+                            ended: data.state.status === "ENDED",
+                        });
+                    }
                     // Renamed (by us, or a host fixed it): rejoin under the new name from now on.
                     const myName = sanitizePlayerName(data.state?.players?.find((p: { id: string }) => p.id === localPlayerIdRef.current)?.name ?? "");
                     if (myName && joinedRef.current && myName !== joinNameRef.current) {
@@ -422,6 +431,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         try {
                             if (gameIdRef.current && !usingTabToken(gameIdRef.current) && !isDemoGame(gameIdRef.current)) localStorage.setItem('white_elephant_name', myName);
                             if (sessionStorage.getItem("white_elephant_active_game") === gameIdRef.current) sessionStorage.setItem("white_elephant_active_name", myName);
+                            if (gameIdRef.current) updateLastGame(gameIdRef.current, { name: myName });
                         } catch {
                             // ignore
                         }
@@ -498,6 +508,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (data.playerToken && gameIdRef.current) {
                         setSeatToken(gameIdRef.current, data.playerToken);
                     }
+                    // The front page offers this game next time (not a demo, nor someone else's seat in this tab).
+                    if (gameIdRef.current && !usingTabToken(gameIdRef.current) && !isDemoGame(gameIdRef.current)) {
+                        rememberLastGame(gameIdRef.current, joinedName);
+                    }
                     if (gameIdRef.current) {
                         try {
                             sessionStorage.setItem("white_elephant_active_game", gameIdRef.current);
@@ -542,6 +556,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
 
                     if (isFatalSessionError) {
+                        // The game or this seat is gone: the front page stops offering it.
+                        if ((code === "NO_SUCH_GAME" || code === "LINK_INVALID") && gameIdRef.current) forgetLastGame(gameIdRef.current);
                         resetClientState(message);
                     } else {
                         setActionError(message);
@@ -569,6 +585,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             // Intentional client closes (resync/reconnect/fatal) should not trigger reconnect loops.
             if (event?.code === CloseCode.EXPIRED) {
+                if (gameIdRef.current) forgetLastGame(gameIdRef.current);
                 return;
             }
             // Removed from the lobby by the host: back to the landing page, no reconnect.
@@ -579,6 +596,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     } catch {
                         // ignore
                     }
+                    forgetLastGame(gameIdRef.current);
                 }
                 resetClientState("The host removed you from this game.");
                 return;
@@ -595,6 +613,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if ((event.code === CloseCode.LINK_REPLACED || event.code === CloseCode.RESTORED) && gameIdRef.current) {
                     clearSeatToken(gameIdRef.current);
                 }
+                // The seat isn't this browser's any more (another device still holding it is fine).
+                if (event.code !== CloseCode.REPLACED && gameIdRef.current) forgetLastGame(gameIdRef.current);
                 setConnectionError(msg);
                 setLocalPlayerId(null);
                 localPlayerIdRef.current = null;
@@ -687,7 +707,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendAction({ type: "STOP_DEMO" });
     };
 
-    const leaveGame = () => {
+    const leaveGame = (opts?: { away?: boolean }) => {
+        // You left it: the front page stops offering it (unless you only stepped away mid-game).
+        if (gameIdRef.current && !opts?.away) forgetLastGame(normalizeGameId(gameIdRef.current));
         resetClientState();
         window.history.pushState({}, "", "/");
     };
