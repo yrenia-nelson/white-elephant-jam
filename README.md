@@ -163,6 +163,14 @@ curl -H "Authorization: Bearer $DEBUG_TOKEN" https://whiteelephantjam.com/debug/
 
 Asking about a game that doesn't exist returns empty storage; it doesn't create a game.
 
+`GET /debug/ai` (same secret) returns today's AI calls against the daily cap: `{ day, used, limit }`.
+AI is the only cost that grows on its own; everything else fits in the Workers Paid plan's included
+usage for ordinary traffic.
+
+```bash
+curl -H "Authorization: Bearer $DEBUG_TOKEN" https://whiteelephantjam.com/debug/ai
+```
+
 ## Sound
 
 Game moments have sound effects (unwrap, steal, your turn, players joining, the final fanfare),

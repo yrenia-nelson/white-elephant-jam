@@ -40,4 +40,15 @@ describe('debug route', () => {
         expect(body.sockets).toBe(1);
         ws.close();
     });
+
+    it("tells today's AI calls against the daily cap, only with the token", async () => {
+        expect((await SELF.fetch('http://localhost/debug/ai')).status).toBe(401);
+        const res = await SELF.fetch('http://localhost/debug/ai', { headers: { Authorization: 'Bearer test-debug-token' } });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        const body: any = await res.json();
+        expect(body.day).toBe(new Date().toISOString().slice(0, 10));
+        expect(typeof body.used).toBe('number');
+        expect(typeof body.limit).toBe('number');
+    });
 });

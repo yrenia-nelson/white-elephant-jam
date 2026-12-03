@@ -57,6 +57,15 @@ app.get('/debug/game/:id', async (c) => {
   return c.json({ id, ...dump, alarmAt: dump.alarmAt === null ? null : new Date(dump.alarmAt).toISOString() })
 })
 
+// Debugging: today's AI calls against the daily cap (the only cost that grows on its own), behind the same secret.
+app.get('/debug/ai', async (c) => {
+  const secret = (c.env as Env & { DEBUG_TOKEN?: string }).DEBUG_TOKEN
+  if (!secret) return c.notFound()
+  if (!sameSecret(c.req.header('Authorization') ?? '', `Bearer ${secret}`)) return c.text('Unauthorized.', 401)
+  c.header('Cache-Control', 'no-store')
+  return c.json(await c.env.AI_BUDGET.get(c.env.AI_BUDGET.idFromName('global')).usage())
+})
+
 // Compares in constant time, so the response time says nothing about how much of a guess was right.
 function sameSecret(given: string, expected: string): boolean {
   const a = new TextEncoder().encode(given), b = new TextEncoder().encode(expected)
