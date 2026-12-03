@@ -8,6 +8,7 @@
  *   box, flat, long, tall  satin ribbon slides off, bow plucks loose, the paper rips, the cardboard lid
  *                          strains (a mallet roll, knocks as it drops back) and flies off
  *   tube                   the same, but a cardboard can: hollow knocks, and its cap comes off with a "pomp"
+ *   poster                 a long cardboard tube on its side: like a tube, lower, as its end cap pops off
  *   round                  a hatbox: rounder, lower knocks, and its lid slides off with a whump
  *   lumpy                  only a bow (no ribbon), the paper rips, then the tissue bundle inside rustles as
  *                          it's pushed, and bursts open
@@ -71,7 +72,7 @@ export function unwrapSoundGift(wrap: VisibleWrap | undefined, closure?: SackClo
 
 /** Smaller things sound higher. */
 const SIZE_PITCH: Record<WrapSize, number> = { pocket: 1.35, shoebox: 1.12, big: 1, huge: 0.86 };
-const SHAPE_PITCH: Partial<Record<WrapShape, number>> = { flat: 1.15, longbox: 0.9, tallbox: 0.95 };
+const SHAPE_PITCH: Partial<Record<WrapShape, number>> = { flat: 1.15, longbox: 0.9, tallbox: 0.95, poster: 0.85 };
 
 const s = (ms: number) => ms / 1000;
 const UNTIE = s(REVEAL_STAGES.untie), PAPER = s(REVEAL_STAGES.paper), LID = s(REVEAL_STAGES.lid), OPEN = s(REVEAL_STAGES.open);
@@ -109,7 +110,7 @@ export function unwrapSoundPlan(gift: UnwrapSoundGift | null, short = false): Un
     const cues: UnwrapCue[] = [{ cue: 'rise', at: 0 }];
 
     // Untie: what comes off first.
-    if (isBoxy(shape) || shape === 'tube' || shape === 'round') cues.push({ cue: 'ribbon', at: UNTIE }, { cue: 'bow', at: UNTIE + 0.05 });
+    if (isBoxy(shape) || shape === 'tube' || shape === 'poster' || shape === 'round') cues.push({ cue: 'ribbon', at: UNTIE }, { cue: 'bow', at: UNTIE + 0.05 });
     else if (shape === 'lumpy') cues.push({ cue: 'bow', at: UNTIE + 0.05 }); // a bow on the lump, no ribbon round it
     else if (shape === 'card') cues.push({ cue: 'seal', at: UNTIE });
     else if (shape === 'sack') cues.push({ cue: gift.closure ?? 'staple', at: UNTIE + 0.05 });
@@ -138,7 +139,7 @@ export function unwrapSoundPlan(gift: UnwrapSoundGift | null, short = false): Un
         pushes.forEach((at, i) => cues.push({ cue: 'wobble', at, loud: 0.5 + i * 0.25 }));
         cues.push({ cue: 'whoosh', at: OPEN - 1.1, dur: 1.08 }, { cue: 'burst', at: OPEN });
     } else {
-        const lid: LidSound = boxInside ? 'cardboard' : shape === 'tube' ? 'can' : shape === 'round' ? 'hatbox' : 'cardboard';
+        const lid: LidSound = boxInside ? 'cardboard' : shape === 'tube' || shape === 'poster' ? 'can' : shape === 'round' ? 'hatbox' : 'cardboard';
         const pitch = boxInside ? SIZE_PITCH[inside.size] * 1.08 : (SHAPE_PITCH[shape] ?? 1);
         cues.push({ cue: 'roll', at: LID, dur: STRAIN - HUSH, pitch, lid });
         drops.forEach((at, i) => cues.push({ cue: 'knock', at, pitch, lid, loud: 0.5 + i * 0.25 }));
