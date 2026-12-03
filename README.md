@@ -45,11 +45,18 @@ CI (`.github/workflows/ci.yml`) runs all of these plus a deploy dry run on every
 
 ### Formal spec (Quint)
 
-`spec/seats.qnt` is a [Quint](https://quint-lang.org) model of seats, personal links and connections:
-who holds which seat, the token behind each personal link, and the seat each socket remembers through
-hibernation. Gifts and turns aren't in it (`test/gameLogic.property.test.ts` covers the rules).
-`npm run spec` plays 50,000 random runs of it and checks its invariants after every step. For an
-exhaustive check of every run up to a length (Java 21 needed; slow past 6 steps):
+Two [Quint](https://quint-lang.org) models of the game server (`worker/gameState.ts`):
+
+- `spec/seats.qnt`: seats, personal links and connections: who holds which seat, the token behind
+  each personal link, and the seat each socket remembers through hibernation.
+- `spec/turns.qnt`: how a turn moves on without its player: players marked away and the group vote,
+  the turn timer and its pause, the host's pick / back of the line / undo, and the alarm behind them.
+
+The rules themselves (gifts, steals) are `test/gameLogic.property.test.ts`'s job. `npm run spec`
+plays 50,000 random runs of each and checks their invariants after every step.
+`test/turns.property.test.ts` checks the same invariants on the real Durable Object (random play,
+the clock moving on, alarms, evictions), and that an eviction changes nothing the game remembers.
+For an exhaustive check of every run up to a length (Java 21 needed; slow past 6 steps):
 
 ```bash
 npx quint verify spec/seats.qnt --invariant inv --max-steps 6

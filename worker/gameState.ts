@@ -326,6 +326,7 @@ export class GameState extends DurableObject<Env> {
                     this.demoReady = new Set(Array.isArray(stored.demoReady) ? stored.demoReady.filter((id: unknown) => typeof id === "string") : []);
                     this.lobbyReady = new Set(Array.isArray(stored.lobbyReady) ? stored.lobbyReady.filter((id: unknown) => typeof id === "string" && this.game.players.has(id)) : []);
                     this.hostsAwaySince = typeof stored.hostsAwaySince === "number" ? stored.hostsAwaySince : null;
+                    this.lobbyStartsAt = typeof stored.lobbyStartsAt === "number" && Number.isFinite(stored.lobbyStartsAt) ? stored.lobbyStartsAt : null;
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
                     this.giversOnOpen = stored.giversOnOpen !== false;
@@ -1369,6 +1370,8 @@ export class GameState extends DurableObject<Env> {
             demoOwnerId: this.demoOwnerId,
             demoReady: Array.from(this.demoReady),
             ...(this.lobbyReady.size > 0 ? { lobbyReady: Array.from(this.lobbyReady) } : {}),
+            // Kept through an eviction, or a wake would start the countdown over.
+            ...(this.lobbyStartsAt !== null ? { lobbyStartsAt: this.lobbyStartsAt } : {}),
             hostsAwaySince: this.hostsAwaySince,
             vote: this.vote,
             undo: this.undo,

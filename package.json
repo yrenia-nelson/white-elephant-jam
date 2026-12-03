@@ -18,7 +18,7 @@
     "test:worker": "vitest run",
     "test:e2e": "playwright test",
     "cf-typegen": "wrangler types",
-    "spec": "quint run spec/seats.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust"
+    "spec": "quint run spec/seats.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust && quint run spec/turns.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust"
   },
   "dependencies": {
     "cannon-es": "^0.20.0",
