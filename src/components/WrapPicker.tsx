@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { aiIconKey } from '../../shared/aiIcon';
 import {
-    DEFAULT_WRAP, PICK_SHAPES, SACK_SIZES, SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, WEIGHT_LABELS, WRAP_SIZES, WRAP_SOUNDS, WRAP_WEIGHTS,
-    asIouCard, guessInside, guessWrap, sameWrap, shapeWord, soundOf, tooBigToBring, type Wrap, type WrapHint, type WrapShape, type WrapSize,
+    PICK_SHAPES, SACK_SIZES, SHAPE_LABELS, SIZE_LABELS, SOUND_LABELS, WEIGHT_LABELS, WRAP_SIZES, WRAP_SOUNDS, WRAP_WEIGHTS,
+    autoWrap, fitShape, guessInside, sameWrap, shapeWord, soundOf, wantsAiWrap, type Wrap, type WrapHint, type WrapShape, type WrapSize,
 } from '../../shared/wrap';
 
 /**
@@ -14,8 +14,6 @@ import {
  */
 const WEIGHT_WORDS = { light: "light", medium: "medium-weight", heavy: "heavy" } as const;
 const isSackSize = (size: WrapSize) => (SACK_SIZES as readonly string[]).includes(size);
-/** A paper sack is for small gifts: a bigger one goes in a gift bag. */
-const fitShape = (shape: WrapShape, size: WrapSize): WrapShape => (shape === 'sack' && !isSackSize(size) ? 'bag' : shape);
 const smallest = (a: WrapSize, b: WrapSize) => (WRAP_SIZES.indexOf(a) <= WRAP_SIZES.indexOf(b) ? a : b);
 
 export const WrapPicker = ({ description, value, onChange, disabled = false, shopHint }: {
@@ -27,25 +25,10 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     disabled?: boolean;
 }) => {
     const { aiWraps, requestAiWrap } = useGame();
-    const rule = guessWrap(description);
-    // Big things come in boxes of all shapes (a kayak's long, a stand mixer's tall): ask the AI what
-    // shape, even with a shop link (its measurements, when clear about the shape, still win).
-    const bigGift = ['big', 'huge'].includes(shopHint?.size ?? rule.wrap.size);
-    // Even when the shop says how big and heavy it is, only the name says what it sounds like.
-    const needsAi = (!rule.known || bigGift) && description.trim().length >= 4;
+    // Ask the AI when our rules don't know it (or know only the kind of a big gift, not its shape).
+    const needsAi = wantsAiWrap(description, shopHint);
     const ai = needsAi ? aiWraps[aiIconKey(description)] ?? undefined : undefined;
-    const base = rule.known ? rule.wrap : ai ?? DEFAULT_WRAP;
-    const size = shopHint?.size ?? base.size, weight = shopHint?.weight ?? base.weight;
-    const rawShape = shopHint?.shape ?? (bigGift && ai ? ai.shape : base.shape);
-    const shape = fitShape(rawShape, size);
-    const sound = soundOf(base);
-    const insideSize = shopHint?.inside?.size, insideShape = shopHint?.inside?.shape;
-    const guess = useMemo<Wrap>(() => {
-        const inside = insideSize && insideShape ? { size: smallest(insideSize, size), shape: insideShape } : guessInside(description, { size, shape });
-        const wrap: Wrap = { size, shape, weight, sound, ...(inside ? { inside } : {}) };
-        // Far too big to bring (a kayak): it goes on the pile as an IOU card, the real thing inside.
-        return tooBigToBring(wrap) ? asIouCard(wrap) : wrap;
-    }, [size, shape, weight, sound, insideSize, insideShape, description]);
+    const guess = useMemo<Wrap>(() => autoWrap(description, shopHint, ai), [description, shopHint, ai]);
 
     const requestRef = useRef(requestAiWrap);
     useEffect(() => {

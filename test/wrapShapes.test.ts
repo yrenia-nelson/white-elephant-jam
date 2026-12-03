@@ -11,9 +11,9 @@ import { SACKS, giftLookAt } from '../src/components/giftLook';
 import { plansFor } from '../src/components/unwrap3d/recipe';
 
 describe('wrapping shapes', () => {
-    it('the picker keeps six shapes; only our guess makes long, tall and round boxes', () => {
+    it('the picker keeps six shapes; only our guess makes long, tall and round boxes, IOU cards and poster tubes', () => {
         expect(PICK_SHAPES).toEqual(['box', 'flat', 'tube', 'bag', 'lumpy', 'sack']);
-        expect(AUTO_SHAPES).toEqual(['longbox', 'tallbox', 'round', 'card']);
+        expect(AUTO_SHAPES).toEqual(['longbox', 'tallbox', 'round', 'card', 'poster']);
         for (const s of WRAP_SHAPES) expect(SHAPE_DIMS[s]).toBeDefined();
     });
 

@@ -41,14 +41,14 @@ function readWeight(text: string): number | undefined {
     return lb > 0 && lb < 2000 ? lb : undefined;
 }
 
-/** '10"L x 5"W x 3"H', "10 x 5 x 3 inches", '3.9" x 3.9" x 1.7" (99 mm x ...)', "25 x 12 x 8 cm", in inches. */
+/** '10"L x 5"W x 3"H', "10 x 5 x 3 inches", '3.9" x 3.9" x 1.7" (99 mm x ...)', "25 x 12 x 8 cm", "2 x 3 feet", in inches. */
 function readDimensions(text: string): number[] | undefined {
     const part = text.split(/[;(]/)[0];
     const nums = [...part.matchAll(/(\d+(?:\.\d+)?)/g)].map(m => Number(m[1])).slice(0, 3);
     if (nums.length < 2) return undefined;
     // The first unit named is the one the numbers are in.
-    const unit = part.match(/"|\binch|\bin\b|\bcm\b|centimet|\bmm\b|millimet/i)?.[0].toLowerCase() ?? '"';
-    const scale = unit.startsWith("m") ? 1 / 25.4 : unit.startsWith("c") ? 1 / 2.54 : 1;
+    const unit = part.match(/"|\binch|\bin\b|\bcm\b|centimet|\bmm\b|millimet|\bf(?:ee|oo)?t\b|'/i)?.[0].toLowerCase() ?? '"';
+    const scale = unit.startsWith("m") ? 1 / 25.4 : unit.startsWith("c") ? 1 / 2.54 : unit.startsWith("f") || unit === "'" ? 12 : 1;
     const dims = nums.map(n => n * scale);
     return dims.every(d => d > 0 && d < 500) ? dims : undefined;
 }
@@ -87,6 +87,15 @@ export function readMeasurements(html: string): Measurements {
     return out;
 }
 
+/** The words in a link's path ("/Trends-Attack-Titan-Poster/dp/B017S9THMC" is "Trends Attack Titan Poster dp B017S9THMC"). */
+function slugWords(link: string): string {
+    try {
+        return decodeURIComponent(new URL(link, "https://x.invalid").pathname).replace(/[-_/+.]+/g, " ").trim();
+    } catch {
+        return "";
+    }
+}
+
 /** The product's name and photo from a shop page's HTML (Open Graph and Twitter tags, then <title>). */
 export async function parseProductPage(html: string, pageUrl: string): Promise<LinkPreview> {
     const meta: Record<string, string> = {};
@@ -94,7 +103,14 @@ export async function parseProductPage(html: string, pageUrl: string): Promise<L
     let inTitle = false;
     // Amazon sends no preview tags; its main product photo is this element (books use the other two).
     let mainImage = "";
+    // The page's own link, whose slug often still says what it is ("...-Wall-Poster/dp/...").
+    let canonical = "";
     const rewritten = new HTMLRewriter()
+        .on('link[rel="canonical"]', {
+            element(el) {
+                if (!canonical) canonical = el.getAttribute("href") ?? "";
+            },
+        })
         .on("img#landingImage, img#imgBlkFront, img#ebooksImgBlkFront", {
             element(el) {
                 if (!mainImage) mainImage = el.getAttribute("data-old-hires") || el.getAttribute("src") || "";
@@ -129,7 +145,9 @@ export async function parseProductPage(html: string, pageUrl: string): Promise<L
             photo = null;
         }
     }
-    const wrap = wrapHintFrom(readMeasurements(html));
+    // How it's packed (a rolled poster, a folded flag) goes by the shop's whole name for it, which our
+    // short name may have lost ("Attack on Titan - Key Art Wall Poster" is shortened to "Attack on Titan").
+    const wrap = wrapHintFrom(readMeasurements(html), [rawTitle, slugWords(canonical), slugWords(pageUrl)].join(" "));
     return Object.keys(wrap).length ? { title: cleaned || null, photo, wrap } : { title: cleaned || null, photo };
 }
 

@@ -61,12 +61,12 @@ test('dev room: a gallery of every wrapping on the real table, and a tap plays t
     await page.reload();
     await page.getByTestId('dev-screen-gallery').click();
     const gallery = page.getByTestId('wrap-gallery');
-    // A browsable table up top, then five fixed ones.
-    await expect(gallery.getByTestId('gallery-table')).toHaveCount(6);
-    await expect(gallery.locator('canvas')).toHaveCount(6);
+    // A browsable table up top, then six fixed ones.
+    await expect(gallery.getByTestId('gallery-table')).toHaveCount(7);
+    await expect(gallery.locator('canvas')).toHaveCount(7);
     const fixed = gallery.getByTestId('gallery-table');
     // Every shape has a row, the auto-only ones marked.
-    for (const row of ['Paper sack', 'Long box (auto only)', 'Tall box (auto only)', 'Round box (auto only)']) {
+    for (const row of ['Paper sack', 'Long box (auto only)', 'Tall box (auto only)', 'Round box (auto only)', 'Poster tube (auto only)']) {
         await expect(fixed.nth(1).getByText(row, { exact: true })).toBeVisible();
     }
     // Browsing: shapes toggle in and out of the browse table.

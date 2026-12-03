@@ -383,6 +383,27 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             band.position.y = 0.62;
             grp.add(body, neck, band);
             top = 1.32;
+        } else if (g.shape === 'poster') {
+            // A poster tube lying on its side, the paper rolled round it and twisted shut past each end
+            // like a sweet's wrapper, a ribbon round the middle.
+            const r = dims.h / 2, len = dims.w * 0.8, e1 = (dims.w - len) * 0.3, e2 = (dims.w - len) * 0.2;
+            const body = mesh(new THREE.CylinderGeometry(r, r, len, 8), paper, 1.06, true);
+            body.rotation.z = Math.PI / 2;
+            body.position.y = r;
+            const band = mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.14, 8), ribbon, 0);
+            band.rotation.z = Math.PI / 2;
+            band.position.y = r;
+            grp.add(body, band);
+            for (const s of [-1, 1]) {
+                // Pinched in past the cap, then flaring out a little.
+                const pinch = mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.97, e1, 8), paper, 1.08);
+                const flare = mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.3, e2, 8), paper, 1.08);
+                pinch.rotation.z = flare.rotation.z = -s * Math.PI / 2;
+                pinch.position.set(s * (len / 2 + e1 / 2), r, 0);
+                flare.position.set(s * (len / 2 + e1 + e2 / 2), r, 0);
+                grp.add(pinch, flare);
+            }
+            top = dims.h;
         } else if (g.shape === 'bag') {
             // A gift bag: tissue paper puffing out, a card tucked in the front, rope handles.
             grp.add(...giftBag(paper, ribbon));
@@ -667,6 +688,28 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             box.position.copy(at);
             box.scale.setScalar(scale);
             const dims = dimsOf(shape);
+            if (shape === 'poster') {
+                // A cardboard poster tube on its side: one end's cap is off and lying by it, and the
+                // poster's half slid out of that end, rolled up.
+                const r = (dims.h / 2) * 0.92, len = dims.w * 0.78, x0 = -0.2;
+                const tube = mesh(new THREE.CylinderGeometry(r, r, len, 8), color, 1.05, true);
+                tube.rotation.z = Math.PI / 2;
+                tube.position.set(x0, r, 0);
+                const far = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.07, 8), '#f4f1ea', 1.06);
+                far.rotation.z = Math.PI / 2;
+                far.position.set(x0 - len / 2 - 0.02, r, 0);
+                const cap = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.08, 8), '#f4f1ea', 1.06);
+                cap.position.set(x0 + len / 2 + 0.3, 0.04, 0.34);
+                const roll = mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, len * 0.62, 8), '#fbf8f1', 1.05);
+                roll.rotation.z = Math.PI / 2;
+                roll.position.set(x0 + len / 2 + len * 0.12, r * 0.85, 0.02);
+                // The outer end of the sheet, curling off the roll.
+                const lip = mesh(new THREE.BoxGeometry(len * 0.62, 0.012, r * 0.55), '#e9e2d2', 0);
+                lip.position.set(roll.position.x, r * 0.85 - r * 0.35, r * 0.85);
+                lip.rotation.x = 0.9;
+                box.add(tube, far, cap, roll, lip);
+                return box;
+            }
             if (shape === 'round' || shape === 'tube') {
                 // A drum (or a can), its lid beside it.
                 const r = shape === 'tube' ? 0.32 : dims.w / 2, h = shape === 'tube' ? 1.0 : dims.h * 0.85;
@@ -740,6 +783,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             grp.add(openBox(g.shape, paper, 1, new THREE.Vector3(), false));
             looseRibbon(outerDims.w / 2 + 0.15, outerDims.d / 2);
             scraps(reach * 1.4);
+        } else if (g.shape === 'poster') {
+            // The paper's torn off the tube (cardboard underneath), and the poster's sliding out.
+            grp.add(openBox('poster', KRAFT, 1, new THREE.Vector3(), false));
+            looseRibbon(-0.3, 0.45);
+            scraps(reach);
         } else if (g.shape === 'tube') {
             grp.add(openBox('tube', paper, 1, new THREE.Vector3(), false));
             looseRibbon(-0.45, 0.35);

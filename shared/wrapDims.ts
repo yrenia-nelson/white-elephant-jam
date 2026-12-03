@@ -32,6 +32,9 @@ export const SHAPE_DIMS: Record<WrapShape, ShapeDims> = {
     sack: { w: 0.72, h: 1.08, d: 0.46, round: false, half: [0.36, 0.54, 0.23], bodyH: 1.08, r: 0.46, stackable: false },
     // An IOU card: an envelope lying flat.
     card: { w: 0.8, h: 0.08, d: 0.56, round: false, half: [0.4, 0.06, 0.28], bodyH: 0.12, r: 0.5, stackable: true },
+    // A poster tube: a long cardboard tube lying on its side (along x), a cap on each end. Firm and low,
+    // so a light gift can rest across it, as on a long box.
+    poster: { w: 1.8, h: 0.44, d: 0.44, round: false, half: [0.9, 0.22, 0.22], bodyH: 0.44, r: 0.92, stackable: true },
     lumpy: { w: 1.1, h: 0.8, d: 1.0, round: true, half: [0.5, 0.4, 0.48], bodyH: 0.8, r: 0.6, stackable: false },
 };
 

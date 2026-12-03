@@ -1,7 +1,7 @@
 import type { WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, dimsOf, isBoxy } from '../../../shared/wrapDims';
 import {
-    PAPER_WINDOW, RIBBON_WINDOW, buildBoxWrap, buildLumpySheets, buildRibbons, buildTissue, buildTubeRibbon, buildTubeSheets, vary,
+    PAPER_WINDOW, RIBBON_WINDOW, buildBoxWrap, buildLumpySheets, buildPosterRibbon, buildPosterSheets, buildRibbons, buildTissue, buildTubeRibbon, buildTubeSheets, vary,
     type ClothBox, type ClothWindow, type Sheet,
 } from './cloth';
 
@@ -22,9 +22,14 @@ export const LUMP = { rx: 0.605, ry: 0.44, rz: 0.55, cy: 0.45 };
 export const RW = 0.15, RT = 0.018;
 /** A round box (hatbox): its paper goes round it like a tube's, minus the neck. */
 export const ROUND = { r: SHAPE_DIMS.round.w / 2, h: SHAPE_DIMS.round.h };
+/**
+ * A poster tube, lying along x: its radius, the length of the tube (the rest is the paper twisted shut
+ * past each end) and how far each twisted end reaches.
+ */
+export const POSTER = { r: SHAPE_DIMS.poster.h / 2, len: SHAPE_DIMS.poster.w * 0.8, ends: SHAPE_DIMS.poster.w * 0.1 };
 /** The box (or bag) a shape is, or stands in for (see wrapDims). */
 export const boxDims = (shape: GiftShape): [number, number, number] => {
-    const d = isBoxy(shape) || shape === 'bag' || shape === 'sack' ? dimsOf(shape) : SHAPE_DIMS.box;
+    const d = isBoxy(shape) || shape === 'bag' || shape === 'sack' || shape === 'poster' ? dimsOf(shape) : SHAPE_DIMS.box;
     return [d.w, d.h, d.d];
 };
 /** The plain box (or can, or tissue bundle) inside: its size, for the scene and for the paper to keep out of. */
@@ -38,6 +43,8 @@ export function solidFor(shape: GiftShape): ClothBox {
     const [w, h, d] = boxDims(shape);
     if (shape === 'tube') return { hx: TUBE_CAN.r + 0.02, hz: TUBE_CAN.r + 0.02, top: TUBE_CAN.h + TUBE_CAN.cap, round: true };
     if (shape === 'round') return { hx: ROUND.r * 0.86, hz: ROUND.r * 0.86, top: ROUND.h * 0.9, round: true };
+    // The cardboard tube on its side, as a box well inside it (the paper's rolled round it, clear of the box's corners).
+    if (shape === 'poster') return { hx: POSTER.len / 2 * 0.95, hz: POSTER.r * 0.55, top: POSTER.r * 1.55, bottom: POSTER.r * 0.45 };
     // The tissue only rests on what's packed in the bag (it's pulled up and out, not through the sides).
     if (shape === 'bag') return { hx: w / 2 - 0.05, hz: d / 2 - 0.05, top: h * 0.55 };
     if (shape === 'lumpy') return { hx: 0.36, hz: 0.36, top: LUMP.cy + 0.25, bottom: LUMP.cy - 0.25, round: true };
@@ -48,7 +55,7 @@ export function solidFor(shape: GiftShape): ClothBox {
 /** How to build a set of sheets (cheap to send; the worker builds them). */
 export type Recipe =
     | { make: 'boxWrap'; w: number; h: number; d: number; seed: number; spacing: number }
-    | { make: 'tube' | 'round' | 'lumpy' | 'tissue' | 'boxRibbons' | 'tubeRibbon' | 'roundRibbon'; shape: GiftShape; seed: number };
+    | { make: 'tube' | 'round' | 'lumpy' | 'tissue' | 'poster' | 'boxRibbons' | 'tubeRibbon' | 'roundRibbon' | 'posterRibbon'; shape: GiftShape; seed: number };
 export type ClothPlan = { key: string; part: 'paper' | 'ribbon'; recipe: Recipe; solid: ClothBox; window: ClothWindow };
 
 export function buildFromRecipe(r: Recipe): Sheet[] {
@@ -58,6 +65,8 @@ export function buildFromRecipe(r: Recipe): Sheet[] {
         : r.make === 'round' ? buildTubeSheets(ROUND.r, ROUND.h, ROUND.r * 0.97, ROUND.h + 0.03, r.seed)
         : r.make === 'roundRibbon' ? [buildTubeRibbon(ROUND.r + RT, ROUND.h * 0.5, RW)]
         : r.make === 'lumpy' ? buildLumpySheets(LUMP.rx, LUMP.ry, LUMP.rz, LUMP.cy, r.seed)
+        : r.make === 'poster' ? buildPosterSheets(POSTER.r, POSTER.len, POSTER.ends, r.seed)
+        : r.make === 'posterRibbon' ? [buildPosterRibbon(POSTER.r + RT, POSTER.r, RW)]
         : r.make === 'tissue' ? buildTissue(w, d, h * 0.7, 1.2)
         : r.make === 'boxRibbons' ? buildRibbons(w, h, d, RW, RT)
         : [buildTubeRibbon(TUBE.r + RT, 0.62, RW)];
@@ -75,13 +84,15 @@ export function plansFor(spec: UnwrapSpec): ClothPlan[] {
     if (shape === 'sack' || shape === 'card' || shape === 'bag') return plans;
     const plan = (part: ClothPlan['part'], recipe: Recipe, solid: ClothBox, window: ClothWindow) =>
         plans.push({ key: JSON.stringify([part, recipe]), part, recipe, solid, window });
-    if (boxy || shape === 'tube' || shape === 'round') {
+    if (boxy || shape === 'tube' || shape === 'round' || shape === 'poster') {
         const wrapped: ClothBox = boxy ? { hx: w / 2, hz: d / 2, top: h } : shape === 'round' ? { hx: ROUND.r, hz: ROUND.r, top: ROUND.h, round: true }
+            : shape === 'poster' ? { hx: POSTER.len / 2, hz: POSTER.r * 0.6, top: POSTER.r * 1.6, bottom: POSTER.r * 0.4 }
             : { hx: TUBE.r, hz: TUBE.r, top: TUBE.body, round: true };
-        plan('ribbon', { make: boxy ? 'boxRibbons' : shape === 'round' ? 'roundRibbon' : 'tubeRibbon', shape, seed }, wrapped, RIBBON_WINDOW);
+        const ribbon = boxy ? 'boxRibbons' : shape === 'round' ? 'roundRibbon' : shape === 'poster' ? 'posterRibbon' : 'tubeRibbon';
+        plan('ribbon', { make: ribbon, shape, seed }, wrapped, RIBBON_WINDOW);
     }
     const paper: Recipe = boxy ? { make: 'boxWrap', w, h, d, seed, spacing: quality === 'low' ? 0.13 : 0.09 }
-        : { make: shape === 'tube' ? 'tube' : shape === 'round' ? 'round' : shape === 'lumpy' ? 'lumpy' : 'tissue', shape, seed };
+        : { make: shape === 'tube' ? 'tube' : shape === 'round' ? 'round' : shape === 'lumpy' ? 'lumpy' : shape === 'poster' ? 'poster' : 'tissue', shape, seed };
     plan('paper', paper, solidFor(shape), PAPER_WINDOW);
     return plans;
 }

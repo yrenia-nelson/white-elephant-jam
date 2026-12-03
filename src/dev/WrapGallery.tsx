@@ -4,7 +4,7 @@ import { SIZE_K } from '../components/table3d/layout';
 import { sceneInside, sceneLook } from '../components/table3d/sceneGift';
 import { PAPER_COUNT, SACKS, SACK_CLOSURES, SACK_MARKS, giftLookAt, type GiftLook } from '../components/giftLook';
 import {
-    AUTO_SHAPES, PICK_SHAPES, asIouCard, shapeWord, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
+    AUTO_SHAPES, PICK_SHAPES, asIouCard, autoWrap, shapeWord, SACK_SIZES, WRAP_SHAPES, WRAP_SIZES, guessInside, guessWrap, shapeLabel, sizeLabel, wrapHintFrom,
     type VisibleWrap, type WrapShape, type WrapSize,
 } from '../../shared/wrap';
 import { dimsOf } from '../../shared/wrapDims';
@@ -56,8 +56,18 @@ function sections(): Section[] {
         const w = guessWrap(d).wrap;
         return { id: `ai-${i}`, wrap: W(w.size, w.shape), look: 20 + i, opened: false, label: `“${d}”` };
     });
+    // Awkward gifts: from a shop link (its numbers are the thing laid out, not how it's wrapped) and from a name.
+    const viaLink = (label: string, title: string, dimsIn: number[], weightLb?: number) => ({ label, w: autoWrap(label, wrapHintFrom({ dimsIn, weightLb }, title)) });
+    const shapey = [
+        viaLink('Link: poster 22 x 34 in', 'Trends International Attack on Titan - Key Art Wall Poster', [22.375, 34]),
+        viaLink('Link: 2 x 3 ft flag', 'Welcome to My Crib Flag, 2x3 Feet Tapestry Funny Poster', [36, 24]),
+        viaLink('Link: inflatable', 'Giant Inflatable Flamingo Pool Float', [72, 60, 40], 3.1),
+        ...['vintage world map', 'mini poster', 'fleece throw blanket', 'weighted blanket', 'giant teddy bear', 'bean bag chair', 'pool noodle', 'cornhole set',
+            'ugly christmas sweater', 'cutting board', 'cast iron skillet', 'wine glasses', 'jar of pickles', 'moving box gag', 'popcorn maker', 'framed print']
+            .map(d => ({ label: `“${d}”`, w: autoWrap(d) })),
+    ].map(({ label, w }, i): GallerySpec => ({ id: `shapey-${i}`, wrap: W(w.size, w.shape, w.inside ? { inside: w.inside } : {}), look: 40 + i, opened: false, label }));
     return [
-        { title: 'Every size and shape, wrapped', note: 'Rows: shapes (the last three only our guess makes). Columns: pocket, shoebox, big, huge. A paper sack only comes pocket or shoebox.', rows: grid(false) },
+        { title: 'Every size and shape, wrapped', note: 'Rows: shapes (the last five only our guess makes). Columns: pocket, shoebox, big, huge. A paper sack only comes pocket or shoebox.', rows: grid(false) },
         { title: 'Every size and shape, opened', note: 'With nothing else inside, the inside follows the outside: lids off, the paper torn away.', rows: grid(true) },
         {
             title: 'Papers and paper sacks', note: 'Wrapped boxes in each paper; sacks in bright colors (now and then plain kraft or white), with a staple, tape or clothespin and a sticker, stamp or doodle.',
@@ -75,11 +85,20 @@ function sections(): Section[] {
             ],
         },
         {
+            title: 'Awkward gifts', note: 'Things that come rolled, folded or deflated, giant things and ordinary ones, as Auto wraps them from a shop link or a name.',
+            rows: [
+                { label: 'Wrapped', cells: shapey.slice(0, 10) },
+                { label: 'Opened', cells: shapey.slice(0, 10).map(s => ({ ...s, id: `${s.id}-open`, opened: true })) },
+                { label: 'More, wrapped', cells: shapey.slice(10) },
+                { label: 'More, opened', cells: shapey.slice(10).map(s => ({ ...s, id: `${s.id}-open`, opened: true })) },
+            ],
+        },
+        {
             title: 'Auto shapes and proportions', note: 'Our guess from a name (the AI learns the same words). Below: one shoebox, eight gifts: each is stretched a little by its ID.',
             rows: [
                 { label: 'From the name', cells: ai },
                 { label: 'Same wrap, own stretch', cells: Array.from({ length: 8 }, (_, i) => ({ id: `jitter-${i * 7919}`, wrap: W('shoebox', 'box'), look: 1, opened: false, label: `id ${i}` })) },
-                { label: 'Proportions', cells: (['box', 'flat', 'longbox', 'tallbox', 'round', 'tube'] as const).map((sh, i) => ({ id: `prop-${sh}`, wrap: W('big', sh), look: 30 + i, opened: false, label: shapeLabel(sh) })) },
+                { label: 'Proportions', cells: (['box', 'flat', 'longbox', 'tallbox', 'round', 'tube', 'poster'] as const).map((sh, i) => ({ id: `prop-${sh}`, wrap: W('big', sh), look: 30 + i, opened: false, label: shapeLabel(sh) })) },
             ],
         },
     ];
@@ -205,7 +224,7 @@ type Filters = {
     nested: boolean; inside: WrapShape | ''; insideSize: WrapSize;
 };
 const FILTERS: Filters = {
-    sizes: [...WRAP_SIZES], shapes: ['box', 'sack', 'longbox', 'tallbox', 'round'], state: 'both',
+    sizes: [...WRAP_SIZES], shapes: ['box', 'sack', 'longbox', 'tallbox', 'round', 'poster'], state: 'both',
     paper: 0, sackColor: 'auto', closure: 'auto', mark: 'auto', nested: false, inside: '', insideSize: 'pocket',
 };
 

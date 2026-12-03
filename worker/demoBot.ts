@@ -57,7 +57,7 @@ const wrappedName = (g: Gift) => {
     const size = g.wrap?.size ?? "shoebox";
     const big = size === "big" || size === "huge" ? "big " : size === "pocket" ? "little " : "";
     const name: Record<WrapShape, string> = {
-        bag: "gift bag", tube: "tube", flat: "flat one", lumpy: "lumpy one", sack: "paper sack", longbox: "long box", tallbox: "tall box", round: "round one", card: "envelope", box: "box",
+        bag: "gift bag", tube: "tube", flat: "flat one", lumpy: "lumpy one", sack: "paper sack", longbox: "long box", tallbox: "tall box", round: "round one", card: "envelope", poster: "poster tube", box: "box",
     };
     return `the ${big}${name[knownShape(shape)]}`;
 };
