@@ -91,4 +91,9 @@ test('dev room: a gallery of every wrapping on the real table, and a tap plays t
     await expect(page.getByTestId('dev-frame')).toBeVisible();
     await expect(page.getByTestId('dev-inside')).toHaveValue('longbox');
     await expect(page.frameLocator('[data-testid="dev-frame"]').getByTestId('unwrap-reveal')).toBeVisible();
+    // And back to the gallery, with the panel hidden too.
+    await page.keyboard.press('h');
+    await page.getByTestId('dev-back-to-gallery').click();
+    await expect(gallery).toBeVisible();
+    await expect(page.getByTestId('dev-back-to-gallery')).toHaveCount(0);
 });

@@ -55,6 +55,8 @@ type Settings = {
     insideShape: WrapShape | '';
     /** Box-in-a-box. */
     nested: boolean;
+    /** The reveal was opened from the gallery (so it offers a way back). */
+    fromGallery: boolean;
     look: number;
     me: 'opener' | 'watcher';
     giver: 'none' | 'someone' | 'me';
@@ -79,7 +81,7 @@ type Settings = {
     workerDelay: number;
 };
 const DEFAULTS: Settings = {
-    screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, look: 0,
+    screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
 };
@@ -199,13 +201,14 @@ function Room() {
         return () => ro.disconnect();
     }, []);
 
-    // R replays; H hides the panel.
+    // R replays; H hides the panel; Escape goes back to the gallery, if that's where it came from.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const t = e.target as HTMLElement | null;
             if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
             if (e.key === 'r') setRun(r => r + 1);
             if (e.key === 'h') setPanelOpen(v => !v);
+            if (e.key === 'Escape') setS(p => (p.fromGallery && p.screen !== 'gallery' ? { ...p, screen: 'gallery', fromGallery: false } : p));
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -213,7 +216,7 @@ function Room() {
 
     // A gift tapped in the gallery: watch it unwrap.
     const pick = (g: GallerySpec) => update(p => ({
-        ...p, screen: 'unwrap', startAt: 0, size: g.wrap.size, shape: g.wrap.shape, look: g.look,
+        ...p, screen: 'unwrap', fromGallery: true, startAt: 0, size: g.wrap.size, shape: g.wrap.shape, look: g.look,
         insideShape: g.wrap.inside?.shape ?? '', insideSize: g.wrap.inside?.size ?? p.insideSize, nested: !!g.wrap.nested,
     }));
     const total = s.screen === 'unwrap' ? UNWRAP_REVEAL_MS : 5500;
@@ -244,6 +247,12 @@ function Room() {
                         style={{ width: shownW, height: shownH, transform: `scale(${scale})` }}
                     />
                 </div>}
+                {s.screen !== 'gallery' && s.fromGallery && (
+                    <button type="button" data-testid="dev-back-to-gallery" onClick={() => update(p => ({ ...p, screen: 'gallery', fromGallery: false }))}
+                        className="absolute left-2 top-2 z-10 rounded-full bg-[#294a7a] px-3 py-1 text-[12px] text-white shadow-lg hover:bg-[#4296fa]" style={MONO}>
+                        ← Back to the wrappings (Esc)
+                    </button>
+                )}
                 {s.screen !== 'gallery' && scale < 1 && <span className="absolute bottom-1 right-2 text-[11px] text-gray-500" style={MONO}>{shownW}×{shownH} shown at {Math.round(scale * 100)}%</span>}
             </div>
 
@@ -264,7 +273,7 @@ function Room() {
                     <div className="flex gap-1">
                         {(['unwrap', 'steal', 'gallery'] as const).map(k => (
                             <button key={k} type="button" data-testid={`dev-screen-${k}`} aria-pressed={s.screen === k}
-                                onClick={() => update(p => ({ ...p, screen: k, startAt: 0 }))}
+                                onClick={() => update(p => ({ ...p, screen: k, startAt: 0, fromGallery: false }))}
                                 className={`flex-1 px-2 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
                                 {k === 'unwrap' ? 'Gift opens' : k === 'steal' ? 'Steal' : 'Wrappings'}
                             </button>
