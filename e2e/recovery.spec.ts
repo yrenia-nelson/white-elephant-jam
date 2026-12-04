@@ -40,26 +40,35 @@ async function startGame(t: Table) {
     for (const page of t.pages) await expect(page.locator(BOARD_TITLE)).toBeVisible();
 }
 
-/** Index of the player whose turn it is (by the "Your Turn!" banner). */
-async function activeIndex(t: Table): Promise<number> {
+/** Index of the player whose turn it is (by the "Your Turn!" banner), or -1: one quick look at each page. */
+async function whoseTurn(t: Table): Promise<number> {
+    let found = -1;
+    for (const [i, page] of t.pages.entries()) {
+        if (await page.getByText('Your Turn!').isVisible().catch(() => false)) found = i;
+    }
+    return found;
+}
+
+/**
+ * Waits until it's the turn of a player `ok` accepts, and returns their index. One poll, a look at
+ * every page per try: a wait nested inside another's poll can outlast the outer limit (as a starved
+ * page's unwrap reveal plays, one look at a page took 9 s). On CI one look took 12 s as a game began.
+ */
+async function turnTo(t: Table, ok: (i: number) => boolean = () => true): Promise<number> {
     let found = -1;
     await expect.poll(async () => {
-        found = -1;
-        for (const [i, page] of t.pages.entries()) {
-            if (await page.getByText('Your Turn!').isVisible().catch(() => false)) found = i;
-        }
-        return found;
-    }, { timeout: 30000 }).toBeGreaterThanOrEqual(0); // on CI one look at a page took 12 s as a game began
+        found = await whoseTurn(t);
+        return found >= 0 && ok(found);
+    }, { timeout: 30000 }).toBe(true);
     return found;
 }
 
 /** Makes sure a guest (not the host) is up, unwrapping for the host if needed. */
 async function guestUp(t: Table): Promise<number> {
-    let idx = await activeIndex(t);
+    let idx = await turnTo(t);
     if (idx === 0) {
         await unwrapFromTable(t.pages[0]);
-        await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(0);
-        idx = await activeIndex(t);
+        idx = await turnTo(t, i => i !== 0);
     }
     return idx;
 }
@@ -102,15 +111,15 @@ test.describe('Drop-out recovery', () => {
         const t = await openLobby(browser, ['Robin', 'Bob']);
         try {
             await startGame(t);
-            const idx = await activeIndex(t);
+            const idx = await turnTo(t);
             const mover = t.pages[idx];
             await unwrapFromTable(mover);
-            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
+            await turnTo(t, i => i !== idx);
             const host = t.pages[0];
             await host.getByRole('button', { name: 'Host tools' }).click();
             await host.getByTestId('undo-move').click();
             await answerOnPage(host);
-            await expect.poll(() => activeIndex(t), { timeout: 15000 }).toBe(idx);
+            await turnTo(t, i => i === idx);
             await expect(host.getByText(`Robin undid: ${t.names[idx]} unwrapped a gift.`).first()).toBeVisible();
             await expect(t.pages[1].getByRole('button', { name: 'Host tools' })).toHaveCount(0);
         } finally {
@@ -130,7 +139,7 @@ test.describe('Drop-out recovery', () => {
             await expect(host.getByTestId('stuck-turn')).toBeVisible({ timeout: 15000 }); // a starved page on CI checks late
             await expect(host.getByTestId('stuck-turn')).toContainText(t.names[idx]);
             await host.getByTestId('stuck-defer').click();
-            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
+            await turnTo(t, i => i !== idx);
             await expect(host.getByText(`moved ${t.names[idx]} to the back of the line`).first()).toBeVisible();
         } finally {
             await closeAll(t);
@@ -185,7 +194,7 @@ test.describe('Drop-out recovery', () => {
 
             await host.getByTestId('pick-now').click();
             await answerOnPage(host);
-            await expect.poll(() => activeIndex(t), { timeout: 15000 }).not.toBe(idx);
+            await turnTo(t, i => i !== idx);
             await expect(host.getByText(`Robin picked for ${t.names[idx]}.`).first()).toBeVisible();
         } finally {
             await closeAll(t);

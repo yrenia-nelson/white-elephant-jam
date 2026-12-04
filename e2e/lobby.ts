@@ -27,6 +27,15 @@ export async function startGame(page: Page) {
     const ready = page.getByTestId('ready-up');
     if (await ready.count() > 0) {
         if (await ready.getAttribute('aria-pressed') !== 'true') await ready.click();
+        // Everyone's ready once the countdown shows. A host's page then starts the game at once (a
+        // dev-only hook; START_GAME skips the countdown), which saves 5 s a game: a busy machine
+        // spends it on the rest of the test. Anyone else's page waits the countdown out. ready-up,
+        // demo and film specs check the countdown itself, without this helper.
+        const countdown = page.getByTestId('lobby-countdown');
+        await expect(countdown.or(page.locator('h2:has-text("White Elephant")')).first()).toBeVisible({ timeout: 15_000 });
+        if (await countdown.isVisible()) {
+            await page.evaluate(() => (window as unknown as { __wejStartNow?: () => boolean }).__wejStartNow?.());
+        }
     } else {
         await page.getByTestId('start-game').click();
     }
