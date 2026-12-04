@@ -110,15 +110,17 @@ describe('wrapping shapes', () => {
         expect(shakeLine('heavy', 'gift-9', 'sack', 'rustle')).toMatch(/clinks|hardly a sound|nothing hard/i);
     });
 
-    it('loose tiny bits pour and glass or china clinks', () => {
+    it('loose tiny bits pour, and hard pieces knocking together clink', () => {
         const sound = (d: string) => autoWrap(d).sound;
         expect(sound('1000 piece jigsaw puzzle of a cat')).toBe('pour');
         expect(sound('bag of whole bean coffee')).toBe('pour');
         expect(sound('a jar of jelly beans')).toBe('pour');
-        expect(sound('set of 4 stoneware coffee mugs')).toBe('clink');
-        expect(sound('stemless wine glasses')).toBe('clink');
-        expect(sound('a tea set')).toBe('clink');
-        // One mug is one solid thing; reading glasses aren't glassware.
+        expect(sound('whiskey stones')).toBe('clink');
+        expect(sound('cocktail shaker set')).toBe('clink');
+        // Mugs and glasses come well packed: a dull shift, not a clink.
+        expect(sound('set of 4 stoneware coffee mugs')).toBe('thud');
+        expect(sound('stemless wine glasses')).toBe('thud');
+        expect(sound('a tea set')).toBe('thud');
         expect(sound('a funny coffee mug')).not.toBe('clink');
         expect(sound('reading glasses')).not.toBe('clink');
         expect(sound('the price is right board game')).not.toBe('pour');
@@ -127,7 +129,7 @@ describe('wrapping shapes', () => {
     });
 
     it('always says what it sounds like, in words, after how heavy it feels', () => {
-        const heard: Record<string, RegExp> = { rattle: /rattle/i, pour: /pour|sand|puzzle pieces/i, clink: /clink|glass/i, slosh: /slosh/i, thud: /solid|thud|knock|stiff/i, rustle: /sound|peep|quiet|clinks or knocks|nothing hard/i };
+        const heard: Record<string, RegExp> = { rattle: /rattle/i, pour: /pour|sand|hiss/i, clink: /clink|tink/i, slosh: /slosh/i, thud: /solid|thud|knock|stiff/i, rustle: /sound|peep|quiet|clinks or knocks|nothing hard/i };
         for (const shape of ['box', 'flat', 'tube', 'bag', 'lumpy', 'sack', 'longbox', 'tallbox', 'round', 'card', 'poster'] as const) {
             for (const w of ['light', 'medium', 'heavy'] as const) {
                 for (const s of WRAP_SOUNDS) {
@@ -140,6 +142,8 @@ describe('wrapping shapes', () => {
                 }
             }
         }
+        // What you hear never names the gift.
+        for (const s of WRAP_SOUNDS) for (const id of ['g1', 'gift-2', 'abc', 'x9']) expect(shakeLine('medium', id, 'box', s)).not.toMatch(/mugs?|glass(?:es)?\b|china|puzzle|beans?|lego|bottle|bricks/i);
         // An older server sends no sound: just the weight.
         expect(WRAP_SOUNDS).toEqual(['rattle', 'pour', 'clink', 'slosh', 'thud', 'rustle']);
         expect(shakeLine('light', 'g1', 'box')).not.toMatch(/sound|rattle|slosh|thud/i);

@@ -485,8 +485,8 @@ export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, sh
             }
             return;
         case 'clink':
-            // Glass or china packed in a box: a muffled knock, then a few short glassy rings
-            // (cardboard dividers keep them from ringing on).
+            // Hard pieces knocking together (stones, steel, glass): a muffled knock, then a few
+            // short rings that the box keeps from ringing on.
             for (const [shake, hits] of [[0, [0, 0.05]], [0.32, [0, 0.07, 0.11]]] as const) {
                 noise(ac, { start: at + shake, duration: 0.05, from: 900 * low, to: 400 * low, volume: INSIDE_GAIN * 0.09 * loud, q: 1 });
                 for (const h of hits) {

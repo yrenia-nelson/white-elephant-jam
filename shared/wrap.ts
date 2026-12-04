@@ -119,10 +119,10 @@ const CARD_LINES: Record<WrapWeight, string[]> = {
  * A bag, sack or card is wrapped in paper that rustles anyway, so what's inside is put a little differently.
  */
 const SOUND_LINES: Record<WrapSound, string[]> = {
-    rattle: ["Lots of little hard things rattle around.", "It rattles, like a box of building bricks.", "Rattle, rattle: like dice in a cup."],
-    pour: ["Lots of tiny bits pour from end to end.", "Shhhk: like a box of puzzle pieces.", "Something like sand or beans shifts inside."],
-    clink: ["A muffled clink, like mugs in a box.", "Clink. Glass or china, packed in tight?", "Something glassy taps against something else."],
-    slosh: ["Something sloshes, like a bottle.", "It sloshes. Is that liquid?", "A slosh and a glug, like a half-full bottle."],
+    rattle: ["Lots of little hard things rattle around.", "It rattles: lots of little pieces.", "Rattle, rattle: like dice in a cup."],
+    pour: ["Lots of tiny bits pour from end to end.", "Shhhk: it shifts like sand.", "A soft hiss as whatever's inside slides over."],
+    clink: ["A muffled clink.", "Clink. Something fragile, packed in tight?", "Something taps against something else: tink."],
+    slosh: ["Something sloshes.", "It sloshes. Is that liquid?", "A slosh and a glug."],
     thud: ["One solid thing knocks the side.", "Thunk: one solid thing.", "Something slides, then thuds."],
     rustle: ["It barely makes a sound.", "Not a peep.", "Quiet. Something soft, maybe."],
 };
@@ -415,14 +415,17 @@ const BY_WORD: Array<[RegExp, Wrap]> = [
     [/\b(toilet paper|paper towels?)\b/i, W("big", "lumpy", "light", "rustle")],
     [/\bkettlebells?\b/i, W("shoebox", "lumpy", "heavy", "thud")],
     [/\b(pillows?|stuffed animals?|teddy bears?|plush(?:ies)?)\b/i, W("shoebox", "lumpy", "light", "rustle")],
-    // Glass and china clink, little hard things rattle, lots of tiny bits pour.
-    [/\b(wine glass(?:es)?|(?<!(?:reading|safety|swim|ski|3d|blue light) )glasses|glassware|champagne flutes?|decanters?)\b/i, W("shoebox", "box", "medium", "clink")],
-    [/\b(mugs|teacups|(?:mug|cup|tea|dish|dinnerware|china) sets?|(?:sets?|pairs?) of (?:\w+ ){0,3}(?:cups|bowls|plates))\b/i, W("shoebox", "box", "heavy", "clink")],
+    // Store-boxed glass and china sit in dividers: a dull shift, not a clink. Hard pieces loose
+    // together clink, little hard things rattle, lots of tiny bits pour.
+    [/\b(wine glass(?:es)?|(?<!(?:reading|safety|swim|ski|3d|blue light) )glasses|glassware|champagne flutes?|decanters?)\b/i, W("shoebox", "box", "medium", "thud")],
+    [/\b(mugs|teacups|(?:mug|cup|tea|dish|dinnerware|china) sets?|(?:sets?|pairs?) of (?:\w+ ){0,3}(?:cups|bowls|plates))\b/i, W("shoebox", "box", "heavy", "thud")],
     [/\b(jigsaws?|(?:\d+|thousand|hundred)[- ]?(?:piece|pc)s? puzzles?)\b/i, W("shoebox", "box", "medium", "pour")],
     [/\b(jelly ?beans|gumballs?|bath salts?|loose[- ]leaf tea|sprinkles|popcorn kernels|rice|lentils|kinetic sand)\b/i, W("shoebox", "sack", "medium", "pour")],
-    [/\b(whiske?y stones|coasters?|golf balls?|golf tees)\b/i, W("pocket", "box", "medium", "rattle")],
+    [/\b(whiske?y stones|chilling stones|ice cubes? (?:of|in) (?:steel|stainless))\b/i, W("pocket", "box", "medium", "clink")],
+    [/\b(coasters?|golf balls?|golf tees)\b/i, W("pocket", "box", "medium", "rattle")],
     [/\bornaments?\b/i, W("pocket", "box", "light", "rattle")],
-    [/\b(cocktail (?:kits?|sets?|smokers?)|bar (?:sets?|tools?|kits?)|cocktail shakers?|mixology)\b/i, W("shoebox", "box", "heavy", "rattle")],
+    [/\b(cocktail (?:kits?|sets?)|bar (?:sets?|tools?|kits?)|cocktail shakers?|mixology)\b/i, W("shoebox", "box", "heavy", "clink")],
+    [/\bcocktail smokers?\b/i, W("shoebox", "box", "heavy", "rattle")],
     [/\b(six[- ]?packs?|6[- ]?packs?|12[- ]?packs?|cases? of beer|beer flights?)\b/i, W("shoebox", "box", "heavy", "slosh")],
     // A pickle (in a can, as a gag); a jar of them is a jar (below).
     [/^(?!.*\bjars?\b).*\bpickles?\b/i, W("pocket", "tube", "medium", "slosh")],
@@ -536,7 +539,7 @@ export const AI_WRAP_SYSTEM_PROMPT = [
     `shape: one of ${WRAP_SHAPES.join(", ")} (box for an ordinary box; flat for books, frames, cards, clothes in a shirt box, and folded flags or tapestries; tube for bottles, cans and other things that stand up round; poster for a long cardboard tube lying on its side, for rolled posters, prints and maps; bag for soft things like blankets, or odd things usually given in a gift bag; lumpy for things wrapped without a box, like a skillet or a giant plush; sack for small things in a paper lunch sack; longbox for a box much longer than it is wide, like a kayak, skis or a rug; tallbox for a box taller than it is wide, like a stand mixer or a lamp; round for a round box, like a hat or a cake; never card: for something far too big to bring, give its real size and box, like huge longbox);`,
     "Size it as it's wrapped, not as it's used: a poster rolls up, a flag or a blanket folds down, an inflatable comes deflated in a small box.",
     `weight: one of ${WRAP_WEIGHTS.join(", ")};`,
-    `sound when the box is shaken: one of ${WRAP_SOUNDS.join(", ")} (rattle for many small hard pieces like LEGO or dice; pour for lots of tiny loose bits that shift like sand, like jigsaw pieces, coffee beans or candy; clink for glass or china, like a set of mugs or wine glasses; slosh for a liquid; thud for one solid thing; rustle for soft things like cloth or plush).`,
+    `sound when the box is shaken: one of ${WRAP_SOUNDS.join(", ")} (rattle for many small hard pieces like LEGO or dice; pour for lots of tiny loose bits that shift like sand, like jigsaw pieces, coffee beans or candy; clink for hard glass, stone or metal pieces that knock together, like whiskey stones or a cocktail shaker set (store-boxed mugs and glasses are well cushioned, so thud); slosh for a liquid; thud for one solid thing; rustle for soft things like cloth or plush).`,
     "Make a best guess even if the description is vague.",
 ].join("\n");
 
@@ -551,7 +554,8 @@ const WRAP_EXAMPLES: Array<[string, string]> = [
     ["stand mixer", "big tallbox heavy thud"],
     ["bag of coffee beans", "shoebox sack medium pour"],
     ["1000 piece jigsaw puzzle", "shoebox box medium pour"],
-    ["set of 4 ceramic coffee mugs", "shoebox box heavy clink"],
+    ["set of 4 ceramic coffee mugs", "shoebox box heavy thud"],
+    ["whiskey stones gift set", "pocket box medium clink"],
     ["box of dominoes", "shoebox box medium rattle"],
     ["24x36 movie poster", "big poster light rustle"],
     ["3x5 ft flag", "shoebox flat light rustle"],

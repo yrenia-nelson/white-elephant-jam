@@ -98,9 +98,9 @@ const RESEARCH: Record<string, Row[]> = {
     'drinks and glass': [
         ['bottle of wine', 'shoebox', 'tube', 'heavy', 'slosh'],
         ['whiskey', 'shoebox', 'tube', 'heavy', 'slosh'],
-        ['wine glasses', 'shoebox', 'box', 'medium', 'clink'],
-        ['whiskey stones', 'pocket', 'box', 'medium', 'rattle'],
-        ['cocktail kit', 'shoebox', 'box', 'heavy', 'rattle'],
+        ['wine glasses', 'shoebox', 'box', 'medium', 'thud'],
+        ['whiskey stones', 'pocket', 'box', 'medium', 'clink'],
+        ['cocktail kit', 'shoebox', 'box', 'heavy', 'clink'],
         ['six pack of craft beer', 'shoebox', 'box', 'heavy', 'slosh'],
         ['bottle opener', 'pocket', 'box', 'light', 'rattle'],
         ['Stanley cup', 'shoebox', 'tube', 'medium', 'thud'],
