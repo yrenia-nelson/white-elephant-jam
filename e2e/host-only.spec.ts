@@ -90,7 +90,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
                 if (!up) continue;
                 const keep = page.getByRole('button', { name: /Keep My Gift/i });
                 if (await keep.isVisible()) await keep.click();
-                else if (!stole && await page.getByTestId('table-opened-gift').count() > 0 && await tryStealFromTable(page)) stole = true;
+                // While the steal is owed, only steal (a try that doesn't go through is tried again next
+                // time round, rather than unwrapping the last gift and ending the game without one).
+                else if (!stole && await page.getByTestId('table-opened-gift').count() > 0) stole = await tryStealFromTable(page);
                 else await tryUnwrapFromTable(page);
             }
             await host.waitForTimeout(200);
