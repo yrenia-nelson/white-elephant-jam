@@ -9,6 +9,10 @@ const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 const BOARD_TITLE = 'h2:has-text("White Elephant")';
 
+// Every test here but one runs two pages, each drawing a live 3D table: on a busy machine each step
+// takes a second or two, and a whole round outgrows the usual 30 s (as CI already allows).
+test.describe.configure({ timeout: 60_000 });
+
 const myTurn = (p: Page) => p.getByText('Your Turn!').isVisible().catch(() => false);
 
 /** A wrapped gift someone else brought (your own shows what's in it and how it shakes, not a shake prompt). */
@@ -277,7 +281,6 @@ test('everyone sees where others point, and a gift someone picks up swings on th
 });
 
 test('a gift can be carried anywhere on the table, not tossed off it, and lands upright', async ({ browser }) => {
-    test.setTimeout(60000); // three throws, each waiting for the pile to come to rest
     const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
@@ -323,7 +326,6 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
 });
 
 test('everyone sees the same table: whoever moves the gifts runs their physics', async ({ browser }) => {
-    test.setTimeout(60000);
     const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
@@ -524,7 +526,6 @@ test('demo bots think out loud before they move', async ({ page }) => {
 });
 
 test('unwrapping and stealing make their sounds (and the one robbed hears it)', async ({ browser }) => {
-    test.setTimeout(60000);
     const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
@@ -592,11 +593,16 @@ test('shaken gifts hop and twist, but land upright', async ({ browser }) => {
         const up = (await myTurn(a)) ? a : b;
         const canvas = up.getByTestId('table-canvas');
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+        // The server takes one shake a second from each player (worker/gameState.ts, SHAKE): wait out
+        // only what's left of that second (on a busy machine the click itself takes longer).
+        let shookAt = 0;
         for (let round = 0; round < 2; round++) {
             for (const gift of await up.getByTestId('table-wrapped-gift').all()) {
                 await gift.dispatchEvent('click');
+                const wait = shookAt + 1000 - Date.now();
+                if (wait > 0) await up.waitForTimeout(wait);
                 await up.getByTestId('table-shake').click();
-                await up.waitForTimeout(1000); // one shake a second
+                shookAt = Date.now();
             }
             await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
             expect(Number(await canvas.getAttribute('data-max-tilt'))).toBeLessThan(3);

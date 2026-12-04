@@ -800,6 +800,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isAdmin = !!myPlayer?.isAdmin;
     const isCoAdmin = !!myPlayer?.isCoAdmin;
 
+    // Development only: once everyone's ready, the browser tests start a real game at once instead of
+    // waiting out the lobby countdown (e2e/lobby.ts), as the server's own tests do: START_GAME skips
+    // it. Only a host or co-host's page sends it; it says whether it did.
+    useEffect(() => {
+        if (!import.meta.env.DEV) return;
+        const w = window as unknown as { __wejStartNow?: () => boolean };
+        w.__wejStartNow = () => {
+            const ws = wsRef.current;
+            if (!(isAdmin || isCoAdmin) || !joinedRef.current || ws?.readyState !== WebSocket.OPEN) return false;
+            ws.send(JSON.stringify({ type: "START_GAME" }));
+            return true;
+        };
+        return () => { delete w.__wejStartNow; };
+    }, [isAdmin, isCoAdmin]);
+
     return (
         <GameContext.Provider value={{ gameState, playerId, isAdmin, isCoAdmin, isConnecting, connect, watchGame, watching, stopWatching, createGame, startDemoGame, stopDemoGame, leaveGame, sendAction, isConnected, connectionError, actionError, clearConnectionError, clearActionError, seatLink, requestSeatLink, clearSeatLink, aiIcons, requestAiIcon, aiWraps, requestAiWrap, linkPreviews, requestLinkPreview, shakeGift, shakes, shakeFeel, restPoses, botThought, onPresence, sendPresence, requestBackup, backupSavedAt, restoreBackup, restoreIntoNewGame }}>
             {children}

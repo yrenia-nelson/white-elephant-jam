@@ -400,7 +400,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
     };
 
     return (
-        <figure className="space-y-3" data-testid="orientation-film" data-chapter={chapter} data-playing={playing}>
+        <figure className="space-y-3" data-testid="orientation-film" data-chapter={chapter} data-playing={playing} data-ms={Math.round(ms)}>
             <div
                 ref={boxRef}
                 className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-outline bg-film-room select-none"

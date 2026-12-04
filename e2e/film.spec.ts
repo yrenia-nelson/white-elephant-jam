@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 
 // The orientation film on How to Play: the real table acting out a round, narrated, with captions.
 
@@ -267,6 +267,13 @@ test("opens and steals play the game's own unwrapping and steal moments, sped up
     await page.goto('/how-to-play');
     const film = page.getByTestId('orientation-film');
     const box = async (sel: string) => (await film.getByTestId(sel).boundingBox())!;
+    // Where the film is, on its own clock. It moves at most 100 ms a frame, so on a starved page (under
+    // 10 frames a second) it runs slower than the wall clock: wait for its moments in its time.
+    const filmMs = async () => Number(await film.getAttribute('data-ms'));
+    const clearsBy = async (reveal: Locator, ms: number) => {
+        await expect.poll(async () => (await reveal.count()) === 0 || (await filmMs()) > ms + 300, { timeout: 30_000 }).toBe(true);
+        await expect(reveal).toHaveCount(0, { timeout: 2_000 });
+    };
     const inside = async (sel: string) => {
         const frame = (await film.getByTestId('film-table').boundingBox())!;
         const b = await box(sel);
@@ -282,15 +289,17 @@ test("opens and steals play the game's own unwrapping and steal moments, sped up
     await expect(unwrap).toBeVisible({ timeout: 25_000 });
     await inside('unwrap-reveal');
     await expect(unwrap).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
+    const opened = await filmMs();
     await expect(unwrap).toContainText('yodeling pickle', { ignoreCase: true });
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/8-unwrap.png` });
-    await expect(unwrap).toHaveCount(0, { timeout: 5_000 });
+    await clearsBy(unwrap, opened + 4_000); // the opened gift holds 4 s of the film
 
     // Stealing: the thief runs off with it at the table, then the banner says who stole what.
     await page.getByTestId('film-chapters').getByRole('button', { name: /^Stealing/ }).click();
     await expect(film.getByTestId('film-table')).toHaveAttribute('data-reactions', /b:steal\b/, { timeout: 25_000 });
     const steal = film.getByTestId('steal-reveal');
     await expect(steal).toBeVisible({ timeout: 5_000 });
+    const stole = await filmMs();
     await inside('steal-reveal');
     await expect(steal).toContainText('Gifter B stole');
     await expect(steal).toContainText('Gifter A has been robbed.');
@@ -307,7 +316,7 @@ test("opens and steals play the game's own unwrapping and steal moments, sped up
     expect(await ratio()).toBe(1);
     await page.getByTestId('film-play').click(); // play on
     if (process.env.FILM_SHOTS) await film.screenshot({ path: `${process.env.FILM_SHOTS}/9-steal.png` });
-    await expect(steal).toHaveCount(0, { timeout: 5_000 });
+    await clearsBy(steal, stole + 5_000); // a steal's banner holds 5 s of the film
 
     // Paused part way through one, then played again: it picks up where the film is.
     await page.getByTestId('film-chapters').getByRole('button', { name: /^If you are robbed/ }).click();

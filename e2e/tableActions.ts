@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 // Each look gives up quickly: a button or gift can go (the move went through, the turn passed) between
 // one look and the next, and Playwright would otherwise wait for it to come back, for good.
@@ -39,13 +39,17 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
     const n = await opened.count();
     for (let i = 0; i < n; i++) {
         try {
-            await selectGift(page, opened.nth(i));
+            const gift = opened.nth(i);
+            const id = await gift.getAttribute('data-gift-id', { timeout: LOOK });
+            await selectGift(page, gift);
             const steal = page.getByTestId('table-steal');
             if (await steal.isEnabled({ timeout: LOOK })) {
                 // A click can go through and still time out on a starved machine (it was sent, but didn't
-                // report back in time): then Steal is spent (or gone with the turn), so it did steal.
+                // report back in time): it stole if the gift is now this player's. (Not "Steal is off
+                // now": it is off while a gift is being opened too, and that once passed for a steal.)
                 await steal.click({ timeout: 3000 }).catch(async () => {
-                    if (await steal.isEnabled({ timeout: LOOK }).catch(() => false)) throw new Error('not stolen');
+                    const mine = page.locator(`[data-testid="table-opened-gift"][data-gift-id="${id}"]`);
+                    await expect(mine).toHaveAttribute('aria-label', /^Your gift/, { timeout: 3000 });
                 });
                 return true;
             }
