@@ -114,12 +114,23 @@ const CARD_LINES: Record<WrapWeight, string[]> = {
     heavy: ["An envelope. Somehow it feels heavy with promise.", "A card. For something big, you'd guess.", "Only an envelope, but someone's grinning."],
 };
 
-/** And what you hear. "Hardly a sound" says nothing more: the weight line already did. */
+/**
+ * And what you hear, always said in words too (for anyone with the sound off, or who can't hear it).
+ * A bag, sack or card is wrapped in paper that rustles anyway, so what's inside is put a little differently.
+ */
 const SOUND_LINES: Record<WrapSound, string[]> = {
     rattle: ["Lots of little hard things rattle around.", "It rattles, like a box of building bricks.", "Rattle, rattle: like dice in a cup."],
     slosh: ["Something sloshes, like a bottle.", "It sloshes. Is that liquid?", "A slosh and a glug, like a half-full bottle."],
-    thud: ["One solid thing knocks the side.", "Thunk: one solid thing inside.", "Something slides, then thuds."],
-    rustle: [],
+    thud: ["One solid thing knocks the side.", "Thunk: one solid thing.", "Something slides, then thuds."],
+    rustle: ["It barely makes a sound.", "Not a peep.", "Quiet. Something soft, maybe."],
+};
+const SOFT_SOUND_LINES: Partial<Record<WrapSound, string[]>> = {
+    thud: ["Something solid bumps the bottom.", "A firm little knock from inside.", "Under it all, one solid thing."],
+    rustle: ["Nothing inside clinks or knocks.", "Otherwise, hardly a sound.", "Nothing hard in there, by the sound of it."],
+};
+const CARD_SOUND_LINES: Partial<Record<WrapSound, string[]>> = {
+    thud: ["Something stiff slides around in the envelope."],
+    rustle: ["No sound but paper."],
 };
 
 export function shakeLine(weight: WrapWeight, giftId: string, shape?: WrapShape, sound?: WrapSound): string {
@@ -127,10 +138,10 @@ export function shakeLine(weight: WrapWeight, giftId: string, shape?: WrapShape,
     let h = 0;
     for (const c of giftId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const felt = lines[h % lines.length];
-    // A box that thuds is what the weight line already says; a bag's tissue already rustles.
-    const soft = shape === "bag" || shape === "sack" || shape === "card";
-    const heard = !sound || sound === "rustle" || (sound === "thud" && !soft) ? [] : SOUND_LINES[sound];
-    return heard.length ? `${felt} ${heard[(h >>> 3) % heard.length]}` : felt;
+    // No sound at all only from an older server that didn't send one.
+    if (!sound) return felt;
+    const heard = (shape === "card" ? CARD_SOUND_LINES[sound] : shape === "bag" || shape === "sack" ? SOFT_SOUND_LINES[sound] : undefined) ?? SOUND_LINES[sound];
+    return `${felt} ${heard[(h >>> 3) % heard.length]}`;
 }
 
 /** Which weight a shake line describes (the line is what the shaker was told, so it's theirs to know). */

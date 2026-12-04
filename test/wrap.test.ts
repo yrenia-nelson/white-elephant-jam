@@ -74,9 +74,9 @@ describe('gift wrapping (rules)', () => {
         expect(shakeLine('medium', 'gift-1', 'box', 'rattle')).toMatch(/rattle|clack/i);
         expect(shakeLine('heavy', 'gift-1', 'tube', 'slosh')).toMatch(/slosh|liquid|glug/i);
         expect(shakeLine('light', 'gift-1', 'bag', 'slosh')).toMatch(/slosh|liquid|glug/i);
-        // A thud in a box, or something soft, is what the weight line already says.
-        expect(shakeLine('heavy', 'gift-1', 'box', 'thud')).toBe(shakeLine('heavy', 'gift-1', 'box'));
-        expect(shakeLine('light', 'gift-1', 'box', 'rustle')).toBe(shakeLine('light', 'gift-1', 'box'));
+        // A thud, or hardly a sound, is said in words too.
+        expect(shakeLine('heavy', 'gift-1', 'box', 'thud')).toMatch(/^Oof\. Solid\. .*(solid|thud|knock)/i);
+        expect(shakeLine('light', 'gift-1', 'box', 'rustle')).toMatch(/sound|peep|quiet/i);
     });
 });
 

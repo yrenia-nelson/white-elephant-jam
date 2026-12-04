@@ -107,7 +107,25 @@ describe('wrapping shapes', () => {
             expect(line).toMatch(/rattle|dice|little hard/i);
             expect(weightOfShakeLine(line)).toBe(w);
         }
-        expect(shakeLine('heavy', 'gift-9', 'sack', 'rustle')).toBe(shakeLine('heavy', 'gift-9', 'sack'));
+        expect(shakeLine('heavy', 'gift-9', 'sack', 'rustle')).toMatch(/clinks|hardly a sound|nothing hard/i);
+    });
+
+    it('always says what it sounds like, in words, after how heavy it feels', () => {
+        const heard: Record<string, RegExp> = { rattle: /rattle/i, slosh: /slosh/i, thud: /solid|thud|knock|stiff/i, rustle: /sound|peep|quiet|clinks|nothing hard/i };
+        for (const shape of ['box', 'flat', 'tube', 'bag', 'lumpy', 'sack', 'longbox', 'tallbox', 'round', 'card', 'poster'] as const) {
+            for (const w of ['light', 'medium', 'heavy'] as const) {
+                for (const s of ['rattle', 'slosh', 'thud', 'rustle'] as const) {
+                    for (const id of ['g1', 'gift-2', 'abc']) {
+                        const line = shakeLine(w, id, shape, s);
+                        expect(line, `${shape} ${w} ${s}`).toMatch(heard[s]);
+                        expect(weightOfShakeLine(line)).toBe(w);
+                        expect(line).toBe(shakeLine(w, id, shape, s));
+                    }
+                }
+            }
+        }
+        // An older server sends no sound: just the weight.
+        expect(shakeLine('light', 'g1', 'box')).not.toMatch(/sound|rattle|slosh|thud/i);
     });
 
     it('each gift is stretched a little, the same on every screen', () => {
