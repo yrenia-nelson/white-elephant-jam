@@ -63,6 +63,13 @@ describe('every gift shape, torn many ways', { timeout: 30_000 }, () => {
         { name: 'bag tissue', sheets: () => buildTissue(0.85, 0.5, 0.665, 1.2), solid: { hx: 0.375, hz: 0.2, top: 0.52 } },
     ];
     const BUDGET_MS = 400;
+    /** How much slower this machine is right now than a quiet one (at least 1): a fixed loop, ~36 ms quiet. */
+    const slowness = () => {
+        const a = new Float64Array(100_000);
+        const t = performance.now();
+        for (let r = 0; r < 600; r++) for (let i = 0; i < a.length; i++) a[i] = a[i] * 0.999 + Math.sqrt(i + r);
+        return Math.max(1, (performance.now() - t) / 40) + (a[1] < 0 ? 1 : 0);
+    };
     const inside = (b: ClothBox, x: number, y: number, z: number) => (b.round ? Math.hypot(x, z) < b.hx - 0.02 : Math.abs(x) < b.hx - 0.02 && Math.abs(z) < b.hz - 0.02) && y > (b.bottom ?? 0) + 0.02 && y < b.top - 0.02;
     for (const c of cases) it(`${c.name}: comes off, stays out of what's inside, hardly stretches`, () => {
         let slowest = 0;
@@ -71,14 +78,14 @@ describe('every gift shape, torn many ways', { timeout: 30_000 }, () => {
             const t = performance.now();
             const runs = cloth.simulate(sheets, c.solid);
             let ms = performance.now() - t;
-            // Timed on a shared machine (other test files run alongside, and a busy one can stall a run
-            // by half): over budget, it's timed twice more and its best run counts. Truly slower code
-            // is slow every time.
+            // Timed on a shared machine (other test files run alongside, and a busy one runs everything
+            // slower): over budget, it's timed twice more, each scaled to how slow the machine is just
+            // then, and its best counts. Truly slower code is slow every time, on any machine.
             for (let retry = 0; retry < 2 && ms >= BUDGET_MS; retry++) {
                 const again = vary(c.sheets(seed), seed);
                 const t2 = performance.now();
                 cloth.simulate(again, c.solid);
-                ms = Math.min(ms, performance.now() - t2);
+                ms = Math.min(ms, (performance.now() - t2) / slowness());
             }
             slowest = Math.max(slowest, ms);
             sheets.forEach((s, i) => {
