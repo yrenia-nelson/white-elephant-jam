@@ -435,7 +435,7 @@ export function impact(shape: Shape, size: number, speed: number, soft = false) 
 const INSIDE_GAIN = 2;
 let insideUntil = 0;
 
-export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape, sound?: 'rattle' | 'slosh' | 'thud' | 'rustle') {
+export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, shape: Shape, sound?: 'rattle' | 'pour' | 'clink' | 'slosh' | 'thud' | 'rustle') {
     const ac = audio();
     if (!ac) return;
     played('shakeInside');
@@ -470,6 +470,29 @@ export function shakeInside(weight: 'light' | 'medium' | 'heavy' | undefined, sh
                 for (let i = 0; i < 9; i++) {
                     const f = (2400 + Math.random() * 2200) * low;
                     noise(ac, { start: at + shake + i * 0.022 + Math.random() * 0.02, duration: 0.018, from: f, to: f * 0.8, volume: INSIDE_GAIN * 0.09 * loud, q: 6 });
+                }
+            }
+            return;
+        case 'pour':
+            // Lots of tiny loose bits (puzzle pieces, beans) sliding to one end, then back: a soft
+            // hiss with a fine patter in it, like tipping a box of sand.
+            for (const [shake, from, to] of [[0, 2600, 1400], [0.34, 2200, 1200]] as const) {
+                noise(ac, { start: at + shake, duration: 0.28, from: from * low, to: to * low, volume: INSIDE_GAIN * 0.1 * loud, q: 0.7 });
+                for (let i = 0; i < 14; i++) {
+                    const f = (3200 + Math.random() * 1800) * low;
+                    noise(ac, { start: at + shake + 0.03 + i * 0.016 + Math.random() * 0.012, duration: 0.008, from: f, to: f * 0.9, volume: INSIDE_GAIN * 0.035 * loud, q: 5 });
+                }
+            }
+            return;
+        case 'clink':
+            // Glass or china packed in a box: a muffled knock, then a few short glassy rings
+            // (cardboard dividers keep them from ringing on).
+            for (const [shake, hits] of [[0, [0, 0.05]], [0.32, [0, 0.07, 0.11]]] as const) {
+                noise(ac, { start: at + shake, duration: 0.05, from: 900 * low, to: 400 * low, volume: INSIDE_GAIN * 0.09 * loud, q: 1 });
+                for (const h of hits) {
+                    const f = 2300 + Math.random() * 900;
+                    tone(ac, { start: at + shake + h + 0.01, freq: f, endFreq: f * 0.995, duration: 0.11, volume: INSIDE_GAIN * 0.07 * loud });
+                    tone(ac, { start: at + shake + h + 0.01, freq: f * 2.7, endFreq: f * 2.69, duration: 0.06, volume: INSIDE_GAIN * 0.025 * loud });
                 }
             }
             return;

@@ -5,7 +5,7 @@ import type { LinkPreview } from "./linkPreview";
  * Bump this whenever reading a shop's page changes (what we pull out, or how): every answer cached
  * under the old number is ignored from then on, so a better scraper never serves an old result.
  */
-export const LINK_PREVIEW_VERSION = 3; // 2: pages we couldn't fully read get a second look from Clairic; 3: rolled, folded and deflated things wrap by how they're packed
+export const LINK_PREVIEW_VERSION = 4; // 2: pages we couldn't fully read get a second look from Clairic; 3: rolled, folded and deflated things wrap by how they're packed; 4: puzzles and beans pour, glass and china clink
 
 /** A product's answer is good for a week; "the shop wouldn't say" is retried after an hour. */
 const FOUND_TTL_MS = 7 * 24 * 3600 * 1000;

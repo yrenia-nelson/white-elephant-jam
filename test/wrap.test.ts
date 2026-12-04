@@ -27,7 +27,7 @@ describe('gift wrapping (rules)', () => {
         // No sound in the reply: the rest still counts, and the shape decides the sound.
         expect(parseAiWrap('big lumpy light')).toEqual({ size: 'big', shape: 'lumpy', weight: 'light' });
         expect(parseAiWrap('a box')).toBeNull();
-        expect(aiWrapMessages('jar of marbles')[0].content).toMatch(/four words[\s\S]*rattle, slosh, thud, rustle/);
+        expect(aiWrapMessages('jar of marbles')[0].content).toMatch(/four words[\s\S]*rattle, pour, clink, slosh, thud, rustle/);
     });
 
     it('older wrappings without a sound go by their shape, and count as the same wrapping', () => {

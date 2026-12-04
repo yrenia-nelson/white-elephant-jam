@@ -1,7 +1,7 @@
 /**
  * How a gift looks and feels wrapped, like at a real party: you can see its size and shape on the
- * pile, and when you shake it you feel its weight and hear what's inside (a rattle, a slosh, a thud,
- * or hardly anything). The giver chooses the wrapping (our guess is pre-selected), so a tiny gift in
+ * pile, and when you shake it you feel its weight and hear what's inside (a rattle, tiny bits pouring like sand, a
+ * clink of glass, a slosh, a thud, or hardly anything). The giver chooses the wrapping (our guess is pre-selected), so a tiny gift in
  * a huge box, or a few coins taped in for a decoy rattle, is allowed. Weight and sound are never in
  * anyone's state but the giver's: the server tells you only when you shake the gift.
  */
@@ -20,7 +20,7 @@ export const PICK_SHAPES = ["box", "flat", "tube", "bag", "lumpy", "sack"] as co
 export const AUTO_SHAPES = ["longbox", "tallbox", "round", "card", "poster"] as const;
 export const WRAP_SHAPES = [...PICK_SHAPES, ...AUTO_SHAPES] as const;
 export const WRAP_WEIGHTS = ["light", "medium", "heavy"] as const;
-export const WRAP_SOUNDS = ["rattle", "slosh", "thud", "rustle"] as const;
+export const WRAP_SOUNDS = ["rattle", "pour", "clink", "slosh", "thud", "rustle"] as const;
 /** A paper lunch sack holds small things only. */
 export const SACK_SIZES = ["pocket", "shoebox"] as const;
 
@@ -45,7 +45,7 @@ export const SHAPE_LABELS: Record<WrapShape, string> = {
     longbox: "Long box", tallbox: "Tall box", round: "Round box", card: "IOU card", poster: "Poster tube",
 };
 export const WEIGHT_LABELS: Record<WrapWeight, string> = { light: "Light", medium: "Some heft", heavy: "Heavy" };
-export const SOUND_LABELS: Record<WrapSound, string> = { rattle: "Rattles", slosh: "Sloshes", thud: "Thuds", rustle: "Hardly a sound" };
+export const SOUND_LABELS: Record<WrapSound, string> = { rattle: "Rattles", pour: "Shifts like sand", clink: "Clinks", slosh: "Sloshes", thud: "Thuds", rustle: "Hardly a sound" };
 
 const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 
@@ -120,6 +120,8 @@ const CARD_LINES: Record<WrapWeight, string[]> = {
  */
 const SOUND_LINES: Record<WrapSound, string[]> = {
     rattle: ["Lots of little hard things rattle around.", "It rattles, like a box of building bricks.", "Rattle, rattle: like dice in a cup."],
+    pour: ["Lots of tiny bits pour from end to end.", "Shhhk: like a box of puzzle pieces.", "Something like sand or beans shifts inside."],
+    clink: ["A muffled clink, like mugs in a box.", "Clink. Glass or china, packed in tight?", "Something glassy taps against something else."],
     slosh: ["Something sloshes, like a bottle.", "It sloshes. Is that liquid?", "A slosh and a glug, like a half-full bottle."],
     thud: ["One solid thing knocks the side.", "Thunk: one solid thing.", "Something slides, then thuds."],
     rustle: ["It barely makes a sound.", "Not a peep.", "Quiet. Something soft, maybe."],
@@ -312,7 +314,7 @@ export const wrapKey = (w?: Wrap | null) => (w ? [w.size, w.shape, w.weight, w.s
 /** Rough wrapping by kind of gift (see GIFT_ICONS). Anything else is a medium shoebox. */
 const BY_ICON: Record<string, [WrapSize, WrapShape, WrapWeight, WrapSound]> = {
     "💳": ["pocket", "flat", "light", "rustle"], "🎟️": ["pocket", "flat", "light", "rustle"], "🎲": ["shoebox", "box", "medium", "rattle"],
-    "🧩": ["shoebox", "box", "medium", "rattle"], "🎮": ["shoebox", "box", "medium", "thud"], "🧱": ["big", "box", "heavy", "rattle"],
+    "🧩": ["shoebox", "box", "medium", "pour"], "🎮": ["shoebox", "box", "medium", "thud"], "🧱": ["big", "box", "heavy", "rattle"],
     "🧸": ["shoebox", "lumpy", "light", "rustle"], "📚": ["shoebox", "flat", "medium", "thud"], "🎧": ["shoebox", "box", "medium", "thud"],
     "🔌": ["pocket", "box", "light", "thud"], "📷": ["shoebox", "box", "medium", "thud"], "🕯️": ["pocket", "tube", "medium", "thud"],
     "🧴": ["shoebox", "bag", "medium", "slosh"], "💅": ["pocket", "sack", "light", "rattle"], "💎": ["pocket", "box", "light", "rattle"],
@@ -413,8 +415,11 @@ const BY_WORD: Array<[RegExp, Wrap]> = [
     [/\b(toilet paper|paper towels?)\b/i, W("big", "lumpy", "light", "rustle")],
     [/\bkettlebells?\b/i, W("shoebox", "lumpy", "heavy", "thud")],
     [/\b(pillows?|stuffed animals?|teddy bears?|plush(?:ies)?)\b/i, W("shoebox", "lumpy", "light", "rustle")],
-    // Glass clinks, little hard things rattle.
-    [/\b(wine glass(?:es)?|glasses|glassware|champagne flutes?|decanters?)\b/i, W("shoebox", "box", "medium", "rattle")],
+    // Glass and china clink, little hard things rattle, lots of tiny bits pour.
+    [/\b(wine glass(?:es)?|(?<!(?:reading|safety|swim|ski|3d|blue light) )glasses|glassware|champagne flutes?|decanters?)\b/i, W("shoebox", "box", "medium", "clink")],
+    [/\b(mugs|teacups|(?:mug|cup|tea|dish|dinnerware|china) sets?|(?:sets?|pairs?) of (?:\w+ ){0,3}(?:cups|bowls|plates))\b/i, W("shoebox", "box", "heavy", "clink")],
+    [/\b(jigsaws?|(?:\d+|thousand|hundred)[- ]?(?:piece|pc)s? puzzles?)\b/i, W("shoebox", "box", "medium", "pour")],
+    [/\b(jelly ?beans|gumballs?|bath salts?|loose[- ]leaf tea|sprinkles|popcorn kernels|rice|lentils|kinetic sand)\b/i, W("shoebox", "sack", "medium", "pour")],
     [/\b(whiske?y stones|coasters?|golf balls?|golf tees)\b/i, W("pocket", "box", "medium", "rattle")],
     [/\bornaments?\b/i, W("pocket", "box", "light", "rattle")],
     [/\b(cocktail (?:kits?|sets?|smokers?)|bar (?:sets?|tools?|kits?)|cocktail shakers?|mixology)\b/i, W("shoebox", "box", "heavy", "rattle")],
@@ -427,7 +432,7 @@ const BY_WORD: Array<[RegExp, Wrap]> = [
     [/\b(bath bombs?|shower ?heads?|shower steamers?)\b/i, W("shoebox", "box", "medium", "thud")],
     [/\b(drones?|rc cars?|remote control (?:cars?|trucks?|helicopters?))\b/i, W("shoebox", "box", "medium", "thud")],
     [/\b(globes?|coolers?)\b/i, W("big", "box", "light", "thud")],
-    [/\b(coffee beans|ground coffee|bag of coffee|whole bean)\b/i, W("shoebox", "sack", "medium", "rustle")],
+    [/\b(coffee beans|ground coffee|bag of coffee|whole bean)\b/i, W("shoebox", "sack", "medium", "pour")],
 ];
 
 /**
@@ -531,7 +536,7 @@ export const AI_WRAP_SYSTEM_PROMPT = [
     `shape: one of ${WRAP_SHAPES.join(", ")} (box for an ordinary box; flat for books, frames, cards, clothes in a shirt box, and folded flags or tapestries; tube for bottles, cans and other things that stand up round; poster for a long cardboard tube lying on its side, for rolled posters, prints and maps; bag for soft things like blankets, or odd things usually given in a gift bag; lumpy for things wrapped without a box, like a skillet or a giant plush; sack for small things in a paper lunch sack; longbox for a box much longer than it is wide, like a kayak, skis or a rug; tallbox for a box taller than it is wide, like a stand mixer or a lamp; round for a round box, like a hat or a cake; never card: for something far too big to bring, give its real size and box, like huge longbox);`,
     "Size it as it's wrapped, not as it's used: a poster rolls up, a flag or a blanket folds down, an inflatable comes deflated in a small box.",
     `weight: one of ${WRAP_WEIGHTS.join(", ")};`,
-    `sound when the box is shaken: one of ${WRAP_SOUNDS.join(", ")} (rattle for many small hard pieces, slosh for a liquid, thud for one solid thing, rustle for soft things like cloth or plush).`,
+    `sound when the box is shaken: one of ${WRAP_SOUNDS.join(", ")} (rattle for many small hard pieces like LEGO or dice; pour for lots of tiny loose bits that shift like sand, like jigsaw pieces, coffee beans or candy; clink for glass or china, like a set of mugs or wine glasses; slosh for a liquid; thud for one solid thing; rustle for soft things like cloth or plush).`,
     "Make a best guess even if the description is vague.",
 ].join("\n");
 
@@ -544,7 +549,9 @@ const WRAP_EXAMPLES: Array<[string, string]> = [
     ["usb charger", "pocket box light thud"],
     ["kayak", "huge longbox heavy thud"],
     ["stand mixer", "big tallbox heavy thud"],
-    ["bag of coffee beans", "shoebox sack medium rustle"],
+    ["bag of coffee beans", "shoebox sack medium pour"],
+    ["1000 piece jigsaw puzzle", "shoebox box medium pour"],
+    ["set of 4 ceramic coffee mugs", "shoebox box heavy clink"],
     ["box of dominoes", "shoebox box medium rattle"],
     ["24x36 movie poster", "big poster light rustle"],
     ["3x5 ft flag", "shoebox flat light rustle"],

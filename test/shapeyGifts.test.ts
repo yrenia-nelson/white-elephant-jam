@@ -98,7 +98,7 @@ const RESEARCH: Record<string, Row[]> = {
     'drinks and glass': [
         ['bottle of wine', 'shoebox', 'tube', 'heavy', 'slosh'],
         ['whiskey', 'shoebox', 'tube', 'heavy', 'slosh'],
-        ['wine glasses', 'shoebox', 'box', 'medium', 'rattle'],
+        ['wine glasses', 'shoebox', 'box', 'medium', 'clink'],
         ['whiskey stones', 'pocket', 'box', 'medium', 'rattle'],
         ['cocktail kit', 'shoebox', 'box', 'heavy', 'rattle'],
         ['six pack of craft beer', 'shoebox', 'box', 'heavy', 'slosh'],
@@ -124,7 +124,7 @@ const RESEARCH: Record<string, Row[]> = {
     'ordinary gifts': [
         ['$25 gift card', 'pocket', 'flat', 'light', 'rustle'],
         ['lottery scratch offs', 'pocket', 'flat', 'light', 'rustle'],
-        ['jigsaw puzzle', 'shoebox', 'box', 'medium', 'rattle'],
+        ['jigsaw puzzle', 'shoebox', 'box', 'medium', 'pour'],
         ['Cards Against Humanity', 'shoebox', 'box', 'medium', 'rattle'],
         ['board game', 'shoebox', 'box', 'medium', 'rattle'],
         ['Lego set', 'big', 'box', 'heavy', 'rattle'],
@@ -141,7 +141,7 @@ const RESEARCH: Record<string, Row[]> = {
         ['wall calendar', 'shoebox', 'flat', 'light', 'rustle'],
         ['advent calendar', 'big', 'flat', 'medium', 'rattle'],
         ['chocolate', 'shoebox', 'sack', 'light', 'thud'],
-        ['bag of coffee beans', 'shoebox', 'sack', 'medium', 'rustle'],
+        ['bag of coffee beans', 'shoebox', 'sack', 'medium', 'pour'],
         ['coasters', 'pocket', 'box', 'medium', 'rattle'],
         ['pickle ornament', 'pocket', 'box', 'light', 'rattle'],
         ['funko pop', 'shoebox', 'box', 'light', 'thud'],
@@ -160,8 +160,8 @@ const RESEARCH: Record<string, Row[]> = {
     ],
     'things named for a poster, a map or a blanket that are something else': [
         ['Red Flags party game', 'shoebox', 'box', 'medium', 'rattle'],
-        ['world map jigsaw puzzle', 'shoebox', 'box', 'medium', 'rattle'],
-        ['movie poster puzzle', 'shoebox', 'box', 'medium', 'rattle'],
+        ['world map jigsaw puzzle', 'shoebox', 'box', 'medium', 'pour'],
+        ['movie poster puzzle', 'shoebox', 'box', 'medium', 'pour'],
         ['flag football set', 'big', 'lumpy', 'medium', 'thud'],
         ['vacuum insulated tumbler', 'shoebox', 'tallbox', 'medium', 'thud'],
         ['stick vacuum', 'big', 'longbox', 'heavy', 'thud'],
