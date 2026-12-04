@@ -10,6 +10,7 @@ import { WatchingBanner } from './components/WatchingBanner';
 import { AboutPage, HowToPlayPage } from './components/InfoPages';
 import { INFO_PATHS } from './components/infoPaths';
 import { BuildStamp } from './components/BuildStamp';
+import { ConfirmHost } from './components/ConfirmDialog';
 
 // Dev test room: the dev server only (a production build leaves it out entirely).
 const DevRoom = import.meta.env.DEV ? lazy(() => import('./dev/DevRoom')) : null;
@@ -65,6 +66,8 @@ function App() {
             <GameProvider>
                 <UpdateBanner />
                 <GameContainer />
+                {/* Questions asked on the page (see askConfirm): outside the screens, so one survives a screen change. */}
+                <ConfirmHost />
             </GameProvider>
         </MotionConfig>
     );

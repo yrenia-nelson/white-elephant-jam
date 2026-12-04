@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 
 // The host's one-line topic (where the call is): set in the lobby, changed mid-game from Host
 // tools, and shown to everyone (watchers too) as a slim banner with a real, safe link.
@@ -129,9 +129,9 @@ test('the host sets a topic in the lobby, changes it mid-game, and everyone sees
     await shoot(phone, 'game-phone');
 
     // The results screen keeps it.
-    host.once('dialog', d => d.accept());
     await host.getByRole('button', { name: 'Host tools' }).click();
     await host.getByRole('button', { name: 'End Game' }).click();
+    await answerOnPage(host);
     await expect(guest.getByText('The Exchange is Complete!')).toBeVisible();
     await expect(guest.getByTestId('topic-banner')).toContainText('teams.microsoft.com');
     await expect(watcher.getByTestId('topic-banner')).toContainText('teams.microsoft.com');

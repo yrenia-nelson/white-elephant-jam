@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { answerOnPage } from './lobby';
 
 // Dark mode follows the system setting. Dark Reader (the browser extension) turns itself off on a
 // page whose root computed `color-scheme` is exactly `dark` (its src/inject/detector.ts), so that
@@ -88,8 +89,8 @@ test('dark screenshots: info pages, film, lobby, game, reveal, end', async ({ pa
 
     await page.getByRole('button', { name: 'Host tools' }).click();
     await page.screenshot({ path: 'test-results/dark/host-tools.png' });
-    page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'End Game' }).click();
+    await answerOnPage(page);
     await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
     await page.waitForTimeout(1500);
     await page.screenshot({ path: 'test-results/dark/end.png', fullPage: true });

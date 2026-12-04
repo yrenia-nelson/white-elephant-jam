@@ -31,22 +31,7 @@ type Role = 'host' | 'guest' | 'watcher';
  * still shows in the contact sheet; anything else serious or critical fails the test.
  */
 const KNOWN_AXE: { id: string; target: RegExp; why: string }[] = [
-    {
-        // TurnOrder.tsx: a player who has had their turn is drawn text-gray-400 on bg-gray-50 (about 2.5:1).
-        id: 'color-contrast', target: /^\.bg-gray-50 > span/,
-        why: 'Turn order: names of players who are done are pale grey on near-white (about 2.5:1, needs 4.5:1).',
-    },
-    {
-        // ActivityDrawer.tsx: aria-label "Activity, 1 new" while the button shows "Activity" and a badge "1".
-        id: 'label-content-name-mismatch', target: /drawer-open|\.bottom-5/,
-        why: 'Phone Activity button: its spoken name ("Activity, 1 new") doesn\'t contain its visible text ("Activity 1").',
-    },
-    {
-        // WatchingBanner.tsx: on a 375px phone in the lobby the banner is too narrow for "You're watching",
-        // "Join" and "Stop", so "Stop" spills out of the dark pill onto the light page (white on white).
-        id: 'color-contrast', target: /watch-stop|\.bg-white\\\/15/,
-        why: 'Phone lobby, watching: the Stop button spills out of the banner onto the page, white on white.',
-    },
+    // None right now: the turn order's pale names, the Activity button's name and the watching banner on a phone are fixed.
 ];
 const knownAxe = (f: { id: string; target: string }) => KNOWN_AXE.find(k => k.id === f.id && k.target.test(f.target));
 

@@ -26,6 +26,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const searchRef = useRef<HTMLInputElement>(null);
+    const iconButtonRef = useRef<HTMLButtonElement>(null);
     // Every emoji, searchable: fetched (~90 KB, once) when there's something to suggest from.
     const [index, setIndex] = useState<EmojiEntry[] | null>(null);
     const wantIndex = open || description.trim().length >= 4;
@@ -69,7 +70,9 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
     }, [needsAi, description]);
     // The guess is worked out here, so hand it to the form: the gift is saved with what the giver saw.
     // Once the giver picks one themselves, it stays (until the form is cleared for the next gift).
-    const [ownPick, setOwnPick] = useState(false);
+    // A saved icon that isn't our rule's guess was the giver's pick (or the guess they saw): it stays, even
+    // after a reload, instead of quietly turning back into the guess.
+    const [ownPick, setOwnPick] = useState(() => !!value && value !== guessGiftIcon(description));
     const cleared = !description.trim() && !value;
     if (ownPick && cleared) setOwnPick(false);
     useEffect(() => {
@@ -84,6 +87,13 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         onChange(emoji === ruleGuess && guess === ruleGuess ? "" : emoji);
         setOpen(false);
         setQuery("");
+        iconButtonRef.current?.focus({ preventScroll: true });
+    };
+    // Closing without a pick (the X, or Escape): back to the icon button, nothing else changes.
+    const close = () => {
+        setOpen(false);
+        setQuery("");
+        iconButtonRef.current?.focus({ preventScroll: true });
     };
     const iconButton = (emoji: string, size: "sm" | "md" = "md") => (
         <button
@@ -109,6 +119,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
         <div data-testid="icon-picker" className="space-y-1.5">
             <div className="flex items-stretch gap-2">
                 <button
+                    ref={iconButtonRef}
                     type="button"
                     data-testid="icon-change"
                     aria-label={`Gift icon: ${labelOf(selected) || selected}${ownPick ? "" : guessByAi ? " (AI guess)" : " (our guess)"}. Everyone sees it when someone opens the gift. Change it`}
@@ -133,6 +144,8 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                         transition={{ duration: 0.15 }}
                         className="rounded-2xl border border-gray-200 bg-paper shadow-lg p-2 space-y-2"
                         data-testid="icon-panel"
+                        // Escape closes just this panel (not a form it sits in, like Add someone yourself).
+                        onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}
                     >
                         <div className="flex items-center gap-2">
                             <label className="flex-1 min-w-0 flex items-center gap-2 rounded-xl bg-gray-50 px-2.5">
@@ -147,7 +160,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                                     aria-label="Search icons"
                                 />
                             </label>
-                            <button type="button" onClick={() => { setOpen(false); setQuery(""); }} aria-label="Close" className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100">
+                            <button type="button" onClick={close} aria-label="Close" data-testid="icon-close" className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100">
                                 <X className="w-4 h-4" aria-hidden />
                             </button>
                         </div>

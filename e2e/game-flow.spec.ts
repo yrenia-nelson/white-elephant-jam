@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
@@ -382,8 +382,8 @@ test.describe('White Elephant Game Flow', () => {
 
             await expect(hostPage.getByTestId('lobby-host-tools')).toBeVisible();
             await expect(hostPage.getByRole('button', { name: 'Force Start (Admin Override)' })).toBeVisible();
-            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'Force Start (Admin Override)' }).click();
+            await answerOnPage(hostPage);
 
             for (const page of pages) {
                 await expect(page.locator(BOARD_TITLE)).toBeVisible();
@@ -552,8 +552,8 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(hostPage, pages);
 
             await hostPage.getByRole('button', { name: 'Host tools' }).click();
-            hostPage.once('dialog', d => d.accept());
             await hostPage.getByRole('button', { name: 'End Game' }).click();
+            await answerOnPage(hostPage);
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
             }
@@ -843,6 +843,12 @@ test.describe('White Elephant Game Flow', () => {
             // No browser pop-up (one can be blocked, which cancels it silently): it asks right there.
             let popups = 0;
             host.on('dialog', d => { popups++; void d.dismiss(); });
+            await host.getByTestId('undo-move').click();
+            // Asked with the safe choice focused; Escape (or Cancel) backs out.
+            await expect(host.getByTestId('undo-cancel')).toBeFocused();
+            await host.keyboard.press('Escape');
+            await expect(host.getByTestId('undo-confirm')).toHaveCount(0);
+            await expect(host.getByText('The Exchange is Complete!')).toBeVisible();
             await host.getByTestId('undo-move').click();
             await host.getByTestId('undo-confirm').click();
             for (const page of pages) await expect(page.getByText('The Exchange is Complete!')).toHaveCount(0, { timeout: 10000 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { askConfirm } from './confirm';
 import type { GameState } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
 
@@ -134,8 +135,8 @@ export const PracticeControls = ({ gameState, disabled, sendAction }: {
                         type="button"
                         data-testid="practice-end"
                         disabled={disabled}
-                        onClick={() => {
-                            if (!lobby && !window.confirm("End the practice game? The round stops here and goes to the results.")) return;
+                        onClick={async () => {
+                            if (!lobby && !await askConfirm({ title: "End the practice game?", message: "The round stops here and goes to the results.", confirmLabel: "End it" })) return;
                             sendAction({ type: "STOP_DEMO" });
                         }}
                         className="ml-1 px-2 py-0.5 bg-[#294a7a] hover:bg-[#4296fa] active:bg-[#0f87fa] disabled:opacity-50"

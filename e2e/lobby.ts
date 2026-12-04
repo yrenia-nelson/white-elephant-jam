@@ -32,3 +32,17 @@ export async function startGame(page: Page) {
     }
     await expect(page.locator('h2:has-text("Game Lobby")')).toHaveCount(0, { timeout: 15_000 });
 }
+
+/**
+ * Answers a question the page asks (its own dialog, not a browser pop-up): OK, or Cancel. Pass `text`
+ * to type an answer first (a new name). Returns what the question said, to check its wording.
+ */
+export async function answerOnPage(page: Page, ok = true, text?: string): Promise<string> {
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toBeVisible();
+    const said = (await dialog.textContent()) ?? '';
+    if (text !== undefined) await dialog.getByTestId('confirm-input').fill(text);
+    await dialog.getByTestId(ok ? 'confirm-ok' : 'confirm-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    return said;
+}

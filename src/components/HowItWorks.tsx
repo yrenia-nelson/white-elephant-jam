@@ -1,6 +1,7 @@
 import { siteAddress } from '../context/lastGame';
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { closedByAny, useModalDialog } from './useModalDialog';
 import { HelpCircle, X } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS, type GameDetails } from '../../shared/protocol';
 import { rulesFor } from './rules';
@@ -11,13 +12,6 @@ const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(m
 /** The rules, in a dialog anyone can open from any screen. */
 export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = false, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; /** A demo: the front page never offers it back. */ demo?: boolean; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
-
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [open]);
 
     return (
         <>
@@ -37,32 +31,15 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                     <span className={compact ? "hidden sm:inline" : ""}>How it works</span>
                 </>}
             </button>
-            <AnimatePresence>
-                {open && (
-                    <motion.div
-                        className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setOpen(false)}
-                    >
-                        <motion.div
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="how-it-works-title"
-                            data-testid="how-it-works-dialog"
-                            initial={{ scale: 0.94, y: 12 }}
-                            animate={{ scale: 1, y: 0 }}
-                            exit={{ scale: 0.96, y: 8 }}
-                            transition={{ type: "spring", stiffness: 380, damping: 28 }}
-                            className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-paper rounded-2xl shadow-2xl p-5 space-y-4 text-left"
-                            onClick={e => e.stopPropagation()}
-                        >
+            {open && (
+                <RulesDialog onClosed={() => setOpen(false)}>
                             <div className="flex items-start justify-between gap-3">
-                                <h2 id="how-it-works-title" className="font-display font-bold text-xl text-festive-red">How it works</h2>
-                                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="p-1 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
-                                    <X className="w-5 h-5" />
-                                </button>
+                                <h1 id="how-it-works-title" className="font-display font-bold text-xl text-festive-red">How it works</h1>
+                                <form method="dialog">
+                                    <button type="submit" aria-label="Close" data-testid="how-it-works-close" data-autofocus className="-m-1 shrink-0 w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
+                                        <X className="w-5 h-5" />
+                                    </button>
+                                </form>
                             </div>
                             {!!turnLimitMs && (
                                 <p data-testid="rules-timer" className="rounded-xl bg-gray-50 border border-gray-200 px-3 py-2 text-sm text-gray-800">
@@ -101,10 +78,35 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                                     anyone with it can play as you.
                                 </p>
                             </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                </RulesDialog>
+            )}
         </>
+    );
+};
+
+/**
+ * A native modal dialog: Escape, the back gesture or a click outside closes it, and focus goes back
+ * to the button that opened it. It springs in; closing is instant.
+ */
+const RulesDialog = ({ onClosed, children }: { onClosed: () => void; children: React.ReactNode }) => {
+    const ref = useModalDialog();
+    return (
+        <dialog
+            ref={ref}
+            {...closedByAny}
+            aria-labelledby="how-it-works-title"
+            data-testid="how-it-works-dialog"
+            onClose={onClosed}
+            className="m-auto w-[min(92vw,32rem)] max-h-[85dvh] overflow-y-auto overscroll-contain bg-paper rounded-2xl shadow-2xl p-0 text-left text-gray-900 backdrop:bg-black/40 backdrop:overflow-hidden backdrop:overscroll-contain"
+        >
+            <motion.div
+                initial={{ scale: 0.94, y: 12, opacity: 0 }}
+                animate={{ scale: 1, y: 0, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                className="p-5 space-y-4"
+            >
+                {children}
+            </motion.div>
+        </dialog>
     );
 };

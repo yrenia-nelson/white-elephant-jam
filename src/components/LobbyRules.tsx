@@ -46,10 +46,10 @@ export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT }: { stealsPerGift?
                     ))}
                 </ol>
                 <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    <WatchFilmButton testId="lobby-watch-film" className="font-bold text-festive-red underline underline-offset-2">
+                    <WatchFilmButton testId="lobby-watch-film" className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2">
                         New here? Watch how it works
                     </WatchFilmButton>
-                    <a href={INFO_PATHS.howToPlay} target="_blank" rel="noopener" className="font-bold text-festive-red underline underline-offset-2">
+                    <a href={INFO_PATHS.howToPlay} target="_blank" rel="noopener" className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2">
                         Full rules
                     </a>
                 </p>

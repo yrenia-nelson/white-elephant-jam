@@ -20,11 +20,15 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
     const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
+    // Where the menu floats: in the page, or inside a modal dialog it sits in (the phone drawer),
+    // since everything outside an open modal is inert.
+    const [host, setHost] = useState<HTMLElement | null>(null);
 
     // Keep the floating menu attached to its button while it's open, whatever moves (the page scrolling,
     // rows re-laying out as players join). It closes only if its button leaves the screen.
     useLayoutEffect(() => {
         if (!open) return;
+        setHost(buttonRef.current?.closest('dialog') ?? document.body);
         let raf = 0;
         const place = () => {
             const el = buttonRef.current;
@@ -52,7 +56,9 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
             if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) close();
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !e.defaultPrevented) {
+                // Used here: a drawer the menu sits in stays open.
+                e.preventDefault();
                 close();
                 buttonRef.current?.focus();
             }
@@ -87,7 +93,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
             >
                 <MoreHorizontal className="w-5 h-5" aria-hidden />
             </button>
-            {open && pos && createPortal(
+            {open && pos && host && createPortal(
                 <div
                     ref={menuRef}
                     role="menu"
@@ -110,6 +116,8 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                             data-testid={item.testId}
                             onClick={() => {
                                 setOpen(false);
+                                // Focus back on ⋯ first: a dialog the item opens (a personal link, a new name) returns it there.
+                                buttonRef.current?.focus({ preventScroll: true });
                                 item.onSelect();
                             }}
                             className={`block w-full text-left px-3 py-2 text-sm font-semibold hover:bg-gray-50 focus:bg-gray-50 ${item.danger ? "text-festive-red" : "text-gray-700"}`}
@@ -118,7 +126,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                         </button>
                     ))}
                 </div>,
-                document.body,
+                host,
             )}
         </>
     );

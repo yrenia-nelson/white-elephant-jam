@@ -198,7 +198,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                 onClick={() => setOpen(true)}
                 autoFocus={closedByCancel}
                 data-testid="add-seat-open"
-                className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-1"
+                className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-2"
             >
                 {late ? "Add a late arrival" : "Add someone yourself"}
             </button>
@@ -249,7 +249,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
             </IconPicker>
             {gift.trim() && <WrapPicker description={gift} value={wrap} onChange={setWrap} disabled={disabled} />}
             <div className="flex justify-end">
-                <button type="button" onClick={cancel} data-testid="add-seat-cancel" className="text-xs font-bold text-gray-500 hover:text-gray-700 px-2 py-1">
+                <button type="button" onClick={cancel} data-testid="add-seat-cancel" className="text-xs font-bold text-gray-500 hover:text-gray-700 px-3 py-2">
                     Cancel
                 </button>
             </div>

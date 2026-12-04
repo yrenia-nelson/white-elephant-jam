@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 import { unwrapFromTable } from './tableActions';
 
 // Onboarding: rules are reachable from every screen; hosts can pre-add people and set gift details.
@@ -135,8 +135,8 @@ test('gift details set by the host show up for guests, in the rules, and on the 
         await startGame(host);
         await expect(guest.locator(BOARD_TITLE)).toBeVisible();
         await host.getByRole('button', { name: 'Host tools' }).click();
-        host.once('dialog', d => d.accept());
         await host.getByRole('button', { name: 'End Game' }).click();
+        await answerOnPage(host);
         await expect(guest.getByTestId('end-notes')).toContainText('Bring it wrapped');
     } finally {
         await hostCtx.close();

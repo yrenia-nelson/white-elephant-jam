@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readyUp, startGame } from './lobby';
+import { readyUp, startGame, answerOnPage } from './lobby';
 
 // Personal links: a secret URL is a player's identity. Hosts can hand them out and replace them.
 
@@ -75,8 +75,8 @@ test.describe('Personal links', () => {
 
             await host.locator('[data-testid="player-row"][data-player-name="Guest"]:visible').getByTestId('player-menu').click();
             await host.getByRole('menuitem', { name: 'Personal link' }).click();
-            host.once('dialog', d => d.accept());
             await host.getByTestId('seat-link-regenerate').click();
+            await answerOnPage(host);
             await expect.poll(() => host.getByTestId('seat-link-value').inputValue()).not.toBe(oldLink);
             const newLink = await readDialogLink(host);
             await expect(guest.getByText(/new personal link/)).toBeVisible();

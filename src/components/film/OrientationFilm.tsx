@@ -746,7 +746,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                                 type="button"
                                 onClick={() => { seek(i); setPlaying(true); }}
                                 aria-current={i === chapter ? 'true' : undefined}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
                             >
                                 {c.title}
                                 <span className={`tabular-nums font-normal ${i === chapter ? 'text-white/80' : 'text-gray-500'}`}>{clock(CHAPTER_STARTS[i])}</span>
