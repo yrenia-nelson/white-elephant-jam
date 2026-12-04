@@ -98,7 +98,9 @@ test.describe('Drop-out recovery', () => {
             for (const voter of [host, other]) {
                 await voter.getByTestId('vote-option').filter({ hasText: 'Open a wrapped gift' }).click();
             }
-            await expect(host.getByText(`${name} unwrapped a gift.`).first()).toBeVisible({ timeout: 5000 });
+            // Without waiting out the 30 s vote (VOTE_MS): half that is "straight away" on a busy machine
+            // drawing three 3D tables, where the move reached the host's log after more than 5 s.
+            await expect(host.getByText(`${name} unwrapped a gift.`).first()).toBeVisible({ timeout: 15000 });
             await expect(host.getByText(/The group voted for .*2 of 2 votes/).first()).toBeVisible();
             await t.pages[idx].getByTestId('autoplay-notice').getByRole('button', { name: "I'm back" }).click();
             await expect(t.pages[idx].getByTestId('autoplay-notice')).toHaveCount(0);

@@ -11,16 +11,20 @@ for (const scheme of ['light', 'dark'] as const) {
         test.setTimeout(90000);
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: 1280, height: 860 });
-        // Where every pointer on the table is, every 40 ms, from the start (recorded in the page, so
-        // a busy machine can't make the test miss the trip).
+        // Every place each pointer on the table is put, from the start: recorded in the page as the
+        // page moves it (a timer sampling it would be starved on a busy machine, and miss steps).
         await page.addInitScript(() => {
             const log: Sample[] = [];
+            const last = new Map<string, string>();
             (window as unknown as { cursorLog: Sample[] }).cursorLog = log;
-            setInterval(() => {
+            new MutationObserver(() => {
                 for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-testid="remote-cursor"]'))) {
-                    log.push({ t: performance.now(), id: el.dataset.playerId!, x: parseFloat(el.style.left), y: parseFloat(el.style.top) });
+                    const id = el.dataset.playerId!, at = `${el.style.left},${el.style.top}`;
+                    if (last.get(id) === at) continue;
+                    last.set(id, at);
+                    log.push({ t: performance.now(), id, x: parseFloat(el.style.left), y: parseFloat(el.style.top) });
                 }
-            }, 40);
+            }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
         });
         // What the bots think, as the server says it.
         const thoughts: Array<{ playerId: string; giftId: string | null }> = [];
@@ -48,8 +52,8 @@ for (const scheme of ['light', 'dark'] as const) {
         const firstSecond = log.filter(s => s.t - log[0].t < 1000);
         expect(new Set(firstSecond.map(s => `${s.x.toFixed(1)},${s.y.toFixed(1)}`)).size).toBeGreaterThanOrEqual(4);
         // Its longest trip in any one second: made of many small steps, none of them most of the way.
-        // (A step only counts as a jump between samples taken close together: on a starved machine the
-        // 40 ms sampler can miss half a second, and that gap isn't a jump on screen.)
+        // (A step only counts as a jump between moves made close together: on a starved machine the
+        // page can stall for half a second, and that gap isn't a jump on screen.)
         const steps = log.slice(1).map((s, i) => ({ t: s.t, d: Math.hypot(s.x - log[i].x, s.y - log[i].y), dt: s.t - log[i].t }));
         let best = { length: 0, moving: 0, biggest: 0 };
         for (const start of steps) {
@@ -58,7 +62,7 @@ for (const scheme of ['light', 'dark'] as const) {
             if (length > best.length) best = { length, moving: window.filter(s => s.d > 1).length, biggest: Math.max(0, ...window.filter(s => s.dt <= 100).map(s => s.d)) };
         }
         expect(best.length).toBeGreaterThan(40);
-        // (Three: a starved CI runner can skip samples, so a busy second can have only that many. No
+        // (Three: a starved CI runner draws few frames, so a busy second can have only that many. No
         // step being half the trip, checked next, is what rules out a jump.)
         expect(best.moving).toBeGreaterThanOrEqual(3);
         expect(best.biggest).toBeLessThan(best.length * 0.5);
