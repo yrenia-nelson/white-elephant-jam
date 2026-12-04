@@ -75,11 +75,15 @@ test('host adds someone by name and their link drops them straight into the lobb
 
         await host.getByTestId('add-seat-open').click();
         await host.getByTestId('add-seat-name').fill('Nana');
-        await host.getByTestId('add-seat-submit').click();
+        // Enter in the gift field adds them too.
+        await host.getByTestId('add-seat-gift').press('Enter');
         await expect(host.getByTestId('seat-link-dialog')).toContainText("Nana's personal link");
         const link = await host.getByTestId('seat-link-value').inputValue();
         await host.getByRole('button', { name: 'Done' }).click();
         await expect(host.locator('[data-player-name="Nana"]')).toContainText('Invited');
+        // Back in the form, ready to type the next person's name.
+        await expect(host.getByTestId('add-seat-name')).toBeFocused();
+        await host.getByTestId('add-seat-cancel').click();
 
         // Someone typing "Nana" can't take the seat.
         const otherCtx = await browser.newContext();

@@ -435,9 +435,9 @@ export const GameBoard = () => {
                             initial={{ opacity: 0, y: -10, scale: isMyTurn ? 0.7 : 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             transition={{ type: "spring", stiffness: 420, damping: isMyTurn ? 14 : 26 }}
-                            className={`flex items-center gap-2 px-4 py-1 rounded-full ${isMyTurn ? "bg-festive-gold/15 ring-2 ring-festive-gold animate-glow" : "bg-gray-100"}`}
+                            className={`flex shrink-0 items-center gap-2 px-4 py-1 rounded-full ${isMyTurn ? "bg-festive-gold/15 ring-2 ring-festive-gold animate-glow" : "bg-gray-100"}`}
                         >
-                            <span role="status" aria-atomic="true" className={`text-base font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
+                            <span role="status" aria-atomic="true" data-testid="turn-label" className={`whitespace-nowrap text-base font-bold ${isMyTurn ? "text-festive-red-dark" : "text-gray-600"}`}>
                                 {turnLabel}
                             </span>
                             <TurnCountdown gameState={gameState} isMine={isMyTurn} />
@@ -470,9 +470,11 @@ export const GameBoard = () => {
                         )}
                     </div>
 
-                    <div className="flex items-center gap-0.5">
+                    {/* The panel hangs from this whole row's right edge, not the button's: on a phone the button
+                        sits mid-row, and a panel as wide as the screen would run off its left side. */}
+                    <div className="relative flex items-center gap-0.5">
                         {canManage && (
-                            <div className="relative" ref={hostToolsRef}>
+                            <div ref={hostToolsRef}>
                                 <button
                                     ref={hostToolsButtonRef}
                                     type="button"
@@ -490,7 +492,7 @@ export const GameBoard = () => {
                                     <div
                                         id="host-tools-panel"
                                         data-testid="host-tools-panel"
-                                        className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] rounded-2xl border border-gray-200 bg-paper shadow-xl p-3 flex flex-wrap items-center gap-2"
+                                        className="absolute right-0 top-full mt-1 z-[60] w-[min(92vw,26rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-paper shadow-xl p-3 flex flex-wrap items-center gap-2"
                                     >
                                         <TopicEditor gameState={gameState} playerId={playerId} disabled={actionsDisabled} sendAction={sendAction} />
                                         <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />

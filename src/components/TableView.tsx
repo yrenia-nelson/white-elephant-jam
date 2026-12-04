@@ -804,8 +804,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </div>
                 )}
 
+                {/* At the bottom: the top corners hold Reset view and the latest moves, and on a phone they leave no room. */}
                 {wrapped.length === 0 && (
-                    <p role="status" className="absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
+                    <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
                 )}
             </div>
 

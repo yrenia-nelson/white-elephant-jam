@@ -185,10 +185,17 @@ test('table: Escape closes one thing at a time (host tools, a chosen gift, the d
         }
         await startGame(host);
         await expect(host.getByTestId('table-view')).toBeVisible();
+        // Whoever's turn it is, it reads on one line on a phone ("Your Turn!" used to wrap).
+        const label = await host.getByTestId('turn-label').boundingBox();
+        expect(label!.height).toBeLessThan(30);
 
         // Host tools: Escape in Add a late arrival cancels just that; the next one closes the panel.
         await host.getByTestId('host-tools-toggle').click();
         const panel = host.getByTestId('host-tools-panel');
+        // On a phone the panel fits on screen (it used to hang off the left edge).
+        const box = await panel.boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
         await panel.getByTestId('add-seat-open').click();
         await expect(panel.getByTestId('add-seat-name')).toBeFocused();
         await host.keyboard.press('Escape');

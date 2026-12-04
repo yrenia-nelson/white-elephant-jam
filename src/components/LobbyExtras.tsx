@@ -169,6 +169,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
     const [gift, setGift] = useState("");
     const [icon, setIcon] = useState("");
     const [wrap, setWrap] = useState<Wrap | null>(null);
+    const nameRef = useRef<HTMLInputElement>(null);
     const safe = sanitizePlayerName(name);
     // A late arrival has to bring a gift (there's one per player in the pile).
     const ready = !!safe && (!late || !!sanitizeGiftDescription(gift));
@@ -179,6 +180,8 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
         setGift("");
         setIcon("");
         setWrap(null);
+        // Ready for the next person (their link pops up next, and closing it comes back here).
+        nameRef.current?.focus();
     };
     // Changed their mind: close the form and forget what was typed (focus goes back to the button).
     const [closedByCancel, setClosedByCancel] = useState(false);
@@ -222,6 +225,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                     onChange={e => setName(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     autoFocus
+                    ref={nameRef}
                     data-testid="add-seat-name"
                 />
                 <button
@@ -239,7 +243,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                     className="input-field w-full"
                     value={gift}
                     maxLength={MAX_GIFT_DESC_LEN}
-                    placeholder={late ? "The gift they brought" : "Their gift (optional, they can change it)"}
+                    placeholder={late ? "The gift they brought" : "Their gift (optional)"}
                     aria-label={late ? "The gift they brought" : "Their gift (optional)"}
                     disabled={disabled}
                     onChange={e => setGift(e.target.value)}
