@@ -115,3 +115,32 @@ test('Table size: "Try being a host" at 24 seats fills the lobby in about half a
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: shot(testInfo, 'host-lobby-24-phone-dark.png'), fullPage: true });
 });
+
+for (const { width, height, scheme, name } of [
+    { width: 1280, height: 900, scheme: 'light', name: 'desktop' },
+    { width: 390, height: 844, scheme: 'dark', name: 'phone-dark' },
+] as const) {
+    test(`Table size sits with the three demos, not the film (${name})`, async ({ page }, testInfo) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto('/');
+        const select = page.getByLabel('Table size for these demos');
+        await expect(select).toHaveAttribute('data-testid', 'demo-seats');
+        // In the page: the film's row, then the table size, then the demos it sets.
+        const order = await page.evaluate(() => {
+            const at = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
+            const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+            return {
+                afterFilm: follows(at('watch-film'), at('demo-seats')),
+                beforeDemos: ['demo-play', 'demo-as-guest', 'demo-as-host'].every(id => follows(at('demo-seats'), at(id))),
+                withDemos: ['demo-play', 'demo-as-guest', 'demo-as-host'].every(id => at('demo-group').contains(at(id))),
+                notWithFilm: !at('demo-group').contains(at('watch-film')),
+                fits: document.documentElement.scrollWidth <= window.innerWidth,
+            };
+        });
+        expect(order).toEqual({ afterFilm: true, beforeDemos: true, withDemos: true, notWithFilm: true, fits: true });
+        await page.getByTestId('demo-group').scrollIntoViewIfNeeded();
+        await page.locator('#try-it').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: shot(testInfo, `demos-list-${name}.png`) });
+    });
+}

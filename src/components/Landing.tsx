@@ -388,24 +388,7 @@ export const Landing = () => {
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="pt-2">
-                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1">
-                                    <h3 id="try-it" className="text-lg font-bold text-gray-800">Demos</h3>
-                                    {/* Practice with a crowd the size of a real game: everyone at the table, you included. */}
-                                    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
-                                        Table size
-                                        <select
-                                            data-testid="demo-seats"
-                                            className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
-                                            value={demoSeats}
-                                            disabled={isConnecting}
-                                            onChange={e => pickDemoSeats(Number(e.target.value))}
-                                        >
-                                            {DEMO_SEAT_OPTIONS.map(n => (
-                                                <option key={n} value={n}>{n} people</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                </div>
+                                <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
                                 {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
                                 <div className="divide-y divide-gray-200 border-y border-gray-200">
                                     {/* The orientation film, in a dialog: it opens on a 30-second look at a whole game. */}
@@ -417,6 +400,24 @@ export const Landing = () => {
                                         </span>
                                         <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                     </WatchFilmButton>
+                                    {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
+                                    <div role="group" aria-label="Practice demos" data-testid="demo-group">
+                                    {/* Practice with a crowd the size of a real game: everyone at the table, you included. */}
+                                    <label className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pb-1 text-xs text-gray-500">
+                                        Table size for these demos
+                                        <select
+                                            data-testid="demo-seats"
+                                            className="rounded-lg border border-gray-200 bg-paper px-2 py-0.5 text-xs font-bold text-gray-700"
+                                            value={demoSeats}
+                                            disabled={isConnecting}
+                                            onChange={e => pickDemoSeats(Number(e.target.value))}
+                                        >
+                                            {DEMO_SEAT_OPTIONS.map(n => (
+                                                <option key={n} value={n}>{n} people</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <div className="divide-y divide-gray-200">
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },
                                         // A bot hosts; on your own or with a friend you send the link, it starts once everyone's ready.
@@ -439,6 +440,8 @@ export const Landing = () => {
                                             <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                         </button>
                                     ))}
+                                    </div>
+                                    </div>
                                 </div>
                             </section>
                         )}
