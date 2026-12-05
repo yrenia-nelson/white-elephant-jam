@@ -74,6 +74,23 @@ export interface Unwrap3DScene {
     dispose(): void;
     /** Ripping it live (opts.live, a box): null otherwise. */
     live: LiveControl | null;
+    /** Pulling the bow off yourself (or watching someone do it): see BowControl. */
+    bow: BowControl;
+}
+/**
+ * The bow, pulled off by hand: take hold of it at a screen point (false: that's not the bow), pull it
+ * (it stretches a little way, then pops off: `popped`), let go (not popped: it springs back). Or
+ * someone else's pull: `follow` with how far they have it. Once the reveal's clock goes past the untie
+ * beat, it's off whatever happened (flying the way it was pulled).
+ */
+export interface BowControl {
+    grab(x: number, y: number): boolean;
+    drag(x: number, y: number): void;
+    release(): void;
+    follow(to?: [number, number, number]): void;
+    /** How far it's pulled (the bow's offset, in the gift's own space), to share; null when not. */
+    pulled(): [number, number, number] | null;
+    readonly popped: boolean;
 }
 
 const OUTLINE = '#2b2118';
@@ -787,6 +804,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     }
     bow.position.y = bowY;
     if (shape !== 'bag') body.add(bow);
+    const bowBase = bow.position.clone();
+    /** The bow pulled by hand: how far (gift space), where to (following someone), and which way it flew. */
+    const bowPull = {
+        offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3 } | null,
+    };
+    /** How far a pull shows (it gives a little, then less), and how far pops it off. */
+    const BOW_GIVE = 0.45, BOW_POP = 0.8;
 
     // Off to the worker. How it went is noted on the canvas (for tests): 'ready' (back before it was
     // needed), 'late' (back after: the tearing started later), or 'pending'.
@@ -852,7 +877,18 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             gift.rotation.set(0.38, -Math.PI / 4 + fly.spin, 0);
 
             const bw = bowAt(ms);
-            bow.position.y = bowY + bw.lift;
+            // Pulled by hand: stretched toward the hand, sprung back, or popped off and flying that way.
+            if (ms > UNTIE + 1 && !bowPull.popped) {
+                bowPull.popped = true;
+                // (Never pulled: it pops off as it always has, and doesn't fly.)
+                if (bowPull.offset.lengthSq() > 1e-6) bowPull.dir.copy(bowPull.offset).normalize();
+                else bowPull.dir.set(0, 0, 0);
+            }
+            if (bowPull.popped) bowPull.offset.addScaledVector(bowPull.dir, Math.max(0, ms - bowPull.lastMs) / 1000 * 1.6);
+            else if (bowPull.goal) bowPull.offset.lerp(bowPull.goal, 0.35);
+            else bowPull.offset.multiplyScalar(0.8);
+            bowPull.lastMs = ms;
+            bow.position.set(bowBase.x + bowPull.offset.x, bowY + bw.lift + bowPull.offset.y, bowBase.z + bowPull.offset.z);
             bow.rotation.y = bw.spin;
             bow.scale.setScalar(Math.max(0.0001, bw.scale));
             bow.visible = bw.scale > 0.001;
@@ -972,6 +1008,43 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 const held = live.grab ?? f;
                 live.worker.postMessage({ type: 'step', dtMs, grab: held?.idx ?? null, target: held ? [...held.target] : undefined, finish: live.finish } satisfies LiveIn);
             }
+        },
+        bow: {
+            get popped() { return bowPull.popped; },
+            grab(x, y) {
+                if (bowPull.popped || !bow.visible || !bow.parent) return false;
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                const hit = ray.intersectObject(bow, true)[0];
+                if (!hit) return false;
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
+                bowPull.grab = { plane, from: body.worldToLocal(hit.point.clone()) };
+                bowPull.goal = null;
+                return true;
+            },
+            drag(x, y) {
+                const g = bowPull.grab;
+                if (!g || bowPull.popped) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const pull = body.worldToLocal(vp).sub(g.from);
+                const len = pull.length();
+                if (len > BOW_POP) {
+                    bowPull.popped = true;
+                    bowPull.dir.copy(pull).normalize();
+                    bowPull.grab = null;
+                    return;
+                }
+                // It gives: further and further for less and less, like a ribbon pulled tight.
+                bowPull.offset.copy(pull).setLength(BOW_GIVE * (1 - Math.exp(-len / BOW_GIVE)));
+            },
+            release() { bowPull.grab = null; },
+            follow(to) { bowPull.goal = to ? new THREE.Vector3(...to) : null; },
+            pulled() {
+                if (bowPull.popped || bowPull.offset.lengthSq() < 1e-6) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return [r(bowPull.offset.x), r(bowPull.offset.y), r(bowPull.offset.z)];
+            },
         },
         live: live && {
             get info() { return live!.info; },

@@ -311,18 +311,18 @@ export type BotAct = "unwrap" | "steal" | "keep";
 export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip";
 /**
  * The opener ripping their gift open themselves (a `rip` presence, with the gift's id), for everyone
- * else's reveal to follow: `hold` (they've got to the paper and are at it), `tear` (how much is off,
+ * else's reveal to follow: `bow` (at the bow, pulling it as far as `to`, the bow's offset), `hold` (they've got to the paper and are at it), `tear` (how much is off,
  * `pr`, 0 to 1; and, on a box torn live, the bit of paper they're holding, `at`, and where they're
  * pulling it, `to`, in the gift's own space) and `done` (it's all off: the lid comes next).
  */
-export type RipShare = { s: "hold" | "tear" | "done"; pr: number; at?: [number, number, number]; to?: [number, number, number] };
+export type RipShare = { s: "bow" | "hold" | "tear" | "done"; pr: number; at?: [number, number, number]; to?: [number, number, number] };
 /** The opener shares their rip at most this often while they're at it (and once a second regardless). */
 export const RIP_SEND_MS = 100;
 /** Each opener's budget for rip messages (the server's and their own screen's). */
 export const RIP_BURST = 12;
 export const RIP_PER_SECOND = 12;
 /** However long the opener rips, the unwrap's moment runs at most this much past UNWRAP_REVEAL_MS. */
-export const RIP_EXTRA_MAX_MS = 12_000;
+export const RIP_EXTRA_MAX_MS = 18_000;
 /** While they're ripping, the moment runs on at least this long past their last word (in case they go quiet). */
 export const RIP_KEEP_MS = 5_000;
 /** From the paper all off to the end of the reveal: the lid and what's inside (UNWRAP_REVEAL_MS less the lid's beat). */

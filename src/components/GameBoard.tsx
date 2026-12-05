@@ -652,7 +652,8 @@ export const GameBoard = () => {
                         isMine={revealGift.ownerId === playerId}
                         rip={revealGift.ownerId === playerId}
                         onRipShare={revealGift.ownerId === playerId ? shareRip : undefined}
-                        ripFeed={revealGift.ownerId !== playerId ? ripFeed : undefined}
+                        // (Not a bot's: they never rip theirs, so there's nothing to wait for.)
+                        ripFeed={revealGift.ownerId !== playerId && !gameState.players.find(p => p.id === revealGift.ownerId)?.isBot ? ripFeed : undefined}
                         giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
                     />

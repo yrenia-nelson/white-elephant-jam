@@ -24,12 +24,15 @@ export async function tryUnwrapFromTable(page: Page): Promise<boolean> {
         const unwrap = page.getByTestId('table-unwrap');
         if (!(await unwrap.isEnabled({ timeout: LOOK }))) return false;
         await unwrap.click({ timeout: 3000 });
+        haveItOpenedForYou(page);
         return true;
     } catch {
         // A click can go through and still time out on a starved machine (it was sent, but didn't
         // report back in time): if the pile is one smaller, it did unwrap.
         await page.waitForTimeout(250);
-        return (await pile.count()) < before;
+        const did = (await pile.count()) < before;
+        if (did) haveItOpenedForYou(page);
+        return did;
     }
 }
 
@@ -69,9 +72,21 @@ export async function unwrapFromTable(page: Page, timeoutMs = 20000) {
     const before = await pile.count();
     for (const start = Date.now(); Date.now() - start < timeoutMs;) {
         if (await tryUnwrapFromTable(page)) return;
-        // (Or a timed-out click's unwrap showed up only after that try gave up on it.)
-        if ((await pile.count()) < before) return;
+        if ((await pile.count()) < before) {
+            // (A timed-out click's unwrap showed up only after that try gave up on it.)
+            haveItOpenedForYou(page);
+            return;
+        }
         await page.waitForTimeout(250);
     }
     throw new Error('Could not unwrap a gift from the table');
+}
+
+/**
+ * The one opening it gets to rip it open themselves (3D only): the reveal waits at the bow and the
+ * paper for them, and so does everyone else's (it follows theirs). Tests that aren't about that have
+ * it done for them as soon as the button shows (not waited on: it may never show, without 3D).
+ */
+export function haveItOpenedForYou(page: Page) {
+    void page.getByTestId('unwrap-rip-auto').click({ timeout: 8000 }).catch(() => undefined);
 }

@@ -622,7 +622,7 @@ export class GameState extends DurableObject<Env> {
         if (since > UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS) return;
         const r = m.rip as Record<string, unknown> | undefined;
         const s = r?.s;
-        if (s !== "hold" && s !== "tear" && s !== "done") return;
+        if (s !== "bow" && s !== "hold" && s !== "tear" && s !== "done") return;
         const pr = typeof r!.pr === "number" && Number.isFinite(r!.pr) ? Math.round(Math.max(0, Math.min(1, r!.pr)) * 100) / 100 : 0;
         const vec = (v: unknown): [number, number, number] | undefined => {
             if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return undefined;
@@ -631,6 +631,7 @@ export class GameState extends DurableObject<Env> {
         const rip: RipShare = { s, pr };
         const at = vec(r!.at), to = vec(r!.to);
         if (s === "tear" && at && to) { rip.at = at; rip.to = to; }
+        if (s === "bow" && to) rip.to = to;
         // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
         const now = this.now();
         const end = this.revealEndsAt();

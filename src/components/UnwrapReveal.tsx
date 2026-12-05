@@ -72,7 +72,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -97,6 +97,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
      */
     holdForRip?: boolean;
     ripDoneAt?: number | null;
+    /**
+     * And the bow first: it holds at the untie beat too (and its sounds), until `bowOffAt`
+     * (performance.now() when the bow came off), then the ribbon comes off as usual up to the paper.
+     */
+    holdForBow?: boolean;
+    bowOffAt?: number | null;
 }) => {
     const reduced = !!useReducedMotion();
     const [timed, setStage] = useState<Stage>(() => {
@@ -124,12 +130,15 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
 
     // Held for ripping: only what comes before the paper, until it's off (below).
     const hold = holdForRip && !reduced;
+    const holdBow = hold && holdForBow;
+    // Held up to here at first: the bow's beat, or the paper's.
+    const heldTo = holdBow ? REVEAL_STAGES.untie : REVEAL_STAGES.paper;
     useEffect(() => {
         const timers: number[] = [];
-        const plan = hold ? soundPlan.filter(c => c.at * 1000 < REVEAL_STAGES.paper) : soundPlan;
+        const plan = hold ? soundPlan.filter(c => c.at * 1000 < heldTo) : soundPlan;
         const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(plan, speed);
         const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
-        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs && !(hold && at(s) > REVEAL_STAGES.paper)) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
+        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs && !(hold && at(s) > heldTo) && !(holdBow && at(s) >= heldTo)) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
         if (!hold) timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
         return () => {
             timers.forEach(t => window.clearTimeout(t));
@@ -137,6 +146,19 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
     }, [gift.id, reduced, onDone, sound, speed]);
+
+    // The bow's off: the ribbon (and its sounds) as usual, up to the paper.
+    useEffect(() => {
+        if (!holdBow || bowOffAt === null) return;
+        const { untie, paper } = REVEAL_STAGES;
+        const plan = soundPlan.filter(c => c.at * 1000 >= untie && c.at * 1000 < paper).map(c => ({ ...c, at: c.at - untie / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const since = performance.now() - bowOffAt;
+        const after = (ms: number) => Math.max(0, (ms - untie) / speed - since);
+        const timers = [window.setTimeout(() => setStage('untie'), after(untie)), window.setTimeout(() => setStage('paper'), after(paper))];
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the bow's off
+    }, [bowOffAt]);
 
     // The paper's all off: on from the lid (its strain, what's inside, the fanfare), as usual.
     useEffect(() => {

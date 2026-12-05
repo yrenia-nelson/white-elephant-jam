@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type FrameLocator, type Page } from '@playwright/test';
 
 // The dev room's table lab, figures gallery and the steal cutscene, the shared point and ripping a
 // gift open yourself (dev server only).
@@ -7,6 +7,20 @@ const open = async (page: Page, settings: object) => {
     await page.evaluate(s => localStorage.setItem('white_elephant_devroom', JSON.stringify(s)), settings);
     await page.reload();
     return page.frameLocator('[data-testid="dev-frame"]');
+};
+
+/** Ripping it yourself starts at the bow: it waits there; a tap on the bow takes it off, then the ribbon goes and it waits at the paper. */
+const offTheBow = async (page: Page, frame: FrameLocator) => {
+    const rip = frame.getByTestId('unwrap-rip');
+    await expect(rip).toHaveAttribute('data-phase', 'bow', { timeout: 10_000 });
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'present');
+    const box = (await rip.boundingBox())!;
+    const cx = box.x + box.width / 2, cy = box.y + box.height * 0.42;
+    for (let dy = -170; dy <= 0; dy += 10) {
+        await page.mouse.click(cx, cy + dy);
+        if ((await rip.getAttribute('data-phase').catch(() => null)) !== 'bow') break;
+    }
+    await expect(rip).toHaveAttribute('data-phase', 'paper', { timeout: 5_000 });
 };
 
 test('table lab: any size of table, steals every way, and trash heaps that grow at a big one', async ({ page }) => {
@@ -98,6 +112,7 @@ test('ripping a round gift open yourself: it waits at the paper for you, tears a
     const rip = frame.getByTestId('unwrap-rip');
     await expect(rip).toBeVisible({ timeout: 10_000 });
     await expect(rip).not.toHaveAttribute('data-live', 'true');
+    await offTheBow(page, frame);
     // Held at the paper: it doesn't go on by itself (not for a while, anyway).
     await expect(reveal).toHaveAttribute('data-stage', 'paper');
     await page.waitForTimeout(1200);
@@ -116,10 +131,10 @@ test('ripping a round gift open yourself: it waits at the paper for you, tears a
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
     await expect(rip).toHaveCount(0);
 
-    // Left alone, it's finished for you after a few seconds.
+    // Left alone (at the bow), it's all done for you after a few seconds.
     await page.getByTestId('dev-replay').click();
     await expect(rip).toBeVisible({ timeout: 10_000 });
-    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 9_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
 });
 
 test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
@@ -128,6 +143,7 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
     const rip = frame.getByTestId('unwrap-rip');
     await expect(rip).toBeVisible({ timeout: 10_000 });
     await expect(rip).toHaveAttribute('data-live', 'true');
+    await offTheBow(page, frame);
     await expect(rip).toContainText('Grab the paper');
     const canvas = frame.locator('[data-testid="unwrap-3d"] canvas');
     await expect(canvas).toHaveAttribute('data-live', 'ready', { timeout: 10_000 });
@@ -178,10 +194,10 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
     await expect(rip).toHaveCount(0);
 
-    // Left alone, it's finished for you after a few seconds.
+    // Left alone (at the bow), it's all done for you after a few seconds.
     await page.getByTestId('dev-replay').click();
     await expect(rip).toBeVisible({ timeout: 10_000 });
-    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 9_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
 });
 
 test("watching someone rip it open: your reveal holds at the paper with theirs, pulls it as they do, and goes on when they're done", async ({ page }) => {
@@ -199,4 +215,39 @@ test("watching someone rip it open: your reveal holds at the paper with theirs, 
     // They're done: so is this, and the lid and the rest come.
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 8_000 });
     await expect(frame.getByTestId('unwrap-rip-watch')).toHaveCount(0);
+});
+
+test('pulling the bow off yourself: it waits at the bow, gives as you pull, and pops off', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+    const rip = frame.getByTestId('unwrap-rip');
+    const host = frame.getByTestId('unwrap-3d');
+    await expect(rip).toHaveAttribute('data-phase', 'bow', { timeout: 10_000 });
+    await expect(rip).toContainText('Pull the bow off');
+    // Held at the bow: the reveal's clock stops there.
+    const heldAt = Number(await host.getAttribute('data-ms'));
+    await page.waitForTimeout(1000);
+    expect(Number(await host.getAttribute('data-ms'))).toBe(heldAt);
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'present');
+    // Take hold of the bow (on top of the box) and yank it up and away.
+    const box = (await rip.boundingBox())!;
+    const cx = box.x + box.width / 2, cy = box.y + box.height * 0.42;
+    let at: [number, number] | null = null;
+    for (let dy = -170; dy <= 0 && !at; dy += 10) {
+        await page.mouse.move(cx, cy + dy);
+        await page.mouse.down();
+        if (await rip.getAttribute('data-holding')) at = [cx, cy + dy];
+        else await page.mouse.up();
+    }
+    expect(at).not.toBeNull();
+    for (let i = 1; i <= 40 && Number(await host.getAttribute('data-ms')) === heldAt; i++) {
+        await page.mouse.move(at![0] + i * 5, at![1] - i * 10);
+        await page.waitForTimeout(20);
+    }
+    await page.mouse.up();
+    // Off: the clock goes on from the bow's beat (the ribbon comes off), then waits at the paper.
+    await expect.poll(async () => Number(await host.getAttribute('data-ms'))).toBeGreaterThan(heldAt);
+    await expect(rip).toHaveAttribute('data-phase', 'paper', { timeout: 5_000 });
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'paper');
+    await frame.getByTestId('unwrap-rip-auto').click();
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
 });

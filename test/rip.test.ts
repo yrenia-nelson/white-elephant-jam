@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RIP, RIP_FOLLOW, ripAuto, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
 import { REVEAL_AFTER_RIP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
-import { LID, PAPER } from '../src/components/unwrap3d/timeline';
+import { LID, PAPER, UNTIE } from '../src/components/unwrap3d/timeline';
 
 /** Steps it along from `from` to `to` (ms) a frame at a time; returns the tearing sounds due. */
 const run = (s: ReturnType<typeof ripStart>, from: number, to: number, revealAt = (t: number) => t) => {
@@ -185,6 +185,78 @@ describe('ripping the paper off yourself', () => {
 
         it("the server's wait after the paper is the reveal's own, from the lid on", () => {
             expect(REVEAL_AFTER_RIP_MS).toBe(UNWRAP_REVEAL_MS - LID);
+        });
+    });
+
+    describe('the bow first', () => {
+        it('holds at the untie beat until you pull it off, then everything after comes that much later', () => {
+            const s = ripStart(false, true);
+            expect(ripBowStep(s, UNTIE - 10, 0)).toBe(false);
+            expect(ripBowMs(s, UNTIE - 10)).toBe(UNTIE - 10);
+            ripBowStep(s, UNTIE + 5, 100);
+            expect(s.bowHeldAt).toBe(100);
+            expect(ripBowMs(s, UNTIE + 1500)).toBe(UNTIE);
+            s.lastTear = 2000; // pulling at it
+            ripBowStep(s, UNTIE + 1900, 2000);
+            expect(s.bowOffAt).toBeNull();
+            ripBowOff(s, 2100);
+            expect(s.bowOffAt).toBe(2100);
+            // 2 s held: the ribbon's beat starts from the untie beat then.
+            expect(ripBowMs(s, UNTIE + 5 + 2000)).toBe(UNTIE + 5);
+            expect(ripBowMs(s, PAPER + 2000)).toBe(PAPER);
+        });
+
+        it("left alone, or \"Open it for me\", or the cap: it's pulled off for you", () => {
+            const idle = ripStart(false, true);
+            ripBowStep(idle, UNTIE, 0);
+            expect(ripBowStep(idle, UNTIE, RIP.bowIdleMs - 10)).toBe(false);
+            expect(ripBowStep(idle, UNTIE, RIP.bowIdleMs + 10)).toBe(true);
+            // Not into ripping it: the paper's done for you too.
+            expect(idle.auto).toBe(true);
+
+            const asked = ripStart(false, true);
+            ripBowStep(asked, UNTIE, 0);
+            ripAuto(asked);
+            expect(ripBowStep(asked, UNTIE, 16)).toBe(true);
+
+            const busy = ripStart(false, true);
+            ripBowStep(busy, UNTIE, 0);
+            for (let t = 500; t < RIP.bowMaxMs; t += 500) { busy.lastTear = t; ripBowStep(busy, UNTIE, t); }
+            expect(busy.bowOffAt).toBeNull();
+            busy.lastTear = RIP.bowMaxMs;
+            expect(ripBowStep(busy, UNTIE, RIP.bowMaxMs + 1)).toBe(true);
+
+            const pulled = ripStart(false, true);
+            ripBowStep(pulled, UNTIE, 0);
+            ripBowOff(pulled, 500);
+            expect(pulled.auto).toBe(false); // you pulled it off: the paper's yours to rip
+        });
+
+        it("no bow (a scrub's old way): the clock isn't touched", () => {
+            const s = ripStart();
+            expect(ripBowStep(s, UNTIE + 500, 500)).toBe(false);
+            expect(ripBowMs(s, UNTIE + 500)).toBe(UNTIE + 500);
+        });
+
+        it("following: at the bow while they pull it, off when they've moved on", () => {
+            const s = ripStart(false, true), f = ripFollowStart();
+            ripHeard(f, { s: 'bow', pr: 0, to: [0.1, 0.2, 0] }, 0);
+            ripBowStep(s, UNTIE, 0);
+            ripFollowSync(s, f, 100);
+            expect(s.bowOffAt).toBeNull();
+            expect(f.bowTo).toEqual([0.1, 0.2, 0]);
+            ripHeard(f, { s: 'tear', pr: 0 }, 400);
+            ripFollowSync(s, f, 420);
+            expect(s.bowOffAt).toBe(420);
+            expect(s.auto).toBe(false);
+        });
+
+        it("following someone who never says a word: off at the usual pace, and the rest too", () => {
+            const s = ripStart(false, true), f = ripFollowStart();
+            ripBowStep(s, UNTIE, 0);
+            ripFollowSync(s, f, RIP_FOLLOW.graceMs + 10);
+            expect(s.bowOffAt).not.toBeNull();
+            expect(s.auto).toBe(true);
         });
     });
 });

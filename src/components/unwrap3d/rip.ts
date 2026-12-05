@@ -5,7 +5,7 @@
  * forward. "Open it for me", or a few seconds without a tear, finishes it at the usual pace; then the
  * rest (the lid, what's inside) plays as it always does. Plain numbers, no browser: tested on their own.
  */
-import { LID, PAPER } from './timeline';
+import { LID, PAPER, UNTIE } from './timeline';
 import type { RipShare } from '../../../shared/protocol';
 
 export const RIP = {
@@ -27,6 +27,9 @@ export const RIP = {
     liveEnough: 0.6,
     /** Ripping it live: a tearing sound at most this often (ms). */
     liveSoundMs: 140,
+    /** The bow: left alone this long at it, or held there this long at most, and it's pulled off for you (ms). */
+    bowIdleMs: 3_000,
+    bowMaxMs: 6_000,
 } as const;
 
 export type RipState = {
@@ -45,9 +48,49 @@ export type RipState = {
     sounded: number;
     /** Torn live (liveCloth.ts: the paper's simulated as you pull at it), not a scrub of the reveal. */
     live: boolean;
+    /**
+     * The bow first: it holds at the untie beat until the bow's pulled off (or it's done for you), then
+     * the ribbon slides off at the usual pace and it holds again at the paper. When it got to the bow
+     * and when the bow came off (ms); null before.
+     */
+    bow: boolean;
+    bowHeldAt: number | null;
+    bowOffAt: number | null;
 };
 
-export const ripStart = (live = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live });
+export const ripStart = (live = false, bow = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null });
+
+/**
+ * The bow, before the rest (run each frame before the paper's step, on the reveal's own clock): it
+ * holds at the untie beat; you pulled it off (ripBowOff), or "Open it for me" (s.auto), and it's off.
+ * Left alone a few seconds (or the cap), and it's all done for you: the bow and the paper too (s.auto).
+ * Returns true the frame it comes off.
+ */
+export function ripBowStep(s: RipState, revealMs: number, now: number): boolean {
+    if (!s.bow || s.bowOffAt !== null) return false;
+    if (s.bowHeldAt === null) {
+        if (revealMs < UNTIE) return false;
+        s.bowHeldAt = now;
+        s.lastTear = now;
+    }
+    // Left alone at the bow (or held there too long): not into ripping it, so all of it's done for you.
+    if (!s.auto && (now - s.lastTear > RIP.bowIdleMs || now - s.bowHeldAt > RIP.bowMaxMs)) s.auto = true;
+    if (s.auto) { s.bowOffAt = now; return true; }
+    return false;
+}
+/** You pulled the bow off. */
+export function ripBowOff(s: RipState, now: number) {
+    if (s.bow && s.bowHeldAt !== null && s.bowOffAt === null) s.bowOffAt = now;
+}
+/**
+ * The reveal's clock with the bow's hold taken out (ms at normal speed): as usual up to the untie
+ * beat, held there while you're at the bow, then on from there (everything after it that much later).
+ */
+export function ripBowMs(s: RipState, revealMs: number, speed = 1) {
+    if (!s.bow || s.bowHeldAt === null) return s.bow ? Math.min(revealMs, UNTIE) : revealMs;
+    if (s.bowOffAt === null) return UNTIE;
+    return Math.max(UNTIE, revealMs - (s.bowOffAt - s.bowHeldAt) * speed);
+}
 
 /** You tore at it: `amount` of the whole (a tap: RIP.tap; a drag: its pixels / RIP.dragPx). */
 export function ripTear(s: RipState, amount: number, now: number) {
@@ -133,11 +176,14 @@ export type RipFollow = {
     /** How much they've got off, and whether it's all off. */
     pr: number;
     done: boolean;
+    /** They're at the bow, pulling it this far (the bow's offset, in the gift's own space); it's off. */
+    bowTo?: [number, number, number];
+    bowOff: boolean;
     /** On a box torn live: the bit of paper they're holding and where they're pulling it (none: not holding it). */
     at?: [number, number, number];
     to?: [number, number, number];
 };
-export const ripFollowStart = (): RipFollow => ({ said: false, heardAt: 0, pr: 0, done: false });
+export const ripFollowStart = (): RipFollow => ({ said: false, heardAt: 0, pr: 0, done: false, bowOff: false });
 
 /** Heard from the opener (at `now`, ms). */
 export function ripHeard(f: RipFollow, r: RipShare, now: number) {
@@ -145,6 +191,8 @@ export function ripHeard(f: RipFollow, r: RipShare, now: number) {
     f.heardAt = now;
     f.pr = Math.max(f.pr, Math.max(0, Math.min(1, r.pr)));
     if (r.s === 'done') f.done = true;
+    // Anything past the bow means it's off.
+    if (r.s !== 'bow') { f.bowOff = true; f.bowTo = undefined; } else f.bowTo = r.to;
     const holding = r.s === 'tear' && r.at && r.to;
     f.at = holding ? r.at : undefined;
     f.to = holding ? r.to : undefined;
@@ -156,6 +204,13 @@ export function ripHeard(f: RipFollow, r: RipShare, now: number) {
  * they never said a word by a little after it got to the paper.
  */
 export function ripFollowSync(s: RipState, f: RipFollow, now: number) {
+    // At the bow: off when theirs is (or never a word from them: then everything at the usual pace).
+    if (s.bow && s.bowHeldAt !== null && s.bowOffAt === null) {
+        if (f.said) s.lastTear = Math.max(s.lastTear, f.heardAt);
+        if (f.bowOff) s.bowOffAt = now;
+        else if (!f.said && now - s.bowHeldAt > RIP_FOLLOW.graceMs) { s.auto = true; s.bowOffAt = now; }
+        return;
+    }
     if (s.heldAt === null || s.doneAt !== null) return;
     s.target = Math.max(s.target, f.pr);
     if (f.said) s.lastTear = Math.max(s.lastTear, f.heardAt);
