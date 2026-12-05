@@ -25,11 +25,14 @@ const hash = (s: string) => {
 };
 
 /**
- * Where the heaps are: off each corner of the table, past the seats (`out`: how far the seats reach
- * beyond the table's edge, both rings), the far two first. In table coordinates (y up, +z toward you).
+ * Where the heaps are, past the seats (`out`: how far the seats reach beyond the table's edge, both
+ * rings), where the camera sees them: on a wide screen off each corner of the table (the far two
+ * first); on a narrow one (a phone: the table's framed square, with floor showing only behind the far
+ * row) in a line behind the far row. In table coordinates (y up, +z toward you).
  */
-export function heapSpots(hw: number, hd: number, out: number) {
+export function heapSpots(hw: number, hd: number, out: number, wide = true) {
     const past = out + 1.5;
+    if (!wide) return [-0.78, 0.78, -0.26, 0.26].map(k => ({ x: k * (hw + out), z: -(hd + out + 1.8) }));
     const at = (sx: number, sz: number) => ({ x: sx * (hw + past * 0.85), z: sz * (hd + past * 0.95) });
     return [at(-1, -1), at(1, -1), at(-1, 1), at(1, 1)];
 }
@@ -39,8 +42,8 @@ export function heapSpots(hw: number, hd: number, out: number) {
  * that spreads and rises as it grows. `floor` is the floor's height. Opened gifts in the order given
  * (the game's own order of its gifts, the same on every screen).
  */
-export function trashHeaps(opened: TrashGift[], hw: number, hd: number, out: number, floor: number): TrashBall[] {
-    const spots = heapSpots(hw, hd, out);
+export function trashHeaps(opened: TrashGift[], hw: number, hd: number, out: number, floor: number, wide = true): TrashBall[] {
+    const spots = heapSpots(hw, hd, out, wide);
     // The far heaps (behind the crowd, where you look) fill twice as fast as the near ones.
     const pickHeap = (id: string) => {
         const u = hash(`heap:${id}`);

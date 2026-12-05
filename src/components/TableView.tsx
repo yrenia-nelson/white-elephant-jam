@@ -105,7 +105,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
     /** `pointAt`: when they last pointed on purpose (hold P, long-press): shown big for POINT_SHOW_MS. */
-    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number };
+    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number; self?: true };
     const cursorWorld = useRef(new Map<string, Cursor>());
     const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }>>([]);
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
@@ -127,6 +127,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         };
     }, []);
 
+    // A wide table (its box is 4:3 from the sm breakpoint) or a phone's square one: they frame the floor differently.
+    const [wideTable, setWideTable] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(min-width: 640px)');
+        const on = () => setWideTable(mq.matches);
+        mq.addEventListener('change', on);
+        return () => mq.removeEventListener('change', on);
+    }, []);
     const model: SceneModel = useMemo(() => {
         const pileById = new Map(layout.pile.map(p => [p.giftId, p]));
         const gifts: SceneModel["gifts"] = [];
@@ -145,7 +153,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
         }));
-        // A big party's opened gifts leave the table: their wrapping goes on heaps out past the crowd.
+        // A big party's opened gifts leave the table: their wrapping goes on heaps out past the crowd
+        // (where this screen's camera sees them: see heapSpots).
         let trash: SceneModel["trash"];
         if (layout.dense) {
             const seatAt = new Map(layout.seats.map(s => [s.playerId, s]));
@@ -155,10 +164,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             trash = trashHeaps(open.map(g => {
                 const look = sceneLook(g, lookOf(g.id));
                 return { id: g.id, size: g.wrap?.size ?? 'shoebox', paper: look.paper, ribbon: look.ribbon };
-            }), layout.hw, layout.hd, out, FLOOR).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
+            }), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
         }
         return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
-    }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId]);
+    }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });
@@ -209,6 +218,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             if (now - c.at > 4000) { cursorWorld.current.delete(playerId); continue; }
             const at = scene.project(...c.p);
             const pointing = c.pointAt !== undefined && now - c.pointAt < POINT_SHOW_MS;
+            // Your own point, as everyone sees it (only while it's up).
+            if (c.self && !pointing) { cursorWorld.current.delete(playerId); continue; }
             if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding, pointing });
         }
         setCursors(prev => (sameJson(prev, list) ? prev : list));
@@ -287,6 +298,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const pointBucket = useRef({ tokens: POINT_BURST, updatedAt: 0 });
     const sharePresence = (msg: PresenceMsg) => {
         if (msg.kind === 'point') {
+            if (msg.p && playerId) {
+                cursorWorld.current.set(playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now(), pointAt: Date.now(), self: true });
+                projectCursors();
+            }
             const now = performance.now();
             if (now - lastPoint.current < POINT_SEND_MS || !takeToken(pointBucket.current, now, POINT_BURST, POINT_PER_SECOND)) return;
             lastPoint.current = now;
@@ -769,6 +784,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-holding="false"
                             data-faint="false"
                             data-pointing="true"
+                            data-self={c.playerId === playerId ? "true" : undefined}
                             className="absolute pointer-events-none z-40 transition-[left,top] duration-150 ease-out"
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
@@ -776,7 +792,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             <span className="absolute -left-5 -top-5 w-10 h-10 rounded-full border-4 motion-safe:animate-ping" style={{ borderColor: color }} />
                             <span className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full border-[3px] border-white shadow-lg" style={{ background: color }} />
                             <span className="absolute left-4 -top-9 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-lg" style={{ background: color }}>
-                                👉 {name}
+                                👉 {c.playerId === playerId ? "You" : name}
                             </span>
                         </div>
                     );
