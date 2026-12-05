@@ -70,6 +70,8 @@ export type Handlers = {
     onView?: (moved: boolean) => void;
     /** What your pointer is doing, for the other players to see (world coordinates). */
     onPresence?: (msg: PresenceMsg) => void;
+    /** Point mode (setPointMode) ended by itself: you pointed and let go. */
+    onPointMode?: (on: boolean) => void;
     /** A wrapped gift hit something hard enough to hear (soft: it landed on the rug). */
     onImpact?: (e: { giftId: string; shape: WrapShape; k: number; speed: number; soft: boolean }) => void;
 };
@@ -130,6 +132,11 @@ export interface TableScene {
     focus(giftId: string | null): void;
     /** Whether you may pick gifts up (only on your turn). Off: taps and looking around still work. */
     setCanHandle(on: boolean): void;
+    /**
+     * Point mode (the table's Point button): your pointer points for everyone, as when holding P, and a
+     * press on the table points there (on a gift too: it isn't picked up) until you let go.
+     */
+    setPointMode(on: boolean): void;
     setHandlers(handlers: Handlers): void;
     dispose(): void;
 }
@@ -1647,6 +1654,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // or long-press the table and drag your finger about.
     const LONG_PRESS_MS = 450;
     let pointKey = false;
+    let pointMode = false;
     let pointing = false;
     let longPress = 0;
     let hoverAt: THREE.Vector3 | null = null;
@@ -1667,13 +1675,23 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const onKeyUp = (e: KeyboardEvent) => {
         if (e.key !== 'p' && e.key !== 'P') return;
         pointKey = false;
-        if (!pointing) setPointing(false);
+        if (!pointing && !pointMode) setPointing(false);
     };
     const onBlur = () => { pointKey = false; pointing = false; setPointing(false); };
     const onDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         const { x, y } = local(e);
         const hit = pickHit(x, y);
+        if (pointMode) {
+            // Point mode: pointing right away, wherever you press (nothing picked up, the camera stays put).
+            window.clearTimeout(longPress);
+            lastTouch = performance.now();
+            press = { x, y, t: performance.now(), giftId: null, point: null, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
+            pointing = true;
+            controls.enabled = false;
+            point(hit?.point ?? onTable(x, y), press.pointer);
+            return;
+        }
         // A gift in someone else's hands can't be taken from them, and off your turn you can only look
         // (either way, dragging there moves the camera).
         const giftId = canHandle && hit?.giftId && wrapped.has(hit.giftId) && !remoteOwned.has(hit.giftId) ? hit.giftId : null;
@@ -1701,7 +1719,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const p = onTable(x, y);
             const pointer = e.pointerType === 'mouse' ? 'mouse' : 'touch';
             if (e.target === canvas) hoverAt = p;
-            if (pointing || (pointKey && !press)) point(p, pointer);
+            if (pointing || ((pointKey || pointMode) && !press)) point(p, pointer);
             else if (p) handlers.onPresence?.({ kind: 'move', pointer, p: v3(p) });
             return;
         }
@@ -1735,6 +1753,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (pointing) {
             // A long-press point ends when you let go (it stays up on everyone's screen a few seconds).
             pointing = false;
+            if (pointMode) { pointMode = false; handlers.onPointMode?.(false); }
             if (!pointKey) setPointing(false);
             press = null;
             controls.enabled = true;
@@ -2135,6 +2154,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const toP = toT.clone().add(new THREE.Vector3((dir.x / flat) * Math.cos(angle) * dist, Math.sin(angle) * dist, (dir.z / flat) * Math.cos(angle) * dist));
             userMoved = true;
             glideTo(toT, toP);
+        },
+        setPointMode(on) {
+            pointMode = on;
+            setPointing(on || pointKey || pointing);
         },
         setCanHandle(on) {
             canHandle = on;

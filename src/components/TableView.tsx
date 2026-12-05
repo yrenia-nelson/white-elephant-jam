@@ -290,6 +290,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return () => { delete w.__emote; delete w.__lookOf; };
     }, [ready, playerId, layout]);
 
+    // The Point button: your pointer points for everyone until you press the table (or for a while).
+    const [pointMode, setPointMode] = useState(false);
+    const [coarse] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
     const pendingMove = useRef<number | null>(null);
@@ -349,12 +352,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 projectCursors();
             },
             onPresence: msg => sharePresence(msg),
+            onPointMode: on => setPointMode(on),
         });
     });
 
     useEffect(() => {
         if (ready) sceneRef.current?.setCanHandle(canHandle);
     }, [ready, canHandle]);
+    // The Point button's mode (declared above), on the scene, and off by itself after a while.
+    useEffect(() => {
+        if (!ready) return;
+        sceneRef.current?.setPointMode(pointMode);
+        if (!pointMode) return;
+        const t = window.setTimeout(() => setPointMode(false), 8000);
+        return () => window.clearTimeout(t);
+    }, [ready, pointMode]);
     // Escape puts a chosen gift back (and the view with it), as tapping the table does: when focus is on
     // the table, or on nothing (after a tap on the 3D table), not in a dialog or menu that has its own Escape.
     const tableRef = useRef<HTMLDivElement>(null);
@@ -767,6 +779,26 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} avoid={feelBox} actions={actions} />;
                 })()}
 
+                {/* Point for everyone: one button, its keyboard shortcut on it (a phone's is a long-press). Players only.
+                    Its own colors: it sits on the table's floor in either theme. */}
+                {playerId && inPlay && ready && (
+                    <button
+                        type="button"
+                        data-testid="point-button"
+                        aria-pressed={pointMode}
+                        aria-keyshortcuts={coarse ? undefined : "P"}
+                        title={coarse ? "Or long-press the table" : "Or hold P"}
+                        onClick={() => setPointMode(m => !m)}
+                        className={`absolute left-2 bottom-2 z-30 inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 ${coarse || pointMode ? "pr-3" : "pr-1.5"} text-xs font-bold shadow-md ring-1 ring-black/10 ${pointMode ? "motion-safe:animate-pulse" : ""}`}
+                        style={pointMode ? { background: "#fbbf24", color: "#1f2937" } : { background: "rgba(255,253,247,0.92)", color: "#1f2937" }}
+                    >
+                        <span aria-hidden>👉</span>
+                        {pointMode ? (coarse ? "Tap where to point" : "Click where to point") : "Point"}
+                        {!coarse && !pointMode && (
+                            <kbd data-testid="point-shortcut" className="ml-0.5 rounded border border-black/20 border-b-2 px-1 font-mono text-[10px] leading-4" style={{ background: "#fff", color: "#374151" }}>P</kbd>
+                        )}
+                    </button>
+                )}
                 {/* Other players' pointers. The picker's is the one to follow: full size, with their name.
                     Everyone else's (people click about while they wait) is a small faint dot. */}
                 {cursors.map(c => {
@@ -957,10 +989,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
-                            {/* At a big table your hovering isn't shared: pointing on purpose is. */}
-                            {playerId && !iJustHost && !hoverShared(gameState.players.length) && (
-                                <span data-testid="point-hint" className="block mt-0.5">Hold P (or long-press the table) to point for everyone.</span>
-                            )}
                         </motion.p>
                     )}
                 </AnimatePresence>

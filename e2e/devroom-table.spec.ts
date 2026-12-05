@@ -76,6 +76,19 @@ test('pointing at a big table: shown big and named, and your own (hold P, or lon
     await page.mouse.up();
     await expect(canvas).not.toHaveAttribute('data-pointing', 'true');
     await expect(frame.locator('[data-self="true"]')).toHaveCount(0, { timeout: 6_000 });
+
+    // Or the Point button on the table (it shows the P shortcut): it waits for a press, points there, and is done.
+    const button = frame.getByTestId('point-button');
+    await expect(button).toContainText('Point');
+    await expect(frame.getByTestId('point-shortcut')).toHaveText('P');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-pointing', 'true');
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(frame.locator('[data-self="true"]')).toContainText('You');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('ripping a gift open yourself: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
