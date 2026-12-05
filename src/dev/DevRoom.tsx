@@ -155,8 +155,8 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             key={run}
             contained={false}
             gift={gift}
-            thief={{ name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
-            victim={{ name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
+            thief={{ id: 'p1', name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
+            victim={{ id: 'p3', name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
             stealsLeft={s.stealsLeft}
             stealsPerGift={s.stealsPerGift}
             onDone={done}

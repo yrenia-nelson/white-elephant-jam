@@ -8,7 +8,7 @@
  * the rig; face details sit with the face (hidden with it).
  */
 import * as THREE from 'three';
-import { PAWN, type FigureLook } from './figureLook';
+import { PAWN, figureTop, type FigureLook } from './figureLook';
 import type { Pose } from './emotes';
 
 export const OUTLINE = '#2b2118';
@@ -109,13 +109,15 @@ export type Figure = {
     /** The face window, eyes and face details (hidden when faces are off). */
     face: THREE.Group;
     look: FigureLook;
+    /** Little floating mitts (only when asked for: the cutscene's figures grab things; the table's don't). */
+    hands: THREE.Object3D[];
 };
 
 /**
  * A figure, standing at its origin and facing +z. Its hat, scarf and the rest come from `look`; the
  * parts of it are named for the scene to pose.
  */
-export function buildFigure(kit: MeshKit, color: string, look: FigureLook, faces = true): Figure {
+export function buildFigure(kit: MeshKit, color: string, look: FigureLook, faces = true, withHands = false): Figure {
     const G = geo();
     const { height: h, width: w } = look;
     const facing = new THREE.Group();
@@ -156,10 +158,28 @@ export function buildFigure(kit: MeshKit, color: string, look: FigureLook, faces
         neck.add(hat);
     }
     rig.add(body, neck, ...neckwear(kit, look));
+    const hands = withHands ? [-1, 1].map(side => {
+        const mitt = kit.mesh(G.lowBall, color, 1.14);
+        mitt.scale.set(0.16, 0.15, 0.15);
+        mitt.userData.side = side;
+        return mitt;
+    }) : [];
+    if (hands.length) rig.add(...hands);
     facing.add(rig);
-    const f: Figure = { facing, rig, neck, eyes, face, look };
+    const f: Figure = { facing, rig, neck, eyes, face, look, hands };
     placeEyes(f, 0, 1);
+    placeHands(f, 0, 0);
     return f;
+}
+
+/** The mitts: `up` 0 at its sides, 1 held up overhead; `reach` toward whoever it faces. */
+export function placeHands(f: Figure, up: number, reach: number) {
+    const { height: h, width: w } = f.look;
+    const top = figureTop(f.look) + 0.06;
+    for (const m of f.hands) {
+        const side = m.userData.side as number;
+        m.position.set(side * (0.5 * w + (0.26 - 0.5 * w) * up), 0.5 * h + (top - 0.5 * h) * up, 0.1 + 0.4 * reach);
+    }
 }
 
 /** Eyes on the face: shifted `look` (radians) toward where they're looking, `open` 1 open, 0 shut. */

@@ -1,4 +1,5 @@
 import { REST, type Pose } from './emotes';
+import { STEAL_STAGES } from '../stealBeats';
 
 /**
  * A steal, acted out at the table: the thief scurries round the table to the one being robbed (never over
@@ -7,10 +8,13 @@ import { REST, type Pose } from './emotes';
  * bowled over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
  * (0 to 1), so it's plain numbers and easy to test; the scene moves the pawns and the gift by them.
  */
-export const THEFT_MS = 1800;
-/** When the thief's hands close on the gift: the robbed one topples, the others gasp, the gift lifts. */
-export const THEFT_GRAB = 0.42;
-const OUT_END = 0.36, BACK_START = 0.5, BACK_END = 0.86;
+export const THEFT_MS = 2000;
+/**
+ * When the thief's hands close on the gift: the robbed one topples, the others gasp, the gift lifts.
+ * On the splash's snatch (STEAL_STAGES.snatch, its sound), so the table and the splash agree.
+ */
+export const THEFT_GRAB = STEAL_STAGES.snatch / THEFT_MS;
+const OUT_END = THEFT_GRAB - 0.07, BACK_START = THEFT_GRAB + 0.08, BACK_END = 0.9;
 
 type XZ = { x: number; z: number };
 /** The angle (around the table's middle) half way round the shorter way from `a` to `b`'s difference. */

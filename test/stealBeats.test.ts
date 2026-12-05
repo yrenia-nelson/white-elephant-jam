@@ -6,6 +6,7 @@ import {
 import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { faster, fasterTransition } from '../src/components/revealSpeed';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from '../src/components/table3d/theft';
+import { CUT, cutsceneAt } from '../src/components/cutsceneBeats';
 
 const m = (giftId: string, key: number, from: string, to: string): StolenMoment => ({ giftId, key, from, to });
 
@@ -175,5 +176,57 @@ describe('endedOnAMove', () => {
     it('goes straight to the results after End Game, keeping your gift, or with no events', () => {
         for (const type of ['FORCED_END_GAME', 'PASSED_FINAL', 'RESTORED'] as const) expect(endedOnAMove({ type })).toBe(false);
         expect(endedOnAMove(undefined)).toBe(false);
+    });
+});
+
+describe('the steal splash cutscene (the two figures)', () => {
+    const R = 3, GAP = 1;
+    it('grabs on the snatch: the table theft and the splash pull it at the same moment as its sound', () => {
+        expect(THEFT_GRAB * THEFT_MS).toBeCloseTo(STEAL_STAGES.snatch, 5);
+        expect(CUT.yank).toBe(STEAL_STAGES.snatch);
+        expect(CUT.home).toBe(STEAL_STAGES.land);
+    });
+    it('starts with each at home, the one robbed holding the gift up', () => {
+        const f = cutsceneAt(0, R, GAP);
+        expect(f.thief.x).toBe(R);
+        expect(f.victim.x).toBe(-R);
+        expect(f.victim.hands).toBe(1);
+    });
+    it('sends the thief over to grab it (facing the one robbed), and back home with it held up', () => {
+        const tug = cutsceneAt((CUT.arrive + CUT.yank) / 2, R, GAP);
+        expect(Math.abs(tug.thief.x - (-R + GAP))).toBeLessThan(0.3);
+        expect(tug.thief.yaw).toBeLessThan(0); // toward -x, where the one robbed is
+        expect(tug.victim.yaw).toBeGreaterThan(0); // and they face each other
+        expect(tug.thief.hands).toBe(1);
+        const home = cutsceneAt(CUT.home + 50, R, GAP);
+        expect(home.thief.x).toBeCloseTo(R, 5);
+        expect(home.thief.hands).toBe(1);
+        const running = cutsceneAt((CUT.yank + CUT.home) / 2, R, GAP);
+        expect(running.thief.yaw).toBeGreaterThan(0); // heading home, toward +x
+    });
+    it('moves smoothly: no jumps in where either one is', () => {
+        for (let ms = 0; ms < 3500; ms += 10) {
+            const a = cutsceneAt(ms, R, GAP), b = cutsceneAt(ms + 10, R, GAP);
+            expect(Math.abs(b.thief.x - a.thief.x)).toBeLessThan(0.25);
+            expect(Math.abs(b.victim.x - a.victim.x)).toBeLessThan(0.25);
+        }
+    });
+    it('knocks the one robbed over on the yank, and they get up again before the splash ends', () => {
+        expect(Math.abs(cutsceneAt(CUT.yank - 20, R, GAP).victim.pose.tilt)).toBeLessThan(0.3);
+        expect(Math.abs(cutsceneAt(CUT.yank + 500, R, GAP).victim.pose.tilt)).toBeGreaterThan(1.2);
+        expect(Math.abs(cutsceneAt(CUT.yank + 2100, R, GAP).victim.pose.tilt)).toBeLessThan(0.05);
+        expect(CUT.yank + 2100).toBeLessThan(STEAL_REVEAL_MS);
+    });
+    it('with reduced motion is a still of how it ends', () => {
+        expect(cutsceneAt(0, R, GAP, true)).toEqual(cutsceneAt(2000, R, GAP, true));
+        expect(cutsceneAt(0, R, GAP, true).thief.x).toBe(R);
+    });
+    it('keeps them on the stage either side (the bubble sits over each in turn)', () => {
+        for (let ms = 0; ms < 5000; ms += 25) {
+            const f = cutsceneAt(ms, R, GAP);
+            expect(f.thief.x).toBeGreaterThanOrEqual(-R);
+            expect(f.thief.x).toBeLessThanOrEqual(R + 1e-9);
+            expect(f.victim.x).toBeGreaterThanOrEqual(-R - 0.5);
+        }
     });
 });

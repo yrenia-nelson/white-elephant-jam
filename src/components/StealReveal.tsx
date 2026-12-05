@@ -15,12 +15,15 @@ import {
     type StealStage, type StealWho,
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
+import { StealCutscene } from './StealCutscene';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 export type StealPerson = StealWho & { /** Their player id: their figure's look (figureLook). */ id?: string; /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
 
 /** How far the gift travels: from in front of the one robbed (left) to the thief (right). */
 const REACH = 'clamp(88px, 26vw, 190px)';
+/** REACH in pixels (vw is the viewport's width, in a film's frame too), for the cutscene's figures. */
+const reachPx = () => Math.min(190, Math.max(88, 0.26 * window.innerWidth));
 
 // Stable variants (not inline objects): the board re-renders often, and a fresh keyframe array would restart a move.
 const LOOT: Variants = {
@@ -109,6 +112,9 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     startAtMs?: number;
 }) => {
     const reduced = !!useReducedMotion();
+    // The two figures act it out in 3D (StealCutscene); with no WebGL, flat avatars and a burglar stand in.
+    const [figures, setFigures] = useState<'loading' | '3d' | 'flat'>('loading');
+    const flat = figures === 'flat';
     // Who and what, as of the start: whatever happens next doesn't rename the moment.
     const [shown] = useState({ thief, victim, stealsLeft: Math.max(0, stealsLeft), description: gift.description });
     const left = shown.stealsLeft;
@@ -154,6 +160,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             data-testid="steal-reveal"
             data-stage={stage}
             data-steals-left={left}
+            data-figures={figures}
             className={`pointer-events-none ${contained ? 'absolute z-10' : 'fixed z-[90]'} inset-0 flex flex-col items-center justify-center py-6 overflow-hidden bg-black/70 backdrop-blur-md`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -176,9 +183,22 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 </motion.p>
 
                 <div className="relative mt-6 w-full h-60 flex items-center justify-center">
-                    {/* The two of them, the one robbed on the left and the thief on the right. */}
-                    <Person who={shown.victim} side="left" testId="steal-reveal-victim" act={landed ? 'robbed' : 'still'} variants={v(PERSON)} />
-                    <Person who={shown.thief} side="right" testId="steal-reveal-thief" act={landed ? 'won' : past('creep') && !reduced ? 'lunge' : 'still'} variants={v(PERSON)} glow={landed} />
+                    {/* The two of them, the one robbed on the left and the thief on the right: their own
+                        figures, acting it out (the thief goes over and yanks it away), or flat avatars. */}
+                    {!flat && (
+                        <StealCutscene
+                            thief={shown.thief}
+                            victim={shown.victim}
+                            reachPx={reachPx()}
+                            fromMs={startAtMs * speed}
+                            speed={speed}
+                            reduced={reduced}
+                            onReady={() => setFigures('3d')}
+                            onFail={() => setFigures('flat')}
+                        />
+                    )}
+                    <Person who={shown.victim} side="left" testId="steal-reveal-victim" avatar={flat} act={flat && landed ? 'robbed' : 'still'} variants={v(PERSON)} />
+                    <Person who={shown.thief} side="right" testId="steal-reveal-thief" avatar={flat} act={!flat ? 'still' : landed ? 'won' : past('creep') && !reduced ? 'lunge' : 'still'} variants={v(PERSON)} glow={landed} />
 
                     {/* A streak behind the loot while it flies. */}
                     {flying && !reduced && (
@@ -226,8 +246,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         </div>
                     </motion.div>
 
-                    {/* The burglar who does the deed: under the gift, holding it up as it carries it across. */}
-                    {!reduced && (
+                    {/* Without the figures, a burglar does the deed: under the gift, carrying it across. */}
+                    {flat && !reduced && (
                         <motion.div
                             aria-hidden
                             className="absolute top-[5.25rem] sm:top-[5.75rem]"
@@ -314,17 +334,20 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     );
 };
 
-/** One of the two people in the steal: an avatar with their name ("You" for you) under it. */
-const Person = ({ who, side, testId, act, variants, glow = false }: { who: StealPerson; side: 'left' | 'right'; testId: string; act: 'still' | 'lunge' | 'robbed' | 'won'; variants: Variants; glow?: boolean }) => (
+/**
+ * One of the two people in the steal: their name ("You" for you), under their figure; or, without
+ * the 3D figures, under a flat avatar.
+ */
+const Person = ({ who, side, testId, act, variants, avatar, glow = false }: { who: StealPerson; side: 'left' | 'right'; testId: string; act: 'still' | 'lunge' | 'robbed' | 'won'; variants: Variants; avatar: boolean; glow?: boolean }) => (
     <motion.div
         data-testid={testId}
-        className="absolute bottom-0 flex flex-col items-center gap-1 w-28"
+        className={`absolute ${avatar ? 'bottom-0' : 'top-full mt-0.5'} flex flex-col items-center gap-1 w-28`}
         style={{ [side === 'left' ? 'right' : 'left']: `calc(50% + ${REACH} - 3.5rem)` }}
         variants={variants}
         initial="still"
         animate={act}
     >
-        <PersonAvatar color={who.color ?? '#4b5563'} className={`w-12 h-12 rounded-full ring-2 ${glow ? 'ring-festive-gold' : 'ring-white/60'}`} />
-        <span className="max-w-full truncate text-white font-bold text-sm">{who.isMe ? 'You' : who.name}</span>
+        {avatar && <PersonAvatar color={who.color ?? '#4b5563'} className={`w-12 h-12 rounded-full ring-2 ${glow ? 'ring-festive-gold' : 'ring-white/60'}`} />}
+        <span className={`max-w-full truncate font-bold text-sm ${!avatar && glow ? 'text-festive-gold' : 'text-white'}`}>{who.isMe ? 'You' : who.name}</span>
     </motion.div>
 );
