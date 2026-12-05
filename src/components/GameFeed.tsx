@@ -41,7 +41,10 @@ function lineFor(e: GameEvent, newest: boolean, state: GameState): string {
 /**
  * The game's activity feed, like a game HUD: the last few moves in the table's top-right corner, straight
  * on the picture (no box), newest on top and the older ones fainter. It stays up (the full log is beside
- * the table); a new move slides in at the top.
+ * the table); a new move slides in at the top. On a phone the picture has no corner to spare (the far
+ * seats' name tags sit there), so it's a plain list just under the table instead (older lines in a
+ * lighter grey there, not faded: faded text on the page is too faint to read). `className` places it
+ * from `sm` up.
  */
 export const GameFeed = ({ gameState, className = '' }: { gameState: GameState; className?: string }) => {
     const moves = (gameState.events ?? []).filter(e => FEED_TYPES.has(e.type)).slice(-GAME_FEED_MAX);
@@ -49,7 +52,7 @@ export const GameFeed = ({ gameState, className = '' }: { gameState: GameState; 
     const items = moves.map(e => ({ e, text: lineFor(e, e.id === newestId, gameState) })).reverse();
     if (items.length === 0) return null;
     return (
-        <ol data-testid="game-feed" aria-hidden className={`flex flex-col items-end gap-1 max-w-[60%] pointer-events-none ${className}`}>
+        <ol data-testid="game-feed" aria-hidden className={`flex flex-col items-start sm:items-end gap-1 max-w-full sm:max-w-[60%] pointer-events-none ${className}`}>
             <AnimatePresence initial={false}>
                 {items.map(({ e, text }, i) => {
                     const Icon = KINDS[e.type]?.icon;
@@ -64,10 +67,10 @@ export const GameFeed = ({ gameState, className = '' }: { gameState: GameState; 
                             animate={{ opacity: Math.max(0.45, 1 - i * 0.2), x: 0 }}
                             exit={{ opacity: 0, transition: { duration: 0.3 } }}
                             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                            className="flex items-center gap-1.5 text-right text-[11px] sm:text-xs font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]"
+                            className={`flex max-w-full min-w-0 items-center gap-1.5 text-left sm:text-right text-xs font-bold max-sm:!opacity-100 ${i === 0 ? "text-gray-800" : "text-gray-600"} sm:text-white sm:[text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]`}
                         >
-                            <span className="truncate">{text}</span>
-                            {Icon && <Icon className="w-4 h-4 shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]" />}
+                            <span className="min-w-0 truncate">{text}</span>
+                            {Icon && <Icon className="w-4 h-4 shrink-0 sm:drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]" />}
                             {who >= 0 && <span aria-hidden className="w-2 h-2 rounded-full shrink-0 ring-1 ring-black/40" style={{ background: playerColor(who) }} />}
                         </motion.li>
                     );

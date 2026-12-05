@@ -536,7 +536,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
-        <div ref={tableRef} data-testid="table-view" className="space-y-3">
+        <div ref={tableRef} data-testid="table-view" className="relative space-y-3">
             <div
                 ref={boxRef}
                 // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.
@@ -588,8 +588,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
-                {/* The last few moves, top right, straight on the table. (Reset view is top left, out of its way.) */}
-                <GameFeed gameState={gameState} className="absolute right-3 top-3 z-40" />
                 {viewMoved && (
                     <button
                         type="button"
@@ -810,6 +808,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 )}
             </div>
 
+            {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
+                its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
+                z-30: under the table's own z-40 layers (a bot's thought, pointers, quick actions), as when it was inside. */}
+            <GameFeed gameState={gameState} className="sm:absolute sm:right-3 sm:top-3 sm:!mt-0 z-30" />
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
             <div className="min-h-[3.25rem]" aria-live="polite">

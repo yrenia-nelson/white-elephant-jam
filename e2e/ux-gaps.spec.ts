@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readyUp, startGame } from './lobby';
+import { tryStealFromTable, unwrapFromTable } from './tableActions';
 
 /**
  * Every panel, picker and dialog has a way back: Escape closes the top one only, focus lands somewhere
@@ -245,5 +246,64 @@ test('table: Escape closes one thing at a time (host tools, a chosen gift, the d
     } finally {
         await hostContext.close();
         await guestContext.close();
+    }
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('table on a phone: the latest moves keep clear of the name tags and the empty-pile note', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const contexts = [await browser.newContext({ viewport: PHONE }), await browser.newContext({ viewport: PHONE })];
+    const [host, guest] = await Promise.all(contexts.map(c => c.newPage()));
+    try {
+        await createGame(host, 'Hosty');
+        await guest.goto(host.url());
+        await guest.fill(NAME_INPUT, 'Guesty');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
+        // Long gift names, so the feed's lines are as wide as they get.
+        for (const [page, gift] of [[host, 'An enormous inflatable flamingo pool float'], [guest, 'A very fancy cast iron fondue set for six']] as const) {
+            await page.fill(GIFT_INPUT, gift);
+            await page.click('button:has-text("Add to Pile")');
+            await readyUp(page);
+        }
+        await startGame(host);
+        // Two players: the other seat is at the far side of the table, top middle, where the feed used to be.
+        const turnOf = async () => {
+            await expect.poll(async () => {
+                for (const p of [host, guest]) if ((await p.getByTestId('turn-label').textContent()) === 'Your Turn!') return true;
+                return false;
+            }).toBe(true);
+            return (await host.getByTestId('turn-label').textContent()) === 'Your Turn!' ? [host, guest] : [guest, host];
+        };
+        // Four moves for the feed: started, opened, stole, opened (the robbed player opens the last gift).
+        const [first, second] = await turnOf();
+        await unwrapFromTable(first);
+        await expect.poll(() => tryStealFromTable(second), { timeout: 20_000 }).toBe(true);
+        await unwrapFromTable(first, 30_000);
+
+        for (const page of [host, guest]) {
+            await expect(page.getByTestId('game-feed-item')).toHaveCount(4);
+            await expect(page.getByTestId('unwrap-reveal')).toHaveCount(0, { timeout: 15_000 });
+            await expect(page.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 15_000 });
+            const chip = page.getByRole('status').filter({ hasText: 'The pile is empty.' });
+            await expect(chip).toBeVisible();
+            const others = [...await page.locator('[data-testid="table-seat"]:not(.hidden)').all(), chip];
+            expect(others.length).toBe(3);
+            const items = await page.getByTestId('game-feed-item').all();
+            for (const item of items) {
+                const box = (await item.boundingBox())!;
+                // On screen, and nothing hangs off the left (long lines are cut short, not spilled).
+                expect(box.x).toBeGreaterThanOrEqual(0);
+                expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+                for (const other of others) {
+                    const b = (await other.boundingBox())!;
+                    expect(overlaps(box, b), `${await item.textContent()} vs ${await other.textContent()}`).toBe(false);
+                }
+            }
+        }
+    } finally {
+        for (const c of contexts) await c.close();
     }
 });
