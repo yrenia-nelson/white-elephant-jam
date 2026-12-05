@@ -50,7 +50,8 @@ export function endAwards(state: GameState, playerId: string | null): { awards: 
         parts.push(min < 1 ? 'under a minute' : `${min} min`);
     }
     if (stats) {
-        const total = Object.values(stats.steals).reduce((a, b) => a + b, 0);
+        // Every steal robs someone once; `steals` leaves out the ones picked for an away player.
+        const total = Object.values(stats.robbed).reduce((a, b) => a + b, 0);
         parts.push(total === 0 ? 'no steals' : `${total} steal${total === 1 ? '' : 's'}`);
     }
     return { awards, summary: parts.join(' · ') };
