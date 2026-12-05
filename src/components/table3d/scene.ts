@@ -14,7 +14,7 @@ import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissue
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { buildFigure, placeEyes } from './pawn';
-import type { TrashBall } from './trash';
+import type { TrashItem } from './trash';
 import { figureLook, figureTop, type FigureLook } from './figureLook';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
@@ -53,10 +53,10 @@ export type SceneModel = {
     /** 'room': frame everyone round the table too (the film), not just the table top. */
     framing?: 'table' | 'room';
     /**
-     * A big party's wrapping paper, balled up in heaps on the floor past the crowd (trash.ts). `fromX`,
-     * `fromZ`: where a new ball is tossed from (its holder's seat).
+     * A big party's opened gifts' emptied boxes, in heaps on the floor past the crowd (trash.ts; each
+     * drawn from its gift in `gifts`). `fromX`, `fromZ`: where a new one is tossed from (its holder's seat).
      */
-    trash?: Array<TrashBall & { fromX?: number; fromZ?: number }>;
+    trash?: Array<TrashItem & { fromX?: number; fromZ?: number }>;
 };
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
@@ -689,18 +689,93 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
      * same (insideOf), the product's own box with packing paper, the little box from a bag or sack,
      * or a small box out of a big one. A lumpy one is torn open flat; a sack is unrolled.
      */
+    // An opened gift's box, its wrapping torn off: on the table (buildOpened) and tossed on the heaps (buildEmptied).
+    const hole = (w: number, d: number, y: number) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat('#3b2a20'));
+        m.rotation.x = -Math.PI / 2;
+        m.position.y = y;
+        return m;
+    };
+    /** An open box (of `color`), lid off and leaning on it; a flat one's lid goes under it. */
+    const openBox = (shape: WrapShape, color: Paint, scale: number, at: THREE.Vector3, packing: boolean) => {
+        const box = new THREE.Group();
+        box.position.copy(at);
+        box.scale.setScalar(scale);
+        const dims = dimsOf(shape);
+        if (shape === 'poster') {
+            // A cardboard poster tube on its side: one end's cap is off and lying by it, and the
+            // poster's half slid out of that end, rolled up.
+            const r = (dims.h / 2) * 0.92, len = dims.w * 0.78, x0 = -0.2;
+            const tube = mesh(new THREE.CylinderGeometry(r, r, len, 8), color, 1.05, true);
+            tube.rotation.z = Math.PI / 2;
+            tube.position.set(x0, r, 0);
+            const far = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.07, 8), '#f4f1ea', 1.06);
+            far.rotation.z = Math.PI / 2;
+            far.position.set(x0 - len / 2 - 0.02, r, 0);
+            const cap = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.08, 8), '#f4f1ea', 1.06);
+            cap.position.set(x0 + len / 2 + 0.3, 0.04, 0.34);
+            const roll = mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, len * 0.62, 8), '#fbf8f1', 1.05);
+            roll.rotation.z = Math.PI / 2;
+            roll.position.set(x0 + len / 2 + len * 0.12, r * 0.85, 0.02);
+            // The outer end of the sheet, curling off the roll.
+            const lip = mesh(new THREE.BoxGeometry(len * 0.62, 0.012, r * 0.55), '#e9e2d2', 0);
+            lip.position.set(roll.position.x, r * 0.85 - r * 0.35, r * 0.85);
+            lip.rotation.x = 0.9;
+            box.add(tube, far, cap, roll, lip);
+            return box;
+        }
+        if (shape === 'round' || shape === 'tube') {
+            // A drum (or a can), its lid beside it.
+            const r = shape === 'tube' ? 0.32 : dims.w / 2, h = shape === 'tube' ? 1.0 : dims.h * 0.85;
+            const body = mesh(new THREE.CylinderGeometry(r, r, h, shape === 'tube' ? 6 : 10), color, 1.05, true);
+            body.position.y = h / 2;
+            const lid = mesh(shape === 'tube' ? new THREE.CylinderGeometry(0.2, 0.14, 0.32, 6) : new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.12, 10), color, 1.06);
+            lid.rotation.z = Math.PI / 2;
+            lid.position.set(r + (shape === 'tube' ? 0.25 : 0.08), shape === 'tube' ? 0.16 : r * 0.9, 0.15);
+            const opening = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, shape === 'tube' ? 6 : 10), mat('#3b2a20'));
+            opening.rotation.x = -Math.PI / 2;
+            opening.position.y = h + 0.002;
+            box.add(body, opening, lid);
+            if (packing) box.add(packingPaper(r * 1.4, r * 1.4, h));
+            return box;
+        }
+        const { w, h, d } = isBoxy(shape) ? dims : SHAPE_DIMS.box;
+        const body = mesh(new THREE.BoxGeometry(w, h, d), color, 1.05, true);
+        body.position.y = h / 2;
+        const lid = mesh(new THREE.BoxGeometry(w + 0.04, 0.08, d + 0.04), color, 1.06);
+        if (h < 0.4) {
+            // A shallow box's lid goes underneath, peeking out.
+            lid.position.set(-w * 0.28, 0.04, -d * 0.12);
+            lid.rotation.y = 0.18;
+            body.position.y += 0.08;
+        } else {
+            // The lid, off and leaning against the side (a tall box's stands on its edge).
+            lid.position.set(-(w / 2 + 0.1), Math.min(0.35, h * 0.45), 0.05);
+            lid.rotation.z = 1.15;
+        }
+        box.add(body, hole(w - 0.1, d - 0.1, body.position.y + h / 2 + 0.002), lid);
+        if (packing) box.add(packingPaper(w - 0.1, d - 0.1, body.position.y + h / 2));
+        return box;
+    };
+    /** Crumpled packing paper poking out of a box. */
+    const packingPaper = (w: number, d: number, y: number) => {
+        const pack = new THREE.Group();
+        [[-0.3, -0.2, '#f6f2e8'], [0.25, 0.15, '#e8e0cc'], [0.05, -0.05, '#fbf8f1'], [-0.1, 0.3, '#e8e0cc']].forEach(([x, z, color], i) => {
+            const ball = mesh(new THREE.IcosahedronGeometry(0.11 + (i % 2) * 0.03, 0), color as string, 1.05);
+            ball.position.set((x as number) * w, y + 0.03, (z as number) * d);
+            ball.scale.set(1.2, 0.7, 1);
+            pack.add(ball);
+        });
+        return pack;
+    };
+    /** What's under the paper: a plain kraft box (as the unwrap shows it). */
+    const KRAFT_BOX = '#cf9d63';
     const buildOpened = (g: SceneGift) => {
         const grp = new THREE.Group();
         const { ribbon } = g;
         const paper = paperOf(g);
         const inside = g.inside ?? { shape: g.shape, k: g.k, kind: 'same' as const };
         const ratio = Math.min(1, inside.k / g.k);
-        const hole = (w: number, d: number, y: number) => {
-            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat('#3b2a20'));
-            m.rotation.x = -Math.PI / 2;
-            m.position.y = y;
-            return m;
-        };
         // The ribbon, untied: two loose strips on the table beside the gift.
         const looseRibbon = (x: number, z: number) => {
             for (const [dx, rot] of [[0, 0.5], [0.12, -0.7]] as const) {
@@ -730,78 +805,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 grp.add(flap);
             }
         };
-        /** An open box (of `color`), lid off and leaning on it; a flat one's lid goes under it. */
-        const openBox = (shape: WrapShape, color: Paint, scale: number, at: THREE.Vector3, packing: boolean) => {
-            const box = new THREE.Group();
-            box.position.copy(at);
-            box.scale.setScalar(scale);
-            const dims = dimsOf(shape);
-            if (shape === 'poster') {
-                // A cardboard poster tube on its side: one end's cap is off and lying by it, and the
-                // poster's half slid out of that end, rolled up.
-                const r = (dims.h / 2) * 0.92, len = dims.w * 0.78, x0 = -0.2;
-                const tube = mesh(new THREE.CylinderGeometry(r, r, len, 8), color, 1.05, true);
-                tube.rotation.z = Math.PI / 2;
-                tube.position.set(x0, r, 0);
-                const far = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.07, 8), '#f4f1ea', 1.06);
-                far.rotation.z = Math.PI / 2;
-                far.position.set(x0 - len / 2 - 0.02, r, 0);
-                const cap = mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, 0.08, 8), '#f4f1ea', 1.06);
-                cap.position.set(x0 + len / 2 + 0.3, 0.04, 0.34);
-                const roll = mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, len * 0.62, 8), '#fbf8f1', 1.05);
-                roll.rotation.z = Math.PI / 2;
-                roll.position.set(x0 + len / 2 + len * 0.12, r * 0.85, 0.02);
-                // The outer end of the sheet, curling off the roll.
-                const lip = mesh(new THREE.BoxGeometry(len * 0.62, 0.012, r * 0.55), '#e9e2d2', 0);
-                lip.position.set(roll.position.x, r * 0.85 - r * 0.35, r * 0.85);
-                lip.rotation.x = 0.9;
-                box.add(tube, far, cap, roll, lip);
-                return box;
-            }
-            if (shape === 'round' || shape === 'tube') {
-                // A drum (or a can), its lid beside it.
-                const r = shape === 'tube' ? 0.32 : dims.w / 2, h = shape === 'tube' ? 1.0 : dims.h * 0.85;
-                const body = mesh(new THREE.CylinderGeometry(r, r, h, shape === 'tube' ? 6 : 10), color, 1.05, true);
-                body.position.y = h / 2;
-                const lid = mesh(shape === 'tube' ? new THREE.CylinderGeometry(0.2, 0.14, 0.32, 6) : new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.12, 10), color, 1.06);
-                lid.rotation.z = Math.PI / 2;
-                lid.position.set(r + (shape === 'tube' ? 0.25 : 0.08), shape === 'tube' ? 0.16 : r * 0.9, 0.15);
-                const opening = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, shape === 'tube' ? 6 : 10), mat('#3b2a20'));
-                opening.rotation.x = -Math.PI / 2;
-                opening.position.y = h + 0.002;
-                box.add(body, opening, lid);
-                if (packing) box.add(packingPaper(r * 1.4, r * 1.4, h));
-                return box;
-            }
-            const { w, h, d } = isBoxy(shape) ? dims : SHAPE_DIMS.box;
-            const body = mesh(new THREE.BoxGeometry(w, h, d), color, 1.05, true);
-            body.position.y = h / 2;
-            const lid = mesh(new THREE.BoxGeometry(w + 0.04, 0.08, d + 0.04), color, 1.06);
-            if (h < 0.4) {
-                // A shallow box's lid goes underneath, peeking out.
-                lid.position.set(-w * 0.28, 0.04, -d * 0.12);
-                lid.rotation.y = 0.18;
-                body.position.y += 0.08;
-            } else {
-                // The lid, off and leaning against the side (a tall box's stands on its edge).
-                lid.position.set(-(w / 2 + 0.1), Math.min(0.35, h * 0.45), 0.05);
-                lid.rotation.z = 1.15;
-            }
-            box.add(body, hole(w - 0.1, d - 0.1, body.position.y + h / 2 + 0.002), lid);
-            if (packing) box.add(packingPaper(w - 0.1, d - 0.1, body.position.y + h / 2));
-            return box;
-        };
-        /** Crumpled packing paper poking out of a box. */
-        const packingPaper = (w: number, d: number, y: number) => {
-            const pack = new THREE.Group();
-            [[-0.3, -0.2, '#f6f2e8'], [0.25, 0.15, '#e8e0cc'], [0.05, -0.05, '#fbf8f1'], [-0.1, 0.3, '#e8e0cc']].forEach(([x, z, color], i) => {
-                const ball = mesh(new THREE.IcosahedronGeometry(0.11 + (i % 2) * 0.03, 0), color as string, 1.05);
-                ball.position.set((x as number) * w, y + 0.03, (z as number) * d);
-                ball.scale.set(1.2, 0.7, 1);
-                pack.add(ball);
-            });
-            return pack;
-        };
         const PRODUCT = '#f2eee6', KRAFT = '#cf9d63';
         const outerDims = dimsOf(g.shape);
         const reach = Math.max(outerDims.w, outerDims.d) / 2;
@@ -810,7 +813,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             grp.add(...envelope(g.paper, ribbon, true));
         } else if (inside.kind === 'nested') {
             // Box-in-a-box: the big box, opened and empty but for paper; the small one beside it, opened too.
-            grp.add(openBox(isBoxy(g.shape) ? g.shape : 'box', paper, 1, new THREE.Vector3(-0.15, 0, 0), true));
+            grp.add(openBox(isBoxy(g.shape) ? g.shape : 'box', KRAFT, 1, new THREE.Vector3(-0.15, 0, 0), true));
+            scraps(reach * 1.5);
             const small = openBox(inside.shape, KRAFT, Math.max(0.3, ratio), new THREE.Vector3(reach + 0.25, 0, 0.35), false);
             small.rotation.y = 0.4;
             grp.add(small);
@@ -828,7 +832,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             grp.add(openBox(inside.shape, inside.shape === 'tube' ? KRAFT : PRODUCT, ratio, at, true));
         } else if (isBoxy(g.shape) || g.shape === 'round') {
-            grp.add(openBox(g.shape, paper, 1, new THREE.Vector3(), false));
+            // The paper's torn off: the plain box it was round, the paper in torn flaps and scraps about it.
+            grp.add(openBox(g.shape, KRAFT, 1, new THREE.Vector3(), false));
+            tornPaper(reach * 1.75);
             looseRibbon(outerDims.w / 2 + 0.15, outerDims.d / 2);
             scraps(reach * 1.4);
         } else if (g.shape === 'poster') {
@@ -837,7 +843,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             looseRibbon(-0.3, 0.45);
             scraps(reach);
         } else if (g.shape === 'tube') {
-            grp.add(openBox('tube', paper, 1, new THREE.Vector3(), false));
+            grp.add(openBox('tube', KRAFT, 1, new THREE.Vector3(), false));
+            tornPaper(0.75);
             looseRibbon(-0.45, 0.35);
             scraps(0.55);
         } else if (g.shape === 'bag') {
@@ -864,6 +871,42 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         // As big as it was wrapped (a huge gift is capped so it doesn't crowd its holder's seat).
         const k = Math.min(g.k, 1.15), [jx, jy, jz] = g.jitter ?? [1, 1, 1];
         grp.scale.set(k * jx, k * jy, k * jz);
+        return grp;
+    };
+
+    /**
+     * An opened gift once it's been dealt with, for the heaps at a big party (trash.ts): its own box
+     * (or bag, sack, envelope), emptied, its paper torn off but for a strip or two still stuck to it, so
+     * each one is that gift's. Nothing in it (what was inside is with its holder).
+     */
+    const buildEmptied = (g: SceneGift) => {
+        const grp = new THREE.Group();
+        const paper = paperOf(g);
+        const strip = (x: number, y: number, z: number, turn: number) => {
+            const f = mesh(new THREE.ConeGeometry(0.24, 0.12, 3), paper, 1.06);
+            f.position.set(x, y, z);
+            f.rotation.set(Math.PI / 2 - 0.5, 0, turn);
+            grp.add(f);
+        };
+        if (g.shape === 'bag') grp.add(...giftBag(paper, g.ribbon), hole(0.75, 0.4, 0.952));
+        else if (g.shape === 'sack') grp.add(...paperSack(g, true));
+        else if (g.shape === 'card') grp.add(...envelope(g.paper, g.ribbon, true));
+        else if (isBoxy(g.shape) || g.shape === 'round' || g.shape === 'tube' || g.shape === 'poster') {
+            grp.add(openBox(g.shape, KRAFT_BOX, 1, new THREE.Vector3(), false));
+            const { w, d } = g.shape === 'tube' ? { w: 0.64, d: 0.64 } : isBoxy(g.shape) ? dimsOf(g.shape) : { w: dimsOf(g.shape).w, d: dimsOf(g.shape).d };
+            strip(w / 2, 0.12, d / 2 - 0.1, 0.8);
+            strip(-w / 2 + 0.1, 0.1, -d / 2, -2.2);
+        } else {
+            // A lumpy gift had no box: what's left is its paper, crumpled up.
+            for (const [x, z, r] of [[0, 0, 0.32], [0.3, 0.15, 0.22], [-0.2, 0.25, 0.18]] as const) {
+                const c = mesh(new THREE.IcosahedronGeometry(r, 0), paper, 1.06);
+                c.scale.set(1.15, 0.75, 1);
+                c.position.set(x, r * 0.7, z);
+                grp.add(c);
+            }
+        }
+        grp.scale.setScalar(Math.min(g.k, 1.15));
+        grp.traverse(o => { o.raycast = () => undefined; });
         return grp;
     };
 
@@ -1163,74 +1206,53 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         startEmote(id, p.active && Math.random() < 0.5 ? 'think' : FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
     };
 
-    // The wrapping-paper heaps: one instanced mesh of crumpled balls (and one for their outlines), so a
-    // hundred balls cost two draw calls. Balls ease to where the heap puts them; a new one is tossed
-    // over from its holder's seat.
-    type Trash = { x: number; y: number; z: number; r: number; spin: number; color: string; from: THREE.Vector3; to: THREE.Vector3; t0: number; arc: number };
+    // The heaps: each opened gift's emptied box (buildEmptied), tossed over from its holder's seat
+    // and eased to where its heap puts it.
+    type Trash = { group: THREE.Group; key: string; from: THREE.Vector3; to: THREE.Vector3; rot: THREE.Euler; t0: number; arc: number };
     const trash = new Map<string, Trash>();
-    const trashGeo = new THREE.IcosahedronGeometry(1, 0);
-    const trashMat = new THREE.MeshLambertMaterial({ flatShading: true });
-    let trashMesh: THREE.InstancedMesh | null = null;
-    let trashOutline: THREE.InstancedMesh | null = null;
     let trashMoving = false;
-    const TRASH_MS = 650;
-    const trashMatrix = new THREE.Matrix4(), trashQ = new THREE.Quaternion(), trashS = new THREE.Vector3(), trashP = new THREE.Vector3(), trashC = new THREE.Color();
-    const setTrash = (balls: NonNullable<SceneModel['trash']>, now: number, animate: boolean) => {
+    const TRASH_MS = 700;
+    const trashP = new THREE.Vector3();
+    const setTrash = (items: NonNullable<SceneModel['trash']>, gifts: Map<string, SceneGift>, now: number, animate: boolean) => {
         const seen = new Set<string>();
-        const perGift = new Map<string, number>();
-        for (const b of balls) {
-            const n = perGift.get(b.giftId) ?? 0;
-            perGift.set(b.giftId, n + 1);
-            const key = `${b.giftId}:${n}`;
-            seen.add(key);
+        items.forEach((b, n) => {
+            const g = gifts.get(b.giftId);
+            if (!g) return;
+            seen.add(b.giftId);
+            const key = `${g.paper}|${g.pattern?.kind ?? ''}|${g.ribbon}|${g.shape}|${g.k}|${b.scale}`;
             const to = new THREE.Vector3(b.x, b.y, b.z);
-            const was = trash.get(key);
-            if (was && was.to.equals(to)) continue;
-            const from = was ? was.from.clone().lerp(was.to, Math.min(1, (now - was.t0) / TRASH_MS))
+            let was = trash.get(b.giftId);
+            if (was && was.key !== key) { scene.remove(was.group); was = undefined; }
+            if (was && was.to.equals(to)) return;
+            const from = was ? was.group.position.clone()
                 : animate && !reducedMotion && b.fromX !== undefined ? new THREE.Vector3(b.fromX, FLOOR + 1.4, b.fromZ) : to.clone();
-            trash.set(key, { x: b.x, y: b.y, z: b.z, r: b.r, spin: b.spin, color: b.color, from, to, t0: now + (was ? 0 : n * 60), arc: was ? 0.15 : 1.6 });
-        }
-        for (const key of [...trash.keys()]) if (!seen.has(key)) trash.delete(key);
-        // Room for them all (grown in steps, so a growing heap doesn't rebuild every turn).
-        const need = trash.size;
-        if (!trashMesh || trashMesh.instanceMatrix.count < need) {
-            if (trashMesh) scene.remove(trashMesh, trashOutline!);
-            const cap = Math.max(64, 2 ** Math.ceil(Math.log2(Math.max(1, need))));
-            trashMesh = new THREE.InstancedMesh(trashGeo, trashMat, cap);
-            trashOutline = new THREE.InstancedMesh(trashGeo, outlineMat, cap);
-            for (const m of [trashMesh, trashOutline]) {
-                m.frustumCulled = false;
-                m.raycast = () => undefined; // not something you can tap
+            let group = was?.group;
+            if (!group) {
+                group = new THREE.Group();
+                const box = buildEmptied(g);
+                box.scale.multiplyScalar(b.scale);
+                group.add(box);
+                group.position.copy(from);
+                scene.add(group);
             }
-            scene.add(trashMesh, trashOutline);
-        }
-        let i = 0;
-        for (const b of trash.values()) trashMesh.setColorAt(i++, trashC.set(b.color));
-        if (trashMesh.instanceColor) trashMesh.instanceColor.needsUpdate = true;
+            trash.set(b.giftId, { group, key, from, to, rot: new THREE.Euler(b.tiltX, b.rotY, b.tiltZ), t0: now + (was ? 0 : (n % 6) * 70), arc: was ? 0.2 : 1.8 });
+        });
+        for (const [id, t] of [...trash]) if (!seen.has(id)) { scene.remove(t.group); trash.delete(id); }
         trashMoving = true;
     };
-    /** Places the balls (some on their way); true while any is still moving. */
+    /** Places the boxes (some on their way, tumbling); true while any is still moving. */
     const drawTrash = (t: number) => {
-        if (!trashMesh || !trashOutline) return false;
-        let i = 0, moving = false;
+        let moving = false;
         for (const b of trash.values()) {
             const p = Math.max(0, Math.min(1, (t - b.t0) / TRASH_MS));
             if (p < 1) moving = true;
             const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
             trashP.lerpVectors(b.from, b.to, e);
             trashP.y += Math.sin(Math.PI * p) * b.arc;
-            trashQ.setFromEuler(new THREE.Euler(b.spin + (1 - e) * 4, b.spin * 1.7, b.spin * 0.6));
-            trashS.set(b.r * 1.08, b.r * 0.9, b.r);
-            trashMatrix.compose(trashP, trashQ, trashS);
-            trashMesh.setMatrixAt(i, trashMatrix);
-            trashS.multiplyScalar(1.13);
-            trashMatrix.compose(trashP, trashQ, trashS);
-            trashOutline.setMatrixAt(i, trashMatrix);
-            i++;
+            b.group.position.copy(trashP);
+            b.group.rotation.set(b.rot.x + (1 - e) * 3.5, b.rot.y + (1 - e) * 2, b.rot.z);
         }
-        trashMesh.count = trashOutline.count = i;
-        trashMesh.instanceMatrix.needsUpdate = trashOutline.instanceMatrix.needsUpdate = true;
-        canvas.dataset.trash = String(i);
+        canvas.dataset.trash = String(trash.size);
         return moving;
     };
 
@@ -1240,7 +1262,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (resized || first) buildTableBodies(model.hw, model.hd);
         buildRoom(model.hw, model.hd);
         const now = performance.now();
-        setTrash(model.trash ?? [], now, !first);
+        setTrash(model.trash ?? [], new Map(model.gifts.map(g => [g.id, g])), now, !first);
         const seen = new Set<string>();
         for (const g of model.gifts) {
             seen.add(g.id);

@@ -153,7 +153,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
         }));
-        // A big party's opened gifts leave the table: their wrapping goes on heaps out past the crowd
+        // A big party's opened gifts leave the table: their emptied boxes go on heaps out past the crowd
         // (where this screen's camera sees them: see heapSpots).
         let trash: SceneModel["trash"];
         if (layout.dense) {
@@ -161,10 +161,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const out = Math.max(0, ...layout.seats.map(s => Math.max(Math.abs(s.x) - layout.hw, Math.abs(s.z) - layout.hd)));
             const open = gameState.gifts.filter(g => g.isUnwrapped);
             const holder = new Map(open.map(g => [g.id, g.ownerId ? seatAt.get(g.ownerId) : undefined]));
-            trash = trashHeaps(open.map(g => {
-                const look = sceneLook(g, lookOf(g.id));
-                return { id: g.id, size: g.wrap?.size ?? 'shoebox', paper: look.paper, ribbon: look.ribbon };
-            }), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
+            trash = trashHeaps(open.map(g => ({ id: g.id, size: g.wrap?.size ?? 'shoebox' })), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
         }
         return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
     }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
