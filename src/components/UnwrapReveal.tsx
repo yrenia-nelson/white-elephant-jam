@@ -72,7 +72,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -90,6 +90,13 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     startAtMs?: number;
     /** false: leave out the flat gift art (the 3D unwrap prototype draws the gift over this instead). */
     art?: boolean;
+    /**
+     * You're ripping the paper off yourself (the 3D unwrap, unwrap3d/rip.ts): it holds at the paper
+     * beat (and so does its sound) until `ripDoneAt` (performance.now() when the paper was all off),
+     * then goes on from the lid. The paper's own sounds are the ripper's to play, as they tear.
+     */
+    holdForRip?: boolean;
+    ripDoneAt?: number | null;
 }) => {
     const reduced = !!useReducedMotion();
     const [timed, setStage] = useState<Stage>(() => {
@@ -115,18 +122,38 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         [gift.id, art, reduced],
     );
 
+    // Held for ripping: only what comes before the paper, until it's off (below).
+    const hold = holdForRip && !reduced;
     useEffect(() => {
         const timers: number[] = [];
-        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(soundPlan, speed);
+        const plan = hold ? soundPlan.filter(c => c.at * 1000 < REVEAL_STAGES.paper) : soundPlan;
+        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(plan, speed);
         const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
-        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
-        timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
+        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs && !(hold && at(s) > REVEAL_STAGES.paper)) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
+        if (!hold) timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
         return () => {
             timers.forEach(t => window.clearTimeout(t));
             stop();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
     }, [gift.id, reduced, onDone, sound, speed]);
+
+    // The paper's all off: on from the lid (its strain, what's inside, the fanfare), as usual.
+    useEffect(() => {
+        if (!hold || ripDoneAt === null) return;
+        const lid = REVEAL_STAGES.lid;
+        const plan = soundPlan.filter(c => c.at * 1000 >= lid).map(c => ({ ...c, at: c.at - lid / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const since = performance.now() - ripDoneAt;
+        const after = (ms: number) => Math.max(0, (ms - lid) / speed - since);
+        const timers = [
+            window.setTimeout(() => setStage('lid'), after(lid)),
+            window.setTimeout(() => setStage('open'), after(REVEAL_STAGES.open)),
+            window.setTimeout(onDone, after(REVEAL_TOTAL_MS)),
+        ];
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the paper's off
+    }, [ripDoneAt]);
 
     // Fetch the shop's photo while the paper comes off, so it's there the moment the lid flies.
     useEffect(() => {
@@ -307,7 +334,8 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     type="button"
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
-                    className="pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
+                    // While you rip it, "Open it for me" stands in for it.
+                    className={`pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && ripDoneAt === null ? 'invisible' : ''}`}
                 >
                     Skip
                 </button>

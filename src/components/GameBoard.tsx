@@ -642,6 +642,7 @@ export const GameBoard = () => {
                         look={lookOf(revealGift.id)}
                         ownerName={gameState.players.find(p => p.id === revealGift.ownerId)?.name ?? "Someone"}
                         isMine={revealGift.ownerId === playerId}
+                        rip={revealGift.ownerId === playerId}
                         giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
                     />
