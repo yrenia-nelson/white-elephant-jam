@@ -16,6 +16,7 @@ import { giftEmoji, type GiftLook } from './giftLook';
 import { ownGiftNotes } from './ownGift';
 import { SIZE_K, layoutTable } from './table3d/layout';
 import { figureLook, nameTagY } from './table3d/figureLook';
+import { trashHeaps } from './table3d/trash';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
@@ -143,7 +144,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
         }));
-        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId };
+        // A big party's opened gifts leave the table: their wrapping goes on heaps out past the crowd.
+        let trash: SceneModel["trash"];
+        if (layout.dense) {
+            const seatAt = new Map(layout.seats.map(s => [s.playerId, s]));
+            const out = Math.max(0, ...layout.seats.map(s => Math.max(Math.abs(s.x) - layout.hw, Math.abs(s.z) - layout.hd)));
+            const open = gameState.gifts.filter(g => g.isUnwrapped);
+            const holder = new Map(open.map(g => [g.id, g.ownerId ? seatAt.get(g.ownerId) : undefined]));
+            trash = trashHeaps(open.map(g => {
+                const look = sceneLook(g, lookOf(g.id));
+                return { id: g.id, size: g.wrap?.size ?? 'shoebox', paper: look.paper, ribbon: look.ribbon };
+            }), layout.hw, layout.hd, out, FLOOR).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
+        }
+        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
     }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.

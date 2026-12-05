@@ -14,6 +14,7 @@ import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissue
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { buildFigure, placeEyes } from './pawn';
+import type { TrashBall } from './trash';
 import { figureLook, figureTop, type FigureLook } from './figureLook';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
@@ -51,6 +52,11 @@ export type SceneModel = {
     hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null;
     /** 'room': frame everyone round the table too (the film), not just the table top. */
     framing?: 'table' | 'room';
+    /**
+     * A big party's wrapping paper, balled up in heaps on the floor past the crowd (trash.ts). `fromX`,
+     * `fromZ`: where a new ball is tossed from (its holder's seat).
+     */
+    trash?: Array<TrashBall & { fromX?: number; fromZ?: number }>;
 };
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
@@ -1150,12 +1156,84 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         startEmote(id, p.active && Math.random() < 0.5 ? 'think' : FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
     };
 
+    // The wrapping-paper heaps: one instanced mesh of crumpled balls (and one for their outlines), so a
+    // hundred balls cost two draw calls. Balls ease to where the heap puts them; a new one is tossed
+    // over from its holder's seat.
+    type Trash = { x: number; y: number; z: number; r: number; spin: number; color: string; from: THREE.Vector3; to: THREE.Vector3; t0: number; arc: number };
+    const trash = new Map<string, Trash>();
+    const trashGeo = new THREE.IcosahedronGeometry(1, 0);
+    const trashMat = new THREE.MeshLambertMaterial({ flatShading: true });
+    let trashMesh: THREE.InstancedMesh | null = null;
+    let trashOutline: THREE.InstancedMesh | null = null;
+    let trashMoving = false;
+    const TRASH_MS = 650;
+    const trashMatrix = new THREE.Matrix4(), trashQ = new THREE.Quaternion(), trashS = new THREE.Vector3(), trashP = new THREE.Vector3(), trashC = new THREE.Color();
+    const setTrash = (balls: NonNullable<SceneModel['trash']>, now: number, animate: boolean) => {
+        const seen = new Set<string>();
+        const perGift = new Map<string, number>();
+        for (const b of balls) {
+            const n = perGift.get(b.giftId) ?? 0;
+            perGift.set(b.giftId, n + 1);
+            const key = `${b.giftId}:${n}`;
+            seen.add(key);
+            const to = new THREE.Vector3(b.x, b.y, b.z);
+            const was = trash.get(key);
+            if (was && was.to.equals(to)) continue;
+            const from = was ? was.from.clone().lerp(was.to, Math.min(1, (now - was.t0) / TRASH_MS))
+                : animate && !reducedMotion && b.fromX !== undefined ? new THREE.Vector3(b.fromX, FLOOR + 1.4, b.fromZ) : to.clone();
+            trash.set(key, { x: b.x, y: b.y, z: b.z, r: b.r, spin: b.spin, color: b.color, from, to, t0: now + (was ? 0 : n * 60), arc: was ? 0.15 : 1.6 });
+        }
+        for (const key of [...trash.keys()]) if (!seen.has(key)) trash.delete(key);
+        // Room for them all (grown in steps, so a growing heap doesn't rebuild every turn).
+        const need = trash.size;
+        if (!trashMesh || trashMesh.instanceMatrix.count < need) {
+            if (trashMesh) scene.remove(trashMesh, trashOutline!);
+            const cap = Math.max(64, 2 ** Math.ceil(Math.log2(Math.max(1, need))));
+            trashMesh = new THREE.InstancedMesh(trashGeo, trashMat, cap);
+            trashOutline = new THREE.InstancedMesh(trashGeo, outlineMat, cap);
+            for (const m of [trashMesh, trashOutline]) {
+                m.frustumCulled = false;
+                m.raycast = () => undefined; // not something you can tap
+            }
+            scene.add(trashMesh, trashOutline);
+        }
+        let i = 0;
+        for (const b of trash.values()) trashMesh.setColorAt(i++, trashC.set(b.color));
+        if (trashMesh.instanceColor) trashMesh.instanceColor.needsUpdate = true;
+        trashMoving = true;
+    };
+    /** Places the balls (some on their way); true while any is still moving. */
+    const drawTrash = (t: number) => {
+        if (!trashMesh || !trashOutline) return false;
+        let i = 0, moving = false;
+        for (const b of trash.values()) {
+            const p = Math.max(0, Math.min(1, (t - b.t0) / TRASH_MS));
+            if (p < 1) moving = true;
+            const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            trashP.lerpVectors(b.from, b.to, e);
+            trashP.y += Math.sin(Math.PI * p) * b.arc;
+            trashQ.setFromEuler(new THREE.Euler(b.spin + (1 - e) * 4, b.spin * 1.7, b.spin * 0.6));
+            trashS.set(b.r * 1.08, b.r * 0.9, b.r);
+            trashMatrix.compose(trashP, trashQ, trashS);
+            trashMesh.setMatrixAt(i, trashMatrix);
+            trashS.multiplyScalar(1.13);
+            trashMatrix.compose(trashP, trashQ, trashS);
+            trashOutline.setMatrixAt(i, trashMatrix);
+            i++;
+        }
+        trashMesh.count = trashOutline.count = i;
+        trashMesh.instanceMatrix.needsUpdate = trashOutline.instanceMatrix.needsUpdate = true;
+        canvas.dataset.trash = String(i);
+        return moving;
+    };
+
     const update = (model: SceneModel) => {
         const resized = tableHW !== model.hw || tableHD !== model.hd || framing !== (model.framing ?? 'table');
         framing = model.framing ?? 'table';
         if (resized || first) buildTableBodies(model.hw, model.hd);
         buildRoom(model.hw, model.hd);
         const now = performance.now();
+        setTrash(model.trash ?? [], now, !first);
         const seen = new Set<string>();
         for (const g of model.gifts) {
             seen.add(g.id);
@@ -1670,7 +1748,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || thefts.size > 0 || [...opened.values()].some(o => o.anim);
+        const animating = acting || thefts.size > 0 || trashMoving || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -1806,6 +1884,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 viewChanged = true;
             }
         }
+        if (trashMoving) trashMoving = drawTrash(t);
         animatePawns(t);
         renderer.render(scene, camera);
         if (viewChanged) {
