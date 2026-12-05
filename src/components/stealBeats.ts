@@ -85,3 +85,12 @@ export function pickStealReveal(
     }
     return best;
 }
+
+/**
+ * Whether the game ended on a move that plays out on the board (an unwrap, a steal, the final swap),
+ * so the end screen waits for it. A host's End Game, or keeping your gift, has nothing to play: any
+ * reveal still open then is from an earlier move and doesn't hold the results back.
+ */
+export function endedOnAMove(newestEvent: { type: GameEventType } | undefined): boolean {
+    return newestEvent?.type === 'UNWRAPPED' || newestEvent?.type === 'STOLEN' || newestEvent?.type === 'SWAPPED';
+}

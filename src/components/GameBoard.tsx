@@ -10,7 +10,7 @@ import { Unwrap3DReveal } from './Unwrap3DReveal';
 import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
 import { StealReveal } from './StealReveal';
 import { playerColor } from './playerColor';
-import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, pickStealReveal, type StolenMoment } from './stealBeats';
+import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
 import * as sfx from '../audio/sfx';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
@@ -115,9 +115,10 @@ export const GameBoard = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal
     }, [stealShow, reducedMotion]);
     // The move that ends the game (the last word's swap, say) plays out on the board before the end
-    // screen takes over. Reopening a finished game has no move to play, so it goes straight there.
+    // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
+    // your gift) isn't one, so those go straight there.
     const ended = gameState?.status === "ENDED";
-    const finishingLastMove = ended && (!!stealShow || !!reveal);
+    const finishingLastMove = ended && endedOnAMove(gameState?.events.at(-1)) && (!!stealShow || !!reveal);
     const gameOver = ended && !finishingLastMove;
     // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.
     useEffect(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    STEAL_REVEAL_LOCKED_MS, STEAL_REVEAL_MS, STEAL_REVEAL_REDUCED_MS, STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, giftPhrase, pickStealReveal,
+    STEAL_REVEAL_LOCKED_MS, STEAL_REVEAL_MS, STEAL_REVEAL_REDUCED_MS, STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, endedOnAMove, giftPhrase, pickStealReveal,
     robbedLine, stealHeadline, stealRevealMs, stealStageFor, stealStages, stealsLeftLine, type StolenMoment,
 } from '../src/components/stealBeats';
 import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
@@ -165,5 +165,15 @@ describe('the thief goes round the table, not over it', () => {
         const reach = besideVictim(seats[0], seats[2], 1);
         const toThief = Math.hypot(reach.x - seats[0].x, reach.z - seats[0].z);
         expect(toThief).toBeLessThan(Math.hypot(seats[2].x - seats[0].x, seats[2].z - seats[0].z));
+    });
+});
+
+describe('endedOnAMove', () => {
+    it('holds the end screen for a move that plays out on the board', () => {
+        for (const type of ['UNWRAPPED', 'STOLEN', 'SWAPPED'] as const) expect(endedOnAMove({ type })).toBe(true);
+    });
+    it('goes straight to the results after End Game, keeping your gift, or with no events', () => {
+        for (const type of ['FORCED_END_GAME', 'PASSED_FINAL', 'RESTORED'] as const) expect(endedOnAMove({ type })).toBe(false);
+        expect(endedOnAMove(undefined)).toBe(false);
     });
 });
