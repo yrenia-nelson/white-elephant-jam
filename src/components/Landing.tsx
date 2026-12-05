@@ -402,21 +402,25 @@ export const Landing = () => {
                                     </WatchFilmButton>
                                     {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
                                     <div role="group" aria-label="Practice demos" data-testid="demo-group">
-                                    {/* Practice with a crowd the size of a real game: everyone at the table, you included. */}
-                                    <label className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pb-1 text-xs text-gray-500">
-                                        Table size for these demos
+                                    {/* Practice with a crowd the size of a real game: one line, centered, read as a sentence. */}
+                                    <p className="pt-3 pb-1 text-center text-xs text-gray-500">
+                                        Play these demos with{" "}
                                         <select
                                             data-testid="demo-seats"
-                                            className="rounded-lg border border-gray-200 bg-paper px-2 py-0.5 text-xs font-bold text-gray-700"
+                                            aria-label="How many people in the demos, you included"
+                                            className="mx-0.5 rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-0.5 text-xs font-bold text-gray-700"
                                             value={demoSeats}
                                             disabled={isConnecting}
                                             onChange={e => pickDemoSeats(Number(e.target.value))}
                                         >
                                             {DEMO_SEAT_OPTIONS.map(n => (
-                                                <option key={n} value={n}>{n} people</option>
+                                                <option key={n} value={n}>{n}</option>
                                             ))}
                                         </select>
-                                    </label>
+                                        {" "}people
+                                        {/* Too long for a phone's line (the select's label says it there). */}
+                                        <span className="hidden sm:inline"> (you included)</span>
+                                    </p>
                                     <div className="divide-y divide-gray-200">
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },

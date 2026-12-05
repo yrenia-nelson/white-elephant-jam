@@ -6,7 +6,7 @@ const shot = (testInfo: { outputPath: (n: string) => string }, name: string) =>
     process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR}/${name}` : testInfo.outputPath(name);
 
 const pickSeats = async (page: Page, seats: number) => {
-    await page.getByLabel('Table size').selectOption(String(seats));
+    await page.getByTestId('demo-seats').selectOption(String(seats));
     await expect(page.getByTestId('demo-seats')).toHaveValue(String(seats));
 };
 
@@ -120,12 +120,17 @@ for (const { width, height, scheme, name } of [
     { width: 1280, height: 900, scheme: 'light', name: 'desktop' },
     { width: 390, height: 844, scheme: 'dark', name: 'phone-dark' },
 ] as const) {
-    test(`Table size sits with the three demos, not the film (${name})`, async ({ page }, testInfo) => {
+    test(`The demos' size picker sits with the three demos, not the film (${name})`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto('/');
-        const select = page.getByLabel('Table size for these demos');
+        // A sentence, with a real label for the select; the options are plain numbers.
+        await expect(page.getByTestId('demo-group')).toContainText('Play these demos with');
+        await expect(page.getByTestId('demo-group')).toContainText('people');
+        await expect(page.getByTestId('demo-group')).not.toContainText('Table size');
+        const select = page.getByLabel('How many people in the demos, you included');
         await expect(select).toHaveAttribute('data-testid', 'demo-seats');
+        expect(await select.locator('option').allInnerTexts()).toEqual(['5', '10', '16', '24']);
         // In the page: the film's row, then the table size, then the demos it sets.
         const order = await page.evaluate(() => {
             const at = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
