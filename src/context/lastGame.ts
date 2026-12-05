@@ -119,7 +119,8 @@ export function forgetLastGame(gameId?: string, s: Store | null = store()) {
 
 export type LastGameCard =
     | { kind: "rejoin"; game: LastGame }
-    | { kind: "ended"; game: LastGame }
+    /** `canOpen`: this browser still holds the seat, so it can open the results again. */
+    | { kind: "ended"; game: LastGame; canOpen: boolean }
     | null;
 
 /**
@@ -129,7 +130,7 @@ export type LastGameCard =
 export function lastGameCard(game: LastGame | null, hasSeatToken: boolean, now = Date.now()): LastGameCard {
     if (!game) return null;
     if (now - game.joinedAt > LAST_GAME_MAX_AGE_MS) return null;
-    if (game.ended) return { kind: "ended", game };
+    if (game.ended) return { kind: "ended", game, canOpen: hasSeatToken };
     if (!hasSeatToken) return null;
     return { kind: "rejoin", game };
 }

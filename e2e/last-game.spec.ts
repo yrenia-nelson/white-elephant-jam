@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readyUp, startGame, answerOnPage } from './lobby';
 
 // "Back to your game": the front page offers the real game this browser last joined, so someone who
 // closed the tab (or lost their connection) gets back to their seat with one tap.
@@ -6,6 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 const NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 const SHOTS = 'artifacts/last-game';
+const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 
 async function createGame(page: Page, name: string): Promise<string> {
     await page.goto('/');
@@ -163,6 +165,39 @@ test('a friend who joins a demo by its link is not offered it either', async ({ 
     }
 });
 
+test('after a game ends, the front page takes you back to its results', async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const host = await ctx.newPage();
+    const gameId = await createGame(host, 'Marge');
+    const guestCtx = await browser.newContext();
+    const guest = await guestCtx.newPage();
+    await joinGame(guest, gameId, 'Homer');
+    for (const [p, gift] of [[host, 'Lava lamp'], [guest, 'Donut pillow']] as const) {
+        await p.fill(GIFT_INPUT, gift);
+        await p.click('button:has-text("Add to Pile")');
+        await readyUp(p);
+    }
+    await startGame(host);
+    await host.getByRole('button', { name: 'Host tools' }).click();
+    await host.getByRole('button', { name: 'End Game' }).click();
+    await answerOnPage(host);
+    await expect(host.getByText('The Exchange is Complete!')).toBeVisible();
+    await host.close();
+
+    // Later, a new tab on the front page: the game is over, and its results are a tap away.
+    const page = await ctx.newPage();
+    await page.goto('/');
+    const line = page.getByTestId('last-game-ended');
+    await expect(line).toContainText('has ended');
+    await expect(page.getByTestId('last-game-rejoin')).toHaveCount(0);
+    await line.getByTestId('last-game-results').click();
+    await expect(page.getByText('The Exchange is Complete!')).toBeVisible();
+    expect(page.url()).toContain(`game=${gameId}`);
+    await expect(page.getByText('Lava lamp').first()).toBeVisible(); // what was in the pile
+    await ctx.close();
+    await guestCtx.close();
+});
+
 test('a game that has ended gets a quiet line, no Rejoin, and it can be put away', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => {
@@ -173,6 +208,7 @@ test('a game that has ended gets a quiet line, no Rejoin, and it can be put away
     const line = page.getByTestId('last-game-ended');
     await expect(line).toContainText('Your last game, Team party, has ended.');
     await expect(page.getByTestId('last-game-rejoin')).toHaveCount(0);
+    await expect(line.getByTestId('last-game-results')).toBeVisible(); // the seat's secret is here
     await line.getByTestId('last-game-dismiss').click();
     await expect(line).toHaveCount(0);
     await page.reload();

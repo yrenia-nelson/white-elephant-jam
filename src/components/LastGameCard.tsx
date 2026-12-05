@@ -20,13 +20,19 @@ export const LastGameCard = ({ onRejoin, disabled }: { onRejoin: (game: LastGame
     };
 
     if (card.kind === "ended") {
+        // Over, but the results are still there: what you brought and where it goes, what you got.
         return (
-            <p data-testid="last-game-ended" className="flex items-center gap-2 text-xs text-gray-500 border border-gray-200 rounded-xl px-3 py-2">
-                <span className="flex-1 min-w-0">Your last game, <span className="font-semibold text-gray-700 break-words">{lastGameLabel(game)}</span>, has ended.</span>
+            <div data-testid="last-game-ended" className="flex items-center gap-2 text-xs text-gray-500 border border-gray-200 rounded-xl px-3 py-2">
+                <p className="flex-1 min-w-0">Your last game, <span className="font-semibold text-gray-700 break-words">{lastGameLabel(game)}</span>, has ended.</p>
+                {card.canOpen && (
+                    <button type="button" data-testid="last-game-results" onClick={() => onRejoin(game)} disabled={disabled} className="btn-secondary shrink-0 !py-1.5 !px-3 text-xs">
+                        See results
+                    </button>
+                )}
                 <button type="button" data-testid="last-game-dismiss" onClick={dismiss} className="shrink-0 -m-2 p-2 rounded-full text-gray-500 hover:text-gray-700" aria-label="Dismiss">
                     <X className="w-4 h-4" aria-hidden />
                 </button>
-            </p>
+            </div>
         );
     }
 

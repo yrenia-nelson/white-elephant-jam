@@ -278,8 +278,7 @@ export const GameBoard = () => {
                     transition={{ type: "spring", stiffness: 180, damping: 18 }}
                     className="relative z-10 max-w-3xl w-full panel-solid text-center"
                 >
-                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} demo={!!gameState.demoMode} compact /><ThemeToggle /><SoundToggle /></div>
-                    <TopicBanner gameState={gameState} className="mb-6 text-left sm:mr-36" />
+                    <div className="flex justify-end gap-2 -mt-2 -mr-2 mb-2 sm:m-0 sm:absolute sm:top-4 sm:right-4"><ThemeToggle /><SoundToggle /></div>
                     <motion.div
                         className="inline-flex mb-6"
                         initial={{ scale: 0, rotate: -30 }}
@@ -295,6 +294,8 @@ export const GameBoard = () => {
                     {/* Room below the line: the shimmer paints the letters with a background clipped to the
                         line box, which cut off the g's tail. */}
                     <h1 className="text-4xl sm:text-5xl font-black leading-[1.2] pb-[0.15em] mb-5 text-shimmer">The Exchange is Complete!</h1>
+                    {/* The host's topic, as a plain line under the title: the game is over, so it's no notice. */}
+                    <TopicBanner gameState={gameState} quiet className="-mt-3 mb-6 mx-auto max-w-xl" />
                     <EndAwards gameState={gameState} playerId={playerId} />
 
                     {gameState.players.find(p => p.id === playerId)?.hostOnly && (

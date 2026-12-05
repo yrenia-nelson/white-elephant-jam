@@ -51,7 +51,12 @@ export const TopicText = ({ topic }: { topic: string }) => (
  * A slim line under the header with the host's topic (e.g. where the call is). Nothing when it's
  * empty. It pulses once when the topic changes, after the host has finished typing.
  */
-export const TopicBanner = ({ gameState, className = "" }: { gameState: GameState; className?: string }) => {
+export const TopicBanner = ({ gameState, className = "", quiet = false }: {
+    gameState: GameState;
+    className?: string;
+    /** A plain line of text instead of the boxed notice (the end screen, where nothing is happening anymore). */
+    quiet?: boolean;
+}) => {
     const topic = gameState.details?.topic ?? "";
     const editing = !!gameState.detailsEditors?.topic;
     const [pulse, setPulse] = useState(0);
@@ -63,6 +68,13 @@ export const TopicBanner = ({ gameState, className = "" }: { gameState: GameStat
     }
 
     if (!topic) return null;
+    if (quiet) {
+        return (
+            <p data-testid="topic-banner" aria-label="Topic" className={`text-sm text-gray-500 [overflow-wrap:anywhere] ${className}`}>
+                <TopicText topic={topic} />
+            </p>
+        );
+    }
     return (
         <div
             key={pulse}

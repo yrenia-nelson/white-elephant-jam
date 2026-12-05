@@ -135,6 +135,11 @@ test('the host sets a topic in the lobby, changes it mid-game, and everyone sees
     await expect(guest.getByText('The Exchange is Complete!')).toBeVisible();
     await expect(guest.getByTestId('topic-banner')).toContainText('teams.microsoft.com');
     await expect(watcher.getByTestId('topic-banner')).toContainText('teams.microsoft.com');
+    // There, it's a plain line under the title (the game is over), and "How it works" is gone.
+    const title = await guest.getByRole('heading', { name: 'The Exchange is Complete!' }).boundingBox();
+    const topicLine = await guest.getByTestId('topic-banner').boundingBox();
+    expect(topicLine!.y).toBeGreaterThan(title!.y + title!.height - 20);
+    await expect(guest.getByTestId('how-it-works')).toHaveCount(0);
     await shoot(guest, 'results');
 
     expect(pageErrors).toEqual([]);

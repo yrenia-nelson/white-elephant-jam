@@ -84,7 +84,8 @@ describe('last game (front page "Back to your game")', () => {
         expect(lastGameCard(game, true, 2000)).toEqual({ kind: 'rejoin', game });
         expect(lastGameCard(game, false, 2000)).toBeNull(); // the seat's secret is gone
         expect(lastGameCard(game, true, 1000 + LAST_GAME_MAX_AGE_MS + 1)).toBeNull(); // long closed
-        expect(lastGameCard({ ...game, ended: true }, true, 2000)?.kind).toBe('ended');
+        expect(lastGameCard({ ...game, ended: true }, true, 2000)).toEqual({ kind: 'ended', game: { ...game, ended: true }, canOpen: true });
+        expect(lastGameCard({ ...game, ended: true }, false, 2000)).toEqual({ kind: 'ended', game: { ...game, ended: true }, canOpen: false }); // no seat: no way back in
     });
 
     it('labels it by topic (shortened) or else by the game code', () => {
