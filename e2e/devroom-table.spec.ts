@@ -1,0 +1,108 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// The dev room's table lab, figures gallery and the steal cutscene, the shared point and ripping a
+// gift open yourself (dev server only).
+const open = async (page: Page, settings: object) => {
+    await page.goto('/dev');
+    await page.evaluate(s => localStorage.setItem('white_elephant_devroom', JSON.stringify(s)), settings);
+    await page.reload();
+    return page.frameLocator('[data-testid="dev-frame"]');
+};
+
+test('table lab: any size of table, steals every way, and trash heaps that grow at a big one', async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
+    const lab = frame.getByTestId('table-lab');
+    await expect(lab).toHaveAttribute('data-players', '5');
+    await expect(lab).toHaveAttribute('data-opened', '2');
+    // A small table keeps opened gifts on it: no heaps.
+    await expect(frame.getByTestId('table-canvas')).toHaveAttribute('data-trash', '0');
+
+    // Steals: from me, to me, between others; each plays the steal splash, its two figures in 3D.
+    await page.getByTestId('dev-lab-steal-to-me').click();
+    await expect(frame.getByTestId('table-lab-status')).toHaveText(/steals from/);
+    await expect(frame.getByTestId('steal-reveal')).toBeVisible();
+    await expect(frame.getByTestId('steal-reveal-thief')).toHaveText('You');
+    await expect(frame.getByTestId('steal-reveal')).toHaveAttribute('data-figures', '3d', { timeout: 10_000 });
+    await expect(frame.getByTestId('steal-cutscene')).toHaveAttribute('data-ready', 'true');
+    await expect(frame.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 10_000 });
+    await page.getByTestId('dev-lab-steal-from-me').click();
+    await expect(frame.getByTestId('steal-reveal-victim')).toHaveText('You');
+    await expect(frame.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 10_000 });
+    await page.getByTestId('dev-lab-steal-others').click();
+    await expect(frame.getByTestId('steal-reveal-thief')).not.toHaveText('You');
+    await expect(frame.getByTestId('steal-reveal-victim')).not.toHaveText('You');
+
+    // A big table: opened gifts' wrapping goes on heaps past the crowd, more as more are opened.
+    await page.getByTestId('dev-lab-players').selectOption('16');
+    await expect(lab).toHaveAttribute('data-players', '16');
+    const canvas = frame.getByTestId('table-canvas');
+    await expect(canvas).not.toHaveAttribute('data-trash', '0');
+    const before = Number(await canvas.getAttribute('data-trash'));
+    await page.getByTestId('dev-lab-open-5').click();
+    await expect.poll(async () => Number(await canvas.getAttribute('data-trash'))).toBeGreaterThan(before);
+
+    await page.getByTestId('dev-lab-players').selectOption('24');
+    await expect(lab).toHaveAttribute('data-players', '24');
+});
+
+test('figures gallery: everyone on the light rug and the dark one', async ({ page }) => {
+    const frame = await open(page, { screen: 'figures', figCount: 24, figPrefix: 'p', figEmote: 'cheer' });
+    await expect(frame.getByTestId('figure-gallery')).toBeVisible();
+    await expect(frame.getByTestId('figure-gallery-light')).toHaveAttribute('data-ready', 'true');
+    await expect(frame.getByTestId('figure-gallery-dark')).toHaveAttribute('data-ready', 'true');
+});
+
+test('pointing at a big table: shown big and named, and your own (hold P, or long-press)', async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 24, labOpened: 6 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '24');
+    const canvas = frame.getByTestId('table-canvas');
+    await expect(canvas).toBeVisible();
+    // Someone else points (their hovering isn't shared at 24; a point is).
+    await page.getByTestId('dev-lab-point').click();
+    const theirs = frame.locator('[data-testid="remote-cursor"][data-pointing="true"]');
+    // (A marker of zero size, its ring and name placed around it.)
+    await expect(theirs).toBeAttached();
+    await expect(theirs).toContainText('👉');
+    // It goes back to a plain pointer a few seconds after their last point.
+    await expect(theirs).toHaveCount(0, { timeout: 8_000 });
+
+    // Your own: long-press the table, and you see it as everyone does.
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.45);
+    await page.mouse.down();
+    await expect(canvas).toHaveAttribute('data-pointing', 'true');
+    await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45, { steps: 3 });
+    await expect(frame.locator('[data-self="true"]')).toContainText('You');
+    await page.mouse.up();
+    await expect(canvas).not.toHaveAttribute('data-pointing', 'true');
+    await expect(frame.locator('[data-self="true"]')).toHaveCount(0, { timeout: 6_000 });
+});
+
+test('ripping a gift open yourself: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+    const reveal = frame.getByTestId('unwrap-reveal');
+    const rip = frame.getByTestId('unwrap-rip');
+    await expect(rip).toBeVisible({ timeout: 10_000 });
+    // Held at the paper: it doesn't go on by itself (not for a while, anyway).
+    await expect(reveal).toHaveAttribute('data-stage', 'paper');
+    await page.waitForTimeout(1200);
+    await expect(reveal).toHaveAttribute('data-stage', 'paper');
+    // Dragging across it tears some of it off.
+    const box = (await rip.boundingBox())!;
+    const y = box.y + box.height * 0.4;
+    await page.mouse.move(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    for (const x of [0.7, 0.3, 0.7]) await page.mouse.move(box.x + box.width * x, y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip'))).toBeGreaterThan(0.1);
+    expect(await reveal.getAttribute('data-stage')).toBe('paper');
+    // "Open it for me" finishes it, and then it goes on as usual.
+    await frame.getByTestId('unwrap-rip-auto').click();
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
+    await expect(rip).toHaveCount(0);
+
+    // Left alone, it's finished for you after a few seconds.
+    await page.getByTestId('dev-replay').click();
+    await expect(rip).toBeVisible({ timeout: 10_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 9_000 });
+});
