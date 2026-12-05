@@ -941,6 +941,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
+                            {/* At a big table your hovering isn't shared: pointing on purpose is. */}
+                            {playerId && !iJustHost && !hoverShared(gameState.players.length) && (
+                                <span data-testid="point-hint" className="block mt-0.5">Hold P (or long-press the table) to point for everyone.</span>
+                            )}
                         </motion.p>
                     )}
                 </AnimatePresence>
