@@ -417,7 +417,8 @@ export const Landing = () => {
                                                 <option key={n} value={n}>{n}</option>
                                             ))}
                                         </select>
-                                        {" "}people
+                                        {/* In quotes: apart from you (and a friend), they're bots. */}
+                                        {" "}&ldquo;people&rdquo;
                                         {/* Too long for a phone's line (the select's label says it there). */}
                                         <span className="hidden sm:inline"> (you included)</span>
                                     </p>
