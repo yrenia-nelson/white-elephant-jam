@@ -58,6 +58,33 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(latest(bob.msgs).gifts.some((g: any) => g.isUnwrapped)).toBe(true);
     });
 
+    it('at a big table plain hovering stays home, but pointing on purpose is shared (on its own, tighter budget)', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-point'));
+        const people = [];
+        for (let i = 0; i < 17; i++) people.push(await open(stub, `P${i}`));
+        for (const p of people) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        const [host, bob, cat] = people;
+        await until(() => latest(host.msgs)?.gifts.length === 17);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: people.map(p => p.id) }));
+        await until(() => latest(cat.msgs)?.status === 'PLAYING');
+        const send = (m: object) => bob.ws.send(JSON.stringify({ type: 'PRESENCE', ...m }));
+        // Bob is waiting his turn: his hovering isn't shared at 17, his point is.
+        send({ kind: 'move', pointer: 'mouse', p: [1, 0, 1] });
+        send({ kind: 'point', pointer: 'touch', p: [2, 0, -1] });
+        send({ kind: 'point', pointer: 'touch' }); // no place: dropped
+        await until(() => presence(cat.msgs).length >= 1);
+        await wait(100);
+        expect(presence(cat.msgs)).toEqual([{ type: 'PRESENCE', playerId: bob.id, kind: 'point', pointer: 'touch', p: [2, 0, -1] }]);
+        // A flood of points: a burst of 16 (two spent above, the dropped one too), then 4 a second.
+        for (let i = 0; i < 40; i++) send({ kind: 'point', pointer: 'mouse', p: [i / 20, 0, 0] });
+        await until(() => presence(cat.msgs).length >= 15);
+        await wait(150);
+        const n = presence(cat.msgs).length;
+        expect(n).toBeGreaterThanOrEqual(15);
+        expect(n).toBeLessThan(20);
+        for (const p of people) p.ws.close();
+    });
+
     it('a flood is capped', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-flood'));
         const host = await open(stub, 'Host');

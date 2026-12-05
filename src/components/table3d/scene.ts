@@ -1643,6 +1643,33 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         delete canvas.dataset.holdTilt;
     }
     let canHandle = true;
+    // Pointing on purpose (shared at any table size, shown big with your name): hold P while hovering,
+    // or long-press the table and drag your finger about.
+    const LONG_PRESS_MS = 450;
+    let pointKey = false;
+    let pointing = false;
+    let longPress = 0;
+    let hoverAt: THREE.Vector3 | null = null;
+    const point = (p: THREE.Vector3 | null, pointer: 'mouse' | 'touch') => {
+        if (p) handlers.onPresence?.({ kind: 'point', pointer, p: v3(p) });
+    };
+    const setPointing = (on: boolean) => {
+        if (on) canvas.dataset.pointing = 'true';
+        else delete canvas.dataset.pointing;
+    };
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    const onKeyDown = (e: KeyboardEvent) => {
+        if ((e.key !== 'p' && e.key !== 'P') || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+        pointKey = true;
+        setPointing(true);
+        point(hoverAt, 'mouse');
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+        if (e.key !== 'p' && e.key !== 'P') return;
+        pointKey = false;
+        if (!pointing) setPointing(false);
+    };
+    const onBlur = () => { pointKey = false; pointing = false; setPointing(false); };
     const onDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         const { x, y } = local(e);
@@ -1654,6 +1681,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         // On a wrapped gift, the drag is yours to pick it up, not the camera's.
         controls.enabled = !giftId;
         press = { x, y, t: performance.now(), giftId, point: giftId && hit ? hit.point.clone() : null, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
+        window.clearTimeout(longPress);
+        // Held still (not on a gift you'd pick up): you're pointing at it, for everyone to see.
+        if (!giftId) longPress = window.setTimeout(() => {
+            if (!press || grab) return;
+            pointing = true;
+            controls.enabled = false;
+            setPointing(true);
+            point(hit?.point ?? onTable(press.x, press.y), press.pointer);
+        }, LONG_PRESS_MS);
     };
     const onMove = (e: PointerEvent) => {
         if (!press?.giftId) {
@@ -1661,8 +1697,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (e.target !== canvas && !press) return;
             if (!press && e.pointerType !== 'mouse') return;
             const { x, y } = local(e);
+            if (press && !pointing && Math.hypot(x - press.x, y - press.y) >= 8) window.clearTimeout(longPress);
             const p = onTable(x, y);
-            if (p) handlers.onPresence?.({ kind: 'move', pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch', p: v3(p) });
+            const pointer = e.pointerType === 'mouse' ? 'mouse' : 'touch';
+            if (e.target === canvas) hoverAt = p;
+            if (pointing || (pointKey && !press)) point(p, pointer);
+            else if (p) handlers.onPresence?.({ kind: 'move', pointer, p: v3(p) });
             return;
         }
         const { x, y } = local(e);
@@ -1690,7 +1730,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
     };
     const onUp = (e: PointerEvent) => {
+        window.clearTimeout(longPress);
         if (!press) return;
+        if (pointing) {
+            // A long-press point ends when you let go (it stays up on everyone's screen a few seconds).
+            pointing = false;
+            if (!pointKey) setPointing(false);
+            press = null;
+            controls.enabled = true;
+            return;
+        }
         const { x, y } = local(e);
         const moved = Math.hypot(x - press.x, y - press.y);
         if (grab) releaseGrab();
@@ -1702,12 +1751,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         press = null;
         controls.enabled = true;
     };
-    const onLeave = () => { if (!press) handlers.onPresence?.({ kind: 'leave', pointer: 'mouse' }); };
+    const onLeave = () => { hoverAt = null; if (!press) handlers.onPresence?.({ kind: 'leave', pointer: 'mouse' }); };
     canvas.addEventListener('pointerdown', onDown, { capture: true });
     canvas.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
 
     // ---------------------------------------------------------------------------------------------
     // The loop: physics while anything's awake, drawing only when something changed (an idle table
@@ -2103,6 +2155,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
             window.removeEventListener('pointercancel', onUp);
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('keyup', onKeyUp);
+            window.removeEventListener('blur', onBlur);
+            window.clearTimeout(longPress);
             scene.traverse(o => {
                 const m = o as THREE.Mesh;
                 if (m.geometry) m.geometry.dispose();

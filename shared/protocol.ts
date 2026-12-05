@@ -270,8 +270,8 @@ export type ServerMessage =
     /** What the shaker felt. Sent only to them. */
     | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; sound?: WrapSound; line: string }
     /**
-     * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
-     * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
+     * Another player's pointer: hovering (`move`), a `tap`, pointing on purpose (`point`), or handling a
+     * wrapped gift (`grab`, `hold`, `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
     | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
@@ -308,7 +308,7 @@ export const AUTO_PLAY_DELAY_MS = 2_000;
 
 /** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
 export type BotAct = "unwrap" | "steal" | "keep";
-export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses";
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point";
 /**
  * A wrapped gift's place on the table: position and rotation (a quaternion). Whoever moves gifts runs
  * their physics and sends these; everyone else shows exactly that. `rest` marks its final place.
@@ -321,6 +321,28 @@ export const MAX_POSES_PER_MESSAGE = 16;
 export const PRESENCE_HOVER_MAX_PLAYERS = 16;
 /** Whether a table this size shares plain pointer hovering (see PRESENCE_HOVER_MAX_PLAYERS). */
 export const hoverShared = (players: number) => players <= PRESENCE_HOVER_MAX_PLAYERS;
+/**
+ * Pointing on purpose (hold P, or long-press): a `point` is shared at any table size (a big table's
+ * plain hovering isn't), shown big with the pointer's name, for this long after its last update.
+ */
+export const POINT_SHOW_MS = 3_000;
+/** A point is re-sent at most this often while it's held (it moves with the pointer). */
+export const POINT_SEND_MS = 250;
+/** Each player's budget for points (the server's and their own screen's): a burst, then this many a second. */
+export const POINT_BURST = 16;
+export const POINT_PER_SECOND = 4;
+export type TokenBucket = { tokens: number; updatedAt: number };
+/**
+ * A token bucket: refills at `perSecond` up to `burst`; true (and one token spent) when there's one to
+ * spend at `now` (ms). Mutates the bucket. Shared by the server's limits and a screen's own.
+ */
+export function takeToken(bucket: TokenBucket, now: number, burst: number, perSecond: number): boolean {
+    bucket.tokens = Math.min(burst, bucket.tokens + (Math.max(0, now - bucket.updatedAt) / 1000) * perSecond);
+    bucket.updatedAt = now;
+    if (bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
+}
 
 /** A demo's table sizes to choose from: the people at the table, you included. */
 export const DEMO_SEAT_OPTIONS = [5, 10, 16, 24] as const;

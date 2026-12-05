@@ -3,7 +3,7 @@ import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, MousePointer2, Vibrate } from 'lucide-react';
-import { hoverShared, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
+import { hoverShared, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, takeToken, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
@@ -104,9 +104,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
-    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number };
+    /** `pointAt`: when they last pointed on purpose (hold P, long-press): shown big for POINT_SHOW_MS. */
+    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number };
     const cursorWorld = useRef(new Map<string, Cursor>());
-    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }>>([]);
+    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }>>([]);
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
@@ -203,11 +204,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!scene) return;
         const now = Date.now();
-        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }> = [];
+        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }> = [];
         for (const [playerId, c] of cursorWorld.current) {
             if (now - c.at > 4000) { cursorWorld.current.delete(playerId); continue; }
             const at = scene.project(...c.p);
-            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding });
+            const pointing = c.pointAt !== undefined && now - c.pointAt < POINT_SHOW_MS;
+            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding, pointing });
         }
         setCursors(prev => (sameJson(prev, list) ? prev : list));
     }, []);
@@ -280,7 +282,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
     const pendingMove = useRef<number | null>(null);
+    // Pointing on purpose: at most every POINT_SEND_MS, within the budget the server keeps (never past it).
+    const lastPoint = useRef(0);
+    const pointBucket = useRef({ tokens: POINT_BURST, updatedAt: 0 });
     const sharePresence = (msg: PresenceMsg) => {
+        if (msg.kind === 'point') {
+            const now = performance.now();
+            if (now - lastPoint.current < POINT_SEND_MS || !takeToken(pointBucket.current, now, POINT_BURST, POINT_PER_SECOND)) return;
+            lastPoint.current = now;
+            if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+            sendPresence(msg);
+            return;
+        }
         // Where gifts are goes out on its own beat (the scene sends it ~12 a second), and a gift's
         // final resting place always goes out: never held back or replaced by a hover.
         if (msg.poses) { sendPresence(msg); return; }
@@ -369,7 +382,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             if (msg.kind === 'leave') cursorWorld.current.delete(msg.playerId);
             else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
         } else if (msg.p) {
-            cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: Date.now() });
+            const was = cursorWorld.current.get(msg.playerId);
+            const now = Date.now();
+            cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: now, pointAt: msg.kind === 'point' ? now : was?.pointAt });
             if (msg.kind === 'tap') ripple(msg.playerId, msg.p);
         }
         projectCursors();
@@ -743,7 +758,28 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     const idx = gameState.players.findIndex(p => p.id === c.playerId);
                     const name = gameState.players[idx]?.name ?? "";
                     const color = playerColor(idx);
-                    const faint = c.playerId !== gameState.activePlayerId;
+                    // Pointing on purpose (hold P, long-press): big, pulsing, named, whoever's turn it is.
+                    const faint = c.playerId !== gameState.activePlayerId && !c.pointing;
+                    if (c.pointing && !c.holding) return (
+                        <div
+                            key={c.playerId}
+                            data-testid="remote-cursor"
+                            data-player-id={c.playerId}
+                            data-player-name={name}
+                            data-holding="false"
+                            data-faint="false"
+                            data-pointing="true"
+                            className="absolute pointer-events-none z-40 transition-[left,top] duration-150 ease-out"
+                            style={{ left: c.x, top: c.y }}
+                            aria-hidden
+                        >
+                            <span className="absolute -left-5 -top-5 w-10 h-10 rounded-full border-4 motion-safe:animate-ping" style={{ borderColor: color }} />
+                            <span className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full border-[3px] border-white shadow-lg" style={{ background: color }} />
+                            <span className="absolute left-4 -top-9 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-lg" style={{ background: color }}>
+                                👉 {name}
+                            </span>
+                        </div>
+                    );
                     return (
                         <div
                             key={c.playerId}

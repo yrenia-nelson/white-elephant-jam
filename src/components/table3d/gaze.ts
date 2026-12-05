@@ -82,7 +82,7 @@ export function lookFromPresence(msg: { kind: PresenceKind; pointer: 'mouse' | '
     switch (msg.kind) {
         case 'leave': return null;
         case 'poses': return undefined;
-        case 'move': return msg.p ? { p: msg.p, giftId: msg.giftId, holdMs: GAZE.HOLD_MS } : undefined;
+        case 'move': case 'point': return msg.p ? { p: msg.p, giftId: msg.giftId, holdMs: GAZE.HOLD_MS } : undefined;
         // Phones don't hover: a tap or a pick-up is a short glance at the gift.
         case 'tap': case 'grab':
             return msg.p || msg.giftId ? { p: msg.p, giftId: msg.giftId, holdMs: msg.pointer === 'touch' ? GAZE.GLANCE_MS : GAZE.HOLD_MS } : undefined;
