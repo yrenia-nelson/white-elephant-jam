@@ -103,6 +103,8 @@ export interface TableScene {
      * `toward`: whom they turn to look at (the thief, say), for the emotes that look at someone.
      */
     emote(playerId: string, kind: EmoteKind, toward?: string): void;
+    /** Straining at something heavy (shaking a heavy gift): sweat drops fly off them and strain marks flash by their head. */
+    strain(playerId: string): void;
     /**
      * Hold reactions while something covers the table (the big unwrap reveal): emotes started now
      * wait, and play when the hold is let go. Idle fidgets are skipped meanwhile.
@@ -928,9 +930,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     world.defaultContactMaterial.friction = 0.55;
     world.defaultContactMaterial.restitution = 0.12;
     const GIFT_GROUP = 1, STATIC_GROUP = 4;
-    // Gift on gift is slipperier than gift on table: one set on another slides off, a knocked one travels.
+    // Gift on gift is a little slipperier than gift on table (0.55): a knocked one travels a bit, one set on another can slide.
     const giftMaterial = new CANNON.Material('gift');
-    world.addContactMaterial(new CANNON.ContactMaterial(giftMaterial, giftMaterial, { friction: 0.22, restitution: 0.15 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(giftMaterial, giftMaterial, { friction: 0.4, restitution: 0.12 }));
     let tableBodies: CANNON.Body[] = [];
     let floorBody: CANNON.Body | null = null;
     // Sounds: each gift is heard at most every ~90 ms (a jittery contact isn't a drum roll).
@@ -1271,6 +1273,63 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         canvas.dataset.trash = String(trash.size);
         return moving;
+    };
+
+    // Straining (a heavy gift, shaken): sweat drops flicking off both sides of the head and comic
+    // strain marks by it, over their hat, turned to face you; for a moment, then gone.
+    type Strain = { group: THREE.Group; drops: THREE.Group[]; marks: THREE.Mesh[]; t0: number; pawn: Pawn };
+    const strains = new Map<string, Strain>();
+    const STRAIN_MS = 1700;
+    const strainQ = new THREE.Quaternion();
+    const strain = (playerId: string) => {
+        const p = pawns.get(playerId);
+        if (!p) return;
+        strains.get(playerId)?.group.removeFromParent();
+        const group = new THREE.Group();
+        group.position.y = figureTop(p.figure) - 0.25;
+        group.scale.setScalar(1.6);
+        const drops = [0, 1, 2, 3].map(() => {
+            const d = new THREE.Group();
+            d.add(mesh(new THREE.SphereGeometry(0.075, 8, 6), '#8fd3ff', 1.14));
+            const tip = mesh(new THREE.ConeGeometry(0.073, 0.13, 8), '#8fd3ff', 1.14);
+            tip.position.y = 0.09;
+            d.add(tip);
+            group.add(d);
+            return d;
+        });
+        // Three short lines fanned out from the head (a comic's "nngh"), on the other side from where you look.
+        const marks = [0, 1, 2].map(i => {
+            const m = mesh(new THREE.BoxGeometry(0.045, 0.22, 0.045), '#2b2118', 0);
+            const a = 0.25 + i * 0.4;
+            m.position.set(Math.cos(a) * 0.62, 0.1 + Math.sin(a) * 0.5, 0);
+            m.rotation.z = a - Math.PI / 2;
+            group.add(m);
+            return m;
+        });
+        group.traverse(o => { o.raycast = () => undefined; });
+        p.group.add(group);
+        strains.set(playerId, { group, drops, marks, t0: performance.now(), pawn: p });
+    };
+    /** Moves the sweat and the marks along; true while anyone's still straining. */
+    const drawStrains = (t: number) => {
+        for (const [id, st] of strains) {
+            const k = (t - st.t0) / STRAIN_MS;
+            if (k >= 1 || !st.group.parent) { st.group.removeFromParent(); strains.delete(id); continue; }
+            // Facing the camera, whichever way they're turned.
+            st.group.parent.getWorldQuaternion(strainQ).invert();
+            st.group.quaternion.copy(strainQ.multiply(camera.quaternion));
+            const fade = Math.min(1, (1 - k) * 4);
+            st.drops.forEach((d, i) => {
+                const ph = ((t - st.t0) / 520 + i / 4) % 1;
+                const side = i % 2 ? 1 : -1;
+                d.position.set(side * (0.32 + ph * 0.45), 0.25 + Math.sin(ph * Math.PI) * 0.3 - ph * 0.35, 0.1);
+                d.rotation.z = side * (0.5 + ph * 1.2);
+                d.scale.setScalar(Math.max(0.01, (1 - ph * 0.5) * fade));
+            });
+            const pulse = 0.65 + 0.35 * Math.abs(Math.sin((t - st.t0) / 85));
+            st.marks.forEach(m => m.scale.set(fade, pulse * fade, fade));
+        }
+        return strains.size > 0;
     };
 
     const update = (model: SceneModel) => {
@@ -1875,7 +1934,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || thefts.size > 0 || trashMoving || [...opened.values()].some(o => o.anim);
+        const animating = acting || thefts.size > 0 || trashMoving || strains.size > 0 || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -2016,6 +2075,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
         }
         if (trashMoving) trashMoving = drawTrash(t);
+        if (strains.size) drawStrains(t);
         animatePawns(t);
         renderer.render(scene, camera);
         if (viewChanged) {
@@ -2028,6 +2088,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const api: TableScene = {
         update,
         emote: startEmote,
+        strain,
         holdReactions(on) {
             if (on && !held) held = [];
             else if (!on && held) {

@@ -288,7 +288,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const t = window as unknown as { __tip?: (giftId: string, rad: number) => void; __tiltOf?: (giftId: string) => number | null };
         t.__tip = (giftId, rad) => scene.tip(giftId, rad);
         t.__tiltOf = giftId => scene.tiltOf(giftId);
-        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; };
+        // Strain at a heavy gift (sweat and strain marks), as when you shake one.
+        const st = window as unknown as { __strain?: (who?: string | number) => void };
+        st.__strain = who => scene.strain(id(who) ?? playerId ?? '');
+        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; };
     }, [ready, playerId, layout]);
 
     // The Point button: your pointer points for everyone until you press the table (or for a while).
@@ -549,7 +552,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     }, [shakeKey]);
     useEffect(() => {
         if (!shakeFeel) return;
-        sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
+        const weight = shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line);
+        sfx.shakeInside(weight, knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
+        // Heavy: you strain at it (sweat and strain marks on your figure). Only you know it's heavy, so only on your screen.
+        if (weight === 'heavy' && playerId) sceneRef.current?.strain(playerId);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
     }, [shakeKey]);
 
