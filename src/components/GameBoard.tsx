@@ -8,10 +8,8 @@ import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { Unwrap3DReveal } from './Unwrap3DReveal';
 import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
-import { StealReveal } from './StealReveal';
-import { playerColor } from './playerColor';
-import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
-import * as sfx from '../audio/sfx';
+import { StealSplash } from './StealSplash';
+import { endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
@@ -86,8 +84,7 @@ export const GameBoard = () => {
     }
     const closeReveal = useCallback(() => setReveal(null), []);
     const closeSteal = useCallback(() => setStealShow(null), []);
-    // The splash plays whole, from the burglar's creep, and the sound follows it (the snatch, then the
-    // lock). With reduced motion the splash skips the flight and plays its own sound.
+    // A steal's splash and its sound: StealSplash (shared with the dev room's table).
     const reducedMotion = !!useReducedMotion();
     // The 3D unwrap: fetch its scene now, and work out each still-wrapped gift's paper ahead of time
     // (in a worker, one gift after another), so whichever is opened is ready to tear.
@@ -100,20 +97,6 @@ export const GameBoard = () => {
             return { id, wrap: { shape: shape as NonNullable<Gift['wrap']>['shape'], size: 'shoebox' as const } };
         }));
     }, [reducedMotion, wrappedKey]);
-    const [splashKey, setSplashKey] = useState(0);
-    const stealLocks = !!stealShow && (gameState?.gifts.find(g => g.id === stealShow.giftId)?.stealsLeft ?? 1) <= 0;
-    useEffect(() => {
-        if (!stealShow) return;
-        const t = window.setTimeout(() => setSplashKey(stealShow.key), reducedMotion ? 0 : STEAL_SPLASH_DELAY_MS);
-        const stop = reducedMotion ? () => undefined : sfx.stealCeremony({
-            role: stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other',
-            locks: stealLocks,
-            snatchMs: STEAL_STAGES.snatch,
-            lockMs: STEAL_SPLASH_DELAY_MS + STEAL_STAGES.lock - STEAL_SPLASH_FROM_MS,
-        });
-        return () => { window.clearTimeout(t); stop(); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal
-    }, [stealShow, reducedMotion]);
     // The move that ends the game (the last word's swap, say) plays out on the board before the end
     // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
     // your gift) isn't one, so those go straight there.
@@ -251,10 +234,6 @@ export const GameBoard = () => {
 
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
     const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
-    const stealPerson = (id: string) => {
-        const i = gameState.players.findIndex(p => p.id === id);
-        return { name: gameState.players[i]?.name ?? "Someone", isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
-    };
     const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
     // Who brought a gift, once the server says (at the end, or on opening when the host turns that on).
@@ -667,15 +646,13 @@ export const GameBoard = () => {
                         onDone={closeReveal}
                     />
                 )}
-                {stealGift && stealShow && splashKey === stealShow.key && (
-                    <StealReveal
+                {stealGift && stealShow && (
+                    <StealSplash
                         key={stealShow.key}
-                        startAtMs={reducedMotion ? 0 : STEAL_SPLASH_FROM_MS}
-                        sound={reducedMotion}
+                        show={stealShow}
                         gift={stealGift}
-                        thief={stealPerson(stealShow.to)}
-                        victim={stealPerson(stealShow.from)}
-                        stealsLeft={stealGift.stealsLeft}
+                        players={gameState.players}
+                        playerId={playerId}
                         stealsPerGift={stealsPerGiftOf(gameState)}
                         onDone={closeSteal}
                     />

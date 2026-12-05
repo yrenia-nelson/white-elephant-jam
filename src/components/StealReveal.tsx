@@ -17,7 +17,7 @@ import {
 import { faster, fasterTransition } from './revealSpeed';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
-export type StealPerson = StealWho & { /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
+export type StealPerson = StealWho & { /** Their player id: their figure's look (figureLook). */ id?: string; /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
 
 /** How far the gift travels: from in front of the one robbed (left) to the thief (right). */
 const REACH = 'clamp(88px, 26vw, 190px)';

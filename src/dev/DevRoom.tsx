@@ -6,6 +6,8 @@ import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TableBackdrop } from './TableBackdrop';
+import { TableLab, type LabCommand } from './TableLab';
+import { DEMO_SEAT_OPTIONS } from '../../shared/protocol';
 import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
 import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
@@ -44,7 +46,11 @@ const MONO = { fontFamily: '"SF Mono", "Cascadia Mono", Menlo, Consolas, ui-mono
 const KEY = 'white_elephant_devroom';
 
 type Settings = {
-    screen: 'unwrap' | 'steal' | 'gallery';
+    /**
+     * What's on the stage. To add a scene: a key here and in SCREENS, its controls in the panel, and
+     * what the frame plays for it in Embedded (a scene that needs a game uses TableLab's sandbox game).
+     */
+    screen: 'unwrap' | 'steal' | 'gallery' | 'table' | 'figures';
     gift: number;
     customDescription: string;
     customPhoto: string;
@@ -79,12 +85,25 @@ type Settings = {
     quality: 'auto' | 'high' | 'low';
     /** Pretend to be a slow device: the worker answers this much later (ms). */
     workerDelay: number;
+    /** The table lab: how many people, how many gifts opened already, and whether you sit at it. */
+    labPlayers: number;
+    labOpened: number;
+    labSeat: 'player' | 'watcher';
 };
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
+    labPlayers: 16, labOpened: 6, labSeat: 'player',
 };
+/** The stage's scenes, in the order of the panel's tabs. */
+const SCREENS: Array<{ key: Settings['screen']; label: string }> = [
+    { key: 'unwrap', label: 'Gift opens' },
+    { key: 'steal', label: 'Steal' },
+    { key: 'gallery', label: 'Wrappings' },
+    { key: 'table', label: 'Table' },
+    { key: 'figures', label: 'Figures' },
+];
 function loadSettings(): Settings {
     try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULTS; }
 }
@@ -145,9 +164,11 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
 /** Inside a frame's iframe: plays what the room's panel sends. */
 function Embedded() {
     const [msg, setMsg] = useState<{ s: Settings; run: number } | null>(null);
+    const [command, setCommand] = useState<{ c: LabCommand; n: number } | null>(null);
     const [loops, setLoops] = useState(0);
     useEffect(() => {
         const onMessage = (e: MessageEvent) => {
+            if (e.origin === window.location.origin && e.data?.type === 'devroom-cmd') { setCommand({ c: e.data.c, n: e.data.n }); return; }
             if (e.origin !== window.location.origin || e.data?.type !== 'devroom') return;
             const st: Settings = e.data.s;
             // Work the unwrap out ahead (as a game would when the turn comes), so a replay is ready at once.
@@ -161,6 +182,9 @@ function Embedded() {
         return () => window.removeEventListener('message', onMessage);
     }, []);
     if (!msg) return null;
+    if (msg.s.screen === 'table') {
+        return <TableLab s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} run={msg.run} command={command} />;
+    }
     return (
         <div className="min-h-screen bg-gray-50">
             {msg.s.backdrop !== 'plain' && <TableBackdrop />}
@@ -186,6 +210,9 @@ function Room() {
         frameRef.current?.contentWindow?.postMessage({ type: 'devroom', s, run }, window.location.origin);
     }, [s, run]);
     useEffect(() => { send(); }, [send]);
+    // A move for the table lab (it isn't a setting: the table carries on from where it is).
+    const commands = useRef(0);
+    const cmd = (c: LabCommand) => frameRef.current?.contentWindow?.postMessage({ type: 'devroom-cmd', c, n: ++commands.current }, window.location.origin);
     useEffect(() => {
         const onReady = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'devroom-ready') send(); };
         window.addEventListener('message', onReady);
@@ -270,12 +297,12 @@ function Room() {
                 </div>
                 {panelOpen && <div className="p-2 grid gap-x-4 gap-y-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-start">
                     <div className="space-y-1.5">
-                    <div className="flex gap-1">
-                        {(['unwrap', 'steal', 'gallery'] as const).map(k => (
+                    <div className="flex flex-wrap gap-1">
+                        {SCREENS.map(({ key: k, label }) => (
                             <button key={k} type="button" data-testid={`dev-screen-${k}`} aria-pressed={s.screen === k}
                                 onClick={() => update(p => ({ ...p, screen: k, startAt: 0, fromGallery: false }))}
-                                className={`flex-1 px-2 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
-                                {k === 'unwrap' ? 'Gift opens' : k === 'steal' ? 'Steal' : 'Wrappings'}
+                                className={`flex-1 px-1 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
+                                {label}
                             </button>
                         ))}
                     </div>
@@ -292,7 +319,34 @@ function Room() {
                     </div>
 
                     <div className="space-y-1.5">
-                    {s.screen !== 'steal' ? <>
+                    {s.screen === 'table' ? <>
+                        <p className="bg-[#26324a] px-1.5">▼ Table</p>
+                        <label className={row}>People
+                            <select data-testid="dev-lab-players" className={input} value={s.labPlayers} onChange={e => update(p => ({ ...p, labPlayers: Number(e.target.value), labOpened: Math.min(p.labOpened, Number(e.target.value)) }))}>
+                                {DEMO_SEAT_OPTIONS.map(n => <option key={n} value={n}>{n}{n > 16 ? ' (no shared hover)' : n > 12 ? ' (big table)' : ''}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Opened at the start: {s.labOpened}
+                            <input data-testid="dev-lab-opened" type="range" min={0} max={s.labPlayers} value={s.labOpened} onChange={e => set('labOpened', Number(e.target.value))} />
+                        </label>
+                        <label className={row}>You
+                            <select data-testid="dev-lab-seat" className={input} value={s.labSeat} onChange={e => set('labSeat', e.target.value as Settings['labSeat'])}>
+                                <option value="player">Sit at the table</option>
+                                <option value="watcher">Watch</option>
+                            </select>
+                        </label>
+                        <p className="bg-[#26324a] px-1.5">▼ Moves</p>
+                        <div className="grid grid-cols-3 gap-1">
+                            <button type="button" data-testid="dev-lab-steal-from-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'fromMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">Steal from me</button>
+                            <button type="button" data-testid="dev-lab-steal-to-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'toMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">I steal</button>
+                            <button type="button" data-testid="dev-lab-steal-others" onClick={() => cmd({ kind: 'steal', who: 'others' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a]">Others steal</button>
+                            <button type="button" data-testid="dev-lab-open-1" onClick={() => cmd({ kind: 'open', count: 1 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 1</button>
+                            <button type="button" data-testid="dev-lab-open-5" onClick={() => cmd({ kind: 'open', count: 5 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 5</button>
+                            <button type="button" data-testid="dev-lab-turn" onClick={() => cmd({ kind: 'turn' })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Next turn</button>
+                            <button type="button" data-testid="dev-lab-point" onClick={() => cmd({ kind: 'point' })} className="col-span-3 px-1 bg-[#26324a] hover:bg-[#4296fa]">Someone points at a gift</button>
+                        </div>
+                        <p className="text-[#a0a0b0]">// Replay (R) sets the table up again. Hold P (or long-press) on the table to point yourself.</p>
+                    </> : s.screen !== 'steal' ? <>
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
                         <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>
                         {s.unwrap3d && <label className={row}>Paper comes off
