@@ -71,6 +71,37 @@ describe('end-of-game awards', () => {
         expect(summary).toMatch(/^3 players · (under a minute|\d+ min) · 2 steals$/);
     });
 
+    it("doesn't credit a steal the table voted (or the host picked) for an away player", () => {
+        const g = playedGame();
+        // a is up after being robbed by c; the table votes a steal of b's gift on a's behalf.
+        expect(g.activePlayerId).toBe('a');
+        const bGift = g.gifts.find(x => x.ownerId === 'b')!;
+        expect(g.applyMoveOption(`steal:${bGift.id}`)).toBe(true);
+        expect(bGift.ownerId).toBe('a');
+        // b still lost a gift, but a didn't choose that steal.
+        expect(g.tally).toEqual({ steals: { b: 1, c: 1 }, robbed: { a: 2, b: 1 } });
+        g.forceEndGame('a');
+        const { awards, summary } = endAwards({ ...g.getState('a'), connectedPlayerIds: [] } as unknown as GameState, 'a');
+        expect(awards.find(x => x.key === 'thief')!.who).toBe('B and C');
+        expect(summary).toMatch(/· 3 steals$/);
+    });
+
+    it("doesn't credit a steal made by auto-play", () => {
+        // Three players but only two gifts: once both are open, c's only move is a steal.
+        const g = new GameLogic();
+        for (const id of ['a', 'b', 'c']) g.addPlayer(id, id.toUpperCase());
+        for (const id of ['a', 'b']) g.addGift(`G${id}`, id);
+        g.startGame(['a', 'b', 'c'], 'a', true); // Force Start
+        g.unwrapGift('a', g.gifts.find(x => !x.isUnwrapped)!.id);
+        g.unwrapGift('b', g.gifts.find(x => !x.isUnwrapped)!.id);
+        expect(g.status).toBe('PLAYING');
+        expect(g.activePlayerId).toBe('c');
+        g.playForActivePlayer();
+        expect(g.gifts.some(x => x.ownerId === 'c')).toBe(true);
+        expect(g.tally.steals).toEqual({});
+        expect(Object.values(g.tally.robbed)).toEqual([1]);
+    });
+
     it('skips the awards nobody earned', () => {
         const g = new GameLogic();
         for (const id of ['a', 'b']) { g.addPlayer(id, id.toUpperCase()); g.addGift(`G${id}`, id); }

@@ -426,7 +426,7 @@ export class GameLogic {
         }
         const stealable = this.gifts.filter(g => this.isStealable(targetId, g));
         if (stealable.length > 0) {
-            this.stealGift(targetId, stealable[Math.floor(Math.random() * stealable.length)].id);
+            this.stealGift(targetId, stealable[Math.floor(Math.random() * stealable.length)].id, false);
         }
     }
 
@@ -449,7 +449,7 @@ export class GameLogic {
         const option = this.moveOptions().find(o => o.id === optionId);
         if (!playerId || !option) return false;
         if (option.kind === "keep") this.passFinalSteal(playerId);
-        else if (option.kind === "steal") this.stealGift(playerId, option.giftId!);
+        else if (option.kind === "steal") this.stealGift(playerId, option.giftId!, false);
         else {
             const wrapped = this.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
             this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
@@ -584,12 +584,15 @@ export class GameLogic {
         return true;
     }
 
-    private countSteal(thiefId: string, victimId: string) {
-        this.tally.steals[thiefId] = (this.tally.steals[thiefId] ?? 0) + 1;
+    /** `chosen` is false for a steal made on the thief's behalf (a table vote, the host's Pick now, auto-play):
+     *  the victim still lost a gift, but the thief gets no credit toward "Sneakiest hands". */
+    private countSteal(thiefId: string, victimId: string, chosen: boolean) {
+        if (chosen) this.tally.steals[thiefId] = (this.tally.steals[thiefId] ?? 0) + 1;
         this.tally.robbed[victimId] = (this.tally.robbed[victimId] ?? 0) + 1;
     }
 
-    stealGift(thiefId: string, giftId: string) {
+    /** `chosen` is false when someone else picked this steal for the thief (see `countSteal`). */
+    stealGift(thiefId: string, giftId: string, chosen = true) {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
         if (thiefId !== this.activePlayerId) return;
 
@@ -610,7 +613,7 @@ export class GameLogic {
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
-            this.countSteal(thiefId, victimId);
+            this.countSteal(thiefId, victimId, chosen);
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
             this.status = "ENDED";
@@ -621,7 +624,7 @@ export class GameLogic {
 
         gift.ownerId = thiefId;
         gift.stealsLeft--;
-        this.countSteal(thiefId, victimId);
+        this.countSteal(thiefId, victimId, chosen);
         this.lastSteal = { giftId: gift.id, victimId };
         this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
 
