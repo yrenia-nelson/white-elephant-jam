@@ -18,6 +18,8 @@ describe('trash heaps at a big party', () => {
     });
 
     it('lie out past the seats, on (not under) the floor', () => {
+        // (On a phone, all behind the far row, where its camera sees floor.)
+        for (const b of trashHeaps(gifts(24), HW, HD, OUT, FLOOR, false)) expect(b.z).toBeLessThan(-(HD + OUT));
         for (const b of trashHeaps(gifts(24), HW, HD, OUT, FLOOR)) {
             const outside = Math.abs(b.x) > HW + OUT || Math.abs(b.z) > HD + OUT;
             expect(outside).toBe(true);
