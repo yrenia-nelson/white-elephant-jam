@@ -22,6 +22,10 @@ export const RIP = {
     maxHoldMs: 10_000,
     /** A tearing sound each time this much more of the paper comes off. */
     soundEvery: 0.18,
+    /** Ripping it live: once this much of the paper's off, the rest is pulled off for you. */
+    liveEnough: 0.6,
+    /** Ripping it live: a tearing sound at most this often (ms). */
+    liveSoundMs: 140,
 } as const;
 
 export type RipState = {
@@ -36,11 +40,13 @@ export type RipState = {
     lastTear: number;
     /** When the paper was all off (ms): the reveal goes on from LID then. */
     doneAt: number | null;
-    /** How far along the last tearing sound was. */
+    /** How far along the last tearing sound was (live: when, ms). */
     sounded: number;
+    /** Torn live (liveCloth.ts: the paper's simulated as you pull at it), not a scrub of the reveal. */
+    live: boolean;
 };
 
-export const ripStart = (): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0 });
+export const ripStart = (live = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live });
 
 /** You tore at it: `amount` of the whole (a tap: RIP.tap; a drag: its pixels / RIP.dragPx). */
 export function ripTear(s: RipState, amount: number, now: number) {
@@ -76,11 +82,32 @@ export function ripStep(s: RipState, revealMs: number, now: number, dt: number):
 }
 
 /**
+ * Ripping it live: the paper says how much of it is off (`progress`), how many new tears (`tore`) and
+ * whether it's all off and gone (`done`). The hold starts at the paper beat as for a scrub; a few
+ * seconds idle, the cap, or enough of it off and it's finished for you (s.auto: tell the paper).
+ * Returns whether a tearing sound is due.
+ */
+export function ripLiveStep(s: RipState, revealMs: number, now: number, progress: number, tore: number, done: boolean): boolean {
+    if (s.doneAt !== null) return false;
+    if (s.heldAt === null) {
+        if (revealMs < PAPER) return false;
+        s.heldAt = now;
+        s.lastTear = now;
+    }
+    s.progress = Math.max(s.progress, Math.min(1, progress));
+    if (tore > 0) s.lastTear = now;
+    if (!s.auto && (now - s.lastTear > RIP.idleMs || now - s.heldAt > RIP.maxHoldMs || s.progress >= RIP.liveEnough)) s.auto = true;
+    if (done) { s.doneAt = now; s.progress = 1; }
+    if (tore > 0 && now - s.sounded >= RIP.liveSoundMs) { s.sounded = now; return true; }
+    return false;
+}
+
+/**
  * Where to draw the reveal (its ms at normal speed): as usual up to the paper beat, then the paper as
  * far as it's torn, then on from the lid in real time once it's all off.
  */
 export function ripRevealMs(s: RipState, revealMs: number, now: number, speed = 1) {
     if (s.heldAt === null) return Math.min(revealMs, PAPER);
-    if (s.doneAt === null) return PAPER + s.progress * (LID - PAPER);
+    if (s.doneAt === null) return s.live ? PAPER : PAPER + s.progress * (LID - PAPER);
     return LID + (now - s.doneAt) * speed;
 }

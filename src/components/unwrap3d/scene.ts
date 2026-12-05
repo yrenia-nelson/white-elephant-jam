@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
+import { CLOTH_TO, clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
+import type { LiveIn, LiveOut } from './liveCloth.worker';
 import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
@@ -40,7 +41,23 @@ export type Unwrap3DOptions = {
     quality?: ClothQuality;
     /** Testing: the worker answers this much later, like a slow device. */
     workerDelayMs?: number;
+    /**
+     * Ripping it open yourself, for real (a box's paper): the paper is simulated as you pull at it and
+     * tears where you pull (liveCloth.ts, in a worker of its own), instead of played back. Hold the
+     * reveal at the paper beat while it's torn (scene.live).
+     */
+    live?: boolean;
 };
+/** What the paper's doing, ripped live: how much is off, how many tears so far, how much still shows. */
+export type LiveInfo = { ready: boolean; failed: boolean; progress: number; torn: number; fade: number; done: boolean; stepMs: number };
+/** Ripping it live: take hold of the paper at a screen point (false: that's not the paper), pull it to another, let go; or have it finished for you. */
+export interface LiveControl {
+    grab(x: number, y: number): boolean;
+    drag(x: number, y: number): void;
+    release(): void;
+    finish(): void;
+    readonly info: LiveInfo;
+}
 /** Where things are on the canvas, in CSS pixels: where it starts (on the table) and where it ends up. */
 /** `size`: for where it ends up, how big the reveal's spot is (px): the gift is drawn about that big. */
 export type ScreenPoint = { x: number; y: number; size?: number };
@@ -51,6 +68,8 @@ export interface Unwrap3DScene {
     resize(width: number, height: number): void;
     renderAt(ms: number, from: ScreenPoint, to: ScreenPoint): void;
     dispose(): void;
+    /** Ripping it live (opts.live, a box): null otherwise. */
+    live: LiveControl | null;
 }
 
 const OUTLINE = '#2b2118';
@@ -542,8 +561,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
     /** Until a box's wrap is back from the worker, a plain box of its paper stands in for it. */
     const standIn = new THREE.Group();
+    /** Draws a part's sheets (wrapped); returns the meshes with the paper's outside. */
     const attach = (part: Part, sheets: Sheet[]) => {
-        if (part.tracks.length) return;
+        const fronts: THREE.Mesh[] = [];
+        if (part.tracks.length) return fronts;
         sheets.forEach((sh, n) => {
             const geo = keep(new THREE.BufferGeometry());
             const pos = new THREE.BufferAttribute(Float32Array.from(sh.rest), 3);
@@ -554,14 +575,64 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             else if (shape === 'bag') body.add(new THREE.Mesh(geo, n === 1 ? tissuePink : tissueMat));
             else {
                 if (paperMap) geo.setAttribute('uv', new THREE.BufferAttribute(restUVs(sh.rest, wrapCenter, wrapHalf), 2));
-                body.add(new THREE.Mesh(geo, clothFront), new THREE.Mesh(geo, clothBack));
+                const front = new THREE.Mesh(geo, clothFront);
+                fronts.push(front);
+                body.add(front, new THREE.Mesh(geo, clothBack));
             }
             const track: Track = { pos, frames: null, buf: new Float32Array(sh.rest.length) };
             part.tracks.push(track);
             (part.plan.part === 'ribbon' ? ribbonCloth : cloth).push(track);
         });
         if (part.plan.part === 'paper') standIn.visible = false;
+        return fronts;
     };
+    // Ripping it live: the box's paper is torn as it's pulled at, in a worker of its own (so nothing
+    // else the shared one is working out can hold it up). It sends each frame's paper back; the next
+    // frame isn't sent until it's back.
+    type Live = {
+        worker: Worker; part: Part; front: THREE.Mesh | null; pending: boolean; lastStep: number; finish: boolean;
+        grab: { idx: number; plane: THREE.Plane; from: THREE.Vector3; out: THREE.Vector3; target: [number, number, number] } | null;
+        info: LiveInfo;
+    };
+    let live: Live | null = null;
+    const liveWanted = !!opts.live && boxy && tear === 'cloth' && typeof Worker !== 'undefined';
+    function startLive(plan: ClothPlan): Live | null {
+        if (plan.recipe.make !== 'boxWrap') return null;
+        let worker: Worker;
+        try {
+            worker = new Worker(new URL('./liveCloth.worker.ts', import.meta.url), { type: 'module' });
+        } catch {
+            return null;
+        }
+        const l: Live = {
+            worker, part: { plan, tracks: [], offset: 0, ready: false }, front: null, pending: false, lastStep: 0, finish: false, grab: null,
+            info: { ready: false, failed: false, progress: 0, torn: 0, fade: 1, done: false, stepMs: 0 },
+        };
+        const { w: rw, h: rh, d: rd, seed, spacing } = plan.recipe;
+        worker.onmessage = (e: MessageEvent<LiveOut>) => {
+            const m = e.data;
+            if (m.type === 'ready') {
+                l.front = attach(l.part, [m.sheet])[0] ?? null;
+                l.part.ready = true;
+                l.info.ready = true;
+                canvas.dataset.live = 'ready';
+                return;
+            }
+            const track = l.part.tracks[0];
+            if (track) { (track.pos.array as Float32Array).set(m.pos); track.pos.needsUpdate = true; }
+            l.pending = false;
+            l.info.progress = m.progress;
+            l.info.torn += m.torn;
+            l.info.fade = m.fade;
+            l.info.done = m.done;
+            l.info.stepMs = m.stepMs;
+            canvas.dataset.liveStepMs = m.stepMs.toFixed(2);
+        };
+        worker.onerror = () => { l.info.failed = true; canvas.dataset.live = 'failed'; };
+        worker.postMessage({ type: 'init', w: rw, h: rh, d: rd, seed, spacing, solid: plan.solid } satisfies LiveIn);
+        canvas.dataset.live = 'pending';
+        return l;
+    }
     if (tear === 'cloth') {
         if (boxy) {
             standIn.add(new THREE.Mesh(keep(paperMap ? boxProjectUVs(new THREE.BoxGeometry(w, h, d)) : new THREE.BoxGeometry(w, h, d)), paperMap ? keep(new THREE.MeshLambertMaterial({ map: paperMap, flatShading: true })) : mat(opts.paper)));
@@ -569,6 +640,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             body.add(standIn);
         }
         for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high', tie: opts.tie })) {
+            if (liveWanted && !live && plan.recipe.make === 'boxWrap') {
+                live = startLive(plan);
+                if (live) continue;
+            }
             const part: Part = { plan, tracks: [], offset: 0, ready: false };
             parts.push(part);
             // Everything but a box's wrap is quick to build: draw it now, wrapped (the worker builds the same).
@@ -723,6 +798,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         return out.copy(camera.position).addScaledVector(dir, -camera.position.z / dir.z);
     };
     const fromW = new THREE.Vector3(), toW = new THREE.Vector3(), dir = new THREE.Vector3();
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     // How big a unit is on screen at the middle of the scene, to size the gift to the canvas.
     const visibleHeight = () => 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 
@@ -781,8 +857,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                     (c.pos.array as Float32Array).set(clothAt(c.frames, partMs(c, ms), c.buf));
                     c.pos.needsUpdate = true;
                 }
-                const fade = clothFadeAt(ms);
+                const fade = live ? Math.min(clothFadeAt(ms), live.info.fade) : clothFadeAt(ms);
                 clothFront.opacity = clothBack.opacity = tissueMat.opacity = tissuePink.opacity = fade;
+                // Live: never got going (no worker after all) — the stand-in goes when the lid comes off.
+                if (live?.info.failed) standIn.visible = ms < CLOTH_TO;
                 anyLoose ||= ms >= PAPER_AT;
             }
             paperOutline.visible = !anyLoose;
@@ -854,9 +932,57 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
 
             if (compiled) renderer.render(scene, camera);
             else renderer.clear();
+            // Live: the next frame of the paper, once the last is back.
+            if (live?.info.ready && !live.pending && !live.info.done) {
+                const now = performance.now();
+                const dtMs = live.lastStep ? Math.min(50, now - live.lastStep) : 1000 / 60;
+                live.lastStep = now;
+                live.pending = true;
+                live.worker.postMessage({ type: 'step', dtMs, grab: live.grab?.idx ?? null, target: live.grab?.target, finish: live.finish } satisfies LiveIn);
+            }
+        },
+        live: live && {
+            get info() { return live!.info; },
+            grab(x, y) {
+                const l = live!;
+                if (!l.front || l.finish) return false;
+                const geo = l.front.geometry;
+                geo.computeBoundingSphere();
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                const hit = ray.intersectObject(l.front, false)[0];
+                if (!hit?.face) return false;
+                // The nearest corner of the bit of paper it hit.
+                const local = l.front.worldToLocal(hit.point.clone());
+                const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+                let idx = hit.face.a, best = Infinity;
+                for (const v of [hit.face.a, hit.face.b, hit.face.c]) {
+                    const dd = p3.fromBufferAttribute(pos, v).distanceToSquared(local);
+                    if (dd < best) { best = dd; idx = v; }
+                }
+                const from = p3.fromBufferAttribute(pos, idx).clone();
+                // Pulled away from the box as it's dragged, so it peels off instead of sliding over it.
+                const out = from.clone().sub(p3.set(0, h * 0.5, 0)).normalize();
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
+                l.grab = { idx, plane, from, out, target: [from.x, from.y, from.z] };
+                return true;
+            },
+            drag(x, y) {
+                const g = live!.grab;
+                if (!g || !live!.front) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const local = live!.front.worldToLocal(vp);
+                const pulled = local.distanceTo(g.from);
+                local.addScaledVector(g.out, pulled * 0.6);
+                g.target = [local.x, local.y, local.z];
+            },
+            release() { live!.grab = null; },
+            finish() { live!.finish = true; live!.grab = null; },
         },
         dispose() {
             disposed = true;
+            live?.worker.terminate();
             for (const x of disposables) x.dispose();
             // The renderer (and its canvas) is kept for the next unwrap.
         },

@@ -3,11 +3,12 @@ import { useReducedMotion } from 'framer-motion';
 import { UnwrapReveal } from './UnwrapReveal';
 import { SIZE_SCALE } from './giftLook';
 import { unwrapLook } from './unwrap3d/look';
-import type { ScreenPoint } from './unwrap3d/scene';
+import type { ScreenPoint, Unwrap3DScene } from './unwrap3d/scene';
 import { guessQuality, type ClothQuality } from './unwrap3d/recipe';
 import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
 import { LID, OPEN, PAPER } from './unwrap3d/timeline';
-import { RIP, ripAuto, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
+import { RIP, ripAuto, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
+import { isBoxy } from '../../shared/wrapDims';
 import { unwrapSoundGift, unwrapSoundPlan } from '../audio/unwrapSounds';
 import * as sfx from '../audio/sfx';
 
@@ -48,8 +49,12 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     // Ripping it yourself: decided once, as it starts (only for paper that tears).
     const [tearCues] = useState(() => unwrapSoundPlan(unwrapSoundGift(gift.wrap, look.sack.closure)).filter(c => c.at * 1000 >= PAPER && c.at * 1000 < LID));
     const [ripping] = useState(() => rip && use3D && tearCues.some(c => c.cue === 'tear'));
+    // A box's paper is torn live, where you pull at it (liveCloth.ts); other wrappings are a scrub of
+    // the reveal (they come apart in halves anyway). Decided once, as it starts.
+    const [live] = useState(() => ripping && tear === 'cloth' && isBoxy(gift.wrap?.shape) && typeof Worker !== 'undefined');
     const [mountedAt] = useState(() => performance.now());
-    const ripRef = useRef(ripStart());
+    const ripRef = useRef(ripStart(live));
+    const sceneRef = useRef<Unwrap3DScene | null>(null);
     const [ripPhase, setRipPhase] = useState<'before' | 'holding' | 'done'>('before');
     const [ripDoneAt, setRipDoneAt] = useState<number | null>(null);
     // No 3D after all: the rest goes on as if it hadn't been held.
@@ -69,7 +74,9 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 seed: tearSeed ?? seedOf(gift.id),
                 quality: quality ?? guessQuality(),
                 workerDelayMs,
+                live,
             });
+            sceneRef.current = scene;
         } catch (e) {
             // No WebGL here: the 2D reveal will do.
             console.warn('3D unwrap unavailable, using the 2D reveal', e);
@@ -86,12 +93,28 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         const t0 = performance.now();
         let raf = 0;
         let last = t0;
-        let sounded = false;
+        let sounded = false, tornSeen = 0;
         const st = ripRef.current;
         const frame = (now: number) => {
             // The reveal's own clock, at normal speed (startAtMs is in sped-up ms, as for the 2D reveal).
             let ms = (startAtMs + (now - t0)) * speed;
-            if (ripping) {
+            if (ripping && live) {
+                const wasHeld = st.heldAt !== null, wasDone = st.doneAt !== null;
+                const info = scene.live?.info;
+                // Never got going (no worker after all): as if it were finished for you at once.
+                const failed = !scene.live || !!info?.failed;
+                const tore = (info?.torn ?? 0) - tornSeen;
+                tornSeen = info?.torn ?? 0;
+                if (ripLiveStep(st, ms, now, info?.progress ?? 0, tore, failed || !!info?.done) && sound) {
+                    sfx.unwrapCeremony(sounded ? [{ cue: 'tear', at: 0 }] : tearCues.map(c => ({ ...c, at: c.at - PAPER / 1000 })), 1);
+                    sounded = true;
+                }
+                if (st.auto) scene.live?.finish();
+                if (!wasHeld && st.heldAt !== null) setRipPhase('holding');
+                if (!wasDone && st.doneAt !== null) { setRipDoneAt(st.doneAt); setRipPhase('done'); }
+                ms = ripRevealMs(st, ms, now, speed);
+                host.dataset.rip = st.progress.toFixed(2);
+            } else if (ripping) {
                 const wasHeld = st.heldAt !== null, wasDone = st.doneAt !== null;
                 const sounds = ripStep(st, ms, now, now - last);
                 if (sounds && sound) {
@@ -116,13 +139,14 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             cancelAnimationFrame(raf);
             window.removeEventListener('resize', fit);
             scene.dispose();
+            sceneRef.current = null;
             canvas.remove();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
     }, [use3D]);
 
-    // Tearing at it: a drag tears as far as it goes, a tap a strip.
-    const drag = useRef<{ x: number; y: number; moved: number } | null>(null);
+    // Tearing at it: a drag tears as far as it goes, a tap a strip. Live: grab the paper and pull.
+    const drag = useRef<{ x: number; y: number; moved: number; held?: boolean } | null>(null);
     const tearAt = (amount: number) => {
         ripTear(ripRef.current, amount, performance.now());
     };
@@ -136,23 +160,36 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 <div
                     data-testid="unwrap-rip"
                     className="fixed inset-0 z-[92] touch-none cursor-grab active:cursor-grabbing select-none"
-                    onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY, moved: 0 }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+                    data-live={live ? 'true' : undefined}
+                    onPointerDown={e => {
+                        const held = live ? !!sceneRef.current?.live?.grab(e.clientX, e.clientY) : undefined;
+                        drag.current = { x: e.clientX, y: e.clientY, moved: 0, held };
+                        if (held) e.currentTarget.dataset.holding = 'true';
+                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                    }}
                     onPointerMove={e => {
                         const d = drag.current;
                         if (!d) return;
                         const step = Math.hypot(e.clientX - d.x, e.clientY - d.y);
                         d.x = e.clientX; d.y = e.clientY; d.moved += step;
-                        tearAt(step / RIP.dragPx);
+                        if (live) {
+                            if (!d.held) return;
+                            sceneRef.current?.live?.drag(e.clientX, e.clientY);
+                            // Still at it: not idle (whether or not it's torn yet).
+                            tearAt(1e-6);
+                        } else tearAt(step / RIP.dragPx);
                     }}
-                    onPointerUp={() => {
-                        if (drag.current && drag.current.moved < 10) tearAt(RIP.tap);
+                    onPointerUp={e => {
+                        if (live) sceneRef.current?.live?.release();
+                        else if (drag.current && drag.current.moved < 10) tearAt(RIP.tap);
+                        delete e.currentTarget.dataset.holding;
                         drag.current = null;
                     }}
-                    onPointerCancel={() => { drag.current = null; }}
+                    onPointerCancel={e => { sceneRef.current?.live?.release(); delete e.currentTarget.dataset.holding; drag.current = null; }}
                 >
                     <div className="absolute inset-x-0 bottom-[3vh] flex flex-col items-center gap-2 pointer-events-none">
                         <p className="text-white text-2xl font-black drop-shadow-lg motion-safe:animate-bounce">Rip it open!</p>
-                        <p className="text-white/80 text-sm">Drag across the paper, or tap it</p>
+                        <p className="text-white/80 text-sm">{live ? 'Grab the paper and pull' : 'Drag across the paper, or tap it'}</p>
                         <button
                             type="button"
                             data-testid="unwrap-rip-auto"

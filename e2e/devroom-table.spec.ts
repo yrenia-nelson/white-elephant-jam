@@ -91,11 +91,13 @@ test('pointing at a big table: shown big and named, and your own (hold P, or lon
     await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('ripping a gift open yourself: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
-    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+test('ripping a round gift open yourself: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
+    // (A tube comes apart in halves: dragging scrubs its tearing on. A box tears live: below.)
+    const frame = await open(page, { screen: 'unwrap', shape: 'tube', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const reveal = frame.getByTestId('unwrap-reveal');
     const rip = frame.getByTestId('unwrap-rip');
     await expect(rip).toBeVisible({ timeout: 10_000 });
+    await expect(rip).not.toHaveAttribute('data-live', 'true');
     // Held at the paper: it doesn't go on by itself (not for a while, anyway).
     await expect(reveal).toHaveAttribute('data-stage', 'paper');
     await page.waitForTimeout(1200);
@@ -110,6 +112,68 @@ test('ripping a gift open yourself: it waits at the paper for you, tears as you 
     await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip'))).toBeGreaterThan(0.1);
     expect(await reveal.getAttribute('data-stage')).toBe('paper');
     // "Open it for me" finishes it, and then it goes on as usual.
+    await frame.getByTestId('unwrap-rip-auto').click();
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
+    await expect(rip).toHaveCount(0);
+
+    // Left alone, it's finished for you after a few seconds.
+    await page.getByTestId('dev-replay').click();
+    await expect(rip).toBeVisible({ timeout: 10_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 9_000 });
+});
+
+test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+    const reveal = frame.getByTestId('unwrap-reveal');
+    const rip = frame.getByTestId('unwrap-rip');
+    await expect(rip).toBeVisible({ timeout: 10_000 });
+    await expect(rip).toHaveAttribute('data-live', 'true');
+    await expect(rip).toContainText('Grab the paper');
+    const canvas = frame.locator('[data-testid="unwrap-3d"] canvas');
+    await expect(canvas).toHaveAttribute('data-live', 'ready', { timeout: 10_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'paper');
+    await page.waitForTimeout(1200);
+    await expect(reveal).toHaveAttribute('data-stage', 'paper');
+
+    // On a slow phone's CPU: tearing it is done in its own worker, so the page doesn't stall for it.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    const scene = page.frames().find(f => f.url().includes('embed'))!;
+
+    // Take hold of the paper (pressing where there's no paper takes hold of nothing).
+    const box = (await rip.boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + 10);
+    await page.mouse.down();
+    await expect(rip).not.toHaveAttribute('data-holding', 'true');
+    await page.mouse.up();
+    const cx = box.x + box.width / 2, cy = box.y + box.height * 0.42;
+    let at: [number, number] | null = null;
+    for (const [dx, dy] of [[0, -40], [30, -60], [0, 0], [-40, -20], [0, -90], [0, 40]]) {
+        await page.mouse.move(cx + dx, cy + dy);
+        await page.mouse.down();
+        if (await rip.getAttribute('data-holding')) { at = [cx + dx, cy + dy]; break; }
+        await page.mouse.up();
+    }
+    expect(at).not.toBeNull();
+    await scene.evaluate(() => {
+        const w = window as unknown as { __longTasks: number[] };
+        w.__longTasks = [];
+        new PerformanceObserver(list => { for (const e of list.getEntries()) w.__longTasks.push(e.duration); }).observe({ type: 'longtask' });
+    });
+    // Pull it up and away: it tears, and some of it comes off.
+    for (let i = 1; i <= 24; i++) {
+        await page.mouse.move(at![0] + i * 9, at![1] - i * 6);
+        await page.waitForTimeout(30);
+    }
+    await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip')), { timeout: 5_000 }).toBeGreaterThan(0.05);
+    await page.mouse.up();
+    const longTasks = await scene.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
+    expect(longTasks.filter(d => d > 100)).toEqual([]);
+    expect(Number(await canvas.getAttribute('data-live-step-ms'))).toBeGreaterThan(0);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    expect(await reveal.getAttribute('data-stage')).toBe('paper');
+
+    // "Open it for me" pulls off the rest, and then it goes on as usual.
     await frame.getByTestId('unwrap-rip-auto').click();
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
     await expect(rip).toHaveCount(0);
