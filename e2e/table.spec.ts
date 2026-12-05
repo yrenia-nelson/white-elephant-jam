@@ -107,6 +107,8 @@ test('play a round from the table: unwrap from the pile, then steal across the t
 
         // The other player skips the big reveal.
         await second.getByRole('button', { name: 'Skip' }).click({ timeout: 3000 }).catch(() => undefined);
+        // The one opening it has it opened for them, rather than ripping the paper off (3D only).
+        await first.getByTestId('unwrap-rip-auto').click({ timeout: 6000 }).catch(() => undefined);
         // Everyone sees it acted out once the reveal is gone (not under it): the one who opened it
         // cheers and the other looks over and claps.
         for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:cheer\b.*:clap\b/, { timeout: 10_000 });
