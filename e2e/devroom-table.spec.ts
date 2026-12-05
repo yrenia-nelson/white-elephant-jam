@@ -183,3 +183,20 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
     await expect(rip).toBeVisible({ timeout: 10_000 });
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 9_000 });
 });
+
+test("watching someone rip it open: your reveal holds at the paper with theirs, pulls it as they do, and goes on when they're done", async ({ page }) => {
+    // The dev room's stand-in opener (scriptedRip): at the paper, pulls the box's top off, then has the rest done.
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: false, ripWatch: true, me: 'watcher', speed: 1, backdrop: 'plain' });
+    const reveal = frame.getByTestId('unwrap-reveal');
+    await expect(frame.getByTestId('unwrap-rip-watch')).toContainText('Priya is ripping it open', { timeout: 10_000 });
+    await expect(frame.getByTestId('unwrap-3d')).toHaveAttribute('data-following', 'true');
+    // No ripping it yourself.
+    await expect(frame.getByTestId('unwrap-rip')).toHaveCount(0);
+    // Their pull tears it here too, and it stays at the paper well past when the lid would usually come.
+    await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip')), { timeout: 5_000 }).toBeGreaterThan(0.05);
+    await page.waitForTimeout(800);
+    await expect(reveal).toHaveAttribute('data-stage', 'paper');
+    // They're done: so is this, and the lid and the rest come.
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 8_000 });
+    await expect(frame.getByTestId('unwrap-rip-watch')).toHaveCount(0);
+});

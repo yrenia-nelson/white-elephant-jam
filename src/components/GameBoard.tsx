@@ -3,7 +3,7 @@ import { siteAddress } from '../context/lastGame';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
 import { TurnOrder } from './TurnOrder';
-import { stealsPerGiftOf, type Gift } from '../../shared/protocol';
+import { stealsPerGiftOf, type Gift, type RipShare } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { Unwrap3DReveal } from './Unwrap3DReveal';
@@ -38,7 +38,7 @@ const NO_GIFTS: never[] = [];
 const END_HOLD_MAX_MS = 15000;
 
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
+    const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel, onPresence, sendPresence } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const hostToolsRef = useRef<HTMLDivElement | null>(null);
     const hostToolsButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -232,6 +232,14 @@ export const GameBoard = () => {
     };
 
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
+    // Ripping it open: the opener shares it, and everyone else's reveal follows theirs.
+    const revealId = revealGift?.id, revealOwner = revealGift?.ownerId;
+    const shareRip = (rip: RipShare) => {
+        if (revealId) sendPresence({ kind: 'rip', pointer: 'mouse', giftId: revealId, rip });
+    };
+    const ripFeed = (listener: (r: RipShare) => void) => onPresence(msg => {
+        if (msg.kind === 'rip' && msg.rip && msg.playerId === revealOwner && msg.giftId === revealId) listener(msg.rip);
+    });
     const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
     const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
@@ -643,6 +651,8 @@ export const GameBoard = () => {
                         ownerName={gameState.players.find(p => p.id === revealGift.ownerId)?.name ?? "Someone"}
                         isMine={revealGift.ownerId === playerId}
                         rip={revealGift.ownerId === playerId}
+                        onRipShare={revealGift.ownerId === playerId ? shareRip : undefined}
+                        ripFeed={revealGift.ownerId !== playerId ? ripFeed : undefined}
                         giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
                     />

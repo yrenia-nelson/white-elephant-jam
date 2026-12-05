@@ -406,7 +406,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     }, []);
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
-        if (!scene || msg.playerId === playerId) return;
+        // (Someone ripping their gift open is for the reveal, not the table.)
+        if (!scene || msg.playerId === playerId || msg.kind === 'rip') return;
         scene.remote(msg.playerId, msg);
         if (msg.kind === 'grab' && msg.giftId) sfx.pickUp(shapeOf.current(msg.giftId));
         if (msg.kind === 'leave' || msg.kind === 'drop') {

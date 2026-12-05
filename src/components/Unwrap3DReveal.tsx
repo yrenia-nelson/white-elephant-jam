@@ -7,7 +7,8 @@ import type { ScreenPoint, Unwrap3DScene } from './unwrap3d/scene';
 import { guessQuality, type ClothQuality } from './unwrap3d/recipe';
 import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
 import { LID, OPEN, PAPER } from './unwrap3d/timeline';
-import { RIP, ripAuto, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
+import { RIP, ripAuto, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
+import { RIP_BURST, RIP_PER_SECOND, RIP_SEND_MS, takeToken, type RipShare } from '../../shared/protocol';
 import { isBoxy } from '../../shared/wrapDims';
 import { unwrapSoundGift, unwrapSoundPlan } from '../audio/unwrapSounds';
 import * as sfx from '../audio/sfx';
@@ -29,6 +30,13 @@ type Props = Parameters<typeof UnwrapReveal>[0] & {
      * wrappings that tear (not a bag tipped out, say), never with reduced motion.
      */
     rip?: boolean;
+    /** Ripping it yourself: share how it's going (over presence), for everyone else's reveal to follow. */
+    onRipShare?: (r: RipShare) => void;
+    /**
+     * Someone else opening it, who may rip it open themselves: what they share, as it comes. This reveal
+     * holds at the paper and follows theirs (unwrap3d/rip.ts: RipFollow).
+     */
+    ripFeed?: (listener: (r: RipShare) => void) => () => void;
 };
 
 
@@ -38,7 +46,7 @@ type Props = Parameters<typeof UnwrapReveal>[0] & {
  * sound, what's inside, Skip); this leaves out its flat box art and draws the gift in 3D over it,
  * where the art would be. Reduced motion, the 3D scene not downloaded yet, or no WebGL: the 2D reveal as is.
  */
-export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, workerDelayMs, rip = false, ...props }: Props) {
+export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, workerDelayMs, rip = false, onRipShare, ripFeed, ...props }: Props) {
     const reduced = !!useReducedMotion();
     const [failed, setFailed] = useState(false);
     // Decided once, as it starts: 3D only if the scene has already downloaded (never swapped mid-reveal).
@@ -48,7 +56,19 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     const { gift, look, speed = 1, startAtMs = 0, sound = true } = props;
     // Ripping it yourself: decided once, as it starts (only for paper that tears).
     const [tearCues] = useState(() => unwrapSoundPlan(unwrapSoundGift(gift.wrap, look.sack.closure)).filter(c => c.at * 1000 >= PAPER && c.at * 1000 < LID));
-    const [ripping] = useState(() => rip && use3D && tearCues.some(c => c.cue === 'tear'));
+    const [ripping] = useState(() => (rip || !!ripFeed) && use3D && tearCues.some(c => c.cue === 'tear'));
+    // Watching someone else rip it: held and following, with no way to tear at it yourself.
+    const following = ripping && !rip;
+    const followRef = useRef(ripFollowStart());
+    const [heard, setHeard] = useState(false);
+    const shareRef = useRef(onRipShare);
+    useEffect(() => { shareRef.current = onRipShare; });
+    // Listened to from the start, once (the feed is the same for the whole reveal: its gift and opener).
+    const [feed] = useState(() => ripFeed);
+    useEffect(() => {
+        if (!following || !feed) return;
+        return feed(r => { ripHeard(followRef.current, r, performance.now()); setHeard(true); });
+    }, [following, feed]);
     // A box's paper is torn live, where you pull at it (liveCloth.ts); other wrappings are a scrub of
     // the reveal (they come apart in halves anyway). Decided once, as it starts.
     const [live] = useState(() => ripping && tear === 'cloth' && isBoxy(gift.wrap?.shape) && typeof Worker !== 'undefined');
@@ -95,17 +115,38 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         let last = t0;
         let sounded = false, tornSeen = 0;
         const st = ripRef.current;
+        const f = followRef.current;
+        // Sharing your rip: once as you get to the paper, as it goes (a few times a second, or once a
+        // second if nothing's changed), and once it's all off. Never more than the server would pass on.
+        const bucket = { tokens: RIP_BURST, updatedAt: t0 };
+        let sentHold = false, sentDone = false, sharedAt = 0, sharedKey = '';
+        const share = (now: number) => {
+            const send = shareRef.current;
+            if (!send || following || st.heldAt === null || sentDone) return;
+            const out = (r: RipShare) => takeToken(bucket, now, RIP_BURST, RIP_PER_SECOND) && (send(r), true);
+            if (!sentHold) { sentHold = out({ s: 'hold', pr: 0 }); return; }
+            if (st.doneAt !== null) { sentDone = out({ s: 'done', pr: 1 }); return; }
+            if (now - sharedAt < RIP_SEND_MS) return;
+            const pr = Math.round(st.progress * 100) / 100;
+            const held = scene.live?.held() ?? null;
+            const key = JSON.stringify([pr, held]);
+            if (key === sharedKey && now - sharedAt < 1000) return;
+            if (out({ s: 'tear', pr, ...(held ?? {}) })) { sharedKey = key; sharedAt = now; }
+        };
         const frame = (now: number) => {
             // The reveal's own clock, at normal speed (startAtMs is in sped-up ms, as for the 2D reveal).
             let ms = (startAtMs + (now - t0)) * speed;
+            if (following) ripFollowSync(st, f, now);
             if (ripping && live) {
                 const wasHeld = st.heldAt !== null, wasDone = st.doneAt !== null;
+                // Following: their hand on the paper is yours (until it's finished).
+                if (following && !st.auto) scene.live?.follow(f.at, f.to);
                 const info = scene.live?.info;
                 // Never got going (no worker after all): as if it were finished for you at once.
                 const failed = !scene.live || !!info?.failed;
                 const tore = (info?.torn ?? 0) - tornSeen;
                 tornSeen = info?.torn ?? 0;
-                if (ripLiveStep(st, ms, now, info?.progress ?? 0, tore, failed || !!info?.done) && sound) {
+                if (ripLiveStep(st, ms, now, info?.progress ?? 0, tore, failed || !!info?.done, following) && sound) {
                     sfx.unwrapCeremony(sounded ? [{ cue: 'tear', at: 0 }] : tearCues.map(c => ({ ...c, at: c.at - PAPER / 1000 })), 1);
                     sounded = true;
                 }
@@ -126,6 +167,10 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 if (!wasDone && st.doneAt !== null) { setRipDoneAt(st.doneAt); setRipPhase('done'); }
                 ms = ripRevealMs(st, ms, now, speed);
                 host.dataset.rip = st.progress.toFixed(2);
+            }
+            if (ripping) {
+                share(now);
+                host.dataset.following = following && f.said ? 'true' : 'false';
             }
             last = now;
             const spot = document.querySelector('[data-testid="unwrap-reveal-spot"]')?.getBoundingClientRect();
@@ -156,7 +201,13 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             {use3D && (
                 <div ref={hostRef} aria-hidden data-testid="unwrap-3d" data-rip={ripping ? '0.00' : undefined} className="pointer-events-none fixed inset-0 z-[91]" />
             )}
-            {ripping && ripPhase === 'holding' && (
+            {following && heard && ripPhase === 'holding' && (
+                // Watching them at it: who's ripping it (no tearing at it yourself).
+                <p data-testid="unwrap-rip-watch" className="pointer-events-none fixed inset-x-0 bottom-[6vh] z-[92] text-center text-white text-xl font-black drop-shadow-lg">
+                    {props.ownerName} is ripping it open!
+                </p>
+            )}
+            {ripping && !following && ripPhase === 'holding' && (
                 <div
                     data-testid="unwrap-rip"
                     className="fixed inset-0 z-[92] touch-none cursor-grab active:cursor-grabbing select-none"

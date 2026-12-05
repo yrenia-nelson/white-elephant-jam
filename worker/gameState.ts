@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { POINT_BURST, POINT_PER_SECOND, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -139,7 +139,7 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 // After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
@@ -278,6 +278,7 @@ export class GameState extends DurableObject<Env> {
     presenceBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number }> = new WeakMap();
     /** Pointing on purpose has its own, tighter budget (it's shared at any table size). */
     pointBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    ripBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -532,6 +533,13 @@ export class GameState extends DurableObject<Env> {
             this.pointBuckets.set(ws, pb);
             if (!takeToken(pb, now, POINT_BURST, POINT_PER_SECOND)) return;
         }
+        if (kind === "rip") {
+            const rb = this.ripBuckets.get(ws) ?? { tokens: RIP_BURST, updatedAt: now };
+            this.ripBuckets.set(ws, rb);
+            if (!takeToken(rb, now, RIP_BURST, RIP_PER_SECOND)) return;
+            this.relayRip(playerId, m);
+            return;
+        }
         if (HANDLING_KINDS.has(kind) && playerId !== this.game.activePlayerId) {
             // Not your turn: you can't pick a gift up. Only a gift already in the air from your turn may land.
             const ended = this.game.turnEnded;
@@ -585,6 +593,54 @@ export class GameState extends DurableObject<Env> {
             }
         }
         const msg = JSON.stringify(out);
+        this.sendToWatchers(msg);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
+    }
+
+    /**
+     * The opener ripping their gift open themselves: passed on for everyone else's reveal to follow, and
+     * the unwrap's moment (which bots and auto-play wait out) runs on while they're at it, up to a cap.
+     * Only from whoever opened the newest gift, about that gift, while its moment can still run.
+     */
+    relayRip(playerId: string, m: Record<string, unknown>) {
+        let last: (typeof this.game.events)[number] | undefined;
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
+            const type = this.game.events[i].type;
+            if (type === "UNWRAPPED" || type === "STOLEN" || type === "SWAPPED") last = this.game.events[i];
+        }
+        if (!last || last.type !== "UNWRAPPED" || last.actorId !== playerId) return;
+        const gift = typeof m.giftId === "string" ? this.game.gifts.find(g => g.id === m.giftId) : undefined;
+        if (!gift || !gift.isUnwrapped || gift.ownerId !== playerId) return;
+        const since = Date.now() - last.timestamp;
+        if (since > UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS) return;
+        const r = m.rip as Record<string, unknown> | undefined;
+        const s = r?.s;
+        if (s !== "hold" && s !== "tear" && s !== "done") return;
+        const pr = typeof r!.pr === "number" && Number.isFinite(r!.pr) ? Math.round(Math.max(0, Math.min(1, r!.pr)) * 100) / 100 : 0;
+        const vec = (v: unknown): [number, number, number] | undefined => {
+            if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return undefined;
+            return v.map(n => Math.round(Math.max(-5, Math.min(5, n as number)) * 1000) / 1000) as [number, number, number];
+        };
+        const rip: RipShare = { s, pr };
+        const at = vec(r!.at), to = vec(r!.to);
+        if (s === "tear" && at && to) { rip.at = at; rip.to = to; }
+        // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
+        const now = this.now();
+        const end = this.revealEndsAt();
+        const usual = now + Math.max(0, UNWRAP_REVEAL_MS - since);
+        const cap = now + Math.max(0, UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS - since);
+        if (s === "done") {
+            this.ripDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + REVEAL_AFTER_RIP_MS));
+        } else if (this.ripDoneFor !== last.id) this.revealUntil = Math.max(end, Math.min(cap, now + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS));
+        const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "rip", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: gift.id, rip });
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
             if (pid === playerId) continue;
@@ -806,6 +862,8 @@ export class GameState extends DurableObject<Env> {
     /** The newest unwrap or steal we've seen, and when its moment ends on everyone's screen. */
     private seenUnwrapId: string | null = null;
     private revealUntil = 0;
+    /** The unwrap whose opener has said the paper's all off (its moment no longer runs on for the rip). */
+    private ripDoneFor: string | null = null;
     /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;

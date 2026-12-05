@@ -56,6 +56,10 @@ export interface LiveControl {
     drag(x: number, y: number): void;
     release(): void;
     finish(): void;
+    /** What you're holding, to share: the bit of paper (where it started, in the gift's own space) and where you're pulling it. */
+    held(): { at: [number, number, number]; to: [number, number, number] } | null;
+    /** Someone else ripping it: pull the paper nearest `at` toward `to` as they do (none: they've let go). */
+    follow(at?: [number, number, number], to?: [number, number, number]): void;
     readonly info: LiveInfo;
 }
 /** Where things are on the canvas, in CSS pixels: where it starts (on the table) and where it ends up. */
@@ -594,10 +598,29 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     type Live = {
         worker: Worker; part: Part; front: THREE.Mesh | null; pending: boolean; lastStep: number; finish: boolean;
         grab: { idx: number; plane: THREE.Plane; from: THREE.Vector3; out: THREE.Vector3; target: [number, number, number] } | null;
+        /** Following someone else's rip: the point they hold, where it's headed (eased toward), and where it is. */
+        follow: { at: [number, number, number]; idx: number; goal: [number, number, number]; target: [number, number, number] } | null;
+        /** Where every point started (from the worker), and what to follow once it's here. */
+        rest: Float32Array | null;
+        pendingFollow: { at?: [number, number, number]; to?: [number, number, number] } | null;
         info: LiveInfo;
     };
     let live: Live | null = null;
     const liveWanted = !!opts.live && boxy && tear === 'cloth' && typeof Worker !== 'undefined';
+    /** Pull the paper as someone else does (see LiveControl.follow). */
+    function followLive(l: Live, at?: [number, number, number], to?: [number, number, number]) {
+        if (!l.rest) { l.pendingFollow = { at, to }; return; }
+        if (!at || !to || l.finish) { l.follow = null; return; }
+        if (l.follow && l.follow.at.every((v, i) => v === at[i])) { l.follow.goal = to; return; }
+        let idx = 0, best = Infinity;
+        for (let i = 0; i < l.rest.length / 3; i++) {
+            const dd = (l.rest[i * 3] - at[0]) ** 2 + (l.rest[i * 3 + 1] - at[1]) ** 2 + (l.rest[i * 3 + 2] - at[2]) ** 2;
+            if (dd < best) { best = dd; idx = i; }
+        }
+        const pos = l.part.tracks[0]?.pos.array as Float32Array | undefined;
+        const from: [number, number, number] = pos ? [pos[idx * 3], pos[idx * 3 + 1], pos[idx * 3 + 2]] : [...at];
+        l.follow = { at, idx, goal: to, target: from };
+    }
     function startLive(plan: ClothPlan): Live | null {
         if (plan.recipe.make !== 'boxWrap') return null;
         let worker: Worker;
@@ -608,6 +631,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         }
         const l: Live = {
             worker, part: { plan, tracks: [], offset: 0, ready: false }, front: null, pending: false, lastStep: 0, finish: false, grab: null,
+            follow: null, rest: null, pendingFollow: null,
             info: { ready: false, failed: false, progress: 0, torn: 0, fade: 1, done: false, stepMs: 0 },
         };
         const { w: rw, h: rh, d: rd, seed, spacing } = plan.recipe;
@@ -615,7 +639,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             const m = e.data;
             if (m.type === 'ready') {
                 l.front = attach(l.part, [m.sheet])[0] ?? null;
+                l.rest = m.sheet.rest;
                 l.part.ready = true;
+                if (l.pendingFollow) followLive(l, l.pendingFollow.at, l.pendingFollow.to);
                 l.info.ready = true;
                 canvas.dataset.live = 'ready';
                 return;
@@ -940,7 +966,11 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 const dtMs = live.lastStep ? Math.min(50, now - live.lastStep) : 1000 / 60;
                 live.lastStep = now;
                 live.pending = true;
-                live.worker.postMessage({ type: 'step', dtMs, grab: live.grab?.idx ?? null, target: live.grab?.target, finish: live.finish } satisfies LiveIn);
+                // Following someone: their pull arrives a few times a second; it's eased toward, so it moves smoothly.
+                const f = live.follow;
+                if (f) for (let c = 0; c < 3; c++) f.target[c] += (f.goal[c] - f.target[c]) * 0.35;
+                const held = live.grab ?? f;
+                live.worker.postMessage({ type: 'step', dtMs, grab: held?.idx ?? null, target: held ? [...held.target] : undefined, finish: live.finish } satisfies LiveIn);
             }
         },
         live: live && {
@@ -980,7 +1010,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 g.target = [local.x, local.y, local.z];
             },
             release() { live!.grab = null; },
-            finish() { live!.finish = true; live!.grab = null; },
+            finish() { live!.finish = true; live!.grab = null; live!.follow = null; },
+            held() {
+                const l = live!, g = l.grab;
+                if (!g || !l.rest) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return { at: [r(l.rest[g.idx * 3]), r(l.rest[g.idx * 3 + 1]), r(l.rest[g.idx * 3 + 2])], to: [r(g.target[0]), r(g.target[1]), r(g.target[2])] };
+            },
+            follow(at, to) { followLive(live!, at, to); },
         },
         dispose() {
             disposed = true;

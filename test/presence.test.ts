@@ -1,4 +1,6 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
+import type { GameState } from '../worker/gameState';
+import { REVEAL_AFTER_RIP_MS, RIP_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 
@@ -135,5 +137,54 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(back.id).toBe(bob.id);
         await until(() => back.msgs.some(m => m.type === 'POSES'));
         expect(back.msgs.find(m => m.type === 'POSES').poses).toEqual([{ id: g1, p: [0.5, 0.4, 0.5], q }]);
+    });
+
+    it("the opener ripping their gift open is passed on (only theirs, about that gift), and the unwrap's moment waits for them", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-rip'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        await until(() => latest(host.msgs)?.gifts.length === 2);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const [giftId, other] = latest(bob.msgs).gifts.map((g: any) => g.id);
+        const rip = (who: typeof host, m: object) => who.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'rip', pointer: 'touch', ...m }));
+        // Nothing opened yet: nothing to rip.
+        rip(host, { giftId, rip: { s: 'hold', pr: 0 } });
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await until(() => latest(bob.msgs)?.gifts.some((g: any) => g.isUnwrapped));
+        const revealEnd = () => runInDurableObject(stub, async (instance: GameState) => (instance as any).revealEndsAt() as number);
+        const usual = await revealEnd();
+
+        rip(host, { giftId, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId, rip: { s: 'tear', pr: 0.456, at: [0.1, 0.76, 99], to: [0.5, 1, 0.2] } });
+        rip(host, { giftId, rip: { s: 'tear', pr: 2 } }); // clamped
+        // Dropped: not the opener, another gift, a made-up state.
+        rip(bob, { giftId, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId: other, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId, rip: { s: 'yank', pr: 0 } });
+        await until(() => presence(bob.msgs).length >= 3);
+        await wait(100);
+        expect(presence(bob.msgs)).toEqual([
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'hold', pr: 0 } },
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'tear', pr: 0.46, at: [0.1, 0.76, 5], to: [0.5, 1, 0.2] } },
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'tear', pr: 1 } },
+        ]);
+        expect(presence(host.msgs)).toHaveLength(0);
+        // While they're at it, the moment (which bots and auto-play wait out) runs on past the usual.
+        const ripping = await revealEnd();
+        expect(ripping).toBeGreaterThan(usual + 1000);
+        expect(ripping).toBeGreaterThanOrEqual(Date.now() + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS - 500);
+        // Done: the lid and the rest from now, no longer.
+        rip(host, { giftId, rip: { s: 'done', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 4);
+        const done = await revealEnd();
+        expect(done).toBeLessThan(ripping);
+        expect(done).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + REVEAL_AFTER_RIP_MS - 500));
+        // And a late word changes nothing.
+        rip(host, { giftId, rip: { s: 'tear', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 5);
+        expect(await revealEnd()).toBe(done);
+        expect(UNWRAP_REVEAL_MS).toBeGreaterThan(REVEAL_AFTER_RIP_MS);
     });
 });

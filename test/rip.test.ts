@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RIP, ripAuto, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { RIP, RIP_FOLLOW, ripAuto, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { REVEAL_AFTER_RIP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { LID, PAPER } from '../src/components/unwrap3d/timeline';
 
 /** Steps it along from `from` to `to` (ms) a frame at a time; returns the tearing sounds due. */
@@ -120,6 +121,70 @@ describe('ripping the paper off yourself', () => {
             expect(busy.doneAt).toBe(RIP.maxHoldMs + 900);
             expect(busy.progress).toBe(1);
             expect(ripRevealMs(busy, 0, RIP.maxHoldMs + 1000)).toBe(LID + 100);
+        });
+    });
+
+    describe('following someone else ripping it (their RipShare, over presence)', () => {
+        /** A frame of a follower's reveal (a scrub): sync with what's been heard, then step. */
+        const frame = (s: ReturnType<typeof ripStart>, f: ReturnType<typeof ripFollowStart>, t: number) => { ripFollowSync(s, f, t); ripStep(s, PAPER + t, t, 16); };
+
+        it('holds at the paper while they tear, as far along as they are, and goes on once they are done', () => {
+            const s = ripStart(), f = ripFollowStart();
+            ripHeard(f, { s: 'hold', pr: 0 }, 0);
+            frame(s, f, 0);
+            expect(s.heldAt).toBe(0);
+            for (let t = 16; t < 2000; t += 16) {
+                if (t % 96 === 0) ripHeard(f, { s: 'tear', pr: Math.min(0.5, t / 3000) }, t);
+                frame(s, f, t);
+            }
+            // Theirs is a third off; so's this one (it's been going on two seconds: not idle, not finished).
+            expect(s.progress).toBeCloseTo(f.pr, 1);
+            expect(s.auto).toBe(false);
+            expect(s.doneAt).toBeNull();
+            expect(ripRevealMs(s, 99_999, 2000)).toBeLessThan(LID);
+            ripHeard(f, { s: 'done', pr: 1 }, 2000);
+            for (let t = 2000; t < 4000 && s.doneAt === null; t += 16) frame(s, f, t);
+            expect(s.auto).toBe(true);
+            expect(s.doneAt).not.toBeNull();
+        });
+
+        it("not a word from them (they aren't ripping it), and it goes on after a moment", () => {
+            const s = ripStart(), f = ripFollowStart();
+            for (let t = 0; t < RIP_FOLLOW.graceMs - 20; t += 16) frame(s, f, t);
+            expect(s.auto).toBe(false);
+            for (let t = RIP_FOLLOW.graceMs; t < RIP_FOLLOW.graceMs + 64; t += 16) frame(s, f, t);
+            expect(s.auto).toBe(true);
+        });
+
+        it('they go quiet partway (gone): finished after the idle wait', () => {
+            const s = ripStart(), f = ripFollowStart();
+            ripHeard(f, { s: 'hold', pr: 0 }, 0);
+            ripHeard(f, { s: 'tear', pr: 0.2 }, 300);
+            for (let t = 0; t < 300 + RIP.idleMs - 50; t += 16) frame(s, f, t);
+            expect(s.auto).toBe(false);
+            for (let t = 300 + RIP.idleMs; t < 300 + RIP.idleMs + 64; t += 16) frame(s, f, t);
+            expect(s.auto).toBe(true);
+        });
+
+        it('remembers the bit of paper they hold, while they hold it', () => {
+            const f = ripFollowStart();
+            ripHeard(f, { s: 'tear', pr: 0.1, at: [0, 1, 0], to: [1, 2, 0] }, 0);
+            expect(f.at).toEqual([0, 1, 0]);
+            expect(f.to).toEqual([1, 2, 0]);
+            ripHeard(f, { s: 'tear', pr: 0.05 }, 100);
+            expect(f.at).toBeUndefined();
+            expect(f.pr).toBe(0.1); // never back
+        });
+
+        it("a live follower's paper isn't finished by its own progress, only by them", () => {
+            const s = ripStart(true);
+            ripLiveStep(s, PAPER, 0, 0, 0, false, true);
+            ripLiveStep(s, PAPER, 500, 0.9, 5, false, true);
+            expect(s.auto).toBe(false);
+        });
+
+        it("the server's wait after the paper is the reveal's own, from the lid on", () => {
+            expect(REVEAL_AFTER_RIP_MS).toBe(UNWRAP_REVEAL_MS - LID);
         });
     });
 });

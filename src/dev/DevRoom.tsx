@@ -16,6 +16,7 @@ import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare
 void loadUnwrapScene();
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
 import { UNWRAP_REVEAL_MS, type Gift } from '../../shared/protocol';
+import { scriptedRip } from './scriptedRip';
 
 /**
  * Dev test room (dev server only, at /dev): plays the gift-opening and steal screens on their own,
@@ -81,6 +82,8 @@ type Settings = {
     unwrap3d: boolean;
     /** The opener rips the paper off themselves (3D only): the reveal holds at the paper beat for it. */
     rip: boolean;
+    /** Watching someone else rip it open (a scripted opener: scriptedRip). */
+    ripWatch: boolean;
     tear: 'peel' | 'shatter' | 'cloth';
     /** Which way the wrapping comes apart (0: the plain way). */
     tearSeed: number;
@@ -100,7 +103,7 @@ type Settings = {
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
-    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
+    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, ripWatch: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
     labPlayers: 16, labOpened: 6, labSeat: 'player',
     figCount: 24, figPrefix: 'p', figEmote: 'none',
 };
@@ -140,7 +143,7 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
     return s.screen === 'unwrap' ? (
         <Unwrap
             key={run}
-            {...(s.unwrap3d ? { tear: s.tear, tearSeed: s.tearSeed, quality: s.quality === 'auto' ? undefined : s.quality, workerDelayMs: s.workerDelay, rip: s.rip } : {})}
+            {...(s.unwrap3d ? { tear: s.tear, tearSeed: s.tearSeed, quality: s.quality === 'auto' ? undefined : s.quality, workerDelayMs: s.workerDelay, rip: s.rip, ...(s.ripWatch && !s.rip ? { ripFeed: scriptedRip(s.speed) } : {}) } : {})}
             contained={false}
             gift={gift}
             look={giftLookAt(s.look)}
@@ -378,6 +381,7 @@ function Room() {
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
                         <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>
                         {s.unwrap3d && <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-rip" checked={s.rip} onChange={e => set('rip', e.target.checked)} /> Rip it yourself (as the opener)</label>}
+                        {s.unwrap3d && <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-rip-watch" checked={s.ripWatch} onChange={e => set('ripWatch', e.target.checked)} /> Watch someone rip it (scripted)</label>}
                         {s.unwrap3d && <label className={row}>Paper comes off
                             <select data-testid="dev-tear" className={input} value={s.tear} onChange={e => set('tear', e.target.value as Settings['tear'])}>
                                 <option value="cloth">Rips like cloth (simulated)</option>
