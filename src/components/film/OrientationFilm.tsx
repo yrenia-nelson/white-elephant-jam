@@ -24,6 +24,7 @@ import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
+import { figureLook, nameTagY } from '../table3d/figureLook';
 
 const FLOOR = -0.9;
 const ORDER = CAST.map(c => c.id);
@@ -194,7 +195,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
         const scene = sceneRef.current;
         if (!scene) return;
         setOverlay({
-            seats: layout.seats.map(s => ({ id: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
+            seats: layout.seats.map(s => ({ id: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(figureLook(s.playerId)) * s.scale, s.z) })),
             items: table.gifts.filter(g => g.isUnwrapped && g.ownerId).flatMap(g => {
                 const at = scene.worldOf(g.id);
                 return at ? [{ id: g.id, ...scene.project(at[0], at[1] + 1.1, at[2]) }] : [];

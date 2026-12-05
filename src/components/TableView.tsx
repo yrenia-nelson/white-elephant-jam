@@ -15,6 +15,7 @@ import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { ownGiftNotes } from './ownGift';
 import { SIZE_K, layoutTable } from './table3d/layout';
+import { figureLook, nameTagY } from './table3d/figureLook';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
@@ -164,7 +165,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
         const next: Overlay = {
-            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
+            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(figureLook(s.playerId)) * s.scale, s.z) })),
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
                 const seat = l.seats.find(s => s.playerId === g.ownerId);

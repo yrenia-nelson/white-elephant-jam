@@ -7,6 +7,7 @@ import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TableBackdrop } from './TableBackdrop';
 import { TableLab, type LabCommand } from './TableLab';
+import { FigureGallery, type GallerySettings } from './FigureGallery';
 import { DEMO_SEAT_OPTIONS } from '../../shared/protocol';
 import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
@@ -89,12 +90,17 @@ type Settings = {
     labPlayers: number;
     labOpened: number;
     labSeat: 'player' | 'watcher';
+    /** The figure gallery: how many, whose (an id prefix), and what they act out. */
+    figCount: number;
+    figPrefix: string;
+    figEmote: GallerySettings['emote'];
 };
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
     labPlayers: 16, labOpened: 6, labSeat: 'player',
+    figCount: 24, figPrefix: 'p', figEmote: 'none',
 };
 /** The stage's scenes, in the order of the panel's tabs. */
 const SCREENS: Array<{ key: Settings['screen']; label: string }> = [
@@ -182,6 +188,7 @@ function Embedded() {
         return () => window.removeEventListener('message', onMessage);
     }, []);
     if (!msg) return null;
+    if (msg.s.screen === 'figures') return <FigureGallery s={{ count: msg.s.figCount, prefix: msg.s.figPrefix, emote: msg.s.figEmote }} />;
     if (msg.s.screen === 'table') {
         return <TableLab key={`${msg.s.labPlayers}|${msg.s.labOpened}|${msg.s.labSeat}|${msg.run}`} s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} command={command} />;
     }
@@ -346,6 +353,25 @@ function Room() {
                             <button type="button" data-testid="dev-lab-point" onClick={() => cmd({ kind: 'point' })} className="col-span-3 px-1 bg-[#26324a] hover:bg-[#4296fa]">Someone points at a gift</button>
                         </div>
                         <p className="text-[#a0a0b0]">// Replay (R) sets the table up again. Hold P (or long-press) on the table to point yourself.</p>
+                    </> : s.screen === 'figures' ? <>
+                        <p className="bg-[#26324a] px-1.5">▼ Figures</p>
+                        <label className={row}>How many
+                            <select data-testid="dev-fig-count" className={input} value={s.figCount} onChange={e => set('figCount', Number(e.target.value))}>
+                                {[6, 12, 24, 48].map(n => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Whose
+                            <span className="flex gap-1">
+                                <input data-testid="dev-fig-prefix" className={`${input} w-20`} value={s.figPrefix} onChange={e => set('figPrefix', e.target.value)} />
+                                <button type="button" data-testid="dev-fig-shuffle" onClick={() => set('figPrefix', Math.random().toString(36).slice(2, 7))} className="px-1.5 bg-[#26324a] hover:bg-[#4296fa]">Shuffle</button>
+                            </span>
+                        </label>
+                        <label className={row}>Acting out
+                            <select data-testid="dev-fig-emote" className={input} value={s.figEmote} onChange={e => set('figEmote', e.target.value as Settings['figEmote'])}>
+                                {(['none', 'cheer', 'robbed', 'gasp', 'turn', 'sneak'] as const).map(k => <option key={k} value={k}>{k === 'none' ? 'Standing still' : k}</option>)}
+                            </select>
+                        </label>
+                        <p className="text-[#a0a0b0]">// 'p' gives the table lab's people (p0 is you). Ids pick the look (figureLook.ts), so a player looks the same on every screen.</p>
                     </> : s.screen !== 'steal' ? <>
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
                         <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>

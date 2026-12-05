@@ -13,6 +13,8 @@ import { curlGeometries } from '../ribbonCurls';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
+import { buildFigure, placeEyes } from './pawn';
+import { figureLook, figureTop, type FigureLook } from './figureLook';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
@@ -199,6 +201,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         return m;
     };
+    /** The figures are drawn with the scene's own shapes and outlines (pawn.ts). */
+    const kit = { mesh: (shape: THREE.BufferGeometry, color: string, outline?: number, grounded?: boolean) => mesh(shape, color, outline, grounded), mat };
     /**
      * A gift's shadow follows its footprint: a soft rounded rectangle under a box, a flat gift or a
      * bag; a soft oval under a tube or a lumpy one. Sizes are for a size-1 gift (scale by k).
@@ -925,6 +929,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         /** Still settling (an emote, a blink or a glance just ended): set the rest pose once more. */
         live: boolean;
         ring: THREE.Mesh; shadow: THREE.Mesh; key: string; yaw: number; active: boolean;
+        /** Their figure's look (figureLook.ts). */
+        figure: FigureLook;
         emote: { kind: EmoteKind; t0: number; toward?: string } | null;
         /** Up next, once this one's done (robbed, and then it's your turn). */
         queued: EmoteKind | null;
@@ -934,45 +940,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const pawns = new Map<string, Pawn>();
     const looks = new Map<string, Gaze>();
     let faces = true;
-    const eyeWhite = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    const eyeDark = new THREE.MeshBasicMaterial({ color: OUTLINE });
-    const eyeGeo = new THREE.SphereGeometry(1, 10, 8);
-    const faceMat = new THREE.MeshLambertMaterial({ color: '#fff3df', flatShading: true });
-    const HEAD_R = 0.37;
-    /** A point on the head's surface: `yaw` right of the middle, `pitch` up, `out` times the radius. */
-    const onHead = (yaw: number, pitch: number, out: number) =>
-        new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(HEAD_R * out);
-    /**
-     * The face window: a rounded-corner panel (a superellipse, `a` wide and `b` high, in radians)
-     * that follows the curve of the head, in rings, so it never cuts into it.
-     */
-    const facePanel = (a: number, b: number, pitch: number, out: number) => {
-        const RINGS = 4, SEGS = 28, pos: number[] = [], idx: number[] = [];
-        const c0 = onHead(0, pitch, out);
-        pos.push(c0.x, c0.y, c0.z);
-        for (let k = 1; k <= RINGS; k++) {
-            for (let j = 0; j < SEGS; j++) {
-                const th = (j / SEGS) * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
-                const x = Math.sign(c) * Math.abs(c) ** 0.5 * a * (k / RINGS);
-                const y = Math.sign(sn) * Math.abs(sn) ** 0.5 * b * (k / RINGS);
-                const v = onHead(x, pitch + y, out);
-                pos.push(v.x, v.y, v.z);
-            }
-        }
-        const at = (k: number, j: number) => (k === 0 ? 0 : 1 + (k - 1) * SEGS + (j % SEGS));
-        for (let j = 0; j < SEGS; j++) idx.push(0, at(1, j), at(1, j + 1));
-        for (let k = 1; k < RINGS; k++) for (let j = 0; j < SEGS; j++) idx.push(at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j), at(k + 1, j + 1), at(k, j + 1));
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setIndex(idx);
-        g.computeVertexNormals();
-        return g;
-    };
-    const FACE = { a: 0.66, b: 0.42, pitch: 0.06 };
-    const faceGeo = facePanel(FACE.a, FACE.b, FACE.pitch, 1.03);
-    const rimGeo = facePanel(FACE.a + 0.08, FACE.b + 0.08, FACE.pitch, 1.015);
-    /** The eyes sit this far either side of the middle of the face, and this far up. */
-    const EYE = { yaw: 0.22, pitch: 0.12 };
     let first = true;
     let framing: SceneModel['framing'] = 'table';
     let selectedId: string | null = null;
@@ -1124,15 +1091,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         // Up in the air, the shadow shrinks.
         p.shadow.scale.setScalar(0.6 / (1 + pose.y * 0.6));
     };
-    /** Eyes on the face: shifted `look` (radians) toward where they're looking, `open` 1 open, 0 shut. */
-    const placeEyes = (p: Pawn, look: number, open: number) => {
-        for (const e of p.eyes) {
-            const yaw = e.userData.side * EYE.yaw + look;
-            e.position.copy(onHead(yaw, FACE.pitch + EYE.pitch, 1.045));
-            e.rotation.set(-(FACE.pitch + EYE.pitch), yaw, 0, 'YXZ');
-            e.scale.y = Math.max(0.1, open);
-        }
-    };
     const BLINK_MS = 150;
     /** How open the eyes are for blinking: 1, closing to 0 and opening again over a blink. */
     const blinkOf = (p: Pawn, t: number) => {
@@ -1248,61 +1206,29 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const seatSeen = new Set<string>();
         for (const s of model.seats) {
             seatSeen.add(s.playerId);
+            const look = figureLook(s.playerId);
             const key = `${s.color}|${s.scale}`;
             let p = pawns.get(s.playerId);
             if (!p || p.key !== key) {
                 if (p) scene.remove(p.group);
                 const group = new THREE.Group();
-                const facing = new THREE.Group();
-                const rig = new THREE.Group();
-                // A squat capsule, standing on its base (its outline stays above the floor).
-                const body = mesh(new THREE.CapsuleGeometry(0.4, 0.34, 3, 9), s.color, 1.06, true);
-                body.position.y = 0.57;
-                const neck = new THREE.Group();
-                neck.position.y = 1.08;
-                neck.rotation.order = 'YXZ'; // turn, then nod (as a head does), so looking aside and down stays level
-                const head = mesh(new THREE.IcosahedronGeometry(0.37, 1), s.color, 1.07);
-                head.position.y = 0.3;
-                // The face: a cream window with a dark rim, set into the front of the head, and two
-                // calm dark pill eyes with a glint. They blink, glance at whoever's up, and squash
-                // and stretch with the emotes (wide when shocked, a line when happy or shut).
-                const rim = new THREE.Mesh(rimGeo, eyeDark);
-                const face = new THREE.Mesh(faceGeo, faceMat);
-                const eyes = [-1, 1].map(side => {
-                    const eye = new THREE.Group();
-                    eye.userData.side = side;
-                    const dark = new THREE.Mesh(eyeGeo, eyeDark);
-                    dark.scale.set(0.045, 0.078, 0.02);
-                    const glint = new THREE.Mesh(eyeGeo, eyeWhite);
-                    glint.scale.setScalar(0.016);
-                    glint.position.set(0.014, 0.034, 0.016);
-                    eye.add(dark, glint);
-                    return eye;
-                });
-                const faceParts = new THREE.Group();
-                faceParts.position.y = 0.3;
-                faceParts.add(rim, face, ...eyes);
-                faceParts.visible = faces;
-                faceParts.userData.face = true;
-                neck.add(head, faceParts);
-                rig.add(body, neck);
-                facing.add(rig);
+                // Their own figure (figureLook.ts: build, hat, scarf and the rest), the same on every screen.
+                const { facing, rig, neck, eyes } = buildFigure(kit, s.color, look, faces);
                 const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 16), new THREE.MeshBasicMaterial({ color: SELECTED }));
                 ring.rotation.x = -Math.PI / 2;
                 ring.position.y = 0.015;
-                const shadow = blob(0.6, 0.01);
+                const shadow = blob(0.6 * look.width, 0.01);
                 group.add(facing, ring, shadow);
                 group.traverse(c => { c.userData.playerId = s.playerId; });
                 group.scale.setScalar(s.scale);
                 scene.add(group);
                 // A rebuilt pawn carries on with whatever it was acting out.
                 p = {
-                    group, facing, rig, neck, eyes, ring, shadow, key, yaw: 0, active: s.active,
+                    group, facing, rig, neck, eyes, ring, shadow, key, yaw: 0, active: s.active, figure: look,
                     emote: p?.emote ?? null, queued: p?.queued ?? null,
                     blinkAt: performance.now() + 800 + Math.random() * 4000, blinkT0: -1e9,
                     gaze: p?.gaze ?? 0, gazeTo: p?.gazeTo ?? 0, live: true,
                 };
-                placeEyes(p, 0, 1);
                 pawns.set(s.playerId, p);
             }
             const theft = thefts.get(s.playerId);
@@ -1853,7 +1779,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             if (o) {
                 o.anim = null;
-                if (f.carrying) o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (2.05 + f.pose.y) * p.group.scale.y, 0));
+                if (f.carrying) o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (figureTop(p.figure) + 0.3 + f.pose.y) * p.group.scale.y, 0));
                 else o.group.position.copy(th.giftFrom);
                 viewChanged = true; // the item over it follows (TableView re-projects)
             }
