@@ -7,7 +7,7 @@ import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, type StolenM
 import * as sfx from '../audio/sfx';
 
 /** A player as the steal splash shows them: name, colour, and their id (their figure's look). */
-export function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playerId: string | null): StealPerson {
+function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playerId: string | null): StealPerson {
     const i = players.findIndex(p => p.id === id);
     return { id, name: players[i]?.name ?? 'Someone', isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
 }

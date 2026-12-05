@@ -183,7 +183,7 @@ function Embedded() {
     }, []);
     if (!msg) return null;
     if (msg.s.screen === 'table') {
-        return <TableLab s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} run={msg.run} command={command} />;
+        return <TableLab key={`${msg.s.labPlayers}|${msg.s.labOpened}|${msg.s.labSeat}|${msg.run}`} s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} command={command} />;
     }
     return (
         <div className="min-h-screen bg-gray-50">

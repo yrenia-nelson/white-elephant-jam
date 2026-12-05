@@ -29,18 +29,14 @@ type PresenceListener = Parameters<GameContextType['onPresence']>[0];
  * game plays it. The panel's buttons send it moves (open gifts, steal from or to you or between others,
  * someone points), so each scene can be staged on demand. Replay sets the table up again.
  */
-export function TableLab({ s, run, command }: { s: LabSettings; run: number; command: { c: LabCommand; n: number } | null }) {
+/** The caller keys it by its settings and replay count: a fresh table whenever they change. */
+export function TableLab({ s, command }: { s: LabSettings; command: { c: LabCommand; n: number } | null }) {
     const me = s.seat === 'player' ? 'p0' : null;
     const [game, setGame] = useState<GameState>(() => labGame(s.players, s.opened));
     const gameRef = useRef(game);
     useEffect(() => { gameRef.current = game; }, [game]);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
     const [status, setStatus] = useState('');
-    // A fresh table whenever its size or setup changes, or on Replay.
-    useEffect(() => {
-        setGame(labGame(s.players, s.opened));
-        setStealShow(null);
-    }, [s.players, s.opened, run]);
 
     // Presence: nobody else is really here; the lab plays other people's pointers into the table.
     const listeners = useRef(new Set<PresenceListener>());
