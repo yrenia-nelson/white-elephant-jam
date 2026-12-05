@@ -145,6 +145,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const { renderer, warm } = sharedRenderer();
     const canvas = renderer.domElement;
     delete canvas.dataset.cloth;
+    delete canvas.dataset.live;
+    delete canvas.dataset.liveStepMs;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     camera.position.set(0, 0, 8);

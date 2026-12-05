@@ -1052,7 +1052,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             sleepSpeedLimit: 0.3,
             sleepTimeLimit: 0.35,
         });
-        body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
+        if (g.shape === 'lumpy') {
+            // A lump is round: as a box, tipped, it stood on the box's corner with the lump floating off
+            // the table. Four balls as tall as it, close together: it sits on a rounded bottom and rocks
+            // on its own curve.
+            const r = half[1], dx = Math.max(0, half[0] - r), dz = Math.max(0, half[2] - r);
+            for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(sx * dx, 0, sz * dz));
+        } else body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
         const rest = restPoses.get(g.id);
         if (rest) {
             // Where it came to rest on everyone's table (someone moved it before you arrived).
