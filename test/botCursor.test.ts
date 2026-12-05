@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    BOT_CURSOR_STEP_MS, ease, fidget, idleBeat, makeReach, planBeat, reachAt, reachDuration, rock, sampleBeat,
+    BOT_CURSOR_STEP_MS, ease, fidget, idleBeat, makeReach, planBeat, reachAt, reachDuration, rock, sampleBeat, tapOnlyFidget,
     type Vec3,
 } from '../src/components/table3d/botCursor';
 
@@ -201,5 +201,35 @@ describe('a waiting bot fidgets', () => {
             const f = fidget({ now: 0, from: home, home, gifts: [], random: Math.random });
             if (f.beat) { expect(f.beat.tapAt).toBeNull(); expect(f.beat.wiggle).toBeNull(); }
         }
+    });
+});
+
+// Above 16 players a real game doesn't share anyone's hovering, only taps: a waiting bot does the same.
+describe('a waiting bot at a big table', () => {
+    const gifts: Vec3[] = [[0.5, 1, 0], [-0.5, 1, 0.2]];
+
+    it('only taps now and then, at a gift, within its window', () => {
+        const random = seeded(7);
+        let taps = 0, now = 0;
+        for (let i = 0; i < 2000; i++) {
+            const f = tapOnlyFidget({ now, gifts, random });
+            expect(f.nextAt - now).toBeGreaterThanOrEqual(1800);
+            expect(f.nextAt - now).toBeLessThanOrEqual(4800);
+            if (f.tap) {
+                taps++;
+                expect(gifts.some(g => near(g, f.tap!.at))).toBe(true);
+                expect(f.tap.time).toBeGreaterThan(now);
+                expect(f.tap.time).toBeLessThan(f.nextAt);
+            }
+            now = f.nextAt;
+        }
+        // About as often as a fidgeting bot taps (~18% of its beats): now and then, not constantly.
+        expect(taps / 2000).toBeGreaterThan(0.1);
+        expect(taps / 2000).toBeLessThan(0.26);
+    });
+
+    it('never taps with no gifts on the table', () => {
+        const random = seeded(3);
+        for (let i = 0; i < 200; i++) expect(tapOnlyFidget({ now: 0, gifts: [], random }).tap).toBeNull();
     });
 });

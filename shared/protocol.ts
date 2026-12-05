@@ -316,3 +316,23 @@ export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" |
 export type GiftPose = { id: string; p: [number, number, number]; q: [number, number, number, number]; rest?: true };
 /** At most this many gifts in one message (the one in your hands and what it knocks into). */
 export const MAX_POSES_PER_MESSAGE = 16;
+
+/** Above this many players, plain pointer hovering isn't shared (taps and gift handling still are). */
+export const PRESENCE_HOVER_MAX_PLAYERS = 16;
+/** Whether a table this size shares plain pointer hovering (see PRESENCE_HOVER_MAX_PLAYERS). */
+export const hoverShared = (players: number) => players <= PRESENCE_HOVER_MAX_PLAYERS;
+
+/** A demo's table sizes to choose from: the people at the table, you included. */
+export const DEMO_SEAT_OPTIONS = [5, 10, 16, 24] as const;
+export const DEFAULT_DEMO_SEATS = 5;
+/** The fewest and most bots a demo has (the most stays well under a game's player limit). */
+export const DEMO_MIN_BOTS = 4;
+export const DEMO_MAX_BOTS = 23;
+/**
+ * How many bots a demo seats for the table size asked for: everyone but you. Anything missing or
+ * not a whole number is the default; it never goes below the default or above DEMO_MAX_BOTS.
+ */
+export function demoBotCount(seats: unknown): number {
+    if (typeof seats !== "number" || !Number.isInteger(seats)) return DEMO_MIN_BOTS;
+    return Math.max(DEMO_MIN_BOTS, Math.min(DEMO_MAX_BOTS, seats - 1));
+}

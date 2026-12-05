@@ -13,6 +13,18 @@ import { ElephantMascot } from './ElephantMascot';
 import { describeBackup, readBackupFile } from './backupFile';
 import { LastGameCard } from './LastGameCard';
 import type { LastGame } from '../context/lastGame';
+import { DEFAULT_DEMO_SEATS, DEMO_SEAT_OPTIONS } from '../../shared/protocol';
+
+const DEMO_SEATS_KEY = 'white_elephant_demo_seats';
+/** The demo table size this browser picked last (the default if none, or storage is off). */
+function savedDemoSeats(): number {
+    try {
+        const n = Number(localStorage.getItem(DEMO_SEATS_KEY));
+        return (DEMO_SEAT_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_DEMO_SEATS;
+    } catch {
+        return DEFAULT_DEMO_SEATS;
+    }
+}
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -75,6 +87,12 @@ export const Landing = () => {
     // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
     // different game. (Left empty, Join still goes to the invite's game.)
     const [joinId, setJoinId] = useState("");
+    // The demos' table size: everyone at the table, you included (remembered in this browser).
+    const [demoSeats, setDemoSeats] = useState(savedDemoSeats);
+    const pickDemoSeats = (n: number) => {
+        setDemoSeats(n);
+        try { localStorage.setItem(DEMO_SEATS_KEY, String(n)); } catch { /* storage off: just for now */ }
+    };
     const [validationError, setValidationError] = useState<string | null>(() => {
         // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
         const gRaw = getGameParamFromSearch(window.location.search);
@@ -158,7 +176,7 @@ export const Landing = () => {
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
         const normalizedName = sanitizePlayerName(name) || "Defacto";
-        await startDemoGame(normalizedName, as);
+        await startDemoGame(normalizedName, as, demoSeats);
     };
 
     // "Try a practice round first" (from an invite) opens /?practice=guest in a new tab.
@@ -370,7 +388,24 @@ export const Landing = () => {
                             </p>
                         ) : (
                             <section aria-labelledby="try-it" className="pt-2">
-                                <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
+                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1">
+                                    <h3 id="try-it" className="text-lg font-bold text-gray-800">Demos</h3>
+                                    {/* Practice with a crowd the size of a real game: everyone at the table, you included. */}
+                                    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+                                        Table size
+                                        <select
+                                            data-testid="demo-seats"
+                                            className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
+                                            value={demoSeats}
+                                            disabled={isConnecting}
+                                            onChange={e => pickDemoSeats(Number(e.target.value))}
+                                        >
+                                            {DEMO_SEAT_OPTIONS.map(n => (
+                                                <option key={n} value={n}>{n} people</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                </div>
                                 {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
                                 <div className="divide-y divide-gray-200 border-y border-gray-200">
                                     {/* The orientation film, in a dialog: it opens on a 30-second look at a whole game. */}
