@@ -622,6 +622,45 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
+    test('The final swap plays its steal before the end screen', async ({ browser }) => {
+        const playerNames = ['Maker', 'Guest'];
+        const { contexts, pages } = await createMultiplayerGame(browser, playerNames);
+        const [hostPage, guestPage] = pages;
+
+        try {
+            await addGift(hostPage, 'Maker Gift');
+            await addGift(guestPage, 'Guest Gift');
+            await startAdventure(hostPage, pages);
+
+            const firstActive = await getActionableTurnPage(pages);
+            expect(await takeTurn(firstActive, false, 6000)).not.toBe('none');
+            const secondActive = firstActive === hostPage ? guestPage : hostPage;
+            await expect(secondActive.getByText('Your Turn!')).toBeVisible({ timeout: 8000 });
+            expect(await takeTurn(secondActive, false, 6000)).not.toBe('none');
+
+            // Whoever has the last word swaps (they're the one offered "Keep My Gift").
+            const keep = (page: Page) => page.getByRole('button', { name: /Keep My Gift/i });
+            await expect.poll(async () => (await Promise.all(pages.map(p => keep(p).isVisible()))).some(Boolean), { timeout: 8000 }).toBeTruthy();
+            const finalPage = (await keep(hostPage).isVisible()) ? hostPage : guestPage;
+            const other = finalPage.locator('[data-testid="table-opened-gift"][aria-label^="' + (finalPage === hostPage ? 'Guest' : 'Maker') + '\'s gift"]');
+            await other.dispatchEvent('click');
+            const swap = finalPage.getByTestId('table-steal');
+            await expect(swap).toHaveText('Swap');
+            await swap.click();
+
+            // Everyone sees the steal play out on the table first, then the end screen.
+            for (const page of pages) {
+                await expect(page.getByTestId('steal-reveal')).toBeVisible({ timeout: 8000 });
+                await expect(page.getByText('The Exchange is Complete!')).toBeHidden();
+            }
+            for (const page of pages) {
+                await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 15000 });
+            }
+        } finally {
+            await closeContexts(contexts);
+        }
+    });
+
     test('Game maker can add a gift before other players join', async ({ browser }) => {
         const contexts: BrowserContext[] = [];
         const pages: Page[] = [];

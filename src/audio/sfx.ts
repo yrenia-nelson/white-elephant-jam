@@ -270,16 +270,6 @@ export function stealCeremony({ role, locks, short = false, snatchMs, lockMs }: 
     };
 }
 
-/** Two quick swoops: gifts trading places. */
-export function swap() {
-    const ac = audio();
-    if (!ac) return;
-    played('swap');
-    tone(ac, { freq: 350, endFreq: 900, duration: 0.18, type: 'triangle', volume: 0.3 });
-    tone(ac, { freq: 900, endFreq: 350, start: 0.18, duration: 0.18, type: 'triangle', volume: 0.3 });
-    tone(ac, { freq: G5, start: 0.4, duration: 0.4, type: 'sine', volume: 0.25 });
-}
-
 /** Bright two-note bell: it's your turn. */
 export function yourTurn() {
     const ac = audio();

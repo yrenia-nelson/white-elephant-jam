@@ -68,23 +68,26 @@ describe('steal reveal timing', () => {
 describe('which steal gets the reveal', () => {
     const stolen = { type: 'STOLEN' as const, actorId: 'bea' };
     it('shows a steal in play', () => {
-        expect(pickStealReveal([m('g1', 3, 'ann', 'bea')], stolen, 'PLAYING')).toEqual(m('g1', 3, 'ann', 'bea'));
-        expect(pickStealReveal([m('g1', 3, 'ann', 'bea')], stolen, 'FINAL_STEAL')).not.toBeNull();
+        expect(pickStealReveal([m('g1', 3, 'ann', 'bea')], stolen)).toEqual(m('g1', 3, 'ann', 'bea'));
     });
     it('shows nothing without a steal', () => {
-        expect(pickStealReveal([], stolen, 'PLAYING')).toBeNull();
+        expect(pickStealReveal([], stolen)).toBeNull();
     });
-    it('skips the swap that ends the game', () => {
+    it('shows the swap that ends the game: the gift the swapper took', () => {
         const swap = [m('g1', 4, 'ann', 'bea'), m('g2', 5, 'bea', 'ann')];
-        expect(pickStealReveal(swap, { type: 'SWAPPED', actorId: 'bea' }, 'ENDED')).toBeNull();
-        expect(pickStealReveal(swap, stolen, 'ENDED')).toBeNull();
+        expect(pickStealReveal(swap, { type: 'SWAPPED', actorId: 'bea' })).toEqual(m('g1', 4, 'ann', 'bea'));
+    });
+    it('shows nothing when the game ends another way', () => {
+        const swap = [m('g1', 4, 'ann', 'bea')];
+        expect(pickStealReveal(swap, { type: 'PASSED_FINAL', actorId: 'bea' })).toBeNull();
+        expect(pickStealReveal(swap, { type: 'FORCED_END_GAME', actorId: 'host' })).toBeNull();
     });
     it('skips an undone steal (the gift going back is not a steal)', () => {
-        expect(pickStealReveal([m('g1', 6, 'bea', 'ann')], { type: 'UNDONE', actorId: 'host' }, 'PLAYING')).toBeNull();
+        expect(pickStealReveal([m('g1', 6, 'bea', 'ann')], { type: 'UNDONE', actorId: 'host' })).toBeNull();
     });
     it('takes the move the thief made, the newest one', () => {
         const both = [m('g1', 7, 'ann', 'bea'), m('g2', 8, 'cy', 'dee'), m('g3', 9, 'cy', 'bea')];
-        expect(pickStealReveal(both, stolen, 'PLAYING')?.giftId).toBe('g3');
+        expect(pickStealReveal(both, stolen)?.giftId).toBe('g3');
     });
 });
 

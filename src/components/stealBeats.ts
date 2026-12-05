@@ -1,4 +1,4 @@
-import type { GameEventType, GameStatus } from '../../shared/protocol';
+import type { GameEventType } from '../../shared/protocol';
 
 /**
  * The steal reveal's beats, in ms from when it starts: the burglar creeps up to the gift, snatches it,
@@ -67,16 +67,16 @@ export function stealsLeftLine(stealsLeft: number): string {
 export type StolenMoment = { giftId: string; key: number; from: string; to: string };
 
 /**
- * Which steal (if any) gets the big reveal: the newest one, and only for a real steal in play. The last
- * word's swap at the end of the game moves two gifts and the ending takes over; and an undone steal moves
- * a gift back to its owner, which is not a steal (the newest event says which it was).
+ * Which steal (if any) gets the big reveal: the newest one, and only for a real steal. The last word's
+ * swap at the end of the game counts too (it plays out before the end screen; the thief's side of the
+ * swap is the gift they took). An undone steal moves a gift back to its owner, which is not a steal
+ * (the newest event says which it was).
  */
 export function pickStealReveal(
     moments: StolenMoment[],
     newestEvent: { type: GameEventType; actorId: string | null } | undefined,
-    status: GameStatus,
 ): StolenMoment | null {
-    if (status === 'ENDED' || newestEvent?.type !== 'STOLEN') return null;
+    if (newestEvent?.type !== 'STOLEN' && newestEvent?.type !== 'SWAPPED') return null;
     let best: StolenMoment | null = null;
     for (const m of moments) {
         // The thief is the one who made the move.

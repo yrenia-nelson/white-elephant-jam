@@ -37,6 +37,8 @@ import { Trophy } from 'lucide-react';
 import { ElephantMascot } from './ElephantMascot';
 
 const NO_GIFTS: never[] = [];
+/** The longest the board waits for the game's last reveal before showing the end screen anyway. */
+const END_HOLD_MAX_MS = 15000;
 
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
@@ -69,7 +71,7 @@ export const GameBoard = () => {
     // The newest steal gets one too (only a real steal in play: see pickStealReveal).
     const stolenMoments: StolenMoment[] = [];
     for (const [giftId, m] of giftMoments) if (m.kind === 'stolen' && m.from && m.to) stolenMoments.push({ giftId, key: m.key, from: m.from, to: m.to });
-    const newestSteal = pickStealReveal(stolenMoments, gameState?.events.at(-1), gameState?.status ?? 'LOBBY');
+    const newestSteal = pickStealReveal(stolenMoments, gameState?.events.at(-1));
     // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
@@ -112,10 +114,20 @@ export const GameBoard = () => {
         return () => { window.clearTimeout(t); stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal
     }, [stealShow, reducedMotion]);
-    useGameSounds(gameState, playerId, giftMoments);
+    // The move that ends the game (the last word's swap, say) plays out on the board before the end
+    // screen takes over. Reopening a finished game has no move to play, so it goes straight there.
+    const ended = gameState?.status === "ENDED";
+    const finishingLastMove = ended && (!!stealShow || !!reveal);
+    const gameOver = ended && !finishingLastMove;
+    // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.
+    useEffect(() => {
+        if (!finishingLastMove) return;
+        const t = window.setTimeout(() => { setStealShow(null); setReveal(null); }, END_HOLD_MAX_MS);
+        return () => window.clearTimeout(t);
+    }, [finishingLastMove]);
+    useGameSounds(gameState, playerId, giftMoments, gameOver);
 
     // The desktop rail sits just under the pinned header, whose height changes with its notices.
-    const gameOver = gameState?.status === "ENDED";
     useEffect(() => {
         const el = headerRef.current;
         if (!el) return;
@@ -255,7 +267,7 @@ export const GameBoard = () => {
     };
     const lastMove = [...(gameState.events ?? [])].reverse().find(e => ["UNWRAPPED", "STOLEN", "SWAPPED", "PASSED_FINAL"].includes(e.type));
     const lastMoveByBot = !!lastMove?.actorId && !!gameState.players.find(p => p.id === lastMove.actorId)?.isBot;
-    if (gameState.status === "ENDED") {
+    if (gameOver) {
         return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
                 <PatternBackdrop />

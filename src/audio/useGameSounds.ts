@@ -10,6 +10,8 @@ export function useGameSounds(
     gameState: GameState | null,
     playerId: string | null,
     moments: Map<string, GiftMomentInfo>,
+    /** The end screen is up (it waits for the last move's reveal, which plays its own sound). */
+    endShown: boolean,
 ) {
     // The game board just opened: if a lobby countdown led here, this is its "go".
     useEffect(() => { sfx.fireCountdownGo(); }, []);
@@ -45,17 +47,16 @@ export function useGameSounds(
         return () => window.clearTimeout(t);
     }, [isMyTurn]);
 
-    // Game over (only when it ends while we watch, not when reopening a finished game).
+    // Game over (only when it ends while we watch, not when reopening a finished game). The move that
+    // ended it (the last word's swap, say) has played its own reveal and sound by now.
     const status = gameState?.status ?? null;
-    const prevStatus = useRef(status);
+    const sawPlay = useRef(false);
+    useEffect(() => { if (status && status !== 'ENDED') sawPlay.current = true; }, [status]);
+    const wasShown = useRef(endShown);
     useEffect(() => {
-        if (status === 'ENDED' && prevStatus.current && prevStatus.current !== 'ENDED') {
-            const lastSwap = gameState?.events.at(-1)?.type === 'SWAPPED';
-            if (lastSwap) sfx.swap();
-            window.setTimeout(sfx.fanfare, lastSwap ? 600 : 0);
-        }
-        prevStatus.current = status;
-    }, [status, gameState?.events]);
+        if (endShown && !wasShown.current && sawPlay.current) sfx.fanfare();
+        wasShown.current = endShown;
+    }, [endShown]);
 }
 
 /** Lobby sounds: a pop when someone joins or adds a gift. */
