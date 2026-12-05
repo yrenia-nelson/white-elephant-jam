@@ -13,6 +13,18 @@ import { ElephantMascot } from './ElephantMascot';
 import { describeBackup, readBackupFile } from './backupFile';
 import { LastGameCard } from './LastGameCard';
 import type { LastGame } from '../context/lastGame';
+import { DEFAULT_DEMO_SEATS, DEMO_SEAT_OPTIONS } from '../../shared/protocol';
+
+const DEMO_SEATS_KEY = 'white_elephant_demo_seats';
+/** The demo table size this browser picked last (the default if none, or storage is off). */
+function savedDemoSeats(): number {
+    try {
+        const n = Number(localStorage.getItem(DEMO_SEATS_KEY));
+        return (DEMO_SEAT_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_DEMO_SEATS;
+    } catch {
+        return DEFAULT_DEMO_SEATS;
+    }
+}
 
 function parseGameId(raw: string): string {
     const v = raw.trim();
@@ -75,6 +87,12 @@ export const Landing = () => {
     // Starts empty: an invite already has its own "Join Game" button, so this box is only for a
     // different game. (Left empty, Join still goes to the invite's game.)
     const [joinId, setJoinId] = useState("");
+    // The demos' table size: everyone at the table, you included (remembered in this browser).
+    const [demoSeats, setDemoSeats] = useState(savedDemoSeats);
+    const pickDemoSeats = (n: number) => {
+        setDemoSeats(n);
+        try { localStorage.setItem(DEMO_SEATS_KEY, String(n)); } catch { /* storage off: just for now */ }
+    };
     const [validationError, setValidationError] = useState<string | null>(() => {
         // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
         const gRaw = getGameParamFromSearch(window.location.search);
@@ -158,7 +176,7 @@ export const Landing = () => {
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
         const normalizedName = sanitizePlayerName(name) || "Defacto";
-        await startDemoGame(normalizedName, as);
+        await startDemoGame(normalizedName, as, demoSeats);
     };
 
     // "Try a practice round first" (from an invite) opens /?practice=guest in a new tab.
@@ -382,6 +400,29 @@ export const Landing = () => {
                                         </span>
                                         <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                     </WatchFilmButton>
+                                    {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
+                                    <div role="group" aria-label="Practice demos" data-testid="demo-group">
+                                    {/* Practice with a crowd the size of a real game: one line, centered, read as a sentence. */}
+                                    <p className="pt-3 pb-1 text-center text-xs text-gray-500">
+                                        Play these demos with{" "}
+                                        <select
+                                            data-testid="demo-seats"
+                                            aria-label="How many people in the demos, you included"
+                                            className="mx-0.5 rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-0.5 text-xs font-bold text-gray-700"
+                                            value={demoSeats}
+                                            disabled={isConnecting}
+                                            onChange={e => pickDemoSeats(Number(e.target.value))}
+                                        >
+                                            {DEMO_SEAT_OPTIONS.map(n => (
+                                                <option key={n} value={n}>{n}</option>
+                                            ))}
+                                        </select>
+                                        {/* In quotes: apart from you (and a friend), they're bots. */}
+                                        {" "}&ldquo;people&rdquo;
+                                        {/* Too long for a phone's line (the select's label says it there). */}
+                                        <span className="hidden sm:inline"> (you included)</span>
+                                    </p>
+                                    <div className="divide-y divide-gray-200">
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },
                                         // A bot hosts; on your own or with a friend you send the link, it starts once everyone's ready.
@@ -404,6 +445,8 @@ export const Landing = () => {
                                             <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                         </button>
                                     ))}
+                                    </div>
+                                    </div>
                                 </div>
                             </section>
                         )}

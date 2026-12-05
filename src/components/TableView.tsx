@@ -3,7 +3,7 @@ import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, MousePointer2, Vibrate } from 'lucide-react';
-import { stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
+import { hoverShared, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
@@ -368,6 +368,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         sceneRef, ready, botThought,
         activeBotId: inPlay && activePlayer?.isBot && activePlayer.id !== playerId ? activePlayer.id : null,
         waitingBotIds: inPlay ? gameState.players.filter(p => p.isBot && p.id !== playerId && p.id !== gameState.activePlayerId).map(p => p.id) : [],
+        // A table too big to share hovering (as the server does for real players): waiting bots only tap.
+        hoverShared: hoverShared(gameState.players.length),
         giftSpots: () => {
             const scene = sceneRef.current;
             const out: Array<[number, number, number]> = [];
@@ -378,11 +380,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const spot = latest.current.layout.spots.get(id);
             return spot ? [spot.x, TABLE_TOP + 0.05, spot.z] : null;
         },
+        // Every bot's pointer for a step is put first, then drawn once (not a re-render per bot).
         show: (id, at) => {
             if (at) cursorWorld.current.set(id, { p: at.p, pointer: 'mouse', holding: at.holding, at: Date.now() });
             else cursorWorld.current.delete(id);
-            projectCursors();
         },
+        flush: projectCursors,
         tap: ripple,
     });
     // Idle cursors fade away.

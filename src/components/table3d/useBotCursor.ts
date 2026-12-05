@@ -2,7 +2,10 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { GiftPose } from '../../../shared/protocol';
 import type { BotThought } from '../../context/GameContext';
 import type { TableScene } from './scene';
-import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, type Beat, type Vec3 } from './botCursor';
+import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, tapOnlyFidget, type Beat, type FidgetTap, type Vec3 } from './botCursor';
+
+/** A waiting bot: where its pointer is (null: resting, none shown), when it picks again, and a tap it has planned. */
+type Waiting = { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean; tap: FidgetTap['tap'] };
 
 type Run = {
     playerId: string;
@@ -28,18 +31,26 @@ export function useBotCursor(opts: {
     botThought: BotThought | null;
     /** The bots waiting their turn: their pointers fidget (see fidget in botCursor.ts). */
     waitingBotIds: string[];
+    /**
+     * Whether this table shares plain pointer hovering (see hoverShared in shared/protocol.ts). At a
+     * bigger table a waiting bot shows only its taps, as a real player there would; the bot whose
+     * turn it is still shows its pointer in full.
+     */
+    hoverShared?: boolean;
     /** Where the gifts on the table are (for a waiting bot to drift over). */
     giftSpots: () => Vec3[];
     /** Where a player sits, on the table in front of them. */
     homeOf: (playerId: string) => Vec3 | null;
     /** Puts the pointer somewhere (null: takes it away). */
     show: (playerId: string, at: { p: Vec3; holding: boolean } | null) => void;
+    /** After each step's pointers are put: draw them all at once (a big table has many). */
+    flush?: () => void;
     tap: (playerId: string, p: Vec3) => void;
 }) {
     /** The bot whose turn it is, and any whose turn just ended (heading home). */
     const runs = useRef(new Map<string, Run>());
     /** The bots waiting their turn: where each pointer is (null: resting, none shown), and when it picks again. */
-    const waiting = useRef(new Map<string, { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean }>());
+    const waiting = useRef(new Map<string, Waiting>());
     const latest = useRef(opts);
     useEffect(() => {
         latest.current = opts;
@@ -90,9 +101,10 @@ export function useBotCursor(opts: {
             waiting.current.delete(id);
             if (w.p && !runs.current.has(id)) latest.current.show(id, null);
         }
+        latest.current.flush?.();
         const now = performance.now();
         // Each starts resting, and comes in at its own moment.
-        for (const id of ids) if (!waiting.current.has(id)) waiting.current.set(id, { beat: null, p: null, nextAt: now + 500 + Math.random() * 3500, tapped: false });
+        for (const id of ids) if (!waiting.current.has(id)) waiting.current.set(id, { beat: null, p: null, nextAt: now + 500 + Math.random() * 3500, tapped: false, tap: null });
     }, [waitingKey]);
 
     // It thinks about a gift: its hand goes there.
@@ -119,11 +131,29 @@ export function useBotCursor(opts: {
             const now = performance.now();
             for (const r of [...runs.current.values()]) stepRun(r, now);
             for (const [id, w] of waiting.current) stepWaiting(id, w, now);
+            latest.current.flush?.();
         };
-        const stepWaiting = (id: string, w: { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean }, now: number) => {
+        const stepWaiting = (id: string, w: Waiting, now: number) => {
             // Its own pointer is still heading home from its turn.
             if (runs.current.has(id)) return;
-            const { homeOf, giftSpots, show, tap } = latest.current;
+            const { homeOf, giftSpots, show, tap, hoverShared = true } = latest.current;
+            if (!hoverShared) {
+                // A big table: no pointer, only a tap now and then.
+                if (w.p) show(id, null);
+                w.p = null;
+                w.beat = null;
+                if (now >= w.nextAt) {
+                    const next = tapOnlyFidget({ now, gifts: giftSpots(), random: Math.random });
+                    w.tap = next.tap;
+                    w.nextAt = next.nextAt;
+                    w.tapped = false;
+                }
+                if (w.tap && !w.tapped && now >= w.tap.time) {
+                    w.tapped = true;
+                    tap(id, w.tap.at);
+                }
+                return;
+            }
             if (now >= w.nextAt) {
                 const home = homeOf(id);
                 if (!home) return;

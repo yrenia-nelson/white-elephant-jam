@@ -42,7 +42,8 @@ export interface GameContextType {
     stopWatching: () => void;
     createGame: () => Promise<string>;
     /** A demo with bots: as the host (straight into play), or as a guest (a bot hosts; add your gift first). */
-    startDemoGame: (name: string, as?: DemoKind) => Promise<void>;
+    /** `seats`: the people at the table, you included (the server clamps it; see demoBotCount). */
+    startDemoGame: (name: string, as?: DemoKind, seats?: number) => Promise<void>;
     stopDemoGame: () => void;
     /** Back to the front page. `away`: you only stepped away mid-game, so the front page still offers it. */
     leaveGame: (opts?: { away?: boolean }) => void;
@@ -197,7 +198,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [restPoses, setRestPoses] = useState<GiftPose[]>([]);
     const [shakeFeel, setShakeFeel] = useState<{ giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null>(null);
     const presenceListeners = useRef(new Set<(msg: PresenceIn) => void>());
-    const pendingStartDemoRef = useRef<false | DemoKind>(false);
+    const pendingStartDemoRef = useRef<false | { as: DemoKind; seats?: number }>(false);
     const [backupSavedAt, setBackupSavedAt] = useState<number | null>(null);
     const reconnectTimerRef = useRef<number | null>(null);
     const reconnectAttemptsRef = useRef(0);
@@ -523,9 +524,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         }
                     }
                     if (pendingStartDemoRef.current) {
-                        const as = pendingStartDemoRef.current;
+                        const { as, seats } = pendingStartDemoRef.current;
                         pendingStartDemoRef.current = false;
-                        ws.send(JSON.stringify({ type: "START_DEMO", as }));
+                        ws.send(JSON.stringify({ type: "START_DEMO", as, ...(seats ? { seats } : {}) }));
                     }
                     if (pendingActionRef.current) {
                         const action = pendingActionRef.current;
@@ -691,9 +692,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return generateGameId();
     };
 
-    const startDemoGame = async (name: string, as: DemoKind = "host") => {
+    const startDemoGame = async (name: string, as: DemoKind = "host", seats?: number) => {
         const gameId = await createGame();
-        pendingStartDemoRef.current = as;
+        pendingStartDemoRef.current = { as, seats };
         markDemoGame(gameId);
         connect(gameId, name, "create");
     };

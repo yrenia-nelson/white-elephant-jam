@@ -239,3 +239,19 @@ export function fidget(input: { now: number; from: Vec3 | null; home: Vec3; gift
     }
     return { beat: idleBeat(now, from, home, random), nextAt: now + windowMs };
 }
+
+/** A waiting bot's tap at a gift, with no pointer shown (see tapOnlyFidget). */
+export type FidgetTap = { tap: { at: Vec3; time: number } | null; nextAt: number };
+
+/**
+ * A waiting bot at a big table (more players than share their hovering: see hoverShared in
+ * shared/protocol.ts). A real game that size shows nobody's pointer wandering, only their taps, so a
+ * bot shows only that: now and then a tap at a gift (a faint ripple), about as often as fidget taps.
+ */
+export function tapOnlyFidget(input: { now: number; gifts: Vec3[]; random: () => number }): FidgetTap {
+    const { now, gifts, random } = input;
+    const windowMs = 1800 + random() * 3000;
+    if (!gifts.length || random() >= 0.18) return { tap: null, nextAt: now + windowMs };
+    const at = gifts[Math.floor(random() * gifts.length) % gifts.length];
+    return { tap: { at, time: now + 300 + random() * (windowMs - 600) }, nextAt: now + windowMs };
+}

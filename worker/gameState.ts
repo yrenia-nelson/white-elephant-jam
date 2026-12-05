@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -42,7 +42,6 @@ const STALE_SESSION_MS = 7 * 60 * 1000;
 const QUIET_SESSION_MS = 30_000;
 // While a game is being played, how often the alarm checks for players who've gone quiet.
 const PRESENCE_CHECK_MS = 20_000;
-const DEMO_BOT_COUNT = 4;
 // A beat after the last move (its unwrap reveal plays for ~3.4 s), then the bot thinks out loud.
 const DEMO_STEP_DELAY_MS = 2200;
 /** In a guest demo's lobby: how often the server checks for your gift. */
@@ -52,6 +51,14 @@ const DEMO_COUNTDOWN_MS = 10_000;
 /** A host demo: the first bot walks in after this, and the rest one every so often. */
 const HOSTING_DEMO_FIRST_ARRIVAL_MS = 2500;
 const HOSTING_DEMO_ARRIVAL_GAP_MS = 4500;
+/** A big host demo's bots come in quicker, so the last one is in about this long after the first. */
+const HOSTING_DEMO_ARRIVALS_SPAN_MS = 27_000;
+/** Bots walking in closer together than this come in quietly (a crowd doesn't all say hello). */
+const DEMO_ARRIVAL_LINE_GAP_MS = 1500;
+/** Smack talk in a host demo's lobby comes at most this often. */
+const HOSTING_DEMO_TALK_GAP_MS = 3500;
+/** How far apart a host demo's bots walk in: the usual gap, closer for a big table. */
+export const hostingArrivalGapMs = (bots: number) => Math.min(HOSTING_DEMO_ARRIVAL_GAP_MS, Math.round(HOSTING_DEMO_ARRIVALS_SPAN_MS / Math.max(1, bots - 1)));
 /** A real game's lobby: once everyone is ready, how long before the game starts (anyone un-readying stops it). */
 export const LOBBY_COUNTDOWN_MS = 5_000;
 /** What a bot says as it walks into a guest demo's lobby. */
@@ -98,7 +105,20 @@ export function lobbySmackLines(gift: string | null, rival: string | null): stri
         ...LOBBY_ASIDES,
     ];
 }
-type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift } | { at: number; kind: "talk" | "call" };
+type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift; quiet?: true } | { at: number; kind: "talk" | "call" };
+/**
+ * Bots walking in, the i-th at `at(i)`. One coming in hard on the heels of the last one who spoke
+ * comes in quietly, so a crowd arriving isn't a wall of speech bubbles.
+ */
+function arrivalBeats(profiles: Array<{ name: string } & DemoGift>, at: (i: number) => number): DemoBeat[] {
+    let lastSaid = -Infinity;
+    return profiles.map((profile, i) => {
+        const t = at(i);
+        if (t - lastSaid < DEMO_ARRIVAL_LINE_GAP_MS) return { at: t, kind: "arrive", profile, quiet: true };
+        lastSaid = t;
+        return { at: t, kind: "arrive", profile };
+    });
+}
 /** A gift's description, cut short enough for a speech bubble. */
 const shortGift = (d: string) => d.length > 28 ? `${d.slice(0, 26).trimEnd()}…` : d;
 /** Between a bot's thoughts, and from its last thought to its move. */
@@ -119,8 +139,6 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-/** Above this many players, plain cursor hovering isn't shared (taps and gift handling still are). */
-const PRESENCE_HOVER_MAX_PLAYERS = 16;
 const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
@@ -133,7 +151,8 @@ const MAX_FORMER_NAMES = 5;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
 // Each brings a real gift from Amazon (its link and photo), with the wrapping a real giver would
 // pick for it, so the demo looks like a real pile. The photos are Amazon's own; checked 2026-11-30.
-type DemoGift = { gift: string; icon: string; wrap: Wrap; link: string; photo: string };
+// The newer ones (for big tables) have no link or photo: they weren't checked against a real listing.
+type DemoGift = { gift: string; icon: string; wrap: Wrap; link?: string; photo?: string };
 const w = (size: Wrap["size"], shape: Wrap["shape"], weight: Wrap["weight"], sound: NonNullable<Wrap["sound"]>): Wrap => ({ size, shape, weight, sound });
 const amazon = (asin: string) => `https://www.amazon.com/dp/${asin}`;
 const photo = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
@@ -150,6 +169,19 @@ const DEMO_BOT_PROFILES: Array<{ name: string } & DemoGift> = [
     { name: "Noor", gift: "A beer belly fanny pack", icon: "😂", wrap: w("shoebox", "lumpy", "light", "rustle"), link: amazon("B0HHHLFN5D"), photo: photo("71fq23a3j1L._AC_SL1500_.jpg") },
     { name: "Ari", gift: "Zombie Kittens, the card game", icon: "🎲", wrap: w("shoebox", "box", "light", "thud"), link: amazon("B09R3QNLR9"), photo: photo("712qbOAJoTL._AC_SL1500_.jpg") },
     { name: "Jamie", gift: "A LEGO bouquet of pink roses", icon: "🧱", wrap: w("big", "box", "medium", "rattle"), link: amazon("B0DX3HTMV8"), photo: photo("81svhzezVjL._AC_SL1500_.jpg") },
+    // For big tables (up to 23 bots). No links or photos: these weren't checked against a real listing.
+    { name: "Casey", gift: "A pizza-shaped throw blanket", icon: "🧣", wrap: w("big", "lumpy", "light", "rustle") },
+    { name: "Taylor", gift: "A desk punching bag", icon: "😂", wrap: w("shoebox", "box", "medium", "thud") },
+    { name: "Reese", gift: "A sloth hanging planter", icon: "🪴", wrap: w("shoebox", "box", "medium", "rattle") },
+    { name: "Skyler", gift: "A cat butt tissue holder", icon: "😂", wrap: w("shoebox", "lumpy", "light", "rustle") },
+    { name: "Harper", gift: "A heated throw blanket", icon: "🧣", wrap: w("big", "flat", "medium", "rustle") },
+    { name: "Dakota", gift: "A giant gummy bear", icon: "🍫", wrap: w("big", "lumpy", "heavy", "thud") },
+    { name: "Sage", gift: "A toilet golf set", icon: "😂", wrap: w("shoebox", "box", "light", "rattle") },
+    { name: "Remy", gift: "A chocolate fondue set", icon: "🍳", wrap: w("big", "box", "heavy", "clink") },
+    { name: "Elliot", gift: "A waterproof shower speaker", icon: "🎧", wrap: w("pocket", "box", "light", "rattle") },
+    { name: "Parker", gift: "A hot sauce sampler", icon: "🌶️", wrap: w("shoebox", "box", "heavy", "slosh") },
+    { name: "Blair", gift: "A 1000-piece puzzle of a very serious cat", icon: "🧩", wrap: w("shoebox", "box", "medium", "pour") },
+    { name: "Frankie", gift: "A string of taco party lights", icon: "💡", wrap: w("shoebox", "box", "light", "rattle") },
 ];
 const DEMO_HUMAN_GIFTS: DemoGift[] = [
     { gift: "a dumpster fire Christmas ornament", icon: "🎄", wrap: w("pocket", "box", "light", "rattle"), link: amazon("B0H4FK4511"), photo: photo("81YbDYZT5rL._AC_SL1500_.jpg") },
@@ -492,7 +524,7 @@ export class GameState extends DurableObject<Env> {
         }
         const kind = m.kind;
         if (typeof kind !== "string" || !PRESENCE_KINDS.has(kind)) return;
-        if (kind === "move" && this.game.players.size > PRESENCE_HOVER_MAX_PLAYERS) return;
+        if (kind === "move" && !hoverShared(this.game.players.size)) return;
         if (HANDLING_KINDS.has(kind) && playerId !== this.game.activePlayerId) {
             // Not your turn: you can't pick a gift up. Only a gift already in the air from your turn may land.
             const ended = this.game.turnEnded;
@@ -1004,12 +1036,12 @@ export class GameState extends DurableObject<Env> {
         const giftDescription = giftAlreadyExists ? `${profile.gift} (${botName})` : profile.gift;
         this.game.addPlayer(botId, botName, true);
         if (announce) this.game.recordEvent("JOINED", `${botName} joined the game.`, botId);
-        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap, { link: profile.link, photo: profile.photo }); // records "added a gift"
+        this.game.addGift(giftDescription, botId, profile.icon, profile.wrap, profile.link ? { link: profile.link, photo: profile.photo } : undefined); // records "added a gift"
         return botId;
     }
 
-    private addDemoBotsAndGifts() {
-        for (const profile of this.demoProfiles(DEMO_BOT_COUNT)) this.addDemoBot(profile);
+    private addDemoBotsAndGifts(bots: number) {
+        for (const profile of this.demoProfiles(bots)) this.addDemoBot(profile);
     }
 
     /**
@@ -1102,17 +1134,19 @@ export class GameState extends DurableObject<Env> {
     }
 
     /** A host demo: you keep the host's seat, and the bots come in over the next half minute. */
-    private startHostingDemo(requesterId: string) {
+    private startHostingDemo(requesterId: string, bots: number) {
         this.demoHosting = true;
         this.demoWithFriends = false;
         this.demoOwnerId = requesterId;
         this.demoStartsAt = null;
         this.demoArrivals = [];
         const now = this.now();
-        const profiles = this.demoProfiles(DEMO_BOT_COUNT);
-        const script: DemoBeat[] = profiles.map((profile, i) => ({ at: now + HOSTING_DEMO_FIRST_ARRIVAL_MS + i * HOSTING_DEMO_ARRIVAL_GAP_MS, kind: "arrive", profile }));
-        // Some chatter while people come in, and once they're all here.
-        for (let i = 1; i < profiles.length + 2; i++) script.push({ at: now + HOSTING_DEMO_FIRST_ARRIVAL_MS + i * HOSTING_DEMO_ARRIVAL_GAP_MS - 1600, kind: "talk" });
+        const profiles = this.demoProfiles(bots);
+        const gap = hostingArrivalGapMs(profiles.length);
+        const script: DemoBeat[] = arrivalBeats(profiles, i => now + HOSTING_DEMO_FIRST_ARRIVAL_MS + i * gap);
+        // Some chatter while people come in, and once they're all here (not over every arrival in a crowd).
+        const every = Math.max(1, Math.ceil(HOSTING_DEMO_TALK_GAP_MS / gap));
+        for (let i = 1; i < profiles.length + 2; i += every) script.push({ at: now + HOSTING_DEMO_FIRST_ARRIVAL_MS + i * gap - Math.min(1600, gap / 2), kind: "talk" });
         script.sort((a, b) => a.at - b.at);
         this.demoScript = script;
         const name = this.game.players.get(requesterId)?.name ?? "You";
@@ -1127,8 +1161,10 @@ export class GameState extends DurableObject<Env> {
             if (beat.kind === "arrive") {
                 const botId = this.addDemoBot(beat.profile, true);
                 this.lobbyReady.add(botId);
-                this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
-                this.lastLobbySpeaker = botId;
+                if (!beat.quiet) {
+                    this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
+                    this.lastLobbySpeaker = botId;
+                }
                 changed = true;
             } else if (beat.kind === "talk" && [...this.game.players.values()].some(p => p.isBot)) {
                 this.botSmackTalk();
@@ -1142,9 +1178,9 @@ export class GameState extends DurableObject<Env> {
         return this.botHostsLobby() && this.demoStartsAt !== null;
     }
 
-    private startGuestDemo(requesterId: string, withFriends = false) {
+    private startGuestDemo(requesterId: string, withFriends: boolean, bots: number) {
         const setupFrom = this.game.events.length;
-        const [hostProfile, firstGuest, ...later] = this.demoProfiles(DEMO_BOT_COUNT);
+        const [hostProfile, firstGuest, ...later] = this.demoProfiles(bots);
         const hostId = this.addDemoBot(hostProfile);
         // The bot runs the game; you're a guest.
         this.game.adminId = hostId;
@@ -1231,9 +1267,7 @@ export class GameState extends DurableObject<Env> {
         this.demoArrivals = [];
         const script: DemoBeat[] = [];
         // Arrivals spread over the first ~7 s, so it feels like people are still coming in.
-        arrivals.forEach((profile, i) => {
-            script.push({ at: now + 1800 + i * (5200 / Math.max(1, arrivals.length - 1)), kind: "arrive", profile });
-        });
+        script.push(...arrivalBeats(arrivals, i => now + 1800 + i * (5200 / Math.max(1, arrivals.length - 1))));
         // Smack talk between arrivals, from whoever is in the room by then.
         for (const at of [900, 3300, 5600, 7600]) script.push({ at: now + at, kind: "talk" });
         script.push({ at: now + DEMO_COUNTDOWN_MS - 1200, kind: "call" });
@@ -1278,8 +1312,10 @@ export class GameState extends DurableObject<Env> {
                 const beat = this.demoScript.shift()!;
                 if (beat.kind === "arrive") {
                     const botId = this.addDemoBot(beat.profile, true);
-                    this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
-                    this.lastLobbySpeaker = botId;
+                    if (!beat.quiet) {
+                        this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
+                        this.lastLobbySpeaker = botId;
+                    }
                 } else if (beat.kind === "talk") {
                     this.botSmackTalk();
                 } else {
@@ -1313,7 +1349,8 @@ export class GameState extends DurableObject<Env> {
         this.game.addGift(pick.gift.charAt(0).toUpperCase() + pick.gift.slice(1), humanPlayerId, pick.icon, pick.wrap, { link: pick.link, photo: pick.photo });
     }
 
-    private startDemo(requesterId: string, as: "host" | "guest" | "friends" | "hosting" = "host") {
+    /** `bots`: how many bots sit with you (see demoBotCount). */
+    private startDemo(requesterId: string, as: "host" | "guest" | "friends" | "hosting" = "host", bots = demoBotCount(undefined)) {
         if (this.game.status !== "LOBBY") {
             throw new Error("You can start demo mode only from the lobby.");
         }
@@ -1329,16 +1366,16 @@ export class GameState extends DurableObject<Env> {
         // Practice games are played by everyone at the table, the host included.
         this.game.hostPlays = true;
         if (as === "guest" || as === "friends") {
-            this.startGuestDemo(requesterId, as === "friends");
+            this.startGuestDemo(requesterId, as === "friends", bots);
             return;
         }
         if (as === "hosting") {
-            this.startHostingDemo(requesterId);
+            this.startHostingDemo(requesterId, bots);
             return;
         }
 
         this.ensureHumanHasGift(requesterId);
-        this.addDemoBotsAndGifts();
+        this.addDemoBotsAndGifts(bots);
         const botIds = Array.from(this.game.players.values())
             .filter((player) => player.isBot)
             .map((player) => player.id);
@@ -1770,7 +1807,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "START_DEMO":
                     if (playerId) {
-                        this.startDemo(playerId, action.as === "guest" || action.as === "friends" || action.as === "hosting" ? action.as : "host");
+                        this.startDemo(playerId, action.as === "guest" || action.as === "friends" || action.as === "hosting" ? action.as : "host", demoBotCount(action.seats));
                         console.log("Demo mode started!");
                     }
                     break;
