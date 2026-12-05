@@ -284,7 +284,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         w.__emote = (kind, who, toward) => scene.emote(id(who) ?? playerId ?? '', kind as EmoteKind, id(toward));
         // How someone's head is turned and leaning to look at a gift right now (tests read it).
         w.__lookOf = who => scene.lookOf(id(who) ?? '');
-        return () => { delete w.__emote; delete w.__lookOf; };
+        // Tip a wrapped gift over and see how it leans (soft ones rock back up; tests and the dev room).
+        const t = window as unknown as { __tip?: (giftId: string, rad: number) => void; __tiltOf?: (giftId: string) => number | null };
+        t.__tip = (giftId, rad) => scene.tip(giftId, rad);
+        t.__tiltOf = giftId => scene.tiltOf(giftId);
+        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; };
     }, [ready, playerId, layout]);
 
     // The Point button: your pointer points for everyone until you press the table (or for a while).

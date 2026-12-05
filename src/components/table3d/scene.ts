@@ -137,6 +137,9 @@ export interface TableScene {
      * press on the table points there (on a gift too: it isn't picked up) until you let go.
      */
     setPointMode(on: boolean): void;
+    /** Testing: tips a wrapped gift over by `rad` (it wakes and does what it would) and says how it's leaning, in degrees. */
+    tip(giftId: string, rad: number): void;
+    tiltOf(giftId: string): number | null;
     setHandlers(handlers: Handlers): void;
     dispose(): void;
 }
@@ -145,6 +148,12 @@ const OUTLINE = '#2b2118';
 const SELECTED = '#f8b229';
 const TABLE_TOP = 0;
 const FLOOR = -0.9;
+/** Soft gifts (no box in them): they can tip over, and rock back up by themselves. */
+const SOFT_SHAPES = new Set<WrapShape>(['lumpy', 'sack']);
+/** How far a soft gift may lean and stay leaning (radians, ~9°): it rocks back up to about here. */
+const SOFT_LEAN = 0.16;
+/** How hard it rocks back (angular acceleration a radian of lean past that, per second squared). */
+const SOFT_RIGHTING = 120;
 
 export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -919,6 +928,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     world.defaultContactMaterial.friction = 0.55;
     world.defaultContactMaterial.restitution = 0.12;
     const GIFT_GROUP = 1, STATIC_GROUP = 4;
+    // Gift on gift is slipperier than gift on table: one set on another slides off, a knocked one travels.
+    const giftMaterial = new CANNON.Material('gift');
+    world.addContactMaterial(new CANNON.ContactMaterial(giftMaterial, giftMaterial, { friction: 0.22, restitution: 0.15 }));
     let tableBodies: CANNON.Body[] = [];
     let floorBody: CANNON.Body | null = null;
     // Sounds: each gift is heard at most every ~90 ms (a jittery contact isn't a drum roll).
@@ -949,6 +961,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
     type Wrapped = {
         kind: 'wrapped';
+        /** Soft (a lumpy gift, a paper sack): it can tip and flop, and rocks back up (not snapped up). */
+        soft: boolean;
         outer: THREE.Group;
         inner: THREE.Group;
         body: CANNON.Body;
@@ -1025,12 +1039,14 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         outer.add(inner);
         tagHits(outer, g.id);
         scene.add(outer);
+        const soft = SOFT_SHAPES.has(g.shape);
         const body = new CANNON.Body({
             mass: Math.max(0.3, half[0] * half[1] * half[2] * 8),
             collisionFilterGroup: GIFT_GROUP,
             collisionFilterMask: GIFT_GROUP | STATIC_GROUP,
+            material: giftMaterial,
             linearDamping: 0.08,
-            angularDamping: 0.18,
+            angularDamping: soft ? 0.45 : 0.18,
             sleepSpeedLimit: 0.3,
             sleepTimeLimit: 0.35,
         });
@@ -1040,13 +1056,14 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             // Where it came to rest on everyone's table (someone moved it before you arrived).
             body.position.set(...rest.p);
             body.quaternion.set(...rest.q);
-            upright(body.quaternion);
+            if (!soft) upright(body.quaternion);
         } else {
             body.position.set(g.x, g.y + hk / 2 + 0.02 + (drop ? 2.2 : 0), g.z);
             body.quaternion.setFromEuler(0, g.rotY, 0);
         }
-        // Gifts stay upright on the table: they can spin and slide, but never tip onto a side.
-        body.angularFactor.set(0, 1, 0);
+        // Gifts stay upright on the table: they can spin and slide, but never tip onto a side. A soft
+        // one can tip and flop, and rocks back up by itself (see the preStep below).
+        if (!soft) body.angularFactor.set(0, 1, 0);
         world.addBody(body);
         if (rest) body.sleep();
         bodyIds.set(body, g.id);
@@ -1067,7 +1084,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         lastTouch = performance.now();
         const shadow = footprintShadow(g.shape);
         scene.add(shadow);
-        const w: Wrapped = { kind: 'wrapped', outer, inner, body, shadow, shape: g.shape, k, half, hk, key: wrappedKey(g), home: new THREE.Vector3(g.x, g.y, g.z), rotY: g.rotY };
+        const w: Wrapped = { kind: 'wrapped', soft, outer, inner, body, shadow, shape: g.shape, k, half, hk, key: wrappedKey(g), home: new THREE.Vector3(g.x, g.y, g.z), rotY: g.rotY };
         wrapped.set(g.id, w);
         syncWrapped(w);
         return w;
@@ -1518,12 +1535,29 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         av.z += ((err.z / s) * k - av.z) * 0.3;
     };
     const straight = new CANNON.Quaternion();
+    const softUp = new CANNON.Vec3();
     world.addEventListener('preStep', () => {
         if (grab) servo(grab);
         // Anything left leaning (set down mid-lean) rights itself within a fraction of a second.
         for (const [id, w] of wrapped) {
             const q = w.body.quaternion;
             if (grab?.giftId === id || remoteOwned.has(id) || w.body.sleepState === CANNON.Body.SLEEPING) continue;
+            if (w.soft) {
+                // A soft gift rocks back up, like a roly-poly toy: a pull toward upright that grows with
+                // how far it leans (past a little lean it's allowed to keep), damped so it settles.
+                q.vmult(CANNON.Vec3.UNIT_Y, softUp);
+                const lean = Math.acos(Math.max(-1, Math.min(1, softUp.y)));
+                const over = lean - SOFT_LEAN;
+                if (over <= 0) continue;
+                const n = Math.hypot(softUp.x, softUp.z) || 1;
+                const pull = over * SOFT_RIGHTING / 60;
+                const av = w.body.angularVelocity;
+                // The axis that turns its up back toward the sky: up x Y = (-up.z, 0, up.x).
+                // Damped as it rocks (its tipping, not its turning), so it settles instead of swinging.
+                av.x = av.x * 0.94 + (-softUp.z / n) * pull;
+                av.z = av.z * 0.94 + (softUp.x / n) * pull;
+                continue;
+            }
             if (Math.abs(q.x) + Math.abs(q.z) < 1e-4) continue;
             straight.copy(q);
             upright(straight);
@@ -1845,11 +1879,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
-            // The most any resting gift leans, in degrees (tests check they all stand upright).
-            canvas.dataset.maxTilt = String(Math.round(Math.max(0, ...[...wrapped.values()].map(w => {
+            // The most any resting gift leans, in degrees (tests check they all stand upright); soft ones,
+            // which may keep a little lean, on their own.
+            const tilt = (w: Wrapped) => {
                 const up = w.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
                 return (Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI;
-            }))));
+            };
+            const all = [...wrapped.values()];
+            canvas.dataset.maxTilt = String(Math.round(Math.max(0, ...all.filter(w => !w.soft).map(tilt))));
+            canvas.dataset.maxSoftTilt = String(Math.round(Math.max(0, ...all.filter(w => w.soft).map(tilt))));
             // Where each wrapped gift came to rest (tests compare players' tables).
             canvas.dataset.pile = JSON.stringify(Object.fromEntries([...wrapped].map(([id, w]) => [id, [round(w.body.position.x, 100), round(w.body.position.z, 100)]])));
         };
@@ -2100,7 +2138,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     const b = wrapped.get(pose.id)!.body;
                     b.position.set(...pose.p);
                     b.quaternion.set(...pose.q);
-                    upright(b.quaternion); // (pages from before gifts stayed upright could send a tilt)
+                    if (!wrapped.get(pose.id)!.soft) upright(b.quaternion); // (pages from before gifts stayed upright could send a tilt)
                     restPoses.set(pose.id, pose);
                     releaseRemote(pose.id, true);
                 }
@@ -2136,7 +2174,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 if (!b || mine.has(pose.id) || remoteOwned.has(pose.id)) continue;
                 b.position.set(...pose.p);
                 b.quaternion.set(...pose.q);
-                upright(b.quaternion);
+                if (!wrapped.get(pose.id)?.soft) upright(b.quaternion);
                 b.velocity.setZero();
                 b.angularVelocity.setZero();
                 b.sleep();
@@ -2176,6 +2214,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const toP = toT.clone().add(new THREE.Vector3((dir.x / flat) * Math.cos(angle) * dist, Math.sin(angle) * dist, (dir.z / flat) * Math.cos(angle) * dist));
             userMoved = true;
             glideTo(toT, toP);
+        },
+        tip(giftId, rad) {
+            const b = wrapped.get(giftId)?.body;
+            if (!b) return;
+            b.quaternion.copy(new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1, 0, 0), rad).mult(b.quaternion));
+            b.position.y += 0.3;
+            b.wakeUp();
+            lastTouch = performance.now();
+            dirty = true;
+        },
+        tiltOf(giftId) {
+            const b = wrapped.get(giftId)?.body;
+            if (!b) return null;
+            const up = b.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+            return (Math.acos(Math.max(-1, Math.min(1, up.y))) * 180) / Math.PI;
         },
         setPointMode(on) {
             pointMode = on;
