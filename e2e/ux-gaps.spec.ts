@@ -44,6 +44,11 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         for (const id of ['my-seat-link', 'copy-invite-link', 'add-seat-open']) {
             expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(32);
         }
+        // The host's own gift field is on the first screen, above Host tools and Backup (no scrolling past them).
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const giftField = (await page.locator(GIFT_INPUT).boundingBox())!;
+        expect(giftField.y + giftField.height).toBeLessThanOrEqual(PHONE.height);
+        expect(giftField.y).toBeLessThan((await page.getByTestId('lobby-host-tools').boundingBox())!.y);
         await page.fill(GIFT_INPUT, 'fuzzy socks');
 
         // The icon picker: Escape closes it, back on the icon.

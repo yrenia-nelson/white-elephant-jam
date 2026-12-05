@@ -578,32 +578,6 @@ export const Lobby = () => {
                                 </p>
                             )}
 
-                            {hasHostTools && (
-                                <section aria-labelledby="lobby-host-tools-title" data-testid="lobby-host-tools" className="text-center rounded-xl border border-gray-200 px-3 py-2">
-                                    <h3 id="lobby-host-tools-title" className="text-sm font-bold text-gray-600">Host tools</h3>
-                                    {(
-                                        <div id="lobby-host-tools" className="mt-2 space-y-2">
-                                            <div className="flex flex-col items-center gap-2 py-1">
-                                                <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
-                                                <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
-                                            </div>
-                                            <BackupTools gameState={gameState} disabled={actionsDisabled} />
-                                            {canForceStart && (
-                                                <button
-                                                    onClick={handleForceStart}
-                                                    disabled={actionsDisabled}
-                                                    className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
-                                                        ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                                        : "bg-festive-red/10 text-festive-red-dark border-festive-red/30 hover:bg-festive-red/20"
-                                                        }`}
-                                                >
-                                                    Force Start (Admin Override)
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-                                </section>
-                            )}
                             {gameState.demoMode && (
                                 <>
                                     {demoCue && <p className="sr-only" role="status">{demoCue}</p>}
@@ -676,7 +650,7 @@ export const Lobby = () => {
                         </section>
                     )}
                     {/* Someone watching from outside has no gift to add. */}
-                    {playerId && !iJustHost && <section className="section-flat">
+                    {playerId && !iJustHost && <section className="section-flat lg:row-span-2">
                         <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
                             <Gift className="w-5 h-5 text-festive-red" aria-hidden />
                             Add Your Gift
@@ -798,6 +772,34 @@ export const Lobby = () => {
                             </div>
                         </div>
                     </section>}
+                    {/* After the gift form: on a phone the host shouldn't scroll past all of this to add their gift.
+                        (Side by side, it stays in the left column under the invite link: the gift form spans two rows.) */}
+                    {hasHostTools && (
+                        <section aria-labelledby="lobby-host-tools-title" data-testid="lobby-host-tools" className="lg:col-start-1 text-center rounded-xl border border-gray-200 px-3 py-2">
+                            <h3 id="lobby-host-tools-title" className="text-sm font-bold text-gray-600">Host tools</h3>
+                            {(
+                                <div id="lobby-host-tools" className="mt-2 space-y-2">
+                                    <div className="flex flex-col items-center gap-2 py-1">
+                                        <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                        <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                    </div>
+                                        <BackupTools gameState={gameState} disabled={actionsDisabled} />
+                                        {canForceStart && (
+                                            <button
+                                                onClick={handleForceStart}
+                                                disabled={actionsDisabled}
+                                                className={`w-full py-2 rounded-xl font-bold text-sm border transition-colors ${actionsDisabled
+                                                    ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                                    : "bg-festive-red/10 text-festive-red-dark border-festive-red/30 hover:bg-festive-red/20"
+                                                    }`}
+                                            >
+                                                Force Start (Admin Override)
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </section>
+                        )}
                 </div>
 
                 {/* A narrow side column: who's here. It's for reading, not doing, so it stays out of the way. */}
