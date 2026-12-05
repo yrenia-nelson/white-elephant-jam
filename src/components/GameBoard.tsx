@@ -31,7 +31,6 @@ import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } 
 import { BackupTools } from './BackupTools';
 import { askConfirm } from './confirm';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Trophy } from 'lucide-react';
 import { ElephantMascot } from './ElephantMascot';
 
 const NO_GIFTS: never[] = [];
@@ -269,7 +268,8 @@ export const GameBoard = () => {
                             y: { duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: 1 },
                         }}
                     >
-                        <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" aria-hidden />
+                        {/* The game's own elephant, not a trophy: nobody wins a gift swap. */}
+                        <span data-testid="end-mascot" aria-hidden className="inline-flex"><ElephantMascot className="w-28 h-auto drop-shadow-lg" /></span>
                     </motion.div>
                     {/* Room below the line: the shimmer paints the letters with a background clipped to the
                         line box, which cut off the g's tail. */}
