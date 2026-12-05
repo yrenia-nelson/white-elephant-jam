@@ -60,7 +60,7 @@ const RELINK_COPY = 6400;
 const RELINK_BACK = 9200;
 /** Into the "closed the tab" line: the front page's Rejoin is tapped, and D is back. */
 const REJOIN_TAP = 5400;
-const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
+const person = (id: string) => ({ id, name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
  * The orientation film: the real table and players acting out a whole game, narrated by a friendly
