@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    BOT_CURSOR_STEP_MS, ease, idleBeat, makeReach, planBeat, reachAt, reachDuration, rock, sampleBeat,
+    BOT_CURSOR_STEP_MS, ease, fidget, idleBeat, makeReach, planBeat, reachAt, reachDuration, rock, sampleBeat,
     type Vec3,
 } from '../src/components/table3d/botCursor';
 
@@ -162,5 +162,44 @@ describe("a demo bot's pointer", () => {
         const r = rock([0.1, 0.7, 0.1, 0.7], 0.3);
         expect(Math.hypot(...r)).toBeCloseTo(Math.hypot(0.1, 0.7, 0.1, 0.7));
         expect(rock([0.2, 0.3, 0.4, 0.84], 0)).toEqual([0.2, 0.3, 0.4, 0.84]);
+    });
+});
+
+describe('a waiting bot fidgets', () => {
+    const home: Vec3 = [0, 1, 2];
+    const gifts: Vec3[] = [[0.5, 1, 0], [-0.5, 1, 0.2]];
+    const seq = (...xs: number[]) => { let i = 0; return () => xs[i++ % xs.length]; };
+
+    it('sometimes rests its hand: no pointer for a few seconds', () => {
+        const f = fidget({ now: 1000, from: home, home, gifts, random: seq(0.1, 0.5) });
+        expect(f.beat).toBeNull();
+        expect(f.nextAt).toBeGreaterThanOrEqual(4000);
+        expect(f.nextAt).toBeLessThanOrEqual(9000);
+    });
+
+    it('drifts over a gift and lingers there, sometimes tapping it', () => {
+        const f = fidget({ now: 0, from: home, home, gifts, random: seq(0.4, 0.5, 0.0, 0.3, 0.5, 0.2) });
+        expect(f.beat).not.toBeNull();
+        const end = sampleBeat(f.beat!, f.nextAt - 1).p;
+        expect(Math.hypot(end[0] - gifts[0][0], end[2] - gifts[0][2])).toBeLessThan(0.1);
+        expect(f.beat!.tapAt).not.toBeNull();
+        expect(f.beat!.tapAt!).toBeLessThan(f.nextAt);
+        expect(f.beat!.wiggle).toBeNull();
+    });
+
+    it('otherwise wanders near its seat, coming back in from behind it after a rest', () => {
+        const f = fidget({ now: 0, from: null, home, gifts, random: seq(0.9, 0.5) });
+        expect(f.beat!.tapAt).toBeNull();
+        const start = sampleBeat(f.beat!, 0).p;
+        expect(start[2]).toBeGreaterThan(home[2]);
+        const later = sampleBeat(f.beat!, f.nextAt - 1).p;
+        expect(Math.hypot(later[0] - home[0], later[2] - home[2])).toBeLessThan(0.45);
+    });
+
+    it('never taps or picks up when there are no gifts to drift to', () => {
+        for (let i = 0; i < 50; i++) {
+            const f = fidget({ now: 0, from: home, home, gifts: [], random: Math.random });
+            if (f.beat) { expect(f.beat.tapAt).toBeNull(); expect(f.beat.wiggle).toBeNull(); }
+        }
     });
 });

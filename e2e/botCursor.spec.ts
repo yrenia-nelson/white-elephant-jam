@@ -46,6 +46,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.locator('[data-testid="remote-cursor"]').first()).toBeVisible({ timeout: 10000 });
         await expect.poll(() => thoughts.length, { timeout: 15000 }).toBeGreaterThan(0);
         const bot = thoughts[0].playerId;
+        // The one up is followed in full; the bots waiting their turn fidget too, as small faint dots.
+        await expect(page.locator(`[data-testid="remote-cursor"][data-player-id="${bot}"]`)).toHaveAttribute('data-faint', 'false');
+        await expect(page.locator('[data-testid="remote-cursor"][data-faint="true"]').first()).toBeAttached({ timeout: 10000 });
         expect(thoughts[0].giftId).toBeTruthy();
         // (It looks over two or three gifts first: ~15 s here, longer on CI.)
         await expect(page.locator(`[data-testid="tap-ripple"][data-player-id="${bot}"]`).first()).toBeAttached({ timeout: 45000 });

@@ -155,9 +155,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
-    const latest = useRef({ layout, opened });
+    const latest = useRef({ layout, opened, gifts: gameState.gifts });
     useEffect(() => {
-        latest.current = { layout, opened };
+        latest.current = { layout, opened, gifts: gameState.gifts };
     });
     const reproject = useCallback(() => {
         const scene = sceneRef.current;
@@ -367,6 +367,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     useBotCursor({
         sceneRef, ready, botThought,
         activeBotId: inPlay && activePlayer?.isBot && activePlayer.id !== playerId ? activePlayer.id : null,
+        waitingBotIds: inPlay ? gameState.players.filter(p => p.isBot && p.id !== playerId && p.id !== gameState.activePlayerId).map(p => p.id) : [],
+        giftSpots: () => {
+            const scene = sceneRef.current;
+            const out: Array<[number, number, number]> = [];
+            for (const g of latest.current.gifts) { const at = scene?.worldOf(g.id); if (at) out.push(at); }
+            return out;
+        },
         homeOf: id => {
             const spot = latest.current.layout.spots.get(id);
             return spot ? [spot.x, TABLE_TOP + 0.05, spot.z] : null;
@@ -713,11 +720,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} avoid={feelBox} actions={actions} />;
                 })()}
 
-                {/* Other players' pointers */}
+                {/* Other players' pointers. The picker's is the one to follow: full size, with their name.
+                    Everyone else's (people click about while they wait) is a small faint dot. */}
                 {cursors.map(c => {
                     const idx = gameState.players.findIndex(p => p.id === c.playerId);
                     const name = gameState.players[idx]?.name ?? "";
                     const color = playerColor(idx);
+                    const faint = c.playerId !== gameState.activePlayerId;
                     return (
                         <div
                             key={c.playerId}
@@ -725,35 +734,45 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-player-id={c.playerId}
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
-                            className="absolute z-40 pointer-events-none transition-[left,top] duration-100 ease-linear"
+                            data-faint={faint ? "true" : "false"}
+                            className={`absolute pointer-events-none transition-[left,top] duration-100 ease-linear ${faint ? "z-30 opacity-45" : "z-40"}`}
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >
                             {c.holding
-                                ? <Hand className="w-6 h-6 -translate-x-1/2 -translate-y-1/2 drop-shadow" style={{ color, fill: "white" }} />
-                                : c.pointer === 'mouse'
-                                    ? <MousePointer2 className="w-5 h-5 drop-shadow" style={{ color, fill: color }} />
-                                    : <span className="block w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />}
-                            <span className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: color }}>
-                                {name}
-                            </span>
+                                ? <Hand className={`${faint ? "w-5 h-5" : "w-6 h-6"} -translate-x-1/2 -translate-y-1/2 drop-shadow`} style={{ color, fill: "white" }} />
+                                : faint
+                                    ? <span className="block w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white" style={{ background: color }} />
+                                    : c.pointer === 'mouse'
+                                        ? <MousePointer2 className="w-5 h-5 drop-shadow" style={{ color, fill: color }} />
+                                        : <span className="block w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />}
+                            {!faint && (
+                                <span className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: color }}>
+                                    {name}
+                                </span>
+                            )}
                         </div>
                     );
                 })}
                 <AnimatePresence>
-                    {ripples.map(r => (
-                        <motion.span
-                            key={r.key}
-                            aria-hidden
-                            data-testid="tap-ripple"
-                            data-player-id={r.playerId}
-                            initial={{ scale: 0.2, opacity: 0.9 }}
-                            animate={{ scale: 1.6, opacity: 0 }}
-                            transition={{ duration: 0.8, ease: "easeOut" }}
-                            className="absolute z-40 w-10 h-10 -ml-5 -mt-5 rounded-full border-4 pointer-events-none"
-                            style={{ left: r.x, top: r.y, borderColor: playerColor(gameState.players.findIndex(p => p.id === r.playerId)) }}
-                        />
-                    ))}
+                    {ripples.map(r => {
+                        // A tap from someone waiting their turn is a small, faint ripple.
+                        const faint = r.playerId !== gameState.activePlayerId;
+                        return (
+                            <motion.span
+                                key={r.key}
+                                aria-hidden
+                                data-testid="tap-ripple"
+                                data-player-id={r.playerId}
+                                data-faint={faint ? "true" : "false"}
+                                initial={{ scale: 0.2, opacity: faint ? 0.4 : 0.9 }}
+                                animate={{ scale: faint ? 1 : 1.6, opacity: 0 }}
+                                transition={{ duration: faint ? 0.5 : 0.8, ease: "easeOut" }}
+                                className={`absolute rounded-full pointer-events-none ${faint ? "z-30 w-6 h-6 -ml-3 -mt-3 border-2" : "z-40 w-10 h-10 -ml-5 -mt-5 border-4"}`}
+                                style={{ left: r.x, top: r.y, borderColor: playerColor(gameState.players.findIndex(p => p.id === r.playerId)) }}
+                            />
+                        );
+                    })}
                 </AnimatePresence>
 
                 {/* The gift you brought, marked for you alone (as in the how-to film). */}

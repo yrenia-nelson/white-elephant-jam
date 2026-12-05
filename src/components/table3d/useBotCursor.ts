@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { GiftPose } from '../../../shared/protocol';
 import type { BotThought } from '../../context/GameContext';
 import type { TableScene } from './scene';
-import { BOT_CURSOR_STEP_MS, idleBeat, planBeat, rock, sampleBeat, type Beat, type Vec3 } from './botCursor';
+import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, type Beat, type Vec3 } from './botCursor';
 
 type Run = {
     playerId: string;
@@ -26,6 +26,10 @@ export function useBotCursor(opts: {
     /** The bot whose turn it is (null: it's a person's turn, or nobody's). */
     activeBotId: string | null;
     botThought: BotThought | null;
+    /** The bots waiting their turn: their pointers fidget (see fidget in botCursor.ts). */
+    waitingBotIds: string[];
+    /** Where the gifts on the table are (for a waiting bot to drift over). */
+    giftSpots: () => Vec3[];
     /** Where a player sits, on the table in front of them. */
     homeOf: (playerId: string) => Vec3 | null;
     /** Puts the pointer somewhere (null: takes it away). */
@@ -34,6 +38,8 @@ export function useBotCursor(opts: {
 }) {
     /** The bot whose turn it is, and any whose turn just ended (heading home). */
     const runs = useRef(new Map<string, Run>());
+    /** The bots waiting their turn: where each pointer is (null: resting, none shown), and when it picks again. */
+    const waiting = useRef(new Map<string, { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean }>());
     const latest = useRef(opts);
     useEffect(() => {
         latest.current = opts;
@@ -68,11 +74,26 @@ export function useBotCursor(opts: {
             const home = latest.current.homeOf(id);
             if (home) {
                 // It comes in from just behind its seat, toward the table (or from wherever it was).
-                const from: Vec3 = runs.current.get(id)?.p ?? [home[0] * 1.08, home[1], home[2] * 1.08];
+                const from: Vec3 = runs.current.get(id)?.p ?? waiting.current.get(id)?.p ?? [home[0] * 1.08, home[1], home[2] * 1.08];
+                waiting.current.delete(id);
                 runs.current.set(id, { playerId: id, beat: idleBeat(now, from, home, Math.random), p: from, tapped: false, held: null, goneAt: null });
             }
         }
     }, [opts.activeBotId, opts.ready]);
+
+    // The bots waiting their turn (a bot that just moved joins them once its pointer has gone home).
+    const waitingKey = opts.ready ? opts.waitingBotIds.join(',') : '';
+    useEffect(() => {
+        const ids = new Set(waitingKey ? waitingKey.split(',') : []);
+        for (const [id, w] of waiting.current) {
+            if (ids.has(id)) continue;
+            waiting.current.delete(id);
+            if (w.p && !runs.current.has(id)) latest.current.show(id, null);
+        }
+        const now = performance.now();
+        // Each starts resting, and comes in at its own moment.
+        for (const id of ids) if (!waiting.current.has(id)) waiting.current.set(id, { beat: null, p: null, nextAt: now + 500 + Math.random() * 3500, tapped: false });
+    }, [waitingKey]);
 
     // It thinks about a gift: its hand goes there.
     useEffect(() => {
@@ -97,6 +118,31 @@ export function useBotCursor(opts: {
         const step = () => {
             const now = performance.now();
             for (const r of [...runs.current.values()]) stepRun(r, now);
+            for (const [id, w] of waiting.current) stepWaiting(id, w, now);
+        };
+        const stepWaiting = (id: string, w: { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean }, now: number) => {
+            // Its own pointer is still heading home from its turn.
+            if (runs.current.has(id)) return;
+            const { homeOf, giftSpots, show, tap } = latest.current;
+            if (now >= w.nextAt) {
+                const home = homeOf(id);
+                if (!home) return;
+                const next = fidget({ now, from: w.p, home, gifts: giftSpots(), random: Math.random });
+                w.beat = next.beat;
+                w.nextAt = next.nextAt;
+                w.tapped = false;
+            }
+            if (!w.beat) {
+                if (w.p) show(id, null);
+                w.p = null;
+                return;
+            }
+            w.p = sampleBeat(w.beat, now).p;
+            show(id, { p: w.p, holding: false });
+            if (w.beat.tapAt !== null && !w.tapped && now >= w.beat.tapAt) {
+                w.tapped = true;
+                tap(id, w.p);
+            }
         };
         const stepRun = (r: Run, now: number) => {
             const { sceneRef, show, tap } = latest.current;
@@ -143,5 +189,6 @@ export function useBotCursor(opts: {
     useEffect(() => () => {
         for (const r of runs.current.values()) letGo(r);
         runs.current.clear();
+        waiting.current.clear();
     }, []);
 }

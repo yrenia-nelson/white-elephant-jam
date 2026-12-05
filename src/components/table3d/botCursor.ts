@@ -213,3 +213,29 @@ export function sampleBeat(beat: Beat, now: number): { p: Vec3; holding: boolean
     const d = driftAt(seg.at, seg.seed, now, seg.radius);
     return { p: [lerp(seg.at[0], d[0], settle), seg.at[1], lerp(seg.at[2], d[2], settle)], holding: false, tilt: 0 };
 }
+
+/** What a waiting bot's pointer does next, and when it picks again. */
+export type Fidget = { beat: Beat | null; nextAt: number };
+
+/**
+ * A bot that's waiting its turn fidgets like a person at the table: it wanders about near its seat,
+ * drifts over a gift and lingers (sometimes tapping it, the way people click while they wait), or rests
+ * its hand (no pointer) for a while. `beat` null means resting. Pure: the caller asks again at `nextAt`.
+ */
+export function fidget(input: { now: number; from: Vec3 | null; home: Vec3; gifts: Vec3[]; random: () => number }): Fidget {
+    const { now, home, gifts, random } = input;
+    const roll = random();
+    if (roll < 0.2) return { beat: null, nextAt: now + 3000 + random() * 5000 };
+    const windowMs = 1800 + random() * 3000;
+    // It comes back in from behind its seat after a rest.
+    const from = input.from ?? [home[0] * 1.08, home[1], home[2] * 1.08];
+    if (roll < 0.65 && gifts.length) {
+        const target = gifts[Math.floor(random() * gifts.length) % gifts.length];
+        const beat = planBeat({ now, from, target, giftId: null, windowMs, random });
+        // Now and then it taps the gift it's over (only a ripple: it isn't its turn).
+        const arrive = beat.segments[0].end;
+        if (random() < 0.4) beat.tapAt = arrive + 250 + random() * Math.max(0, windowMs - arrive + now - 500);
+        return { beat, nextAt: now + windowMs };
+    }
+    return { beat: idleBeat(now, from, home, random), nextAt: now + windowMs };
+}

@@ -260,6 +260,16 @@ test('everyone sees where others point, and a gift someone picks up swings on th
         const cursor = other.locator(`[data-testid="remote-cursor"][data-player-name="${up === a ? 'Robin' : 'Sam'}"]`);
         await expect(cursor).toBeVisible();
         await expect(cursor).toHaveAttribute('data-holding', 'false');
+        await expect(cursor).toHaveAttribute('data-faint', 'false');
+        await expect(cursor).toContainText(up === a ? 'Robin' : 'Sam');
+
+        // The one waiting clicks about too: a small faint dot, with no name tag.
+        const otherBox = (await other.getByTestId('table-canvas').boundingBox())!;
+        await other.mouse.move(otherBox.x + otherBox.width * 0.4, otherBox.y + otherBox.height * 0.5);
+        await other.mouse.move(otherBox.x + otherBox.width * 0.45, otherBox.y + otherBox.height * 0.55, { steps: 5 });
+        const waiting = up.locator(`[data-testid="remote-cursor"][data-player-name="${up === a ? 'Sam' : 'Robin'}"]`);
+        await expect(waiting).toHaveAttribute('data-faint', 'true');
+        await expect(waiting).toHaveText('');
 
         // They pick a gift up and carry it: the other player sees a hand, and the gift moves there too.
         const giftOnB = other.getByTestId('table-wrapped-gift').first();
