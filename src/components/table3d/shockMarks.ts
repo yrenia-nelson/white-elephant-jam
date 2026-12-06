@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { EYE, FACE, onHead } from './pawn';
 
 /**
  * Shocked (the one being robbed, as it's snatched): a big comic "!" pops up over their head, a burst of
- * spiky lines flashes round it, and a couple of nervous sweat drops fly. Like the heavy-shake strain,
- * but alarmed. Plain meshes (no outlines kit), so the table and the steal splash's cutscene can both
+ * spiky lines flashes round it, and tears well up in their eyes and run down their cheeks (`buildTears`,
+ * on the face itself). Like the heavy-shake strain, but alarmed. Plain meshes (no outlines kit), so the table and the steal splash's cutscene can both
  * put it on a figure: `shockPose` runs it on, `ms` from when it popped.
  */
-export type Shock = { group: THREE.Group; bang: THREE.Group; lines: THREE.Mesh[]; drops: THREE.Group[] };
+export type Shock = { group: THREE.Group; bang: THREE.Group; lines: THREE.Mesh[] };
 
 const flat = (color: string) => new THREE.MeshBasicMaterial({ color });
 const INK = '#1f1813', GOLD = '#ffd23f', SWEAT = '#8fd3ff';
@@ -44,17 +45,8 @@ export function buildShock(top: number, aside = 0): Shock {
         inner.add(m);
         return m;
     });
-    const drops = [0, 1].map(() => {
-        const d = new THREE.Group();
-        d.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), flat(SWEAT)));
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.12, 8), flat(SWEAT));
-        tip.position.y = 0.08;
-        d.add(tip);
-        inner.add(d);
-        return d;
-    });
     group.traverse(o => { o.raycast = () => undefined; });
-    return { group, bang, lines, drops };
+    return { group, bang, lines };
 }
 
 /** It, `ms` after it popped (`fade` 1 to 0 to take it away). */
@@ -68,13 +60,57 @@ export function shockPose(s: Shock, ms: number, fade = 1) {
     const out = Math.min(1, ms / 160);
     const pulse = 0.7 + 0.3 * Math.abs(Math.sin(ms / 95));
     s.lines.forEach((m, i) => m.scale.set(fade, Math.max(0.01, out * pulse * fade * (i % 2 ? 0.8 : 1)), fade));
-    s.drops.forEach((d, i) => {
-        const ph = ((ms / 640) + i / 2) % 1;
-        const side = i ? 1 : -1;
-        // Flicked off up by the "!", out and away (clear of the face below).
-        d.position.set(side * (0.38 + ph * 0.35), 0.5 + Math.sin(ph * Math.PI) * 0.22 - ph * 0.12, 0.05);
-        d.rotation.z = side * (0.4 + ph);
-        d.scale.setScalar(Math.max(0.01, (1 - ph * 0.6) * fade));
+}
+
+/** Tears on a face: one at the outer corner of each eye. */
+export type Tears = { drops: THREE.Group[] };
+
+/**
+ * Tears for a figure's face (`face`: the group its eyes are in, pawn.ts), sitting on it, so they turn
+ * and go with the head. Each a little drop, pointed end up, with a dark edge.
+ */
+export function buildTears(face: THREE.Object3D): Tears {
+    const drops = [-1, 1].map(side => {
+        const d = new THREE.Group();
+        d.userData.side = side;
+        for (const [color, grow, z] of [[INK, 0.02, -0.01], [SWEAT, 0, 0]] as const) {
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.065 + grow, 12, 8), flat(color));
+            ball.scale.z = 0.4;
+            ball.position.z = z;
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.063 + grow, 0.11 + grow * 2, 12), flat(color));
+            tip.scale.z = 0.4;
+            tip.position.set(0, 0.075, z);
+            d.add(ball, tip);
+        }
+        d.traverse(o => { o.raycast = () => undefined; });
+        face.add(d);
+        return d;
+    });
+    return { drops };
+}
+
+/** Takes them off the face. */
+export function tearsGone(t: Tears) {
+    for (const d of t.drops) d.removeFromParent();
+}
+
+/**
+ * Them, `ms` after they started (`fade` 1 to 0 takes them away): each wells up at the outer corner of
+ * its eye, then runs down the cheek, faster as it goes, and drips off the bottom of the face. Over and over.
+ */
+export function tearsPose(t: Tears, ms: number, fade = 1) {
+    const top = FACE.pitch + EYE.pitch - 0.1, bottom = FACE.pitch - FACE.b - 0.04;
+    t.drops.forEach((d, i) => {
+        const side = d.userData.side as number;
+        const ph = (ms / 760 + i * 0.37) % 1;
+        // Welling up (the first quarter), then running down.
+        const well = Math.min(1, ph / 0.25);
+        const run = Math.max(0, (ph - 0.25) / 0.75) ** 1.6;
+        const yaw = side * (EYE.yaw + 0.1 + run * 0.1);
+        const pitch = top + (bottom - top) * run;
+        d.position.copy(onHead(yaw, pitch, 1.09));
+        d.rotation.set(-pitch, yaw, 0, 'YXZ');
+        d.scale.set(1, 1 + run * 0.35, 1).multiplyScalar(Math.max(0.01, (0.35 + 0.65 * well) * (1 - Math.max(0, ph - 0.85) / 0.15) * fade));
     });
 }
 

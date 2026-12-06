@@ -35,7 +35,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
         if (!canvas) return;
         let alive = true;
         let stop = () => undefined as void;
-        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook')]).then(([THREE, pawn, looks]) => {
+        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks')]).then(([THREE, pawn, looks, marks]) => {
             if (!alive) return;
             let renderer: InstanceType<typeof THREE.WebGLRenderer>;
             try {
@@ -69,6 +69,8 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             // A little clear of the head (about 16 px), as if it sprang out of it.
             const victimTop = looks.figureTop(V.f.look) + 0.32;
             let shockAt: number | null = null;
+            // And tears well up in their eyes and run down their face (on it, in 3D).
+            const tears = marks.buildTears(V.f.face);
             const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
             const fit = () => {
                 const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -112,6 +114,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                         shockMarkPose(mark, x, y, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
                     } else mark.style.opacity = '0';
                 }
+                marks.tearsPose(tears, shown && shockAt !== null ? performance.now() - shockAt : 0, shown ? Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)) : 0);
                 renderer.render(scene, camera);
                 // Where it's up to, for tests and the dev room (only in development: a write a frame).
                 if (import.meta.env.DEV) canvas.dataset.ms = String(Math.round(ms));
@@ -139,8 +142,8 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
 }
 
 /**
- * The shocked mark: a big gold "!" with a dark edge, a burst of spiky lines round it and a bead of
- * sweat, standing on the top of someone's head (its foot at the point `shockMarkPose` puts it).
+ * The shocked mark: a big gold "!" with a dark edge and a burst of spiky lines round it, standing on
+ * the top of someone's head (its foot at the point `shockMarkPose` puts it). (Their tears are in 3D, on their face.)
  */
 function ShockMark({ ref }: { ref: React.Ref<HTMLDivElement> }) {
     return (
@@ -159,8 +162,6 @@ function ShockMark({ ref }: { ref: React.Ref<HTMLDivElement> }) {
                     <path d="M25 8 H39 L36 46 H28 Z" />
                     <circle cx="32" cy="59" r="7" />
                 </g>
-                {/* A bead of sweat flicked off up by the "!" (clear of their face below). */}
-                <path data-sweat d="M56 0 C60 6 62 10 62 13 A6 6 0 0 1 50 13 C50 10 52 6 56 0 Z" fill="#8fd3ff" stroke="#1f1813" strokeWidth="2.5" />
             </svg>
         </div>
     );
@@ -177,11 +178,4 @@ function shockMarkPose(el: HTMLElement, x: number, y: number, ms: number, fade: 
     el.style.transform = `translate(${x}px, ${y + rise}px) translate(-50%, -100%) scale(${Math.max(0.01, pop * (0.6 + 0.4 * fade))}) rotate(${quiver}deg)`;
     const burst = el.querySelector<SVGGElement>('[data-burst]');
     if (burst) burst.style.opacity = String(0.55 + 0.45 * Math.abs(Math.sin(ms / 95)));
-    const sweat = el.querySelector<SVGPathElement>('[data-sweat]');
-    // Flicked out and away, up and over (never down toward the face).
-    const ph = (ms / 640) % 1;
-    if (sweat) {
-        sweat.style.transform = `translate(${ph * 12}px, ${-Math.sin(ph * Math.PI) * 8 + ph * 4}px)`;
-        sweat.style.opacity = String(1 - ph * 0.7);
-    }
 }

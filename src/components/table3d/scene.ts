@@ -16,7 +16,7 @@ import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './thef
 import { buildFigure, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
 import { figureLook, figureTop, type FigureLook } from './figureLook';
-import { buildShock, shockFace, shockPose, type Shock } from './shockMarks';
+import { buildShock, buildTears, shockFace, shockPose, tearsGone, tearsPose, type Shock, type Tears } from './shockMarks';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
@@ -1323,21 +1323,26 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         strains.set(playerId, { group, drops, marks, t0: performance.now(), pawn: p });
     };
     // Shocked (the one robbed, as the thief grabs it): a "!" pops up over them, for a moment.
-    const shocks = new Map<string, Shock & { t0: number }>();
+    const shocks = new Map<string, Shock & { t0: number; tears: Tears | null }>();
     const SHOCK_MS = 1600;
     const shock = (playerId: string) => {
         const p = pawns.get(playerId);
         if (!p || reducedMotion) return;
-        shocks.get(playerId)?.group.removeFromParent();
+        const was = shocks.get(playerId);
+        was?.group.removeFromParent();
+        if (was?.tears) tearsGone(was.tears);
         const s = buildShock(figureTop(p.figure));
         p.group.add(s.group);
-        shocks.set(playerId, { ...s, t0: performance.now() });
+        // And tears, on their face (the eyes' group).
+        const face = p.eyes[0]?.parent;
+        shocks.set(playerId, { ...s, t0: performance.now(), tears: face ? buildTears(face) : null });
     };
     const drawShocks = (t: number) => {
         for (const [id, s] of shocks) {
             const k = (t - s.t0) / SHOCK_MS;
-            if (k >= 1 || !s.group.parent) { s.group.removeFromParent(); shocks.delete(id); continue; }
+            if (k >= 1 || !s.group.parent) { s.group.removeFromParent(); if (s.tears) tearsGone(s.tears); shocks.delete(id); continue; }
             shockPose(s, t - s.t0, Math.min(1, (1 - k) * 4));
+            if (s.tears) tearsPose(s.tears, t - s.t0, Math.min(1, (1 - k) * 4));
             shockFace(s, camera);
         }
         return shocks.size > 0;
