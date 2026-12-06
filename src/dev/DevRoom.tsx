@@ -69,7 +69,7 @@ type Settings = {
     me: 'opener' | 'watcher';
     giver: 'none' | 'someone' | 'me';
     stealMe: 'thief' | 'victim' | 'watcher';
-    /** The tug of war by hand, against a bot (the other side): you haul or hang on, or watch it. */
+    /** The snatch by hand: as the thief you rip it away; otherwise it holds a moment, then goes on. */
     stealTug: boolean;
     stealsLeft: number;
     stealsPerGift: number;
@@ -170,8 +170,8 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             speed={s.speed}
             sound={s.sound}
             startAtMs={s.startAt}
-            // Against a bot: robbing Ann, she hangs on by herself; robbed by Bea, your screen keeps score.
-            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: true, keeperSide: s.stealMe === 'victim' ? 'victim' : 'thief', botVictim: s.stealMe !== 'victim' } : undefined}
+            // As the thief, you snatch it; otherwise there's no thief to follow, and it goes on by itself.
+            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: s.stealMe === 'thief' } : undefined}
         />
     );
 }
@@ -460,7 +460,7 @@ function Room() {
                                 <option value="victim">Robbed (Ann)</option>
                             </select>
                         </label>
-                        <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-steal-tug" checked={s.stealTug} onChange={e => set('stealTug', e.target.checked)} /> Tug of war by hand (vs a bot)</label>
+                        <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-steal-tug" checked={s.stealTug} onChange={e => set('stealTug', e.target.checked)} /> Snatch it by hand</label>
                         <label className={row}>Steals left after
                             <input type="number" className={`${input} w-14`} min={0} max={s.stealsPerGift} value={s.stealsLeft} onChange={e => set('stealsLeft', Number(e.target.value))} />
                         </label>

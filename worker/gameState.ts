@@ -613,12 +613,7 @@ export class GameState extends DurableObject<Env> {
     }
 
     /**
-     * The opener ripping their gift open themselves: passed on for everyone else's reveal to follow, and
-     * the unwrap's moment (which bots and auto-play wait out) runs on while they're at it, up to a cap.
-     * Only from whoever opened the newest gift, about that gift, while its moment can still run.
-     */
-    /**
-     * The steal's tug of war: from the thief or the one robbed, about the gift just stolen, passed on for
+     * The thief snatching the gift by hand: from the thief, about the gift just stolen, passed on for
      * everyone's splash to follow; the steal's moment (which bots and auto-play wait out) runs on while
      * they're at it, up to a cap. It changes nothing in the game: the gift's already stolen.
      */
@@ -630,15 +625,14 @@ export class GameState extends DurableObject<Env> {
         }
         const steal = this.game.lastSteal;
         if (!last || last.type !== "STOLEN" || this.game.status === "ENDED" || !steal || m.giftId !== steal.giftId) return;
-        if (playerId !== last.actorId && playerId !== steal.victimId) return;
+        if (playerId !== last.actorId) return;
         const since = Date.now() - last.timestamp;
         if (since > STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS) return;
         const t = m.tug as Record<string, unknown> | undefined;
         const s = t?.s;
         if (s !== "tug" && s !== "yank") return;
-        const n = typeof t!.n === "number" && Number.isFinite(t!.n) ? Math.round(Math.max(0, Math.min(10_000, t!.n))) : 0;
-        const tug: TugShare = { s, n };
-        if (typeof t!.x === "number" && Number.isFinite(t!.x)) tug.x = Math.round(Math.max(-1, Math.min(1, t!.x)) * 100) / 100;
+        const tug: TugShare = { s };
+        if (typeof t!.x === "number" && Number.isFinite(t!.x)) tug.x = Math.round(Math.max(0, Math.min(1, t!.x)) * 100) / 100;
         const now = this.now();
         const end = this.revealEndsAt();
         const usual = now + Math.max(0, STEAL_MOMENT_MS - since);
@@ -660,6 +654,11 @@ export class GameState extends DurableObject<Env> {
         }
     }
 
+    /**
+     * The opener ripping their gift open themselves: passed on for everyone else's reveal to follow, and
+     * the unwrap's moment (which bots and auto-play wait out) runs on while they're at it, up to a cap.
+     * Only from whoever opened the newest gift, about that gift, while its moment can still run.
+     */
     relayRip(playerId: string, m: Record<string, unknown>) {
         let last: (typeof this.game.events)[number] | undefined;
         for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {

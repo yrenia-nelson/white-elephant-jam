@@ -391,38 +391,52 @@ test('pulling the bow off yourself: it waits at the bow, gives as you pull, and 
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 5_000 });
 });
 
-test("a steal's tug of war by hand: the thief hauls it away, the one robbed hangs on but tires, and it plays on from the yank", async ({ page }) => {
+test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), the one robbed just watches", async ({ page }) => {
     test.setTimeout(60_000);
-    // The thief, against a bot that hangs on: it holds at the tug, and hauling wins it.
+    // The thief: it holds where they've got hold of it; a pull strains it their way, and springs back.
     const frame = await open(page, { screen: 'steal', stealMe: 'thief', stealTug: true, stealsLeft: 1, speed: 1, startAt: 0 });
     const reveal = frame.getByTestId('steal-reveal');
     await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
-    await expect(frame.getByTestId('steal-tug')).toContainText('Yank it away!');
+    await expect(frame.getByTestId('steal-tug')).toContainText('Snatch it!');
     await expect(reveal).toHaveAttribute('data-figures', '3d', { timeout: 10_000 });
-    await page.screenshot({ path: test.info().outputPath('steal-tug-thief.png') });
-    const haul = frame.getByTestId('steal-tug-haul');
-    for (let i = 0; i < 12 && (await reveal.getAttribute('data-tug')) === 'on'; i++) await haul.click({ timeout: 1000 }).catch(() => {});
-    await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 5_000 });
+    const pad = (await frame.getByTestId('steal-tug-pad').boundingBox())!;
+    const x0 = pad.x + pad.width * 0.4, y0 = pad.y + pad.height * 0.3;
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x0 + 100, y0, { steps: 5 });
+    await expect.poll(async () => Number(await reveal.getAttribute('data-tug-x'))).toBeGreaterThan(0.4);
+    await page.screenshot({ path: test.info().outputPath('steal-snatch-thief.png') });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await reveal.getAttribute('data-tug-x'))).toBe(0);
+    await expect(reveal).toHaveAttribute('data-tug', 'on');
+    // A full pull rips it free, and it plays on from there.
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x0 + 220, y0 - 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 3_000 });
     await expect(reveal).toHaveAttribute('data-stage', /snatch|land|count|lock/);
     await expect(frame.getByTestId('steal-reveal-banner')).toBeVisible({ timeout: 3_000 });
-    await expect(frame.getByTestId('steal-tug')).toHaveCount(0);
 
-    // Robbed (the thief a bot): hanging on (mashing anywhere) drags it your way, and puts it off a while,
-    // but the grip goes and it's taken all the same.
+    // A tap snatches it at once.
+    await page.getByTestId('dev-replay').click();
+    await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
+    await page.mouse.click(x0, y0);
+    await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 3_000 });
+
+    // Left alone, "Just take it" fills up, and then it's taken for you.
+    await page.getByTestId('dev-replay').click();
+    await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
+    const left = async () => Number(await frame.getByTestId('steal-tug-take').evaluate(b => (b as HTMLElement).style.getPropertyValue('--left')) || 0);
+    await expect.poll(left, { timeout: 6_000 }).toBeGreaterThan(0.4);
+    await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 6_000 });
+
+    // The one robbed: nothing to do but watch it go (no pad, no button).
     await page.getByTestId('dev-steal-me').selectOption('victim');
     await page.getByTestId('dev-replay').click();
     await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
-    await expect(frame.getByTestId('steal-tug')).toContainText('Hang on to it!');
-    const pad = (await frame.getByTestId('steal-tug-pad').boundingBox())!;
-    const started = Date.now();
-    let least = 1;
-    while ((await reveal.getAttribute('data-tug')) === 'on' && Date.now() - started < 15_000) {
-        await page.mouse.click(pad.x + pad.width * 0.3, pad.y + pad.height * 0.8);
-        least = Math.min(least, Number(await reveal.getAttribute('data-tug-x')));
-        if (least < -0.2 && Date.now() - started < 1500) await page.screenshot({ path: test.info().outputPath('steal-tug-victim.png') });
-    }
-    expect(least).toBeLessThan(0);
-    expect(Date.now() - started).toBeGreaterThan(2_500);
-    await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 5_000 });
-    await expect(frame.getByTestId('steal-reveal-robbed')).toHaveText("You've been robbed!", { timeout: 5_000 });
+    await expect(frame.getByTestId('steal-tug')).toContainText('Bea is taking it!');
+    await expect(frame.getByTestId('steal-tug-pad')).toHaveCount(0);
+    await expect(frame.getByTestId('steal-tug-take')).toHaveCount(0);
+    await expect(frame.getByTestId('steal-reveal-robbed')).toHaveText("You've been robbed!", { timeout: 10_000 });
 });

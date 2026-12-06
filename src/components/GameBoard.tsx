@@ -242,25 +242,20 @@ export const GameBoard = () => {
         if (msg.kind === 'rip' && msg.rip && msg.playerId === revealOwner && msg.giftId === revealId) listener(msg.rip);
     });
     const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
-    // A steal's tug of war by hand: the thief hauls, the one robbed hangs on. Kept by the thief's screen (or
-    // the one robbed's, if the thief's a bot or away); not for a swap, or once the game's over.
+    // A steal's snatch by hand: the thief grabs the gift and rips it away (the one robbed just watches: it's
+    // gone). Only with the thief here (not a bot or away); not for a swap, or once the game's over.
     const stealTug = ((): StealTug | undefined => {
         if (!stealShow || gameState.status === 'ENDED' || gameState.events.at(-1)?.type !== 'STOLEN') return undefined;
-        const here = (id: string) => { const p = gameState.players.find(q => q.id === id); return !!p && !p.isBot && !p.autoPlay; };
-        const thiefHere = here(stealShow.to), victimHere = here(stealShow.from);
-        if (!thiefHere && !victimHere) return undefined;
+        const thief = gameState.players.find(p => p.id === stealShow.to);
+        if (!thief || thief.isBot || thief.autoPlay) return undefined;
         const me = stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other';
-        const giftId = stealShow.giftId, thiefId = stealShow.to, victimId = stealShow.from;
+        const giftId = stealShow.giftId, thiefId = stealShow.to;
         return {
             me,
-            keeper: me === 'thief' ? thiefHere : me === 'victim' && !thiefHere,
-            keeperSide: thiefHere ? 'thief' : 'victim',
-            botVictim: !!gameState.players.find(p => p.id === victimId)?.isBot,
-            send: me === 'other' ? undefined : (tug: TugShare) => sendPresence({ kind: 'tug', pointer: 'mouse', giftId, tug }),
+            keeper: me === 'thief',
+            send: me === 'thief' ? (tug: TugShare) => sendPresence({ kind: 'tug', pointer: 'mouse', giftId, tug }) : undefined,
             feed: listener => onPresence(msg => {
-                if (msg.kind !== 'tug' || !msg.tug || msg.giftId !== giftId) return;
-                if (msg.playerId === thiefId) listener('thief', msg.tug);
-                else if (msg.playerId === victimId) listener('victim', msg.tug);
+                if (msg.kind === 'tug' && msg.tug && msg.giftId === giftId && msg.playerId === thiefId) listener(msg.tug);
             }),
         };
     })();

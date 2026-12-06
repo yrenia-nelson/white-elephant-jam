@@ -17,23 +17,19 @@ import {
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
-import { TUG, tugGrip, tugHeard, tugHeardCount, tugMs, tugStart, tugStep, tugThief, tugVictim, tugYank } from './stealTug';
+import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 /**
- * A steal's tug of war by hand (stealTug.ts): who this screen is, whether it keeps score (the thief's,
- * or the one robbed's if the thief's a bot), whether the one robbed is a bot (it hangs on by itself),
- * and the presence to share it on and hear the other side's (`send` only for the two of them).
+ * A steal's snatch by hand (stealTug.ts): who this screen is, whether it's the thief's (which keeps it
+ * and shares it), and the presence to share it on (the thief's only) and hear the thief's.
  */
 export type StealTug = {
     me: 'thief' | 'victim' | 'other';
     keeper: boolean;
-    /** Whose screen keeps score: only their word moves everyone else's. */
-    keeperSide: 'thief' | 'victim';
-    botVictim: boolean;
     send?: (t: TugShare) => void;
-    /** Hears the two of them (which of them, and what); returns its unsubscribe. */
-    feed?: (listener: (who: 'thief' | 'victim', t: TugShare) => void) => () => void;
+    /** Hears the thief; returns its unsubscribe. */
+    feed?: (listener: (t: TugShare) => void) => () => void;
 };
 /** Pixels per world unit in the cutscene (StealCutscene's PPU): the gift shifts with the two of them. */
 const CUT_PPU = 50;
@@ -129,7 +125,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     sound?: boolean;
     /** Where to start, in ms of this (sped up) reveal: it jumps to the beat playing then. */
     startAtMs?: number;
-    /** A tug of war by hand: it holds at the tug until the gift's yanked free (in a game, not a film). */
+    /** A snatch by hand: it holds where the thief has hold of it until they rip it free (in a game, not a film). */
     tug?: StealTug;
 }) => {
     const reduced = !!useReducedMotion();
@@ -149,23 +145,22 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const v = <T,>(x: T) => faster(x, speed);
     const tr = <T,>(x: T) => fasterTransition(x, speed);
 
-    // The tug of war by hand: only at full speed from the start, with motion. As of the start, like who and what.
+    // The snatch by hand: only at full speed from the start, with motion. As of the start, like who and what.
     const [tug] = useState(tugNow);
-    // (Nor on a page in the background: no frames there, so no tug.)
+    // (Nor on a page in the background: no frames there, so nothing live.)
     const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
-    const tugRef = useRef(tugStart(!!tug?.keeper, !!tug?.botVictim));
+    const tugRef = useRef(tugStart(!!tug?.keeper));
     const [tugging, setTugging] = useState(false);
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
-    const ropeRef = useRef<HTMLDivElement | null>(null);
-    const gripRef = useRef<HTMLDivElement | null>(null);
+    const takeRef = useRef<HTMLButtonElement | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const doneRef = useRef(onDone);
     useEffect(() => { doneRef.current = onDone; });
     const tugMe = tug?.me ?? 'other';
-    // (Keeping score with no tug on this screen, reduced motion: it's yanked at once, for everyone else's.)
+    // (The thief's, with nothing live on it (reduced motion): it's snatched at once, for everyone else's.)
     useEffect(() => {
-        if (tug?.keeper && !tugOn) tug.send?.({ s: 'yank', n: 0, x: 1 });
+        if (tug?.keeper && !tugOn) tug.send?.({ s: 'yank', x: 1 });
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
     }, []);
 
@@ -184,36 +179,29 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
     }, [gift.id, reduced, onDone, sound, speed]);
 
-    // The tug of war: the splash runs off its own clock, held at the tug until it's yanked free.
+    // The snatch: the splash runs off its own clock, held where the thief has hold of it until it's ripped free.
     useEffect(() => {
         if (!tugOn || !tug) return;
         const st = tugRef.current;
         const t0 = performance.now();
-        let last = t0, raf = 0, at: StealStage = 'present', yanked = false, sentAt = -Infinity, sentKey = '';
+        let last = t0, raf = 0, at: StealStage = 'present', yanked = false, sentAt = -Infinity, sentKey = '', creakAt = 0;
         let stopSound = () => undefined as void;
-        const mine = () => (tug.me === 'thief' ? st.thiefN : st.victimN);
         const share = (now: number, force = false) => {
-            if (!tug.send || (tug.me === 'other' && !tug.keeper)) return;
-            const x = tug.keeper ? Math.round(st.x * 100) / 100 : undefined;
-            const key = `${mine()}:${x}`;
+            if (!tug.keeper || !tug.send) return;
+            const x = Math.round(st.x * 100) / 100;
+            const key = String(x);
             if (!force && (now - sentAt < TUG.sendMs || (key === sentKey && now - sentAt < 1000))) return;
             sentAt = now; sentKey = key;
-            tug.send({ s: 'tug', n: mine(), ...(x === undefined ? {} : { x }) });
+            tug.send({ s: 'tug', x });
         };
         let ms = 0;
         clockRef.current = () => {
             const now = performance.now();
-            return { ms, tug: st.at !== null && st.yankAt === null ? { x: st.x, t: now - st.at, grip: tugGrip(st, now) } : undefined };
+            // (The cutscene's tug: how far it's pulled, and the one robbed losing hold of it as it goes.)
+            return { ms, tug: st.at !== null && st.yankAt === null ? { x: st.x, t: now - st.at, grip: 1 - st.x } : undefined };
         };
-        const heardN = { thief: 0, victim: 0 };
-        const unhear = tug.feed?.((who, m) => {
-            const now = performance.now();
-            if (st.keeper) { if (who !== tug.me) tugHeardCount(st, who, m.n, now); }
-            else if (who === tug.keeperSide) tugHeard(st, m, now);
-            // Hearing the other side haul (a creak, quieter than your own), when they have.
-            if (who !== tug.me && m.n > heardN[who] && st.at !== null && st.yankAt === null) sfx.tugHaul(false);
-            heardN[who] = Math.max(heardN[who], m.n);
-        });
+        const unhear = tug.feed?.(m => tugHeard(st, m, performance.now()));
+        let shownX = 0;
         const frame = () => {
             const now = performance.now();
             const e = now - t0;
@@ -222,20 +210,22 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             last = now;
             if (was === null && st.at !== null && st.yankAt === null) { setTugging(true); share(now, true); }
             if (st.at !== null && st.yankAt === null) share(now);
+            // The gift creaks as it strains (on everyone's screen, as it's pulled further).
+            if (st.at !== null && st.yankAt === null && st.x - shownX > 0.12 && now - creakAt > 90) { creakAt = now; sfx.tugHaul(tug.keeper); }
+            if (st.x < shownX || st.x - shownX > 0.12) shownX = st.x;
             if (st.yankAt !== null && !yanked) {
                 yanked = true;
                 setTugging(false);
-                if (tug.keeper) tug.send?.({ s: 'yank', n: mine(), x: 1 });
+                if (tug.keeper) tug.send?.({ s: 'yank', x: 1 });
                 if (sound) stopSound = sfx.stealCeremony({ role, locks, yanked: true, snatchMs: 0, lockMs: STEAL_STAGES.lock - STEAL_STAGES.snatch });
             }
             ms = tugMs(st, e, now);
             const s = stealStageFor(ms, locks);
             if (s !== at) { at = s; setStage(s); }
-            // The gift (and the rope's marker) shift with the tug; the one robbed's grip, as it goes.
+            // The gift strains the thief's way as far as it's pulled; "Just take it" fills as the time runs out.
             const held = st.at !== null && st.yankAt === null;
-            if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * CUT_PPU).toFixed(1)}px 0` : '';
-            if (ropeRef.current) ropeRef.current.style.left = `${(((st.x + 1) / 2) * 100).toFixed(1)}%`;
-            if (gripRef.current) gripRef.current.style.width = `${(tugGrip(st, now) * 100).toFixed(0)}%`;
+            if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * 2 * CUT_PPU).toFixed(1)}px 0` : '';
+            takeRef.current?.style.setProperty('--left', tugCountdown(st, now).toFixed(3));
             if (rootRef.current) rootRef.current.dataset.tugX = st.x.toFixed(2);
             if (ms >= stealRevealMs(locks, false)) { doneRef.current(); return; }
             raf = requestAnimationFrame(frame);
@@ -245,19 +235,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
     }, []);
 
-    /** A haul (`n` of them) by this screen's player, if they're one of the two. */
-    const haul = (n = 1) => {
+    /** The thief's hold on it: where they took hold (a tap, without pulling, snatches it at once). */
+    const drag = useRef<{ x: number; y: number; moved: number } | null>(null);
+    const take = () => {
         const st = tugRef.current;
-        if (!tugging || st.yankAt !== null) return;
-        if (tugMe === 'thief') tugThief(st, n);
-        else if (tugMe === 'victim') tugVictim(st, performance.now(), n);
-        else return;
-        sfx.tugHaul(true);
+        if (tugging && tug?.keeper && st.yankAt === null) tugYank(st, performance.now());
     };
-    const drag = useRef<{ x: number; got: number } | null>(null);
     const skip = () => {
         const st = tugRef.current;
-        // Keeping score: Skip yanks it free (for everyone), and it goes on from there.
+        // The thief's Skip snatches it (for everyone), and it goes on from there.
         if (tugging && tug?.keeper && st.yankAt === null) tugYank(st, performance.now());
         else onDone();
     };
@@ -290,26 +276,30 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             transition={tr({ duration: 0.3 })}
         >
             <p className="sr-only" role="status">{announced}</p>
-            {/* The tug of war: the two of them haul anywhere on it (tap fast, or drag their own way). */}
-            {tugging && tugMe !== 'other' && (
+            {/* The snatch: the thief grabs it anywhere and pulls (any way): far enough, and it rips free. */}
+            {tugging && tug?.keeper && (
                 <div
                     data-testid="steal-tug-pad"
                     className="absolute inset-0 pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
                     onPointerDown={e => {
                         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-                        drag.current = { x: e.clientX, got: 0 };
-                        haul();
+                        drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
+                        tugPull(tugRef.current, 0, performance.now());
                     }}
                     onPointerMove={e => {
                         const d = drag.current;
                         if (!d) return;
-                        // Their own way: the thief's to the right, the one robbed's to the left.
-                        const along = (e.clientX - d.x) * (tugMe === 'thief' ? 1 : -1);
-                        const due = Math.floor(along / TUG.dragPx) - d.got;
-                        if (due > 0) { d.got += due; haul(Math.min(3, due)); }
+                        const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+                        d.moved = Math.max(d.moved, far);
+                        tugPull(tugRef.current, far / TUG.pullPx, performance.now());
                     }}
-                    onPointerUp={() => { drag.current = null; }}
-                    onPointerCancel={() => { drag.current = null; }}
+                    onPointerUp={() => {
+                        const d = drag.current;
+                        drag.current = null;
+                        if (d && d.moved < 10) take();
+                        else tugLetGo(tugRef.current, performance.now());
+                    }}
+                    onPointerCancel={() => { drag.current = null; tugLetGo(tugRef.current, performance.now()); }}
                 />
             )}
             {/* A red flash as the gift is snatched. */}
@@ -415,39 +405,25 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 {tugging && (
                     <div data-testid="steal-tug" data-me={tugMe} className="flex flex-col items-center gap-2 px-6 text-center">
                         <p className="text-white text-2xl sm:text-3xl font-black drop-shadow-lg motion-safe:animate-bounce">
-                            {tugMe === 'thief' ? 'Yank it away!' : tugMe === 'victim' ? 'Hang on to it!' : `${shown.victim.name} is hanging on!`}
+                            {tugMe === 'thief' ? 'Snatch it!' : `${shown.thief.name} is taking it!`}
                         </p>
-                        {/* Where the gift is between them, and how much grip the one robbed has left. */}
-                        <div className="flex items-center gap-2 text-xs font-bold text-white/80">
-                            <span className="max-w-[6rem] truncate">{shown.victim.isMe ? 'You' : shown.victim.name}</span>
-                            <div className="relative w-48 sm:w-64 h-3 rounded-full bg-white/15 ring-1 ring-white/30">
-                                <div className="absolute inset-y-0 left-1/2 w-px bg-white/40" />
-                                <div ref={ropeRef} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-festive-gold ring-2 ring-white shadow" style={{ left: '50%' }} />
-                            </div>
-                            <span className="max-w-[6rem] truncate">{shown.thief.isMe ? 'You' : shown.thief.name}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/60">
-                            Grip
-                            <div className="w-24 h-1.5 rounded-full bg-white/15 overflow-hidden">
-                                <div ref={gripRef} className="h-full bg-red-400" style={{ width: '100%' }} />
-                            </div>
-                        </div>
-                        {tugMe !== 'other' && (
+                        {tug?.keeper && (
                             <>
+                                <p className="text-white/80 text-sm">Grab it and yank, or tap</p>
                                 <button
+                                    ref={takeRef}
                                     type="button"
-                                    data-testid="steal-tug-haul"
-                                    // (The thief's move: the one robbed didn't ask for their focus to move.)
-                                    autoFocus={tugMe === 'thief'}
-                                    // Its own colors: it sits on the dark backdrop in either theme.
-                                    className="relative pointer-events-auto mt-1 rounded-full px-7 py-3 text-lg font-black shadow-xl ring-4 ring-white/30 active:scale-95 transition-transform"
-                                    style={{ background: '#fffdf7', color: '#1f2937' }}
+                                    data-testid="steal-tug-take"
+                                    autoFocus
+                                    // Its own colors (it sits on the dark backdrop in either theme); it fills as its time runs out.
+                                    className="relative pointer-events-auto mt-1 inline-flex items-center gap-2.5 rounded-full px-7 py-3 text-lg font-black shadow-xl ring-4 ring-white/30 transition-transform hover:scale-105 active:scale-95"
+                                    style={{ background: 'linear-gradient(to right, #fcd34d calc(var(--left, 0) * 100%), #fffdf7 0)', color: '#1f2937' }}
                                     onPointerDown={e => e.stopPropagation()}
-                                    onClick={() => haul()}
+                                    onClick={take}
                                 >
-                                    {tugMe === 'thief' ? 'Pull! \u2192' : '\u2190 Hang on!'}
+                                    <span aria-hidden className="text-2xl leading-none">{'\u23E9\uFE0E'}</span>
+                                    Just take it
                                 </button>
-                                <p className="text-white/70 text-sm">Tap fast, or drag it your way</p>
                             </>
                         )}
                     </div>
