@@ -77,6 +77,8 @@ export interface Unwrap3DScene {
     live: LiveControl | null;
     /** Pulling the bow off yourself (or watching someone do it): see BowControl. */
     bow: BowControl;
+    /** A bag or sack being tipped out: which way it's turned over (1: to the left, as it always was; -1: to the right). */
+    tipSide(side: 1 | -1): void;
 }
 /**
  * The bow, pulled off by hand: take hold of it at a screen point (false: that's not the bow), pull it
@@ -414,6 +416,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // A bag or sack turns over about its middle (see flipAt); everything else stays put.
     const bagH = shape === 'bag' ? h : SACK_H;
     const tip = new THREE.Group();
+    let tipSide: 1 | -1 = 1;
     if (flips) {
         tip.position.y = bagH / 2;
         box.position.y = -bagH / 2;
@@ -986,13 +989,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             const gone = boxGoneAt(ms);
             if (flips) {
                 // Lifted up over the middle and turned right over; then it floats off upward, empty.
-                tip.rotation.z = fl.tip;
+                tip.rotation.z = fl.tip * tipSide;
                 tip.position.set(0, bagH / 2 + fl.lift + gone * 0.8, 0);
                 tip.scale.setScalar(Math.max(0.0001, 1 - gone));
                 tip.visible = gone < 0.999;
                 for (const p of puffs) p.visible = fl.toss <= 0;
                 // The mouth, wherever the turn has it: everything tumbles out from there.
-                const mx = -Math.sin(fl.tip) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
+                const mx = -Math.sin(fl.tip * tipSide) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
                 for (const t of tossed) {
                     const s = Math.max(0, (ms - FLIP.tossFrom - t.delay) / 1000);
                     t.obj.visible = fl.toss > 0 && s > 0 && s < 1.3;
@@ -1021,6 +1024,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 live.worker.postMessage({ type: 'step', dtMs, grab: held?.idx ?? null, target: held ? [...held.target] : undefined, finish: live.finish } satisfies LiveIn);
             }
         },
+        tipSide(side) { tipSide = side; },
         bow: {
             get popped() { return bowPull.popped; },
             grab(x, y) {

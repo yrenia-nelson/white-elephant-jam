@@ -314,8 +314,11 @@ export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" |
  * else's reveal to follow: `bow` (at the bow, pulling it as far as `to`, the bow's offset), `hold` (they've got to the paper and are at it), `tear` (how much is off,
  * `pr`, 0 to 1; and, on a box torn live, the bit of paper they're holding, `at`, and where they're
  * pulling it, `to`, in the gift's own space) and `done` (it's all off: the lid comes next).
+ *
+ * A gift bag or sack is tipped out instead: `pr` is how far over it is (to where it spills; it can go
+ * back), and `side` which way it's turned.
  */
-export type RipShare = { s: "bow" | "hold" | "tear" | "done"; pr: number; at?: [number, number, number]; to?: [number, number, number] };
+export type RipShare = { s: "bow" | "hold" | "tear" | "done"; pr: number; at?: [number, number, number]; to?: [number, number, number]; side?: 1 | -1 };
 /** The opener shares their rip at most this often while they're at it (and once a second regardless). */
 export const RIP_SEND_MS = 100;
 /** Each opener's budget for rip messages (the server's and their own screen's). */

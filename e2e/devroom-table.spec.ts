@@ -174,6 +174,36 @@ for (const shape of ['tube', 'lumpy', 'poster', 'round'] as const) {
     });
 }
 
+for (const shape of ['bag', 'sack'] as const) {
+    test(`tipping a ${shape} out yourself: it waits, turns over as far as you drag it (and back), and spills once it's over`, async ({ page }) => {
+        const frame = await open(page, { screen: 'unwrap', shape, unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+        const reveal = frame.getByTestId('unwrap-reveal');
+        const rip = frame.getByTestId('unwrap-rip');
+        const host = frame.getByTestId('unwrap-3d');
+        await expect(rip).toHaveAttribute('data-phase', 'dump', { timeout: 10_000 });
+        await expect(rip).toContainText('Tip it out');
+        await expect(frame.getByTestId('unwrap-rip-auto')).toContainText('Open it for me');
+        // Held: it doesn't go over by itself (for a while).
+        const heldAt = Number(await host.getAttribute('data-ms'));
+        await page.waitForTimeout(1000);
+        expect(Number(await host.getAttribute('data-ms'))).toBe(heldAt);
+        // Dragged part way: part way over; and back.
+        const box = (await rip.boundingBox())!;
+        const x = box.x + box.width / 2, y = box.y + box.height * 0.3;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 90, y, { steps: 6 });
+        await expect.poll(async () => Number(await host.getAttribute('data-rip'))).toBeGreaterThan(0.2);
+        await page.mouse.move(x + 20, y, { steps: 6 });
+        await expect.poll(async () => Number(await host.getAttribute('data-rip'))).toBeLessThan(0.15);
+        // Right over: it spills, and what's inside comes.
+        await page.mouse.move(x + 400, y, { steps: 12 });
+        await page.mouse.up();
+        await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 6_000 });
+        await expect(rip).toHaveCount(0);
+    });
+}
+
 test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const reveal = frame.getByTestId('unwrap-reveal');

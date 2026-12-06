@@ -632,6 +632,7 @@ export class GameState extends DurableObject<Env> {
         const at = vec(r!.at), to = vec(r!.to);
         if (s === "tear" && at && to) { rip.at = at; rip.to = to; }
         if (s === "bow" && to) rip.to = to;
+        if (s === "tear" && (r!.side === 1 || r!.side === -1)) rip.side = r!.side;
         // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
         const now = this.now();
         const end = this.revealEndsAt();

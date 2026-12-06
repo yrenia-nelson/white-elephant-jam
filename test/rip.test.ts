@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
 import { REVEAL_AFTER_RIP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
-import { LID, PAPER, UNTIE } from '../src/components/unwrap3d/timeline';
+import { FLIP, LID, PAPER, UNTIE, flipAt } from '../src/components/unwrap3d/timeline';
 
 /** Steps it along from `from` to `to` (ms) a frame at a time; returns the tearing sounds due. */
 const run = (s: ReturnType<typeof ripStart>, from: number, to: number, revealAt = (t: number) => t) => {
@@ -171,9 +171,13 @@ describe('ripping the paper off yourself', () => {
             ripHeard(f, { s: 'tear', pr: 0.1, at: [0, 1, 0], to: [1, 2, 0] }, 0);
             expect(f.at).toEqual([0, 1, 0]);
             expect(f.to).toEqual([1, 2, 0]);
+            const st = ripStart();
+            ripStep(st, PAPER, 0, 16);
+            ripFollowSync(st, f, 0);
             ripHeard(f, { s: 'tear', pr: 0.05 }, 100);
             expect(f.at).toBeUndefined();
-            expect(f.pr).toBe(0.1); // never back
+            ripFollowSync(st, f, 100);
+            expect(st.target).toBe(0.1); // torn paper never goes back
         });
 
         it("a live follower's paper isn't finished by its own progress, only by them", () => {
@@ -257,6 +261,70 @@ describe('ripping the paper off yourself', () => {
             ripFollowSync(s, f, RIP_FOLLOW.graceMs + 10);
             expect(s.bowOffAt).not.toBeNull();
             expect(s.auto).toBe(true);
+        });
+    });
+
+    describe('tipping a gift bag (or sack) out yourself', () => {
+        it('holds just as it would be turned over, turns as far as you turn it (and back), and spills once it is over', () => {
+            const s = ripStart(false, false, true);
+            expect(ripRevealMs(s, PAPER + 100, 0)).toBe(PAPER + 100); // the paper beat goes by (a sack's top unrolls)
+            expect(ripStep(s, FLIP.tipFrom - 1, 0, 16)).toBe(0);
+            expect(s.heldAt).toBeNull();
+            ripStep(s, FLIP.tipFrom, 1000, 16);
+            expect(s.heldAt).toBe(1000);
+            // Held: it isn't turned over by itself (for a while).
+            for (let t = 1016; t < 2500; t += 16) ripStep(s, FLIP.tipFrom + 500, t, 16);
+            expect(ripRevealMs(s, FLIP.tipFrom + 500, 2500)).toBe(FLIP.tipFrom);
+            // Turned half over: drawn half way to where it spills.
+            ripDump(s, 0.5, 2500);
+            for (let t = 2516; t < 3000; t += 16) ripStep(s, FLIP.tipFrom + 500, t, 16);
+            expect(s.progress).toBeCloseTo(0.5, 5);
+            const half = ripRevealMs(s, 0, 3000);
+            expect(half).toBeCloseTo(FLIP.tipFrom + (FLIP.tossFrom - FLIP.tipFrom) / 2, 3);
+            expect(flipAt(half).tip).toBeGreaterThan(0.2);
+            // And back: it goes back.
+            ripDump(s, 0.1, 3000);
+            for (let t = 3016; t < 3500; t += 16) ripStep(s, 0, t, 16);
+            expect(s.progress).toBeCloseTo(0.1, 5);
+            // Right over: it spills, and goes on from there (things drop out).
+            ripDump(s, 1.4, 3500);
+            for (let t = 3516; t < 4000 && s.doneAt === null; t += 16) ripStep(s, 0, t, 16);
+            expect(s.doneAt).not.toBeNull();
+            expect(ripRevealMs(s, 0, s.doneAt! + 100)).toBe(FLIP.tossFrom + 100);
+            expect(flipAt(FLIP.tossFrom + 100).toss).toBeGreaterThan(0);
+        });
+
+        it('a tap (or left alone) tips it out for you, at the usual pace', () => {
+            const s = ripStart(false, false, true);
+            ripStep(s, FLIP.tipFrom, 0, 16);
+            ripAuto(s);
+            let t = 0;
+            for (; t < 3000 && s.doneAt === null; t += 16) ripStep(s, 0, t, 16);
+            expect(t).toBeGreaterThan((FLIP.tossFrom - FLIP.tipFrom) * 0.8);
+            expect(t).toBeLessThan((FLIP.tossFrom - FLIP.tipFrom) * 1.3);
+            // Turning it yourself is over once it's being done for you.
+            const idle = ripStart(false, false, true);
+            ripStep(idle, FLIP.tipFrom, 0, 16);
+            for (t = 16; t < RIP.idleMs + 100; t += 16) ripStep(idle, 0, t, 16);
+            expect(idle.auto).toBe(true);
+        });
+
+        it('watching someone tip theirs: it turns over (and back) as theirs does, and spills when theirs does', () => {
+            const s = ripStart(false, false, true), f = ripFollowStart();
+            ripStep(s, FLIP.tipFrom, 0, 16);
+            ripHeard(f, { s: 'tear', pr: 0.6, side: -1 }, 100);
+            ripFollowSync(s, f, 100);
+            for (let t = 116; t < 600; t += 16) ripStep(s, 0, t, 16);
+            expect(s.progress).toBeCloseTo(0.6, 5);
+            expect(f.side).toBe(-1);
+            ripHeard(f, { s: 'tear', pr: 0.3, side: -1 }, 600);
+            ripFollowSync(s, f, 600);
+            for (let t = 616; t < 1000; t += 16) ripStep(s, 0, t, 16);
+            expect(s.progress).toBeCloseTo(0.3, 5);
+            ripHeard(f, { s: 'done', pr: 1 }, 1000);
+            ripFollowSync(s, f, 1000);
+            for (let t = 1016; t < 2000 && s.doneAt === null; t += 16) { ripFollowSync(s, f, t); ripStep(s, 0, t, 16); }
+            expect(s.doneAt).not.toBeNull();
         });
     });
 });

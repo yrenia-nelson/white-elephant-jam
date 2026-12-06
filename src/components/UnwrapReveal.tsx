@@ -72,7 +72,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null, holdAt }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -95,6 +95,8 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
      * beat (and so does its sound) until `ripDoneAt` (performance.now() when the paper was all off),
      * then goes on from the lid. The paper's own sounds are the ripper's to play, as they tear.
      */
+    /** Held from here (ms), not the paper beat: a gift bag or sack held as it's about to be turned over. */
+    holdAt?: number;
     holdForRip?: boolean;
     ripDoneAt?: number | null;
     /**
@@ -132,7 +134,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     const hold = holdForRip && !reduced;
     const holdBow = hold && holdForBow;
     // Held up to here at first: the bow's beat, or the paper's.
-    const heldTo = holdBow ? REVEAL_STAGES.untie : REVEAL_STAGES.paper;
+    const heldTo = holdBow ? REVEAL_STAGES.untie : holdAt ?? REVEAL_STAGES.paper;
     useEffect(() => {
         const timers: number[] = [];
         const plan = hold ? soundPlan.filter(c => c.at * 1000 < heldTo) : soundPlan;
@@ -164,9 +166,11 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     useEffect(() => {
         if (!hold || ripDoneAt === null) return;
         const lid = REVEAL_STAGES.lid;
-        const plan = soundPlan.filter(c => c.at * 1000 >= lid).map(c => ({ ...c, at: c.at - lid / 1000 }));
-        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        // From where it is now (the lid's beat was a moment ago, for a bag that's just spilled).
         const since = performance.now() - ripDoneAt;
+        const from = lid + Math.max(0, since * speed - 20);
+        const plan = soundPlan.filter(c => c.at * 1000 >= from).map(c => ({ ...c, at: c.at - from / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
         const after = (ms: number) => Math.max(0, (ms - lid) / speed - since);
         const timers = [
             window.setTimeout(() => setStage('lid'), after(lid)),

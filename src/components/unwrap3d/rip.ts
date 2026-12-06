@@ -5,7 +5,7 @@
  * forward. "Open it for me", or a few seconds without a tear, finishes it at the usual pace; then the
  * rest (the lid, what's inside) plays as it always does. Plain numbers, no browser: tested on their own.
  */
-import { LID, PAPER, UNTIE } from './timeline';
+import { FLIP, LID, PAPER, UNTIE } from './timeline';
 import type { RipShare } from '../../../shared/protocol';
 
 export const RIP = {
@@ -30,7 +30,18 @@ export const RIP = {
     /** The bow: left alone this long at it, or held there this long at most, and it's pulled off for you (ms). */
     bowIdleMs: 3_000,
     bowMaxMs: 6_000,
+    /** Tipping a bag out: it turns as far as you've turned it, at most this fast (of the way to where it spills, a second). */
+    dumpRate: 4,
 } as const;
+
+/**
+ * Tipping a gift bag or paper sack out yourself (no paper to tear): it holds just as it's about to be
+ * lifted and turned over, and turns as far as you turn it (either way, and back), until it's over far
+ * enough that what's inside spills out; then the rest plays as usual. The hold's beat, and where it
+ * goes on from once it's over: for paper, the paper beat and the lid.
+ */
+export const holdMs = (s: RipState) => (s.dump ? FLIP.tipFrom : PAPER);
+export const goOnMs = (s: RipState) => (s.dump ? FLIP.tossFrom : LID);
 
 export type RipState = {
     /** How much of the paper is off (0 to 1), as drawn. */
@@ -56,9 +67,11 @@ export type RipState = {
     bow: boolean;
     bowHeldAt: number | null;
     bowOffAt: number | null;
+    /** A bag or sack, tipped out instead (progress: how far over, to where it spills; it can go back). */
+    dump: boolean;
 };
 
-export const ripStart = (live = false, bow = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null });
+export const ripStart = (live = false, bow = false, dump = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null, dump });
 
 /**
  * The bow, before the rest (run each frame before the paper's step, on the reveal's own clock): it
@@ -99,6 +112,13 @@ export function ripTear(s: RipState, amount: number, now: number) {
     s.lastTear = now;
 }
 
+/** Tipping it out: you've turned it this far over (0 to 1: 1 is where it spills), either way. */
+export function ripDump(s: RipState, amount: number, now: number) {
+    if (!s.dump || s.heldAt === null || s.doneAt !== null || s.auto) return;
+    s.target = Math.max(0, Math.min(1, amount));
+    s.lastTear = now;
+}
+
 /** "Open it for me": it finishes at the usual pace. */
 export function ripAuto(s: RipState) {
     s.auto = true;
@@ -111,14 +131,16 @@ export function ripAuto(s: RipState) {
 export function ripStep(s: RipState, revealMs: number, now: number, dt: number): number {
     if (s.doneAt !== null) return 0;
     if (s.heldAt === null) {
-        if (revealMs < PAPER) return 0;
+        if (revealMs < holdMs(s)) return 0;
         s.heldAt = now;
         s.lastTear = now;
     }
     if (!s.auto && (now - s.lastTear > RIP.idleMs || now - s.heldAt > RIP.maxHoldMs)) s.auto = true;
     const step = Math.max(0, dt) / 1000;
-    if (s.auto) s.target = Math.min(1, Math.max(s.target, s.progress + RIP.autoRate * step));
-    s.progress = Math.min(s.target, s.progress + RIP.maxRate * step);
+    if (s.auto) s.target = Math.min(1, Math.max(s.target, s.progress + (1000 / (goOnMs(s) - holdMs(s))) * step));
+    // Tipping it: it follows your hand, over and back. Tearing: only ever more of it off.
+    if (s.dump) s.progress = s.progress < s.target ? Math.min(s.target, s.progress + RIP.dumpRate * step) : Math.max(s.target, s.progress - RIP.dumpRate * step);
+    else s.progress = Math.min(s.target, s.progress + RIP.maxRate * step);
     if (s.progress >= 1) s.doneAt = now;
     let sounds = 0;
     while (s.progress - s.sounded >= RIP.soundEvery) { s.sounded += RIP.soundEvery; sounds++; }
@@ -152,9 +174,10 @@ export function ripLiveStep(s: RipState, revealMs: number, now: number, progress
  * far as it's torn, then on from the lid in real time once it's all off.
  */
 export function ripRevealMs(s: RipState, revealMs: number, now: number, speed = 1) {
-    if (s.heldAt === null) return Math.min(revealMs, PAPER);
-    if (s.doneAt === null) return s.live ? PAPER : PAPER + s.progress * (LID - PAPER);
-    return LID + (now - s.doneAt) * speed;
+    const hold = holdMs(s), on = goOnMs(s);
+    if (s.heldAt === null) return Math.min(revealMs, hold);
+    if (s.doneAt === null) return s.live ? hold : hold + s.progress * (on - hold);
+    return on + (now - s.doneAt) * speed;
 }
 
 /**
@@ -179,6 +202,8 @@ export type RipFollow = {
     /** They're at the bow, pulling it this far (the bow's offset, in the gift's own space); it's off. */
     bowTo?: [number, number, number];
     bowOff: boolean;
+    /** Tipping a bag out: which way they're turning it. */
+    side?: 1 | -1;
     /** On a box torn live: the bit of paper they're holding and where they're pulling it (none: not holding it). */
     at?: [number, number, number];
     to?: [number, number, number];
@@ -189,10 +214,12 @@ export const ripFollowStart = (): RipFollow => ({ said: false, heardAt: 0, pr: 0
 export function ripHeard(f: RipFollow, r: RipShare, now: number) {
     f.said = true;
     f.heardAt = now;
-    f.pr = Math.max(f.pr, Math.max(0, Math.min(1, r.pr)));
+    // (As they have it now: a bag being tipped goes over and back. Torn paper only ever comes off: see ripFollowSync.)
+    f.pr = r.s === 'done' ? 1 : Math.max(0, Math.min(1, r.pr));
     if (r.s === 'done') f.done = true;
     // Anything past the bow means it's off.
     if (r.s !== 'bow') { f.bowOff = true; f.bowTo = undefined; } else f.bowTo = r.to;
+    if (r.side === 1 || r.side === -1) f.side = r.side;
     const holding = r.s === 'tear' && r.at && r.to;
     f.at = holding ? r.at : undefined;
     f.to = holding ? r.to : undefined;
@@ -212,7 +239,8 @@ export function ripFollowSync(s: RipState, f: RipFollow, now: number) {
         return;
     }
     if (s.heldAt === null || s.doneAt !== null) return;
-    s.target = Math.max(s.target, f.pr);
+    // (Tipping it out: theirs goes over and back, so does this.)
+    s.target = s.dump && f.said && !s.auto ? f.pr : Math.max(s.target, f.pr);
     if (f.said) s.lastTear = Math.max(s.lastTear, f.heardAt);
     if (!s.auto && (f.done || (!f.said && now - s.heldAt > RIP_FOLLOW.graceMs))) s.auto = true;
 }
