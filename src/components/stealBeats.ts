@@ -3,12 +3,13 @@ import type { GameEventType } from '../../shared/protocol';
 /**
  * The steal reveal's beats, in ms from when it starts: the burglar creeps up to the gift, snatches it,
  * and carries it across to the thief; then the gift's steal ring loses an arc, and if that was its
- * last, it locks. Short on purpose: a steal is a turn's whole move, and the next player is waiting.
+ * last, it locks. The theft itself is quick; the banner then stays up a good while, to take in who
+ * took what from whom (Skip clears it sooner).
  */
 export const STEAL_STAGES = { creep: 350, snatch: 1000, land: 1550, count: 1750, lock: 2250 } as const;
 /** How long it stays up after the ring counts down (longer when it locks, for the stamp to land). */
-export const STEAL_REVEAL_MS = 5000;
-export const STEAL_REVEAL_LOCKED_MS = 5500;
+export const STEAL_REVEAL_MS = 7000;
+export const STEAL_REVEAL_LOCKED_MS = 7500;
 /**
  * In a game the splash plays whole, from the burglar's creep, as soon as the steal happens (the table acts
  * the theft out underneath it). These stay as names so the film and the sounds can line up with it.

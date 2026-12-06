@@ -302,7 +302,7 @@ export const UNWRAP_REVEAL_MS = 7_800;
  * then the banner held long enough to read, a little longer when the gift locks). Bots and auto-play wait
  * it out, as they do an unwrap. The client's steal beats (src/components/stealBeats.ts) fit inside it.
  */
-export const STEAL_MOMENT_MS = 5_600;
+export const STEAL_MOMENT_MS = 7_600;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 
@@ -327,7 +327,7 @@ export const RIP_SEND_MS = 100;
 export const RIP_BURST = 12;
 export const RIP_PER_SECOND = 12;
 /** However long the opener rips, the unwrap's moment runs at most this much past UNWRAP_REVEAL_MS. */
-export const RIP_EXTRA_MAX_MS = 24_000;
+export const RIP_EXTRA_MAX_MS = 75_000;
 /** While they're ripping, the moment runs on at least this long past their last word (in case they go quiet). */
 export const RIP_KEEP_MS = 5_000;
 /** From the paper all off to the end of the reveal: the lid and what's inside (UNWRAP_REVEAL_MS less the lid's beat). */

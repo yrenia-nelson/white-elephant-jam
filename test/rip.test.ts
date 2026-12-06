@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripLidMs, ripLidOff, ripLidStep, ripLidTouch, LID_HOLD, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripCountdown, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripLidMs, ripLidOff, ripLidStep, ripLidTouch, LID_HOLD, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
 import { REVEAL_AFTER_RIP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { FLIP, LID, OPEN, PAPER, UNTIE, flipAt } from '../src/components/unwrap3d/timeline';
 
@@ -387,5 +387,33 @@ describe('ripping the paper off yourself', () => {
             ripFollowSync(s, f, t0 + 2000);
             expect(s.lidOffAt).toBe(t0 + 2000);
         });
+    });
+});
+
+describe('"Open it for me" counts down', () => {
+    it('fills as the idle time runs out at each hold, back to empty when you touch it', () => {
+        const s = ripStart(false, true, false, true);
+        expect(ripCountdown(s, 0)).toBe(0);
+        ripBowStep(s, UNTIE, 1000);
+        expect(ripCountdown(s, 1000)).toBe(0);
+        expect(ripCountdown(s, 1000 + RIP.bowIdleMs / 2)).toBeCloseTo(0.5);
+        ripBowOff(s, 3000);
+        ripStep(s, PAPER, 4000, 16);
+        expect(ripCountdown(s, 4000 + RIP.idleMs / 4)).toBeCloseTo(0.25);
+        ripTear(s, 0.1, 6000);
+        expect(ripCountdown(s, 6000)).toBeCloseTo(2000 / RIP.maxHoldMs);
+        ripAuto(s);
+        expect(ripCountdown(s, 7000)).toBe(0);
+    });
+    it('the lid: only once it is ready, and not once it is going for you', () => {
+        const s = ripStart(false, false, false, true);
+        ripLidStep(s, LID, 0);
+        expect(ripCountdown(s, 0)).toBe(0);
+        ripLidStep(s, LID_HOLD, 1000);
+        expect(ripCountdown(s, 1000 + RIP.lidIdleMs / 2)).toBeCloseTo(0.5);
+        ripLidTouch(s, 5000);
+        expect(ripCountdown(s, 5000)).toBeCloseTo(5000 / RIP.lidMaxMs);
+        ripAuto(s);
+        expect(ripCountdown(s, 5000)).toBe(0);
     });
 });

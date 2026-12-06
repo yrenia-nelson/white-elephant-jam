@@ -52,7 +52,7 @@ describe('steal reveal timing', () => {
         expect(stealStageFor(STEAL_STAGES.lock, true)).toBe('lock');
         expect(stealStageFor(STEAL_STAGES.lock + 500, false)).toBe('count');
     });
-    it('is short: every beat lands before it clears, and it is well under an unwrap', () => {
+    it('every beat lands well before it clears, and it is still under an unwrap', () => {
         expect(STEAL_STAGES.count).toBeLessThan(STEAL_REVEAL_MS - 1000);
         expect(STEAL_STAGES.lock).toBeLessThan(STEAL_REVEAL_LOCKED_MS - 1000);
         expect(STEAL_REVEAL_LOCKED_MS).toBeLessThan(UNWRAP_REVEAL_MS);

@@ -18,9 +18,9 @@ export const RIP = {
     /** Finishing it for you, at the usual pace (the paper beat, PAPER to LID). */
     autoRate: 1000 / (LID - PAPER),
     /** No tear for this long (ms), and it's finished for you (everyone else's reveal has moved on). */
-    idleMs: 3_000,
+    idleMs: 8_000,
     /** However it's going, it's finished for you after this long held (ms). */
-    maxHoldMs: 10_000,
+    maxHoldMs: 30_000,
     /** A tearing sound each time this much more of the paper comes off. */
     soundEvery: 0.18,
     /** Ripping it live: once this much of the paper's off, the rest is pulled off for you. */
@@ -28,13 +28,13 @@ export const RIP = {
     /** Ripping it live: a tearing sound at most this often (ms). */
     liveSoundMs: 140,
     /** The bow: left alone this long at it, or held there this long at most, and it's pulled off for you (ms). */
-    bowIdleMs: 3_000,
-    bowMaxMs: 6_000,
+    bowIdleMs: 8_000,
+    bowMaxMs: 20_000,
     /** Tipping a bag out: it turns as far as you've turned it, at most this fast (of the way to where it spills, a second). */
     dumpRate: 4,
     /** The lid: left alone this long once it's ready to come off, or held this long at most (from its first push), and it's off (ms). */
-    lidIdleMs: 3_000,
-    lidMaxMs: 7_000,
+    lidIdleMs: 8_000,
+    lidMaxMs: 20_000,
 } as const;
 
 /**
@@ -172,6 +172,22 @@ export function ripDump(s: RipState, amount: number, now: number) {
     if (!s.dump || s.heldAt === null || s.doneAt !== null || s.auto) return;
     s.target = Math.max(0, Math.min(1, amount));
     s.lastTear = now;
+}
+
+/**
+ * How near it is to being done for you (0 to 1), at whichever hold it's at (the bow, the paper or
+ * tipping it, the lid): the nearer of going idle and the cap. 0 when it isn't held, or it's already
+ * going on its own. For "Open it for me" to fill up as its time runs out.
+ */
+export function ripCountdown(s: RipState, now: number): number {
+    const of = (a: number, b: number) => Math.min(1, Math.max(0, a, b));
+    if (s.bow && s.bowHeldAt !== null && s.bowOffAt === null)
+        return s.auto ? 0 : of((now - s.lastTear) / RIP.bowIdleMs, (now - s.bowHeldAt) / RIP.bowMaxMs);
+    if (s.heldAt !== null && s.doneAt === null)
+        return s.auto ? 0 : of((now - s.lastTear) / RIP.idleMs, (now - s.heldAt) / RIP.maxHoldMs);
+    if (s.lid && s.lidAt !== null && s.lidOffAt === null && !s.lidAuto)
+        return of(s.lidReadyAt === null ? 0 : (now - Math.max(s.lidReadyAt, s.lidTouch)) / RIP.lidIdleMs, (now - s.lidAt) / RIP.lidMaxMs);
+    return 0;
 }
 
 /** "Open it for me": it finishes at the usual pace. */

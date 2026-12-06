@@ -7,7 +7,7 @@ import type { ScreenPoint, Unwrap3DScene } from './unwrap3d/scene';
 import { guessQuality, type ClothQuality } from './unwrap3d/recipe';
 import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
 import { FLIP, LID, OPEN, PAPER, UNTIE } from './unwrap3d/timeline';
-import { RIP, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripLidMs, ripLidOff, ripLidStep, ripLidTouch, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
+import { RIP, ripAuto, ripBowMs, ripCountdown, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripLidMs, ripLidOff, ripLidStep, ripLidTouch, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
 import { RIP_BURST, RIP_PER_SECOND, RIP_SEND_MS, takeToken, type RipShare } from '../../shared/protocol';
 import { BOXY_SHAPES } from '../../shared/wrapDims';
 
@@ -102,6 +102,8 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     /** Tipping it out: which way you're turning it. */
     const sideRef = useRef<1 | -1>(1);
     const sceneRef = useRef<Unwrap3DScene | null>(null);
+    /** "Open it for me": it fills up as the time you've got runs out (set each frame, not rendered). */
+    const autoRef = useRef<HTMLButtonElement | null>(null);
     const [ripPhase, setRipPhase] = useState<'before' | 'bow' | 'holding' | 'lid' | 'done'>('before');
     const [ripDoneAt, setRipDoneAt] = useState<number | null>(null);
     const [lidOffAt, setLidOffAt] = useState<number | null>(null);
@@ -262,6 +264,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             }
             if (ripping) {
                 share(now);
+                autoRef.current?.style.setProperty('--left', following ? '0' : ripCountdown(st, now).toFixed(3));
                 // Where the reveal's drawn (ms at normal speed), for tests.
                 host.dataset.ms = String(Math.round(ms));
                 host.dataset.following = following && f.said ? 'true' : 'false';
@@ -372,12 +375,14 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                         <p className="text-white/80 text-sm">{ripPhase === 'bow' || ripPhase === 'lid' ? 'Grab it and yank, or tap it' : dump ? 'Drag it over, either way, or tap it' : live ? 'Grab the paper and pull' : 'Drag across the paper, or tap it'}</p>
                         <button
                             type="button"
+                            ref={autoRef}
                             data-testid="unwrap-rip-auto"
                             autoFocus
                             // Its own colors: it sits on the dark stage in either theme.
                             // Big and easy to hit: plenty of people just want it opened.
                             className="pointer-events-auto mt-1 inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-lg font-black shadow-xl ring-4 ring-white/30 transition-transform hover:scale-105 active:scale-95"
-                            style={{ background: '#fffdf7', color: '#1f2937' }}
+                            // It fills (left to right) as its time runs out: once full, it's opened for you.
+                            style={{ background: 'linear-gradient(to right, #fcd34d calc(var(--left, 0) * 100%), #fffdf7 0)', color: '#1f2937' }}
                             onPointerDown={e => e.stopPropagation()}
                             onClick={() => ripAuto(ripRef.current)}
                         >

@@ -106,6 +106,7 @@ test('pointing at a big table: shown big and named, and your own (hold P, or lon
 });
 
 test('ripping it open yourself, not simulated: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
+    test.setTimeout(60_000); // (left alone at the bow at the end: a while)
     // (Paper that isn't simulated, peeled off in flaps: dragging scrubs its tearing on. Simulated paper tears live: below.)
     const frame = await open(page, { screen: 'unwrap', shape: 'tube', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'peel' });
     const reveal = frame.getByTestId('unwrap-reveal');
@@ -134,7 +135,11 @@ test('ripping it open yourself, not simulated: it waits at the paper for you, te
     // Left alone (at the bow), it's all done for you after a few seconds.
     await page.getByTestId('dev-replay').click();
     await expect(rip).toBeVisible({ timeout: 10_000 });
-    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
+    // "Open it for me" fills up as the time runs out.
+    const left = async () => Number(await frame.getByTestId('unwrap-rip-auto').evaluate(b => (b as HTMLElement).style.getPropertyValue('--left')) || 0);
+    await expect.poll(left, { timeout: 10_000 }).toBeGreaterThan(0.4);
+    await page.screenshot({ path: test.info().outputPath('open-it-for-me-filling.png') });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 20_000 });
 });
 
 /** Takes hold of the live paper somewhere near the middle of the gift; where it took hold. */
@@ -211,13 +216,14 @@ for (const shape of ['bag', 'sack'] as const) {
 }
 
 test('the lid last: once the paper is off it strains, then waits for you; a yank (or a tap) and it flies', async ({ page }) => {
+    test.setTimeout(90_000); // (twice left alone at the paper, a while each)
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'cloth' });
     const reveal = frame.getByTestId('unwrap-reveal');
     const rip = frame.getByTestId('unwrap-rip');
     const host = frame.getByTestId('unwrap-3d');
     await offTheBow(page, frame);
     // Left alone at the paper, the paper's finished for you, but not the lid.
-    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 10_000 });
+    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 16_000 });
     await expect(rip).toContainText('Pull the lid off');
     await expect(reveal).toHaveAttribute('data-stage', 'lid');
     await page.waitForTimeout(1800);
@@ -247,7 +253,7 @@ test('the lid last: once the paper is off it strains, then waits for you; a yank
     // A tap anywhere does it too.
     await page.getByTestId('dev-replay').click();
     await offTheBow(page, frame);
-    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 10_000 });
+    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 16_000 });
     await page.mouse.click(box.x + 40, box.y + 40);
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
 });
@@ -270,6 +276,7 @@ test('an IOU envelope by hand: peel the seal off (a tap does it), then open the 
 });
 
 test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
+    test.setTimeout(60_000); // (left alone at the bow at the end: a while)
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const reveal = frame.getByTestId('unwrap-reveal');
     const rip = frame.getByTestId('unwrap-rip');
@@ -329,7 +336,7 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
     // Left alone (at the bow), it's all done for you after a few seconds.
     await page.getByTestId('dev-replay').click();
     await expect(rip).toBeVisible({ timeout: 10_000 });
-    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 20_000 });
 });
 
 test("watching someone rip it open: your reveal holds at the paper with theirs, pulls it as they do, and goes on when they're done", async ({ page }) => {
