@@ -330,3 +330,28 @@ test('a host who is just hosting, and someone watching, are never told "on your 
         await ctx.close();
     }
 });
+
+test('Play a round: you go somewhere in line (never first), and the demo dev tools can put you next', async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.goto('/');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 30_000 });
+    // Never first: a bot plays before you.
+    const first = page.locator('[data-testid="turn-order-player"]').first();
+    await expect(first).not.toContainText('You');
+    const tools = page.getByTestId('practice-controls');
+    await expect(tools).toBeVisible({ timeout: 15_000 });
+    if ((await tools.getByTestId('practice-toggle').getAttribute('aria-expanded')) !== 'true') await tools.getByTestId('practice-toggle').click();
+    const meNext = tools.getByTestId('practice-me-next');
+    await expect(meNext).toBeVisible();
+    const next = page.locator('[data-testid="turn-order-player"][data-state="next"]');
+    if (await meNext.isEnabled()) await meNext.click();
+    // You're next (or already playing, if the bots got through their turns meanwhile).
+    await expect.poll(async () => {
+        const now = await page.locator('[data-testid="turn-order-player"][data-state="now"]').innerText().catch(() => '');
+        const up = await next.innerText().catch(() => '');
+        return /You/.test(now) || /You/.test(up);
+    }, { timeout: 10_000 }).toBe(true);
+    await expect(meNext).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath('practice-me-next.png') });
+});

@@ -60,6 +60,12 @@ export const PracticeControls = ({ gameState, disabled, sendAction }: {
         .filter((p): p is NonNullable<typeof p> => !!p);
     const afk = new Set(practice.afkIds);
     const lobby = gameState.status === "LOBBY";
+    // You (the host: only they get these) jumping the line, to play next.
+    const me = gameState.adminId ?? null;
+    const myIndex = me ? gameState.turnOrder.indexOf(me) : -1;
+    const waiting = gameState.status === "PLAYING" && !!me && gameState.activePlayerId !== me
+        && myIndex > gameState.currentPlayerIndex && !gameState.gifts.some(g => g.ownerId === me);
+    const nextAlready = waiting && myIndex === gameState.currentPlayerIndex + 1;
 
     if (!open) {
         return (
@@ -145,6 +151,22 @@ export const PracticeControls = ({ gameState, disabled, sendAction }: {
                     </button>
                     <span className="ml-2 text-[#a0a0b0]">{lobby ? "// the bots stay, but they stop playing" : "// ends this round"}</span>
                 </div>
+                {gameState.status === "PLAYING" && (
+                    <div>
+                        <button
+                            type="button"
+                            data-testid="practice-me-next"
+                            disabled={disabled || !waiting || nextAlready}
+                            onClick={() => sendAction({ type: "DEMO_ME_NEXT" })}
+                            className="ml-1 px-2 py-0.5 bg-[#294a7a] hover:bg-[#4296fa] active:bg-[#0f87fa] disabled:opacity-50"
+                        >
+                            Me next
+                        </button>
+                        <span className="ml-2 text-[#a0a0b0]">
+                            {myIndex < 0 ? "// you're just hosting" : !waiting ? "// you've had your turn (or it's yours now)" : nextAlready ? "// you're up next" : "// jump the line: you play after this turn"}
+                        </span>
+                    </div>
+                )}
                 <p className="text-[#a0a0b0]" role="status">
                     {afk.size === 0
                         ? "// An AFK bot stops playing and shows offline, like someone who walked away."

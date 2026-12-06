@@ -1534,7 +1534,14 @@ export class GameState extends DurableObject<Env> {
         const humanIds = Array.from(this.game.players.values())
             .filter((player) => !player.isBot)
             .map((player) => player.id);
-        this.game.startGame([...botIds, ...humanIds], requesterId, true);
+        // A random spot in line, but never first: at least one bot goes before you, so you see a turn played.
+        const order = [...botIds];
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        for (const id of humanIds) order.splice(1 + Math.floor(Math.random() * order.length), 0, id);
+        this.game.startGame(order, requesterId, true);
 
         const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
         this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
@@ -1739,6 +1746,7 @@ export class GameState extends DurableObject<Env> {
                 "SET_HOST_PLAYS",
                 "STOP_DEMO",
                 "DEMO_BOT_AFK",
+                "DEMO_ME_NEXT",
                 "DEMO_READY",
                 "DEMO_START_NOW",
                 "SET_CO_ADMIN",
@@ -2137,6 +2145,13 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "DEMO_BOT_AFK":
                     if (playerId) this.setBotAfk(playerId, typeof action.targetPlayerId === "string" ? action.targetPlayerId : "", action.afk !== false);
+                    break;
+                case "DEMO_ME_NEXT":
+                    // Practice: the host jumps the line, to play next (quietly: nobody else is told).
+                    if (playerId) {
+                        if (!this.demoMode || playerId !== this.game.adminId) throw new Error("Only the host of a practice game can do that.");
+                        this.game.moveUpNext(playerId);
+                    }
                     break;
                 case "DEMO_READY":
                     if (playerId) {
