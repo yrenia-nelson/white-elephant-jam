@@ -16,6 +16,7 @@ import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './thef
 import { buildFigure, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
 import { figureLook, figureTop, type FigureLook } from './figureLook';
+import { buildShock, shockFace, shockPose, type Shock } from './shockMarks';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
@@ -1316,6 +1317,26 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         p.group.add(group);
         strains.set(playerId, { group, drops, marks, t0: performance.now(), pawn: p });
     };
+    // Shocked (the one robbed, as the thief grabs it): a "!" pops up over them, for a moment.
+    const shocks = new Map<string, Shock & { t0: number }>();
+    const SHOCK_MS = 1600;
+    const shock = (playerId: string) => {
+        const p = pawns.get(playerId);
+        if (!p || reducedMotion) return;
+        shocks.get(playerId)?.group.removeFromParent();
+        const s = buildShock(figureTop(p.figure));
+        p.group.add(s.group);
+        shocks.set(playerId, { ...s, t0: performance.now() });
+    };
+    const drawShocks = (t: number) => {
+        for (const [id, s] of shocks) {
+            const k = (t - s.t0) / SHOCK_MS;
+            if (k >= 1 || !s.group.parent) { s.group.removeFromParent(); shocks.delete(id); continue; }
+            shockPose(s, t - s.t0, Math.min(1, (1 - k) * 4));
+            shockFace(s, camera);
+        }
+        return shocks.size > 0;
+    };
     /** Moves the sweat and the marks along; true while anyone's still straining. */
     const drawStrains = (t: number) => {
         for (const [id, st] of strains) {
@@ -1940,7 +1961,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || thefts.size > 0 || trashMoving || strains.size > 0 || [...opened.values()].some(o => o.anim);
+        const animating = acting || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -2048,6 +2069,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const waiting = held;
                 held = null;
                 startEmote(th.victimId, 'robbed', thiefId);
+                shock(th.victimId);
                 for (const id of pawns.keys()) if (id !== thiefId && id !== th.victimId) startEmote(id, 'gasp', thiefId);
                 held = waiting;
             }
@@ -2082,6 +2104,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         if (trashMoving) trashMoving = drawTrash(t);
         if (strains.size) drawStrains(t);
+        if (shocks.size) drawShocks(t);
         animatePawns(t);
         renderer.render(scene, camera);
         if (viewChanged) {
@@ -2108,6 +2131,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!thief || !victim || !o || reducedMotion) {
                 // No room to run (or reduced motion): the old reactions, in place.
                 startEmote(fromId, 'robbed', toId);
+                shock(fromId);
                 startEmote(toId, 'sneak');
                 for (const id of pawns.keys()) if (id !== toId && id !== fromId) startEmote(id, 'gasp', toId);
                 return;

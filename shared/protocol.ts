@@ -311,11 +311,12 @@ export type BotAct = "unwrap" | "steal" | "keep";
 export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug";
 /**
  * The thief snatching the gift by hand (a `tug` presence, with the gift's id), from the thief only:
- * `tug` while they're at it, with `x`, how far they've pulled it (0 to 1); `yank` once it's ripped
+ * `tug` while they're at it, with `x`, how far they've pulled it (0 to 1), and `at`, where their hand
+ * is while they hold it (for everyone to see it yanked); `yank` once it's ripped
  * free. Everyone else's splash follows. The one robbed has no say: it's a show of the steal that's
  * already happened, not a second chance.
  */
-export type TugShare = { s: "tug" | "yank"; x?: number };
+export type TugShare = { s: "tug" | "yank"; x?: number; /** Where their hand is, from where they took hold (in full pulls), while they hold it. */ at?: [number, number] };
 /** However long the thief takes over it, a steal's moment runs at most this much past STEAL_MOMENT_MS. */
 export const TUG_EXTRA_MAX_MS = 12_000;
 /** While the thief's at it, the moment runs on at least this long past their last word (in case they go quiet). */

@@ -156,6 +156,9 @@ test("a steal's snatch by hand: the thief rips it away, and everyone sees it", a
         // It strains the thief's way on everyone's screen.
         const x = async (p: Page) => Number(await splash(p).getAttribute('data-tug-x').catch(() => '0'));
         for (const p of [opener, watcher]) await expect.poll(() => x(p), { timeout: 3000 }).toBeGreaterThan(0.3);
+        // And the thief's hand on it, yanking.
+        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-tug-hand')).toHaveCSS('opacity', '1', { timeout: 3000 });
+        await expect(thief.getByTestId('steal-tug-hand')).toHaveCount(0);
         await opener.screenshot({ path: test.info().outputPath('steal-snatch-robbed.png') });
 
         // Ripped away: everyone goes on from the snatch.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type Transition, type Variants } from 'framer-motion';
-import { Lock } from 'lucide-react';
+import { HandGrab, Lock } from 'lucide-react';
 import type { Gift, TugShare } from '../../shared/protocol';
 import { displayGiftText } from '../../shared/text';
 import { Burglar } from './Burglar';
@@ -154,6 +154,11 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
     const takeRef = useRef<HTMLButtonElement | null>(null);
+    /** The thief's pull (from where they took hold, in pixels), while they've hold of it; null once let go. */
+    const pullRef = useRef<[number, number] | null>(null);
+    /** Everyone else's view of the thief's hand on it: the hand and the stretch from the gift to it. */
+    const handRef = useRef<HTMLDivElement | null>(null);
+    const stretchRef = useRef<HTMLDivElement | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const doneRef = useRef(onDone);
     useEffect(() => { doneRef.current = onDone; });
@@ -189,10 +194,13 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         const share = (now: number, force = false) => {
             if (!tug.keeper || !tug.send) return;
             const x = Math.round(st.x * 100) / 100;
-            const key = String(x);
+            // Where their hand is (from where they took hold, in pulls), for everyone to see it yank.
+            const p = pullRef.current;
+            const at = p ? [Math.round((p[0] / TUG.pullPx) * 100) / 100, Math.round((p[1] / TUG.pullPx) * 100) / 100] as [number, number] : undefined;
+            const key = `${x}:${at}`;
             if (!force && (now - sentAt < TUG.sendMs || (key === sentKey && now - sentAt < 1000))) return;
             sentAt = now; sentKey = key;
-            tug.send({ s: 'tug', x });
+            tug.send({ s: 'tug', x, ...(at ? { at } : {}) });
         };
         let ms = 0;
         clockRef.current = () => {
@@ -200,7 +208,13 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             // (The cutscene's tug: how far it's pulled, and the one robbed losing hold of it as it goes.)
             return { ms, tug: st.at !== null && st.yankAt === null ? { x: st.x, t: now - st.at, grip: 1 - st.x } : undefined };
         };
-        const unhear = tug.feed?.(m => tugHeard(st, m, performance.now()));
+        // Following: the thief's hand, where they've said it is (eased toward it), or none.
+        let handTo: [number, number] | null = null;
+        const hand: [number, number] = [0, 0];
+        const unhear = tug.feed?.(m => {
+            tugHeard(st, m, performance.now());
+            handTo = m.s === 'tug' && m.at ? [m.at[0] * TUG.pullPx, m.at[1] * TUG.pullPx] : null;
+        });
         let shownX = 0;
         const frame = () => {
             const now = performance.now();
@@ -226,6 +240,21 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             const held = st.at !== null && st.yankAt === null;
             if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * 2 * CUT_PPU).toFixed(1)}px 0` : '';
             takeRef.current?.style.setProperty('--left', tugCountdown(st, now).toFixed(3));
+            // The thief's hand, yanking (on everyone else's screen): from the gift's middle, less how far it's come.
+            if (handRef.current && stretchRef.current) {
+                const on = held && handTo !== null;
+                if (on) {
+                    const k = Math.min(1, ((now - last) || 16) / 1000 * 14);
+                    hand[0] += (handTo![0] - hand[0]) * k;
+                    hand[1] += (handTo![1] - hand[1]) * k;
+                }
+                const hx = hand[0] - st.x * TUG_SHIFT * 2 * CUT_PPU, hy = hand[1];
+                handRef.current.style.opacity = on ? '1' : '0';
+                handRef.current.style.transform = `translate(calc(-50% + ${hx.toFixed(1)}px), calc(-50% + ${hy.toFixed(1)}px)) rotate(${(st.x * 14).toFixed(1)}deg)`;
+                stretchRef.current.style.opacity = on ? '0.8' : '0';
+                stretchRef.current.style.width = `${Math.hypot(hx, hy).toFixed(1)}px`;
+                stretchRef.current.style.transform = `rotate(${Math.atan2(hy, hx).toFixed(3)}rad)`;
+            }
             if (rootRef.current) rootRef.current.dataset.tugX = st.x.toFixed(2);
             if (ms >= stealRevealMs(locks, false)) { doneRef.current(); return; }
             raf = requestAnimationFrame(frame);
@@ -284,6 +313,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                     onPointerDown={e => {
                         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                         drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
+                        pullRef.current = [0, 0];
                         tugPull(tugRef.current, 0, performance.now());
                     }}
                     onPointerMove={e => {
@@ -291,15 +321,17 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         if (!d) return;
                         const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
                         d.moved = Math.max(d.moved, far);
+                        pullRef.current = [e.clientX - d.x, e.clientY - d.y];
                         tugPull(tugRef.current, far / TUG.pullPx, performance.now());
                     }}
                     onPointerUp={() => {
                         const d = drag.current;
                         drag.current = null;
+                        pullRef.current = null;
                         if (d && d.moved < 10) take();
                         else tugLetGo(tugRef.current, performance.now());
                     }}
-                    onPointerCancel={() => { drag.current = null; tugLetGo(tugRef.current, performance.now()); }}
+                    onPointerCancel={() => { drag.current = null; pullRef.current = null; tugLetGo(tugRef.current, performance.now()); }}
                 />
             )}
             {/* A red flash as the gift is snatched. */}
@@ -308,12 +340,16 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             )}
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
-                    className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-2 drop-shadow-lg"
+                    className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-3 drop-shadow-lg"
                     variants={v(KICKER)}
                     initial={{ scale: 0.3, opacity: 0 }}
                     animate="in"
                 >
-                    <Burglar className="w-7 h-7" /> Steal!
+                    {/* The burglar on a gold badge with a dark edge, big enough to read at a glance. */}
+                    <span data-testid="steal-reveal-badge" className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-festive-gold text-[#1f1813] ring-4 ring-[#1f1813] shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
+                        <Burglar className="w-9 h-9 sm:w-10 sm:h-10" />
+                    </span>
+                    Steal!
                 </motion.p>
 
                 <div className="relative mt-6 w-full h-60 flex items-center justify-center">
@@ -357,6 +393,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         animate={reduced ? { x: REACH } : landed ? 'land' : past('snatch') ? 'snatch' : past('creep') ? 'creep' : 'rest'}
                     >
                         <div className="relative w-28 h-28 sm:w-32 sm:h-32">
+                            {/* The thief's hand on it, yanking (everyone else's screen, while they pull). */}
+                            {tugOn && !tug?.keeper && (
+                                <>
+                                    <div ref={stretchRef} aria-hidden className="absolute left-1/2 top-1/2 h-1.5 -mt-[3px] rounded-full bg-white/80 origin-left opacity-0 pointer-events-none z-10" style={{ width: 0 }} />
+                                    <div ref={handRef} data-testid="steal-tug-hand" aria-hidden className="absolute left-1/2 top-1/2 flex items-center justify-center w-12 h-12 rounded-full bg-festive-gold text-[#1f1813] ring-4 ring-[#1f1813] shadow-lg opacity-0 pointer-events-none z-20">
+                                        <HandGrab className="w-7 h-7" strokeWidth={2.5} />
+                                    </div>
+                                </>
+                            )}
                             <motion.div className="absolute -inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
                                 {/* Gold arcs for the steals left (the plain ring's dark ones vanish on the dark backdrop). */}
                                 <StealRing left={ringLeft} total={stealsPerGift} selected next={false} />

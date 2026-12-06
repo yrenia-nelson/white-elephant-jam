@@ -633,6 +633,10 @@ export class GameState extends DurableObject<Env> {
         if (s !== "tug" && s !== "yank") return;
         const tug: TugShare = { s };
         if (typeof t!.x === "number" && Number.isFinite(t!.x)) tug.x = Math.round(Math.max(0, Math.min(1, t!.x)) * 100) / 100;
+        const at = t!.at;
+        if (s === "tug" && Array.isArray(at) && at.length === 2 && at.every(n => typeof n === "number" && Number.isFinite(n))) {
+            tug.at = (at as number[]).map(n => Math.round(Math.max(-2, Math.min(2, n)) * 100) / 100) as [number, number];
+        }
         const now = this.now();
         const end = this.revealEndsAt();
         const usual = now + Math.max(0, STEAL_MOMENT_MS - since);

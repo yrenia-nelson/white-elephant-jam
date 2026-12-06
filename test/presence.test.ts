@@ -225,7 +225,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(usual).toBeLessThanOrEqual(Date.now() + STEAL_MOMENT_MS + 100);
 
         tug(bob, { giftId, tug: { s: 'tug', n: 3, x: 0.456 } });
-        tug(bob, { giftId, tug: { s: 'tug', x: 7 } }); // clamped
+        tug(bob, { giftId, tug: { s: 'tug', x: 7, at: [0.123, -9] } }); // clamped, and where their hand is
         // Dropped: the one robbed (no say in it), anyone else, another gift, a made-up state.
         tug(host, { giftId, tug: { s: 'tug', x: 0 } });
         tug(cat, { giftId, tug: { s: 'tug', x: 0 } });
@@ -235,7 +235,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         await wait(100);
         expect(presence(cat.msgs)).toEqual([
             { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', x: 0.46 } },
-            { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', x: 1 } },
+            { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', x: 1, at: [0.12, -2] } },
         ]);
         // The one robbed sees it too; the thief hears nothing back.
         expect(presence(host.msgs)).toHaveLength(2);

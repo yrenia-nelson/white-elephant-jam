@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { cutsceneAt, type CutTug } from './cutsceneBeats';
+import { CUT, cutsceneAt, type CutTug } from './cutsceneBeats';
 import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
 
 /** Pixels per world unit: a figure stands ~90 to 120 px, under the gift's bubble (at the top of the stage). */
@@ -34,7 +34,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
         if (!canvas) return;
         let alive = true;
         let stop = () => undefined as void;
-        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook')]).then(([THREE, pawn, looks]) => {
+        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks')]).then(([THREE, pawn, looks, shocks]) => {
             if (!alive) return;
             let renderer: InstanceType<typeof THREE.WebGLRenderer>;
             try {
@@ -61,6 +61,11 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                 return { f, shadow };
             };
             const T = build(thief, 'thief'), V = build(victim, 'victim');
+            // The one robbed, shocked: a "!" pops up by their head (the gift's over it) as they notice, and stays
+            // (quivering) until it's gone.
+            const shock = shocks.buildShock(looks.figureTop(V.f.look), -0.8);
+            V.f.rig.add(shock.group);
+            let shockAt: number | null = null;
             const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
             const fit = () => {
                 const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -90,6 +95,13 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                     pawn.placeHands(who.f, at.hands, at.reach);
                     who.shadow.position.x = at.x;
                     who.shadow.scale.setScalar(1 / (1 + Math.max(0, at.pose.y) * 0.8));
+                }
+                const shown = !reduced && ms >= CUT.notice && ms < CUT.yank + 1100;
+                shock.group.visible = shown;
+                if (shown) {
+                    shockAt ??= performance.now();
+                    shocks.shockPose(shock, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
+                    shocks.shockFace(shock, camera);
                 }
                 renderer.render(scene, camera);
                 // Where it's up to, for tests and the dev room (only in development: a write a frame).
