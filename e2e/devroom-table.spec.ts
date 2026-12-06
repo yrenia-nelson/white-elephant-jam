@@ -479,3 +479,35 @@ test('a lump knocked over lies where it flops (but never upside down); a sack ro
     await page.waitForTimeout(1500);
     expect(await tilt(lump)).toBeGreaterThan(40);
 });
+
+test("a thief runs over toward their cursor (where they went for it), round the table", async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const body = frame.locator('body');
+    await expect.poll(() => body.evaluate(() => typeof (window as { __pawnAt?: unknown }).__pawnAt)).toBe('function');
+    type XZ = { x: number; z: number };
+    const seats = await body.evaluate(() => [0, 1, 2, 3, 4].map(i => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(i)));
+    // Between two seats (no one's there): your cursor, out over the table that way.
+    const a1 = Math.atan2(seats[1].z, seats[1].x), a2 = Math.atan2(seats[2].z, seats[2].x);
+    let mid = (a1 + a2) / 2;
+    if (Math.abs(a1 - a2) > Math.PI) mid += Math.PI;
+    const cursor: [number, number, number] = [Math.cos(mid) * 1.5, 0.9, Math.sin(mid) * 1.5];
+    const place = () => body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(0, p), cursor);
+    await place();
+    await page.getByTestId('dev-lab-steal-to-me').click();
+    // Follow you (seat 0) as you go: the furthest you get from your seat is by the table that way.
+    const home = seats[0];
+    let far = home, farD = 0;
+    const until = Date.now() + 2200;
+    while (Date.now() < until) {
+        await place();
+        const at = await body.evaluate(() => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(0));
+        const d = Math.hypot(at.x - home.x, at.z - home.z);
+        if (d > farD) { far = at; farD = d; }
+        await page.waitForTimeout(40);
+    }
+    expect(farD).toBeGreaterThan(1);
+    let off = Math.atan2(far.z, far.x) - mid;
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    expect(Math.abs(off)).toBeLessThan(0.15);
+});

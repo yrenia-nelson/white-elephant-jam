@@ -73,6 +73,11 @@ export type Handlers = {
     onPresence?: (msg: PresenceMsg) => void;
     /** Point mode (setPointMode) ended by itself: you pointed and let go. */
     onPointMode?: (on: boolean) => void;
+    /**
+     * Where a player's cursor is on the table right now (world coordinates), if it's live: a thief
+     * runs over toward it (to the gift they went for), following it as it moves.
+     */
+    cursorOf?: (playerId: string) => [number, number, number] | null;
     /** A wrapped gift hit something hard enough to hear (soft: it landed on the rug). */
     onImpact?: (e: { giftId: string; shape: WrapShape; k: number; speed: number; soft: boolean }) => void;
 };
@@ -124,6 +129,8 @@ export interface TableScene {
     setLookTarget(playerId: string, target: LookTarget | null): void;
     /** How far a player's look has them turned and leaning right now (null: not looking at anything). */
     lookOf(playerId: string): Look | null;
+    /** Where a player's figure stands on the floor right now (null: no seat). */
+    pawnAt(playerId: string): { x: number; z: number } | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
     /** Back to the starting view. */
@@ -1135,7 +1142,25 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
     let held: Array<[string, EmoteKind, string | undefined]> | null = null;
     /** Steals being acted out, by thief: where they set off from, where they're going, and the loot. */
-    type Theft = { giftId: string; victimId: string; t0: number; seat: THREE.Vector3; reach: THREE.Vector3; giftFrom: THREE.Vector3; reacted: boolean };
+    type Theft = {
+        giftId: string; victimId: string; t0: number; seat: THREE.Vector3; reach: THREE.Vector3; giftFrom: THREE.Vector3; reacted: boolean;
+        /** When they grabbed it (it flies to their hands from where it was, in case they reached from a way off). */
+        grabbedAt?: number;
+    };
+    /**
+     * Where a thief stops to grab: by the table's edge, level with their cursor if it's live (they go
+     * where it went, round the table), else beside the one robbed.
+     */
+    const theftReach = (thiefId: string, seat: THREE.Vector3, victim: THREE.Vector3, step: number) => {
+        const c = handlers.cursorOf?.(thiefId);
+        const rv = Math.hypot(victim.x, victim.z);
+        if (c && Math.hypot(c[0], c[2]) > 0.3 && rv > 0) {
+            const a = Math.atan2(c[2], c[0]);
+            return new THREE.Vector3(Math.cos(a) * rv, seat.y, Math.sin(a) * rv);
+        }
+        const b = besideVictim({ x: seat.x, z: seat.z }, { x: victim.x, z: victim.z }, step);
+        return new THREE.Vector3(b.x, seat.y, b.z);
+    };
     const thefts = new Map<string, Theft>();
     const startEmote = (playerId: string, kind: EmoteKind, toward?: string) => {
         const p = pawns.get(playerId);
@@ -2078,6 +2103,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!p) { thefts.delete(thiefId); continue; }
             const u = (t - th.t0) / THEFT_MS;
             const f = theftAt(u);
+            // On the way there, it goes where their cursor goes.
+            const victimAt = pawns.get(th.victimId)?.group.position;
+            if (u < THEFT_GRAB && victimAt) th.reach.copy(theftReach(thiefId, th.seat, victimAt, 1.15 * p.group.scale.x));
             // Round the table (never over it), and facing the way it's going.
             const at = (k: number) => aroundTable(th.seat, th.reach, k, tableHW, tableHD, 0.55 * p.group.scale.x);
             const here = at(f.travel);
@@ -2101,8 +2129,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             if (o) {
                 o.anim = null;
-                if (f.carrying) o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (figureTop(p.figure) + 0.3 + f.pose.y) * p.group.scale.y, 0));
-                else o.group.position.copy(th.giftFrom);
+                if (f.carrying) {
+                    o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (figureTop(p.figure) + 0.3 + f.pose.y) * p.group.scale.y, 0));
+                    // Snatched from a way off: it flies over into their hands (a quick arc).
+                    th.grabbedAt ??= t;
+                    const k = Math.min(1, (t - th.grabbedAt) / 240);
+                    if (k < 1) o.group.position.lerpVectors(th.giftFrom, o.group.position, k * (2 - k)).y += Math.sin(Math.PI * k) * 0.4;
+                } else o.group.position.copy(th.giftFrom);
                 viewChanged = true; // the item over it follows (TableView re-projects)
             }
             if (u >= 1) {
@@ -2163,9 +2196,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 return;
             }
             const seat = thief.group.position.clone();
-            // Beside the one robbed, a step round the table toward the thief's side of them.
-            const b = besideVictim({ x: seat.x, z: seat.z }, { x: victim.group.position.x, z: victim.group.position.z }, 1.15 * thief.group.scale.x);
-            const reach = new THREE.Vector3(b.x, seat.y, b.z);
+            // Toward their cursor, if it's live; else beside the one robbed, a step round toward the thief's side of them.
+            const reach = theftReach(toId, seat, victim.group.position, 1.15 * thief.group.scale.x);
             thief.emote = null;
             thief.queued = null;
             thefts.set(toId, { giftId, victimId: fromId, t0: performance.now(), seat, reach, giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false });
@@ -2182,6 +2214,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         lookOf(playerId) {
             return pawns.get(playerId)?.look ?? null;
+        },
+        pawnAt(playerId) {
+            const p = pawns.get(playerId)?.group.position;
+            return p ? { x: p.x, z: p.z } : null;
         },
         setFaces(on) {
             faces = on;

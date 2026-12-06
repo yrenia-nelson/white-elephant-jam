@@ -107,6 +107,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     /** `pointAt`: when they last pointed on purpose (hold P, long-press): shown big for POINT_SHOW_MS. */
     type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number; self?: true };
     const cursorWorld = useRef(new Map<string, Cursor>());
+    // Your own pointer on the table, lately (your figure runs over toward it when you steal).
+    const ownCursor = useRef<{ p: [number, number, number]; at: number } | null>(null);
     const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }>>([]);
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
@@ -291,7 +293,16 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         // Strain at a heavy gift (sweat and strain marks), as when you shake one.
         const st = window as unknown as { __strain?: (who?: string | number) => void };
         st.__strain = who => scene.strain(id(who) ?? playerId ?? '');
-        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; };
+        // Put someone's cursor on the table (as if they'd moved it there), and see where their figure stands.
+        const c = window as unknown as { __cursorAt?: (who: string | number, p: [number, number, number]) => void; __pawnAt?: (who: string | number) => unknown };
+        c.__cursorAt = (who, p) => {
+            const pid = id(who);
+            if (!pid) return;
+            if (pid === playerId) ownCursor.current = { p, at: Date.now() };
+            else cursorWorld.current.set(pid, { p, pointer: 'mouse', holding: false, at: Date.now() });
+        };
+        c.__pawnAt = who => scene.pawnAt(id(who) ?? '');
+        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; delete c.__cursorAt; delete c.__pawnAt; };
     }, [ready, playerId, layout]);
 
     // The Point button: your pointer points for everyone until you press the table (or for a while).
@@ -304,6 +315,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const lastPoint = useRef(0);
     const pointBucket = useRef({ tokens: POINT_BURST, updatedAt: 0 });
     const sharePresence = (msg: PresenceMsg) => {
+        if (msg.p) ownCursor.current = { p: msg.p, at: Date.now() };
         if (msg.kind === 'point') {
             if (msg.p && playerId) {
                 cursorWorld.current.set(playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now(), pointAt: Date.now(), self: true });
@@ -357,6 +369,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             },
             onPresence: msg => sharePresence(msg),
             onPointMode: on => setPointMode(on),
+            // A cursor that moved in the last few seconds (yours, or one of theirs, or a bot's).
+            cursorOf: id => {
+                const c = id === playerId ? ownCursor.current : cursorWorld.current.get(id);
+                return c && Date.now() - c.at < 3000 ? c.p : null;
+            },
         });
     });
 
