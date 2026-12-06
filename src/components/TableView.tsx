@@ -103,6 +103,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // The table's WebGL context: lost and not given back (a GPU reset, the browser short of room), it's
     // built again on a fresh canvas (a lost canvas can't get a new one). A few times, then the flat view.
     const [glEpoch, setGlEpoch] = useState(0);
+    /** Rebuilds for a lost context lately (not a hot reload's): past a few close together, the flat view. */
+    const lostRebuilds = useRef(0);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
     const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
@@ -123,15 +125,25 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
-        let waitRestore = 0;
+        let waitRestore = 0, settled = 0;
         const canvas = canvasRef.current;
         const rebuild = () => {
-            if (glEpoch >= 3) { setNoGl(true); return; }
             setReady(false);
             setGlEpoch(e => e + 1);
         };
+        // Lost and not given back: built again, once you're looking at it (a hidden tab's can wait).
+        // A few times close together means it won't hold here: the flat view.
+        const lostRebuild = () => {
+            if (document.visibilityState !== 'visible') {
+                document.addEventListener('visibilitychange', lostRebuild, { once: true });
+                return;
+            }
+            if (!alive) return;
+            if (++lostRebuilds.current > 3) { setNoGl(true); return; }
+            rebuild();
+        };
         // Lost: the browser may give it back (the scene then redraws); if not soon, build it again.
-        const onLost = () => { window.clearTimeout(waitRestore); waitRestore = window.setTimeout(rebuild, 2500); };
+        const onLost = () => { window.clearTimeout(waitRestore); waitRestore = window.setTimeout(lostRebuild, 2500); };
         const onRestored = () => window.clearTimeout(waitRestore);
         import('./table3d/scene').then(({ createTableScene }) => {
             if (!alive || !canvas) return;
@@ -141,6 +153,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 sceneRef.current = createTableScene(canvas);
                 canvas.addEventListener('webglcontextlost', onLost);
                 canvas.addEventListener('webglcontextrestored', onRestored);
+                // Held a minute without trouble: the count of rebuilds starts again.
+                settled = window.setTimeout(() => { lostRebuilds.current = 0; }, 60_000);
                 setReady(true);
             } catch {
                 setNoGl(true);
@@ -149,6 +163,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return () => {
             alive = false;
             window.clearTimeout(waitRestore);
+            window.clearTimeout(settled);
+            document.removeEventListener('visibilitychange', lostRebuild);
             canvas?.removeEventListener('webglcontextlost', onLost);
             canvas?.removeEventListener('webglcontextrestored', onRestored);
             if (sceneRef.current && canvas) canvas.dataset.gl = 'done';
@@ -276,7 +292,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         scene.setRestPoses(restPoses);
         // Before the update, so the next player's hop (started by it) waits for the reveal too.
         scene.holdReactions(revealing);
-        scene.update(model);
+        // A table that can't take this update shouldn't take the whole page down with it.
+        try { scene.update(model); } catch (e) { console.error('table update', e); }
         const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
     }, [ready, model, size, reproject, restPoses, revealing]);

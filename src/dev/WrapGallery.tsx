@@ -147,6 +147,15 @@ function layout(section: Section) {
     return { placed, rowLabels, hw: totalW / 2 + MARGIN, hd: totalD / 2 + MARGIN };
 }
 
+/** A canvas key for each layout a gallery table is built from (it's built again when that changes). */
+const canvasKeys = new WeakMap<object, number>();
+let canvasSeq = 0;
+const canvasKey = (lay: object) => {
+    let k = canvasKeys.get(lay);
+    if (k === undefined) canvasKeys.set(lay, (k = ++canvasSeq));
+    return k;
+};
+
 function GalleryTable({ section, onPick }: { section: Section; onPick: (s: GallerySpec) => void }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const boxRef = useRef<HTMLDivElement>(null);
@@ -215,7 +224,7 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
             <p className="text-xs text-gray-500 mb-1">{section.note}</p>
             <div ref={boxRef} className="relative w-full rounded-lg overflow-hidden bg-film-room" style={{ aspectRatio: `${Math.min(2.6, Math.max(0.7, aspect * 0.95)).toFixed(2)}` }}>
                 {/* A fresh canvas each time it's built again: a table gives its WebGL context back when it goes, and that canvas can't have another. */}
-                <canvas key={JSON.stringify(section)} ref={canvasRef} className="absolute inset-0 w-full h-full" />
+                <canvas key={canvasKey(lay)} ref={canvasRef} className="absolute inset-0 w-full h-full" />
                 {labels.map(l => (
                     <span key={l.key} className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap rounded bg-paper/85 px-1 text-[10px] text-gray-700 ${l.key.startsWith('row-') ? 'translate-x-0 font-bold' : ''}`} style={{ left: l.x, top: l.y }}>
                         {l.text}
