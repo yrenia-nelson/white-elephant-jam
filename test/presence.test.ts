@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { GameState } from '../worker/gameState';
-import { REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
+import { REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_KEEP_MS, STEAL_AFTER_YANK_MS, STEAL_MOMENT_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 
@@ -200,5 +200,56 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         await until(() => presence(bob.msgs).length >= 8);
         expect(await revealEnd()).toBe(opened);
         expect(UNWRAP_REVEAL_MS).toBeGreaterThan(REVEAL_AFTER_RIP_MS);
+    });
+
+    it("a steal's tug of war is passed on (only the thief's and the one robbed's, about that gift), and the steal's moment waits for it", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-tug'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        const cat = await open(stub, 'Cat');
+        for (const p of [host, bob, cat]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        await until(() => latest(host.msgs)?.gifts.length === 3);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id, cat.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const [giftId, other] = latest(bob.msgs).gifts.map((g: any) => g.id);
+        const tug = (who: typeof host, m: object) => who.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'tug', pointer: 'mouse', ...m }));
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await until(() => latest(bob.msgs)?.gifts.some((g: any) => g.isUnwrapped));
+        // Not a steal yet: nothing to tug.
+        tug(host, { giftId, tug: { s: 'tug', n: 1 } });
+        bob.ws.send(JSON.stringify({ type: 'STEAL', giftId }));
+        await until(() => latest(cat.msgs)?.gifts.find((g: any) => g.id === giftId)?.ownerId === bob.id);
+        const revealEnd = () => runInDurableObject(stub, async (instance: GameState) => (instance as any).revealEndsAt() as number);
+        const usual = await revealEnd();
+        expect(usual).toBeLessThanOrEqual(Date.now() + STEAL_MOMENT_MS + 100);
+
+        tug(bob, { giftId, tug: { s: 'tug', n: 3, x: 0.456 } });
+        tug(host, { giftId, tug: { s: 'tug', n: 2.6, x: 7 } }); // rounded, clamped
+        // Dropped: not one of the two, another gift, a made-up state.
+        tug(cat, { giftId, tug: { s: 'tug', n: 1 } });
+        tug(bob, { giftId: other, tug: { s: 'tug', n: 4 } });
+        tug(bob, { giftId, tug: { s: 'shove', n: 4 } });
+        await until(() => presence(cat.msgs).length >= 2);
+        await wait(100);
+        expect(presence(cat.msgs)).toEqual([
+            { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', n: 3, x: 0.46 } },
+            { type: 'PRESENCE', playerId: host.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', n: 3, x: 1 } },
+        ]);
+        // Each of the two hears the other.
+        expect(presence(host.msgs).map(m => m.playerId)).toEqual([bob.id]);
+        expect(presence(bob.msgs).map(m => m.playerId)).toEqual([host.id]);
+        // While they tug, the moment runs on; once it's yanked, just the rest from now.
+        const tugging = await revealEnd();
+        expect(tugging).toBeGreaterThanOrEqual(Date.now() + TUG_KEEP_MS + STEAL_AFTER_YANK_MS - 500);
+        tug(bob, { giftId, tug: { s: 'yank', n: 5, x: 1 } });
+        await until(() => presence(cat.msgs).length >= 3);
+        const yanked = await revealEnd();
+        expect(yanked).toBeLessThan(tugging);
+        expect(yanked).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + STEAL_AFTER_YANK_MS - 500));
+        // A late haul changes nothing, and however long it goes it never runs past the cap.
+        tug(host, { giftId, tug: { s: 'tug', n: 9 } });
+        await until(() => presence(cat.msgs).length >= 4);
+        expect(await revealEnd()).toBe(yanked);
+        expect(yanked).toBeLessThanOrEqual(usual + TUG_EXTRA_MAX_MS);
     });
 });

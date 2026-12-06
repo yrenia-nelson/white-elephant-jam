@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -139,7 +139,7 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 // After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
@@ -279,6 +279,7 @@ export class GameState extends DurableObject<Env> {
     /** Pointing on purpose has its own, tighter budget (it's shared at any table size). */
     pointBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     ripBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    tugBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -540,6 +541,13 @@ export class GameState extends DurableObject<Env> {
             this.relayRip(playerId, m);
             return;
         }
+        if (kind === "tug") {
+            const tb = this.tugBuckets.get(ws) ?? { tokens: RIP_BURST, updatedAt: now };
+            this.tugBuckets.set(ws, tb);
+            if (!takeToken(tb, now, RIP_BURST, RIP_PER_SECOND)) return;
+            this.relayTug(playerId, m);
+            return;
+        }
         if (HANDLING_KINDS.has(kind) && playerId !== this.game.activePlayerId) {
             // Not your turn: you can't pick a gift up. Only a gift already in the air from your turn may land.
             const ended = this.game.turnEnded;
@@ -609,6 +617,48 @@ export class GameState extends DurableObject<Env> {
      * the unwrap's moment (which bots and auto-play wait out) runs on while they're at it, up to a cap.
      * Only from whoever opened the newest gift, about that gift, while its moment can still run.
      */
+    /**
+     * The steal's tug of war: from the thief or the one robbed, about the gift just stolen, passed on for
+     * everyone's splash to follow; the steal's moment (which bots and auto-play wait out) runs on while
+     * they're at it, up to a cap. It changes nothing in the game: the gift's already stolen.
+     */
+    relayTug(playerId: string, m: Record<string, unknown>) {
+        let last: (typeof this.game.events)[number] | undefined;
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
+            const type = this.game.events[i].type;
+            if (type === "UNWRAPPED" || type === "STOLEN" || type === "SWAPPED") last = this.game.events[i];
+        }
+        const steal = this.game.lastSteal;
+        if (!last || last.type !== "STOLEN" || this.game.status === "ENDED" || !steal || m.giftId !== steal.giftId) return;
+        if (playerId !== last.actorId && playerId !== steal.victimId) return;
+        const since = Date.now() - last.timestamp;
+        if (since > STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS) return;
+        const t = m.tug as Record<string, unknown> | undefined;
+        const s = t?.s;
+        if (s !== "tug" && s !== "yank") return;
+        const n = typeof t!.n === "number" && Number.isFinite(t!.n) ? Math.round(Math.max(0, Math.min(10_000, t!.n))) : 0;
+        const tug: TugShare = { s, n };
+        if (typeof t!.x === "number" && Number.isFinite(t!.x)) tug.x = Math.round(Math.max(-1, Math.min(1, t!.x)) * 100) / 100;
+        const now = this.now();
+        const end = this.revealEndsAt();
+        const usual = now + Math.max(0, STEAL_MOMENT_MS - since);
+        const cap = now + Math.max(0, STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS - since);
+        if (s === "yank") {
+            this.tugDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + STEAL_AFTER_YANK_MS));
+        } else if (this.tugDoneFor !== last.id) this.revealUntil = Math.max(end, Math.min(cap, now + TUG_KEEP_MS + STEAL_AFTER_YANK_MS));
+        const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "tug", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: steal.giftId, tug });
+        this.sendToWatchers(msg);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
+    }
+
     relayRip(playerId: string, m: Record<string, unknown>) {
         let last: (typeof this.game.events)[number] | undefined;
         for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
@@ -876,6 +926,8 @@ export class GameState extends DurableObject<Env> {
     private ripDoneFor: string | null = null;
     /** The unwrap whose paper is all off (from then on, only the lid holds its moment). */
     private ripPaperDoneFor: string | null = null;
+    /** The steal whose tug of war is over (its yank's been heard): nothing more holds it. */
+    private tugDoneFor: string | null = null;
     /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;

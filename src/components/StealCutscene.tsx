@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { cutsceneAt } from './cutsceneBeats';
+import { cutsceneAt, type CutTug } from './cutsceneBeats';
 import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
 
 /** Pixels per world unit: a figure stands ~90 to 120 px, under the gift's bubble (at the top of the stage). */
@@ -17,10 +17,12 @@ export type CutPerson = { id?: string; color?: string };
  * is how far either side of the middle the bubble sits (the splash's REACH). Seekable: `fromMs` is
  * where (in the splash's own time, at speed 1) it starts, and `speed` how fast it plays.
  * three.js loads on demand; `onFail` says when it can't be drawn (no WebGL), for a flat stand-in.
+ * `clock`: a tug of war by hand, which holds it: where it's up to (the splash's ms), and the tug.
  */
-export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, onReady, onFail }: {
+export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, onReady, onFail, clock }: {
     thief: CutPerson; victim: CutPerson; reachPx: number; fromMs: number; speed: number; reduced: boolean;
     onReady: () => void; onFail: () => void;
+    clock?: { current: (() => { ms: number; tug?: CutTug }) | null };
 }) {
     const ref = useRef<HTMLCanvasElement>(null);
     // Its clock starts with the splash (not once three.js has loaded), so it keeps step with the gift and the sounds.
@@ -79,8 +81,9 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             const draw = () => {
                 // (In development, window.__cutsceneAt holds it at that moment, for screenshots.)
                 const frozen = import.meta.env.DEV ? (window as { __cutsceneAt?: number }).__cutsceneAt : undefined;
-                const ms = reduced ? 0 : frozen ?? fromMs + (performance.now() - t0) * speed;
-                const frame = cutsceneAt(ms, reach, 1.0, reduced);
+                const held = clock?.current?.();
+                const ms = reduced ? 0 : frozen ?? held?.ms ?? fromMs + (performance.now() - t0) * speed;
+                const frame = cutsceneAt(ms, reach, 1.0, reduced, frozen === undefined ? held?.tug : undefined);
                 for (const [who, at] of [[T, frame.thief], [V, frame.victim]] as const) {
                     who.f.facing.position.x = at.x;
                     pawn.poseFigure(who.f, at.pose, at.yaw);

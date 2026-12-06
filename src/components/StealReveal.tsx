@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type Transition, type Variants } from 'framer-motion';
 import { Lock } from 'lucide-react';
-import type { Gift } from '../../shared/protocol';
+import type { Gift, TugShare } from '../../shared/protocol';
 import { displayGiftText } from '../../shared/text';
 import { Burglar } from './Burglar';
 import { StealRing } from './StealRing';
@@ -16,8 +16,25 @@ import {
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
+import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
+import { TUG, tugGrip, tugHeard, tugHeardCount, tugMs, tugStart, tugStep, tugThief, tugVictim, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
+/**
+ * A steal's tug of war by hand (stealTug.ts): who this screen is, whether it keeps score (the thief's,
+ * or the one robbed's if the thief's a bot), whether the one robbed is a bot (it hangs on by itself),
+ * and the presence to share it on and hear the other side's (`send` only for the two of them).
+ */
+export type StealTug = {
+    me: 'thief' | 'victim' | 'other';
+    keeper: boolean;
+    botVictim: boolean;
+    send?: (t: TugShare) => void;
+    /** Hears the two of them (which of them, and what); returns its unsubscribe. */
+    feed?: (listener: (who: 'thief' | 'victim', t: TugShare) => void) => () => void;
+};
+/** Pixels per world unit in the cutscene (StealCutscene's PPU): the gift shifts with the two of them. */
+const CUT_PPU = 50;
 export type StealPerson = StealWho & { /** Their player id: their figure's look (figureLook). */ id?: string; /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
 
 /** How far the gift travels: from in front of the one robbed (left) to the thief (right). */
@@ -96,7 +113,7 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0 }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
@@ -110,6 +127,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     sound?: boolean;
     /** Where to start, in ms of this (sped up) reveal: it jumps to the beat playing then. */
     startAtMs?: number;
+    /** A tug of war by hand: it holds at the tug until the gift's yanked free (in a game, not a film). */
+    tug?: StealTug;
 }) => {
     const reduced = !!useReducedMotion();
     // The two figures act it out in 3D (StealCutscene); with no WebGL, flat avatars and a burglar stand in.
@@ -128,7 +147,27 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const v = <T,>(x: T) => faster(x, speed);
     const tr = <T,>(x: T) => fasterTransition(x, speed);
 
+    // The tug of war by hand: only at full speed from the start, with motion. As of the start, like who and what.
+    const [tug] = useState(tugNow);
+    const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0);
+    const tugRef = useRef(tugStart(!!tug?.keeper, !!tug?.botVictim));
+    const [tugging, setTugging] = useState(false);
+    const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
+    const lootRef = useRef<HTMLDivElement | null>(null);
+    const ropeRef = useRef<HTMLDivElement | null>(null);
+    const gripRef = useRef<HTMLDivElement | null>(null);
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const doneRef = useRef(onDone);
+    useEffect(() => { doneRef.current = onDone; });
+    const tugMe = tug?.me ?? 'other';
+    // (Keeping score with no tug on this screen, reduced motion: it's yanked at once, for everyone else's.)
     useEffect(() => {
+        if (tug?.keeper && !tugOn) tug.send?.({ s: 'yank', n: 0, x: 1 });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
+    }, []);
+
+    useEffect(() => {
+        if (tugOn) return;
         const timers: number[] = [];
         const stop = !sound || startAtMs > 0 ? () => undefined
             : sfx.stealCeremony({ role, locks, short: reduced, snatchMs: STEAL_STAGES.snatch / speed, lockMs: STEAL_STAGES.lock / speed });
@@ -141,6 +180,82 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
     }, [gift.id, reduced, onDone, sound, speed]);
+
+    // The tug of war: the splash runs off its own clock, held at the tug until it's yanked free.
+    useEffect(() => {
+        if (!tugOn || !tug) return;
+        const st = tugRef.current;
+        const t0 = performance.now();
+        let last = t0, raf = 0, at: StealStage = 'present', yanked = false, sentAt = -Infinity, sentKey = '';
+        let stopSound = () => undefined as void;
+        const mine = () => (tug.me === 'thief' ? st.thiefN : st.victimN);
+        const share = (now: number, force = false) => {
+            if (!tug.send || (tug.me === 'other' && !tug.keeper)) return;
+            const x = tug.keeper ? Math.round(st.x * 100) / 100 : undefined;
+            const key = `${mine()}:${x}`;
+            if (!force && (now - sentAt < TUG.sendMs || (key === sentKey && now - sentAt < 1000))) return;
+            sentAt = now; sentKey = key;
+            tug.send({ s: 'tug', n: mine(), ...(x === undefined ? {} : { x }) });
+        };
+        let ms = 0;
+        clockRef.current = () => {
+            const now = performance.now();
+            return { ms, tug: st.at !== null && st.yankAt === null ? { x: st.x, t: now - st.at, grip: tugGrip(st, now) } : undefined };
+        };
+        const unhear = tug.feed?.((who, m) => {
+            const now = performance.now();
+            if (st.keeper) { if (who !== tug.me) tugHeardCount(st, who, m.n, now); }
+            else if (m.s === 'yank' || typeof m.x === 'number') tugHeard(st, m, now);
+            // Hearing the other side haul (a creak, quieter than your own).
+            if (who !== tug.me && m.s === 'tug' && st.at !== null && st.yankAt === null) sfx.tugHaul(false);
+        });
+        const frame = () => {
+            const now = performance.now();
+            const e = now - t0;
+            const was = st.at;
+            tugStep(st, e, now, now - last);
+            last = now;
+            if (was === null && st.at !== null && st.yankAt === null) { setTugging(true); share(now, true); }
+            if (st.at !== null && st.yankAt === null) share(now);
+            if (st.yankAt !== null && !yanked) {
+                yanked = true;
+                setTugging(false);
+                if (tug.keeper) tug.send?.({ s: 'yank', n: mine(), x: 1 });
+                if (sound) stopSound = sfx.stealCeremony({ role, locks, yanked: true, snatchMs: 0, lockMs: STEAL_STAGES.lock - STEAL_STAGES.snatch });
+            }
+            ms = tugMs(st, e, now);
+            const s = stealStageFor(ms, locks);
+            if (s !== at) { at = s; setStage(s); }
+            // The gift (and the rope's marker) shift with the tug; the one robbed's grip, as it goes.
+            const held = st.at !== null && st.yankAt === null;
+            if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * CUT_PPU).toFixed(1)}px 0` : '';
+            if (ropeRef.current) ropeRef.current.style.left = `${(((st.x + 1) / 2) * 100).toFixed(1)}%`;
+            if (gripRef.current) gripRef.current.style.width = `${(tugGrip(st, now) * 100).toFixed(0)}%`;
+            if (rootRef.current) rootRef.current.dataset.tugX = st.x.toFixed(2);
+            if (ms >= stealRevealMs(locks, false)) { doneRef.current(); return; }
+            raf = requestAnimationFrame(frame);
+        };
+        raf = requestAnimationFrame(frame);
+        return () => { cancelAnimationFrame(raf); unhear?.(); stopSound(); clockRef.current = null; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
+    }, []);
+
+    /** A haul (`n` of them) by this screen's player, if they're one of the two. */
+    const haul = (n = 1) => {
+        const st = tugRef.current;
+        if (!tugging || st.yankAt !== null) return;
+        if (tugMe === 'thief') tugThief(st, n);
+        else if (tugMe === 'victim') tugVictim(st, performance.now(), n);
+        else return;
+        sfx.tugHaul(true);
+    };
+    const drag = useRef<{ x: number; got: number } | null>(null);
+    const skip = () => {
+        const st = tugRef.current;
+        // Keeping score: Skip yanks it free (for everyone), and it goes on from there.
+        if (tugging && tug?.keeper && st.yankAt === null) tugYank(st, performance.now());
+        else onDone();
+    };
 
     useEffect(() => {
         if (gift.photo) new Image().src = photoSrc(gift.photo);
@@ -157,7 +272,9 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
 
     return (
         <motion.div
+            ref={rootRef}
             data-testid="steal-reveal"
+            data-tug={tugOn ? (tugging ? 'on' : 'off') : undefined}
             data-stage={stage}
             data-steals-left={left}
             data-figures={figures}
@@ -168,6 +285,28 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             transition={tr({ duration: 0.3 })}
         >
             <p className="sr-only" role="status">{announced}</p>
+            {/* The tug of war: the two of them haul anywhere on it (tap fast, or drag their own way). */}
+            {tugging && tugMe !== 'other' && (
+                <div
+                    data-testid="steal-tug-pad"
+                    className="absolute inset-0 pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
+                    onPointerDown={e => {
+                        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                        drag.current = { x: e.clientX, got: 0 };
+                        haul();
+                    }}
+                    onPointerMove={e => {
+                        const d = drag.current;
+                        if (!d) return;
+                        // Their own way: the thief's to the right, the one robbed's to the left.
+                        const along = (e.clientX - d.x) * (tugMe === 'thief' ? 1 : -1);
+                        const due = Math.floor(along / TUG.dragPx) - d.got;
+                        if (due > 0) { d.got += due; haul(Math.min(3, due)); }
+                    }}
+                    onPointerUp={() => { drag.current = null; }}
+                    onPointerCancel={() => { drag.current = null; }}
+                />
+            )}
             {/* A red flash as the gift is snatched. */}
             {past('snatch') && !reduced && (
                 <motion.div aria-hidden className="absolute inset-0 bg-festive-red" initial={{ opacity: 0.4 }} animate={{ opacity: 0 }} transition={tr({ duration: 0.45, ease: 'easeOut' })} />
@@ -195,6 +334,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             reduced={reduced}
                             onReady={() => setFigures('3d')}
                             onFail={() => setFigures('flat')}
+                            clock={tugOn ? clockRef : undefined}
                         />
                     )}
                     <Person who={shown.victim} side="left" testId="steal-reveal-victim" avatar={flat} act={flat && landed ? 'robbed' : 'still'} variants={v(PERSON)} />
@@ -214,6 +354,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
 
                     {/* The loot, in its steal ring. */}
                     <motion.div
+                        ref={lootRef}
                         data-testid="steal-reveal-gift"
                         className="absolute top-0"
                         variants={reduced ? undefined : v(LOOT)}
@@ -266,6 +407,45 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
 
             {/* The banner: who stole what, and who was robbed. */}
             <div className="relative w-full mt-4 min-h-[6.5rem]">
+                {tugging && (
+                    <div data-testid="steal-tug" data-me={tugMe} className="flex flex-col items-center gap-2 px-6 text-center">
+                        <p className="text-white text-2xl sm:text-3xl font-black drop-shadow-lg motion-safe:animate-bounce">
+                            {tugMe === 'thief' ? 'Yank it away!' : tugMe === 'victim' ? 'Hang on to it!' : `${shown.victim.name} is hanging on!`}
+                        </p>
+                        {/* Where the gift is between them, and how much grip the one robbed has left. */}
+                        <div className="flex items-center gap-2 text-xs font-bold text-white/80">
+                            <span className="max-w-[6rem] truncate">{shown.victim.isMe ? 'You' : shown.victim.name}</span>
+                            <div className="relative w-48 sm:w-64 h-3 rounded-full bg-white/15 ring-1 ring-white/30">
+                                <div className="absolute inset-y-0 left-1/2 w-px bg-white/40" />
+                                <div ref={ropeRef} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-festive-gold ring-2 ring-white shadow" style={{ left: '50%' }} />
+                            </div>
+                            <span className="max-w-[6rem] truncate">{shown.thief.isMe ? 'You' : shown.thief.name}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/60">
+                            Grip
+                            <div className="w-24 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                                <div ref={gripRef} className="h-full bg-red-400" style={{ width: '100%' }} />
+                            </div>
+                        </div>
+                        {tugMe !== 'other' && (
+                            <>
+                                <button
+                                    type="button"
+                                    data-testid="steal-tug-haul"
+                                    autoFocus
+                                    // Its own colors: it sits on the dark backdrop in either theme.
+                                    className="relative pointer-events-auto mt-1 rounded-full px-7 py-3 text-lg font-black shadow-xl ring-4 ring-white/30 active:scale-95 transition-transform"
+                                    style={{ background: '#fffdf7', color: '#1f2937' }}
+                                    onPointerDown={e => e.stopPropagation()}
+                                    onClick={() => haul()}
+                                >
+                                    {tugMe === 'thief' ? 'Pull! \u2192' : '\u2190 Hang on!'}
+                                </button>
+                                <p className="text-white/70 text-sm">Tap fast, or drag it your way</p>
+                            </>
+                        )}
+                    </div>
+                )}
                 {landed && (
                     <motion.div
                         data-testid="steal-reveal-banner"
@@ -325,7 +505,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             <button
                 type="button"
                 data-testid="steal-reveal-skip"
-                onClick={onDone}
+                onClick={skip}
                 className="relative pointer-events-auto mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
             >
                 Skip

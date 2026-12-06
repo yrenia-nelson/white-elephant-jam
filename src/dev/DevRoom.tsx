@@ -69,6 +69,8 @@ type Settings = {
     me: 'opener' | 'watcher';
     giver: 'none' | 'someone' | 'me';
     stealMe: 'thief' | 'victim' | 'watcher';
+    /** The tug of war by hand, against a bot (the other side): you haul or hang on, or watch it. */
+    stealTug: boolean;
     stealsLeft: number;
     stealsPerGift: number;
     speed: number;
@@ -102,7 +104,7 @@ type Settings = {
 };
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
-    me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
+    me: 'watcher', giver: 'none', stealMe: 'watcher', stealTug: false, stealsLeft: 2, stealsPerGift: 3,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, ripWatch: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
     labPlayers: 16, labOpened: 6, labSeat: 'player',
     figCount: 24, figPrefix: 'p', figEmote: 'none',
@@ -168,6 +170,8 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             speed={s.speed}
             sound={s.sound}
             startAtMs={s.startAt}
+            // Against a bot: robbing Ann, she hangs on by herself; robbed by Bea, your screen keeps score.
+            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: true, botVictim: s.stealMe !== 'victim' } : undefined}
         />
     );
 }
@@ -456,6 +460,7 @@ function Room() {
                                 <option value="victim">Robbed (Ann)</option>
                             </select>
                         </label>
+                        <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-steal-tug" checked={s.stealTug} onChange={e => set('stealTug', e.target.checked)} /> Tug of war by hand (vs a bot)</label>
                         <label className={row}>Steals left after
                             <input type="number" className={`${input} w-14`} min={0} max={s.stealsPerGift} value={s.stealsLeft} onChange={e => set('stealsLeft', Number(e.target.value))} />
                         </label>

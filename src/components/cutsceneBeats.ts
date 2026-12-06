@@ -46,11 +46,20 @@ export function carried(u: number): number {
     return 0.5 + 0.5 * t * t;
 }
 
+/** World units the two of them (and the gift) shift toward the thief, as the tug goes their way. */
+export const TUG_SHIFT = 0.25;
+/**
+ * A tug of war by hand (stealTug.ts), held at the tug: where the gift is between them (`x`, -1 to 1),
+ * how long they've been at it (`t`, ms) and how much grip the one robbed has left (`grip`, 1 to 0).
+ */
+export type CutTug = { x: number; t: number; grip: number };
+
 /**
  * The cutscene `ms` in. `reach`: how far either side of the middle the two stand (the gift's bubble is
- * over each of them in turn); `gap`: how far from the one robbed the thief stands to grab it.
+ * over each of them in turn); `gap`: how far from the one robbed the thief stands to grab it. `tug`:
+ * held at the tug, by hand (instead of the usual few hauls).
  */
-export function cutsceneAt(ms: number, reach: number, gap: number, reduced = false): CutFrame {
+export function cutsceneAt(ms: number, reach: number, gap: number, reduced = false, tug?: CutTug): CutFrame {
     if (reduced) return settled(reach);
     const thief: CutFigure = { x: reach, yaw: -0.5, pose: { ...REST }, hands: 0, reach: 0 };
     const victim: CutFigure = { x: -reach, yaw: 0.25, pose: { ...REST }, hands: 1, reach: 0 };
@@ -67,9 +76,11 @@ export function cutsceneAt(ms: number, reach: number, gap: number, reduced = fal
         victim.pose.eyes = 1.6;
         victim.pose.y = n < 0.25 ? Math.sin((n / 0.25) * Math.PI) * 0.2 : 0;
         // Leaning back, hauling on it (back is away from the thief: they face the thief).
-        const pull = ms >= CUT.arrive ? Math.sin(((ms - CUT.arrive) / (CUT.yank - CUT.arrive)) * Math.PI * 3) : 0;
-        victim.pose.lean = ms >= CUT.arrive ? -0.25 - 0.12 * pull : 0;
-        victim.x = -reach - (ms >= CUT.arrive ? 0.06 * pull : 0);
+        const pull = tug ? Math.sin(tug.t / 85) * (0.4 + 0.6 * tug.grip) : ms >= CUT.arrive ? Math.sin(((ms - CUT.arrive) / (CUT.yank - CUT.arrive)) * Math.PI * 3) : 0;
+        victim.pose.lean = ms >= CUT.arrive ? -0.25 - 0.12 * pull - (tug ? 0.15 * tug.grip : 0) : 0;
+        victim.x = -reach - (ms >= CUT.arrive ? 0.06 * pull : 0) + (tug ? tug.x * TUG_SHIFT : 0);
+        // Losing their grip: wide eyes, and they sag.
+        if (tug) victim.pose.eyes = 1.6 + (1 - tug.grip) * 0.6;
         victim.reach = ms >= CUT.arrive ? 0.6 : 0;
         victim.pose.squash = 1 + 0.06 * pull;
     } else {
@@ -100,8 +111,8 @@ export function cutsceneAt(ms: number, reach: number, gap: number, reduced = fal
     } else if (ms < CUT.yank) {
         // The tug of war: both hands on it, hauling back, in time with the one robbed.
         const n = (ms - CUT.arrive) / (CUT.yank - CUT.arrive);
-        const pull = Math.sin(n * Math.PI * 3);
-        thief.x = grab + 0.06 * pull + 0.1 * smooth(n);
+        const pull = tug ? Math.sin(tug.t / 85 + Math.PI) * 0.8 : Math.sin(n * Math.PI * 3);
+        thief.x = grab + 0.06 * pull + (tug ? tug.x * TUG_SHIFT : 0.1 * smooth(n));
         thief.yaw = -1.1;
         thief.hands = 1;
         thief.reach = 0.6;

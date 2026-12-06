@@ -105,3 +105,70 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+// The tug of war, by hand, in a game: the one robbed hangs on (their hauls reach the thief's screen,
+// which keeps score, and everyone sees it go their way), then the thief hauls it away; everyone's splash
+// goes on from the yank together.
+test("a steal's tug of war: the one robbed hangs on, the thief yanks it away, and everyone sees it", async ({ browser }) => {
+    test.setTimeout(90000);
+    const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b, watcher] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        await watcher.goto(a.url());
+        await watcher.getByTestId('watch-game').click();
+        await expect(watcher.getByTestId('watching-banner')).toBeVisible();
+        for (const p of [a, b]) {
+            await p.fill(GIFT_INPUT, 'A yodeling pickle');
+            await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
+        }
+        await startGame(a);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
+        const [opener, thief] = (await myTurn(a)) ? [a, b] : [b, a];
+        await unwrapFromTable(opener);
+        await expect.poll(() => myTurn(thief), { timeout: 10000 }).toBe(true);
+        await expect.poll(() => tryStealFromTable(thief), { timeout: 10000 }).toBe(true);
+
+        // Everyone gets to the tug.
+        const splash = (p: Page) => p.getByTestId('steal-reveal');
+        for (const p of [thief, opener, watcher]) await expect(splash(p)).toHaveAttribute('data-tug', 'on', { timeout: 15000 });
+        await expect(thief.getByTestId('steal-tug')).toHaveAttribute('data-me', 'thief');
+        await expect(opener.getByTestId('steal-tug')).toHaveAttribute('data-me', 'victim');
+        await expect(watcher.getByTestId('steal-tug')).toHaveAttribute('data-me', 'other');
+        await expect(watcher.getByTestId('steal-tug-haul')).toHaveCount(0);
+
+        // The one robbed hangs on: it goes their way on the thief's screen (keeping score) and the watcher's.
+        const x = async (p: Page) => Number(await splash(p).getAttribute('data-tug-x').catch(() => '1'));
+        const hang = opener.getByTestId('steal-tug-haul');
+        let thiefLeast = 1, watcherLeast = 1;
+        for (let i = 0; i < 40 && (await splash(opener).getAttribute('data-tug')) === 'on'; i++) {
+            await hang.click({ timeout: 1000 }).catch(() => {});
+            thiefLeast = Math.min(thiefLeast, await x(thief));
+            watcherLeast = Math.min(watcherLeast, await x(watcher));
+            if (thiefLeast < -0.2 && watcherLeast < -0.1) break;
+        }
+        expect(thiefLeast).toBeLessThan(-0.2);
+        expect(watcherLeast).toBeLessThan(-0.1);
+        await watcher.screenshot({ path: test.info().outputPath('steal-tug-watcher.png') });
+
+        // The thief hauls it away: everyone goes on from the yank.
+        const pull = thief.getByTestId('steal-tug-haul');
+        for (let i = 0; i < 40 && (await splash(thief).getAttribute('data-tug')) === 'on'; i++) await pull.click({ timeout: 1000 }).catch(() => {});
+        for (const p of [thief, opener, watcher]) {
+            await expect(splash(p)).toHaveAttribute('data-tug', 'off', { timeout: 5000 });
+            await expect(p.getByTestId('steal-reveal-banner')).toBeVisible({ timeout: 5000 });
+        }
+        await expect(opener.getByTestId('steal-reveal-robbed')).toHaveText("You've been robbed!");
+        for (const p of [thief, opener, watcher]) await expect(splash(p)).toHaveCount(0, { timeout: 12000 });
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

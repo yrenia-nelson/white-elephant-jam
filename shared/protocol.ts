@@ -273,7 +273,7 @@ export type ServerMessage =
      * Another player's pointer: hovering (`move`), a `tap`, pointing on purpose (`point`), or handling a
      * wrapped gift (`grab`, `hold`, `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
-    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare }
+    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
     /**
@@ -308,7 +308,22 @@ export const AUTO_PLAY_DELAY_MS = 2_000;
 
 /** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
 export type BotAct = "unwrap" | "steal" | "keep";
-export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip";
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug";
+/**
+ * The steal's tug of war (a `tug` presence, with the gift's id), from the thief or the one robbed:
+ * `tug` while they're at it, with `n`, how many tugs they've made so far (counted up, so a lost
+ * message loses nothing), and from whoever keeps score (the thief, or the one robbed if the thief is a
+ * bot), `x`, where the gift is between them (-1 the one robbed's, 1 the thief's); `yank` once it's
+ * yanked free (from whoever keeps score). Everyone else's splash follows. The thief always wins: it's a
+ * show of the steal that's already happened, not a second chance.
+ */
+export type TugShare = { s: "tug" | "yank"; n: number; x?: number };
+/** However long they tug, a steal's moment runs at most this much past STEAL_MOMENT_MS. */
+export const TUG_EXTRA_MAX_MS = 12_000;
+/** While they tug, the moment runs on at least this long past their last word (in case they go quiet). */
+export const TUG_KEEP_MS = 3_000;
+/** From the yank to the end of the steal's moment (STEAL_MOMENT_MS less the snatch beat). */
+export const STEAL_AFTER_YANK_MS = 6_600;
 /**
  * The opener ripping their gift open themselves (a `rip` presence, with the gift's id), for everyone
  * else's reveal to follow: `bow` (at the bow, pulling it as far as `to`, the bow's offset), `hold` (they've got to the paper and are at it), `tear` (how much is off,
