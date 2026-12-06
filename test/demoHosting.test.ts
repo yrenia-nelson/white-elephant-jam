@@ -119,6 +119,46 @@ describe('practice game as the host', () => {
         expect(me.msgs.filter(m => m.type === 'ERROR')).toEqual([]);
     }, 60_000); // a whole round of bot moves, ~5s locally
 
+    it('just hosting, one more bot walks in so the table is still the size picked; playing again, it leaves', async () => {
+        const { me, beat } = await setup('demo-hosting-table-size');
+        const coming = latest(me.msgs).demoHosting.arriving;
+        const playing = () => latest(me.msgs).players.filter((p: any) => !p.hostOnly).length;
+        // Everyone who was coming is here: you and the bots make the table.
+        for (let i = 0; i < 12 && latest(me.msgs).demoHosting?.arriving; i++) await beat(4600);
+        expect(playing()).toBe(coming + 1);
+
+        // Just hosting: a bot is on its way for your seat, then walks in, ready, with its gift.
+        me.ws.send(JSON.stringify({ type: 'SET_HOST_PLAYS', plays: false }));
+        await until(() => latest(me.msgs)?.demoHosting?.arriving === 1);
+        await beat(2000);
+        let s = latest(me.msgs);
+        expect(s.demoHosting.arriving).toBe(0);
+        expect(s.players.filter((p: any) => p.isBot)).toHaveLength(coming + 1);
+        expect(playing()).toBe(coming + 1);
+        const extra = s.players.find((p: any) => p.isBot && !p.ready);
+        expect(extra).toBeUndefined();
+        expect(new Set(s.players.map((p: any) => p.name)).size).toBe(s.players.length);
+
+        // Playing again: that bot leaves, gift and all.
+        const bots = new Set(s.players.filter((p: any) => p.isBot).map((p: any) => p.id));
+        me.ws.send(JSON.stringify({ type: 'SET_HOST_PLAYS', plays: true }));
+        await until(() => latest(me.msgs)?.players.filter((p: any) => p.isBot).length === coming);
+        s = latest(me.msgs);
+        expect(playing()).toBe(coming + 1);
+        const gone = [...bots].filter(id => !s.players.some((p: any) => p.id === id));
+        expect(gone).toHaveLength(1);
+        expect(s.gifts.some((g: any) => g.submittedById === gone[0])).toBe(false);
+
+        // Switching back before it arrives: it never comes.
+        me.ws.send(JSON.stringify({ type: 'SET_HOST_PLAYS', plays: false }));
+        await until(() => latest(me.msgs)?.demoHosting?.arriving === 1);
+        me.ws.send(JSON.stringify({ type: 'SET_HOST_PLAYS', plays: true }));
+        await until(() => latest(me.msgs)?.demoHosting?.arriving === 0);
+        await beat(2000);
+        expect(latest(me.msgs).players.filter((p: any) => p.isBot)).toHaveLength(coming);
+        expect(me.msgs.filter(m => m.type === 'ERROR')).toEqual([]);
+    });
+
     it('practice: a bot sent AFK in the lobby holds up the start like a person would, until you remove it', async () => {
         const { me, beat } = await setup('demo-hosting-afk-lobby');
         me.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'a jar of pickles' }));
