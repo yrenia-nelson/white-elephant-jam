@@ -71,7 +71,8 @@ export function shockPose(s: Shock, ms: number, fade = 1) {
     s.drops.forEach((d, i) => {
         const ph = ((ms / 640) + i / 2) % 1;
         const side = i ? 1 : -1;
-        d.position.set(side * (0.3 + ph * 0.3), 0.15 + Math.sin(ph * Math.PI) * 0.2 - ph * 0.3, 0.05);
+        // Flicked off up by the "!", out and away (clear of the face below).
+        d.position.set(side * (0.38 + ph * 0.35), 0.5 + Math.sin(ph * Math.PI) * 0.22 - ph * 0.12, 0.05);
         d.rotation.z = side * (0.4 + ph);
         d.scale.setScalar(Math.max(0.01, (1 - ph * 0.6) * fade));
     });

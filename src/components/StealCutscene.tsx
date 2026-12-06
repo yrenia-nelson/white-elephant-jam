@@ -159,8 +159,8 @@ function ShockMark({ ref }: { ref: React.Ref<HTMLDivElement> }) {
                     <path d="M25 8 H39 L36 46 H28 Z" />
                     <circle cx="32" cy="59" r="7" />
                 </g>
-                {/* A bead of sweat off to the side. */}
-                <path data-sweat d="M52 28 C56 34 58 38 58 41 A6 6 0 0 1 46 41 C46 38 48 34 52 28 Z" fill="#8fd3ff" stroke="#1f1813" strokeWidth="2.5" />
+                {/* A bead of sweat flicked off up by the "!" (clear of their face below). */}
+                <path data-sweat d="M56 0 C60 6 62 10 62 13 A6 6 0 0 1 50 13 C50 10 52 6 56 0 Z" fill="#8fd3ff" stroke="#1f1813" strokeWidth="2.5" />
             </svg>
         </div>
     );
@@ -178,5 +178,10 @@ function shockMarkPose(el: HTMLElement, x: number, y: number, ms: number, fade: 
     const burst = el.querySelector<SVGGElement>('[data-burst]');
     if (burst) burst.style.opacity = String(0.55 + 0.45 * Math.abs(Math.sin(ms / 95)));
     const sweat = el.querySelector<SVGPathElement>('[data-sweat]');
-    if (sweat) sweat.style.transform = `translateY(${((ms / 640) % 1) * 14}px)`;
+    // Flicked out and away, up and over (never down toward the face).
+    const ph = (ms / 640) % 1;
+    if (sweat) {
+        sweat.style.transform = `translate(${ph * 12}px, ${-Math.sin(ph * Math.PI) * 8 + ph * 4}px)`;
+        sweat.style.opacity = String(1 - ph * 0.7);
+    }
 }
