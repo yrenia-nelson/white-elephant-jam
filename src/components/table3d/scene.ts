@@ -1061,7 +1061,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const r = half[1], dx = Math.max(0, half[0] - r), dz = Math.max(0, half[2] - r);
             for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(sx * dx, 0, sz * dz));
         } else body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
-        const rest = restPoses.get(g.id);
+        // (Not a rest on the rug, off the table: it goes back on the pile.)
+        const kept = restPoses.get(g.id);
+        const rest = kept && kept.p[1] >= TABLE_TOP - 0.05 ? kept : undefined;
         if (rest) {
             // Where it came to rest on everyone's table (someone moved it before you arrived).
             body.position.set(...rest.p);
@@ -1580,10 +1582,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const w = wrapped.get(h.giftId);
         if (!w) return;
         w.body.allowSleep = true;
-        // Back on the table it can't tip again (and rights itself from any lean: see preStep).
-        w.body.angularFactor.set(0, 1, 0);
-        w.body.angularVelocity.x = 0;
-        w.body.angularVelocity.z = 0;
+        // Back on the table a box can't tip again (and rights itself from any lean: see preStep). A soft
+        // one (a lump, a sack) can still tip and flop, as before it was picked up.
+        if (!w.soft) {
+            w.body.angularFactor.set(0, 1, 0);
+            w.body.angularVelocity.x = 0;
+            w.body.angularVelocity.z = 0;
+        }
         // Let go: it's set down, not thrown (a little of your hand's motion, and never off the table).
         const v = w.body.velocity, flat = Math.hypot(v.x, v.z);
         if (flat > 2) { v.x *= 2 / flat; v.z *= 2 / flat; }
@@ -2033,7 +2038,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             for (const [id, w] of wrapped) {
                 // Knocked off the table (another gift shoved it over the edge): you see it fall, and as it
                 // reaches the rug it drops back onto the pile (by whoever's screen knocked it off).
-                if (w.body.position.y < FLOOR + 0.5 && grab?.giftId !== id && !remoteOwned.has(id)) {
+                // Off: well below the tabletop, or beside the table and below its top (a big gift lying
+                // on the rug sits higher than a small one, and it used to stay there).
+                const bp = w.body.position;
+                const beside = Math.abs(bp.x) > tableHW + 0.05 || Math.abs(bp.z) > tableHD + 0.05;
+                if ((bp.y < (TABLE_TOP + FLOOR) / 2 || (beside && bp.y < TABLE_TOP)) && grab?.giftId !== id && !remoteOwned.has(id)) {
                     mine.add(id);
                     w.body.position.set(w.home.x, w.hk + 2.2, w.home.z);
                     w.body.velocity.setZero();
