@@ -505,7 +505,7 @@ export const Lobby = () => {
                                 onClick={() => playerId && requestSeatLink(playerId)}
                                 disabled={!playerId || actionsDisabled}
                                 data-testid="my-seat-link"
-                                className="py-2 -my-2 text-sm sm:text-base font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
+                                className="py-2 -my-2 text-base font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
                             >
                                 Your personal link (play from another device)
                             </button>}

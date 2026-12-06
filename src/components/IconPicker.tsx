@@ -153,7 +153,7 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                                 <input
                                     ref={searchRef}
                                     data-testid="icon-search"
-                                    className="flex-1 min-w-0 py-2 text-sm bg-transparent"
+                                    className="flex-1 min-w-0 py-2 text-base bg-transparent"
                                     placeholder="Search any emoji…"
                                     value={query}
                                     onChange={e => setQuery(e.target.value)}
