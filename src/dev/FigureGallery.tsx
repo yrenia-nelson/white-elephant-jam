@@ -92,7 +92,8 @@ function Panel({ s, dark }: { s: GallerySettings; dark: boolean }) {
     }, [key, dark]);
     return (
         <div className={`relative ${dark ? 'bg-[#334530]' : 'bg-[#cfe0c3]'}`}>
-            <canvas ref={ref} data-testid={`figure-gallery-${dark ? 'dark' : 'light'}`} className="absolute inset-0 w-full h-full" />
+            {/* A fresh canvas each time it's built again (the last one gave its WebGL context back). */}
+            <canvas key={key} ref={ref} data-testid={`figure-gallery-${dark ? 'dark' : 'light'}`} className="absolute inset-0 w-full h-full" />
             <p className={`absolute left-2 top-1 text-[11px] font-mono ${dark ? 'text-white/80' : 'text-black/70'}`}>
                 {dark ? 'Dark' : 'Light'} rug · {ids.length} figures ({LAB_NAMES[0]}… as in the table lab)
             </p>

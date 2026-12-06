@@ -951,9 +951,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const heard = (giftId: string, speed: number, soft: boolean) => {
         const w = wrapped.get(giftId);
         const now = performance.now();
-        if (!w || speed < 0.8 || now - (lastImpactAt.get(giftId) ?? 0) < 90) return;
+        if (!w || !Number.isFinite(speed) || speed < 0.8 || now - (lastImpactAt.get(giftId) ?? 0) < 90) return;
         lastImpactAt.set(giftId, now);
-        handlers.onImpact?.({ giftId, shape: w.shape, k: w.k, speed, soft });
+        // A sound that fails (the audio not ready, say) mustn't stop the physics step it's heard in.
+        try { handlers.onImpact?.({ giftId, shape: w.shape, k: w.k, speed, soft }); } catch (e) { console.warn('impact sound', e); }
     };
     const buildTableBodies = (hw: number, hd: number) => {
         for (const b of tableBodies) world.removeBody(b);
@@ -2195,7 +2196,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             handlers.onView?.(userMoved);
         }
     };
-    renderer.setAnimationLoop(tick);
+    // A frame that throws must not stop the table for good (three.js schedules the next frame only after
+    // this one returns): say so once, and carry on with the next frame.
+    let tickFailed = false;
+    renderer.setAnimationLoop(t => {
+        try {
+            tick(t);
+        } catch (e) {
+            if (!tickFailed) console.error('table frame', e);
+            tickFailed = true;
+            dirty = true;
+        }
+    });
+    // The context came back after being lost (three.js sets itself up again): draw it all afresh.
+    const onRestored = () => { dirty = true; viewChanged = true; };
+    canvas.addEventListener('webglcontextrestored', onRestored);
 
     const api: TableScene = {
         update,
@@ -2423,6 +2438,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         dispose() {
             renderer.setAnimationLoop(null);
+            canvas.removeEventListener('webglcontextrestored', onRestored);
             stopThemeWatch();
             controls.dispose();
             canvas.removeEventListener('pointerdown', onDown, { capture: true });
@@ -2440,6 +2456,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             });
             for (const m of mats.values()) m.dispose();
             renderer.dispose();
+            // And give the browser its WebGL context back now (it holds only so many; past that it drops the oldest).
+            renderer.forceContextLoss();
         },
     };
     return api;

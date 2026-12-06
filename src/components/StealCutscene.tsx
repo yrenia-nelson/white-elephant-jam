@@ -133,7 +133,6 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             stop = () => {
                 renderer.setAnimationLoop(null);
                 ro.disconnect();
-                scene.traverse(o => { const m = o as { geometry?: { dispose(): void } }; m.geometry?.dispose(); });
                 renderer.dispose();
                 renderer.forceContextLoss();
             };

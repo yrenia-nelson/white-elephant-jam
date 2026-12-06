@@ -196,7 +196,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             if (key === sharedKey && now - sharedAt < 1000) return;
             if (out({ s: 'tear', pr, ...(held ?? {}), ...(side ? { side } : {}) })) { sharedKey = key; sharedAt = now; }
         };
-        const frame = (now: number) => {
+        const step = (now: number) => {
             // The reveal's own clock, at normal speed (startAtMs is in sped-up ms, as for the 2D reveal).
             let ms = (startAtMs + (now - t0)) * speed;
             if (following) ripFollowSync(st, f, now);
@@ -292,6 +292,10 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             scene.renderAt(ms, start, to);
             // Once the box has dropped away, what's inside is all 2D: stop drawing.
             if (ms < OPEN + 1200) raf = requestAnimationFrame(frame);
+        };
+        // A frame that throws mustn't leave a stuck 3D box over the page: the 2D reveal takes over.
+        const frame = (now: number) => {
+            try { step(now); } catch (e) { console.error('3D unwrap frame', e); setFailed(true); }
         };
         raf = requestAnimationFrame(frame);
         return () => {

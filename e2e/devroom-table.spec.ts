@@ -535,3 +535,36 @@ test("many steals in a row never cost the table its 3D (each splash gives its We
     });
     expect(alive).toBe(true);
 });
+
+test("the table gets its 3D back if the browser loses it (given back, or built again on a fresh canvas)", async ({ page }) => {
+    test.setTimeout(90_000);
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const table = frame.getByTestId('table-canvas');
+    await expect(table).toHaveAttribute('data-trash', /\d/);
+    const lose = (restoreAfterMs: number | null) => table.evaluate((c, ms) => {
+        const gl = (c as HTMLCanvasElement).getContext('webgl2') ?? (c as HTMLCanvasElement).getContext('webgl');
+        const ext = gl?.getExtension('WEBGL_lose_context');
+        (c as HTMLCanvasElement).dataset.marked = 'old';
+        ext?.loseContext();
+        if (ms !== null) setTimeout(() => ext?.restoreContext(), ms);
+    }, restoreAfterMs);
+    const alive = () => table.evaluate(c => {
+        const gl = (c as HTMLCanvasElement).getContext('webgl2') ?? (c as HTMLCanvasElement).getContext('webgl');
+        return !!gl && !gl.isContextLost();
+    });
+
+    // Given back soon: the same canvas carries on.
+    await lose(300);
+    await expect.poll(alive, { timeout: 5_000 }).toBe(true);
+    await expect(table).toHaveAttribute('data-marked', 'old');
+
+    // Not given back: a fresh canvas, and the table is built again on it (its seats and gifts and all).
+    await lose(null);
+    await expect(table).not.toHaveAttribute('data-marked', 'old', { timeout: 8_000 });
+    await expect.poll(alive, { timeout: 5_000 }).toBe(true);
+    await expect(table).toHaveAttribute('data-trash', /\d/);
+    // And it still works: a steal plays at the table.
+    await page.getByTestId('dev-lab-steal-others').click();
+    await expect(frame.getByTestId('steal-reveal')).toBeVisible();
+});

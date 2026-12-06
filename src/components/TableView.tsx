@@ -100,6 +100,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const sceneRef = useRef<TableScene | null>(null);
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
+    // The table's WebGL context: lost and not given back (a GPU reset, the browser short of room), it's
+    // built again on a fresh canvas (a lost canvas can't get a new one). A few times, then the flat view.
+    const [glEpoch, setGlEpoch] = useState(0);
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
     const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
@@ -120,10 +123,24 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
+        let waitRestore = 0;
+        const canvas = canvasRef.current;
+        const rebuild = () => {
+            if (glEpoch >= 3) { setNoGl(true); return; }
+            setReady(false);
+            setGlEpoch(e => e + 1);
+        };
+        // Lost: the browser may give it back (the scene then redraws); if not soon, build it again.
+        const onLost = () => { window.clearTimeout(waitRestore); waitRestore = window.setTimeout(rebuild, 2500); };
+        const onRestored = () => window.clearTimeout(waitRestore);
         import('./table3d/scene').then(({ createTableScene }) => {
-            if (!alive || !canvasRef.current) return;
+            if (!alive || !canvas) return;
+            // This canvas already had a table that let its context go (hot reload in development): a fresh one.
+            if (canvas.dataset.gl === 'done') { rebuild(); return; }
             try {
-                sceneRef.current = createTableScene(canvasRef.current);
+                sceneRef.current = createTableScene(canvas);
+                canvas.addEventListener('webglcontextlost', onLost);
+                canvas.addEventListener('webglcontextrestored', onRestored);
                 setReady(true);
             } catch {
                 setNoGl(true);
@@ -131,10 +148,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }).catch(() => alive && setNoGl(true));
         return () => {
             alive = false;
+            window.clearTimeout(waitRestore);
+            canvas?.removeEventListener('webglcontextlost', onLost);
+            canvas?.removeEventListener('webglcontextrestored', onRestored);
+            if (sceneRef.current && canvas) canvas.dataset.gl = 'done';
             sceneRef.current?.dispose();
             sceneRef.current = null;
         };
-    }, []);
+    }, [glEpoch]);
 
     // A wide table (its box is 4:3 from the sm breakpoint) or a phone's square one: they frame the floor differently.
     const [wideTable, setWideTable] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches);
@@ -674,6 +695,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[max(18rem,calc(100svh-var(--header-h,0px)-9rem))] select-none rounded-3xl overflow-hidden bg-room`}
             >
                 <canvas
+                    key={glEpoch}
                     ref={canvasRef}
                     data-testid="table-canvas"
                     className={`absolute inset-0 w-full h-full ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}

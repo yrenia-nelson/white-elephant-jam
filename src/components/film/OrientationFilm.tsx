@@ -408,7 +408,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 onClick={toggle}
             >
                 {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
-                <canvas ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
+                <canvas key={started ? 'on' : 'off'} ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
                 {noGl && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">This film needs 3D graphics, which this browser has turned off.</p>}
 
                 {!card && !lobby && overlay.seats.map(s => (

@@ -9,7 +9,19 @@ import { EYE, FACE, onHead } from './pawn';
  */
 export type Shock = { group: THREE.Group; bang: THREE.Group; lines: THREE.Mesh[] };
 
-const flat = (color: string) => new THREE.MeshBasicMaterial({ color });
+// Shared, made once (a steal makes a "!" and tears each time: new ones each time would pile up on the GPU).
+const flats = new Map<string, THREE.MeshBasicMaterial>();
+const flat = (color: string) => {
+    let m = flats.get(color);
+    if (!m) flats.set(color, (m = new THREE.MeshBasicMaterial({ color })));
+    return m;
+};
+const geos = new Map<string, THREE.BufferGeometry>();
+const geo = <T extends THREE.BufferGeometry>(key: string, make: () => T): T => {
+    let g = geos.get(key) as T | undefined;
+    if (!g) geos.set(key, (g = make()));
+    return g;
+};
 const INK = '#1f1813', GOLD = '#ffd23f', SWEAT = '#8fd3ff';
 
 /**
@@ -28,9 +40,9 @@ export function buildShock(top: number, aside = 0): Shock {
     const bang = new THREE.Group();
     bang.position.y = 0.55;
     for (const [color, grow, z] of [[INK, 0.05, -0.02], [GOLD, 0, 0]] as const) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16 + grow, 0.42 + grow, 0.04), flat(color));
+        const bar = new THREE.Mesh(geo(`bar${grow}`, () => new THREE.BoxGeometry(0.16 + grow, 0.42 + grow, 0.04)), flat(color));
         bar.position.set(0, 0.12, z);
-        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.1 + grow / 2, 12, 8), flat(color));
+        const dot = new THREE.Mesh(geo(`dot${grow}`, () => new THREE.SphereGeometry(0.1 + grow / 2, 12, 8)), flat(color));
         dot.scale.z = 0.35;
         dot.position.set(0, -0.22, z);
         bang.add(bar, dot);
@@ -38,7 +50,7 @@ export function buildShock(top: number, aside = 0): Shock {
     inner.add(bang);
     // Spiky lines round it (the burst).
     const lines = [0, 1, 2, 3, 4, 5].map(i => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.03), flat(INK));
+        const m = new THREE.Mesh(geo('line', () => new THREE.BoxGeometry(0.05, 0.2, 0.03)), flat(INK));
         const a = Math.PI * (0.05 + i * 0.18);
         m.position.set(Math.cos(a) * 0.45, 0.5 + Math.sin(a) * 0.4, 0);
         m.rotation.z = a - Math.PI / 2;
@@ -74,10 +86,10 @@ export function buildTears(face: THREE.Object3D): Tears {
         const d = new THREE.Group();
         d.userData.side = side;
         for (const [color, grow, z] of [[INK, 0.02, -0.01], [SWEAT, 0, 0]] as const) {
-            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.065 + grow, 12, 8), flat(color));
+            const ball = new THREE.Mesh(geo(`tear${grow}`, () => new THREE.SphereGeometry(0.065 + grow, 12, 8)), flat(color));
             ball.scale.z = 0.4;
             ball.position.z = z;
-            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.063 + grow, 0.11 + grow * 2, 12), flat(color));
+            const tip = new THREE.Mesh(geo(`tip${grow}`, () => new THREE.ConeGeometry(0.063 + grow, 0.11 + grow * 2, 12)), flat(color));
             tip.scale.z = 0.4;
             tip.position.set(0, 0.075, z);
             d.add(ball, tip);

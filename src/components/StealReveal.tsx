@@ -219,7 +219,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             handTo = m.s === 'tug' && m.at ? [m.at[0] * TUG.pullPx, m.at[1] * TUG.pullPx] : null;
         });
         let shownX = 0;
-        const frame = () => {
+        const step = () => {
             const now = performance.now();
             const e = now - t0;
             const was = st.at;
@@ -261,6 +261,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             if (rootRef.current) rootRef.current.dataset.tugX = st.x.toFixed(2);
             if (ms >= stealRevealMs(locks, false)) { doneRef.current(); return; }
             raf = requestAnimationFrame(frame);
+        };
+        // A frame that throws mustn't leave the splash up over the table for good: it ends there.
+        const frame = () => {
+            try { step(); } catch (e) { console.error('steal splash frame', e); doneRef.current(); }
         };
         raf = requestAnimationFrame(frame);
         return () => { cancelAnimationFrame(raf); unhear?.(); stopSound(); clockRef.current = null; };

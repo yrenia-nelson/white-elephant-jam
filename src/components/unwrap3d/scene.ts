@@ -152,6 +152,11 @@ const addLights = (scene: THREE.Scene) => {
  */
 let shared: { renderer: THREE.WebGLRenderer; warm: Promise<void> } | null = null;
 function sharedRenderer() {
+    // Its context was lost (a GPU reset, the browser short of room): a new one, or every unwrap after would draw nothing.
+    if (shared?.renderer.getContext().isContextLost()) {
+        shared.renderer.dispose();
+        shared = null;
+    }
     if (shared) return shared;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1193,7 +1198,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             disposed = true;
             live?.worker.terminate();
             for (const x of disposables) x.dispose();
-            // The renderer (and its canvas) is kept for the next unwrap.
+            // The renderer (and its canvas) is kept for the next unwrap, but not its full-screen buffers
+            // (with antialiasing, a lot of GPU memory to hold all game long): the next unwrap sizes it again.
+            renderer.setSize(1, 1, false);
         },
     };
 }
