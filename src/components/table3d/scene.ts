@@ -151,10 +151,12 @@ const OUTLINE = '#2b2118';
 const SELECTED = '#f8b229';
 const TABLE_TOP = 0;
 const FLOOR = -0.9;
-/** Soft gifts (no box in them): they can tip over, and rock back up by themselves. */
+/** Soft gifts (no box in them): they can tip over (a lump stays over; a sack rocks back up). */
 const SOFT_SHAPES = new Set<WrapShape>(['lumpy', 'sack']);
 /** How far a soft gift may lean and stay leaning (radians, ~9°): it rocks back up to about here. */
 const SOFT_LEAN = 0.16;
+/** How far a lump may lie over (radians, ~95°: on its side, never upside down). */
+const LUMP_LEAN = 1.66;
 /** How hard it rocks back (angular acceleration a radian of lean past that, per second squared). */
 const SOFT_RIGHTING = 120;
 
@@ -965,7 +967,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
     type Wrapped = {
         kind: 'wrapped';
-        /** Soft (a lumpy gift, a paper sack): it can tip and flop, and rocks back up (not snapped up). */
+        /** Soft (a lumpy gift, a paper sack): it can tip and flop (a lump stays over, a sack rocks back up; not snapped up). */
         soft: boolean;
         outer: THREE.Group;
         inner: THREE.Group;
@@ -1050,16 +1052,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             collisionFilterMask: GIFT_GROUP | STATIC_GROUP,
             material: giftMaterial,
             linearDamping: 0.08,
-            angularDamping: soft ? 0.45 : 0.18,
+            // A lump is squishy: it barely rolls, so it settles where it flops instead of rocking back flat.
+            angularDamping: g.shape === 'lumpy' ? 0.9 : soft ? 0.45 : 0.18,
             sleepSpeedLimit: 0.3,
             sleepTimeLimit: 0.35,
         });
         if (g.shape === 'lumpy') {
             // A lump is round: as a box, tipped, it stood on the box's corner with the lump floating off
-            // the table. Four balls as tall as it, close together: it sits on a rounded bottom and rocks
-            // on its own curve.
-            const r = half[1], dx = Math.max(0, half[0] - r), dz = Math.max(0, half[2] - r);
-            for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(sx * dx, 0, sz * dz));
+            // the table. One ball (a little more than its height): round every way, so nothing rolls it
+            // back up, and knocked over it lies where it flops (its heavy damping keeps it from rolling off).
+            body.addShape(new CANNON.Sphere(half[1] + 0.25 * (Math.max(half[0], half[2]) - half[1])));
         } else body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
         // (Not a rest on the rug, off the table: it goes back on the pile.)
         const kept = restPoses.get(g.id);
@@ -1074,7 +1076,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             body.quaternion.setFromEuler(0, g.rotY, 0);
         }
         // Gifts stay upright on the table: they can spin and slide, but never tip onto a side. A soft
-        // one can tip and flop, and rocks back up by itself (see the preStep below).
+        // one can tip and flop: a lump lies where it lands, a sack rocks back up by itself (see the preStep below).
         if (!soft) body.angularFactor.set(0, 1, 0);
         world.addBody(body);
         if (rest) body.sleep();
@@ -1635,12 +1637,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const q = w.body.quaternion;
             if (grab?.giftId === id || remoteOwned.has(id) || w.body.sleepState === CANNON.Body.SLEEPING) continue;
             if (w.soft) {
-                // A soft gift rocks back up, like a roly-poly toy: a pull toward upright that grows with
-                // how far it leans (past a little lean it's allowed to keep), damped so it settles.
+                // A sack rocks back up, like a roly-poly toy: a pull toward upright that grows with
+                // how far it leans (past a little lean it's allowed to keep), damped so it settles. A lump
+                // lies where it flops (on its side, say), but never upside down: past on its side, it
+                // rolls back onto it.
                 q.vmult(CANNON.Vec3.UNIT_Y, softUp);
                 const lean = Math.acos(Math.max(-1, Math.min(1, softUp.y)));
-                const over = lean - SOFT_LEAN;
-                if (over <= 0) continue;
+                const over = lean - (w.shape === 'lumpy' ? LUMP_LEAN : SOFT_LEAN);
+                if (over <= 0) {
+                    // A lump rolled back onto its side stops there (squishy), rather than carrying on up.
+                    if (w.shape === 'lumpy' && over > -0.5) {
+                        w.body.angularVelocity.x *= 0.7;
+                        w.body.angularVelocity.z *= 0.7;
+                    }
+                    continue;
+                }
                 const n = Math.hypot(softUp.x, softUp.z) || 1;
                 const pull = over * SOFT_RIGHTING / 60;
                 const av = w.body.angularVelocity;

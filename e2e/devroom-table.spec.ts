@@ -453,3 +453,29 @@ test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), t
     await expect(frame.getByTestId('steal-tug-take')).toHaveCount(0);
     await expect(frame.getByTestId('steal-reveal-robbed')).toHaveText("You've been robbed!", { timeout: 10_000 });
 });
+
+test('a lump knocked over lies where it flops (but never upside down); a sack rocks back up', async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 16, labOpened: 0 });
+    const gift = (shape: string) => frame.locator(`[data-testid="table-wrapped-gift"][data-shape="${shape}"]`).first().getAttribute('data-gift-id');
+    await expect(frame.locator('[data-testid="table-wrapped-gift"][data-shape="lumpy"]').first()).toBeAttached({ timeout: 15_000 });
+    const lump = (await gift('lumpy'))!;
+    const sack = await frame.locator('[data-testid="table-wrapped-gift"][data-shape="sack"]').count() ? await gift('sack') : null;
+    const body = frame.locator('body');
+    await expect.poll(() => body.evaluate(() => typeof (window as { __tip?: unknown }).__tip)).toBe('function');
+    await body.evaluate((_, ids) => { for (const id of ids) if (id) (window as unknown as { __tip: (id: string, rad: number) => void }).__tip(id, 1.4); }, [lump, sack]);
+    const tilt = (id: string) => body.evaluate((_, g) => (window as unknown as { __tiltOf: (id: string) => number | null }).__tiltOf(g), id);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: test.info().outputPath('lump-lying.png') });
+    // The lump stays over (on its side, more or less).
+    expect(await tilt(lump)).toBeGreaterThan(40);
+    // A sack rocks back up (near upright).
+    if (sack) expect(await tilt(sack)).toBeLessThan(20);
+    // But never upside down: turned over, it rolls back onto its side.
+    await page.getByTestId('dev-replay').click();
+    await expect.poll(() => tilt(lump), { timeout: 15_000 }).toBeLessThan(5);
+    await body.evaluate((_, id) => (window as unknown as { __tip: (id: string, rad: number) => void }).__tip(id, 2.8), lump);
+    // (It's over on its side again within a frame or two of being turned over.)
+    await expect.poll(() => tilt(lump), { timeout: 5_000 }).toBeLessThan(100);
+    await page.waitForTimeout(1500);
+    expect(await tilt(lump)).toBeGreaterThan(40);
+});
