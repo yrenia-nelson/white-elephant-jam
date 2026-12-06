@@ -62,7 +62,9 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     const [tearCues] = useState(() => unwrapSoundPlan(unwrapSoundGift(gift.wrap, look.sack.closure)).filter(c => c.at * 1000 >= PAPER && c.at * 1000 < LID));
     // A gift bag or paper sack has no paper: you tip it out yourself instead.
     const [dump] = useState(() => { const sh = knownShape(gift.wrap?.shape); return sh === 'bag' || sh === 'sack'; });
-    const [ripping] = useState(() => (rip || !!ripFeed) && use3D && (dump || tearCues.some(c => c.cue === 'tear')));
+    // An IOU card's envelope has no paper either: its seal, then its flap, by hand.
+    const [noPaper] = useState(() => knownShape(gift.wrap?.shape) === 'card');
+    const [ripping] = useState(() => (rip || !!ripFeed) && use3D && (dump || noPaper || tearCues.some(c => c.cue === 'tear')));
     // Its lifting sound, as you start to turn it over (the rest, what spills out, comes once it's over).
     const [liftCues] = useState(() => dump ? unwrapSoundPlan(unwrapSoundGift(gift.wrap, look.sack.closure)).filter(c => c.cue === 'lift').map(c => ({ ...c, at: 0 })) : []);
     // Watching someone else rip it: held and following, with no way to tear at it yourself.
@@ -81,13 +83,20 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     // (liveCloth.ts); without workers, it's a scrub of the reveal. Decided once, as it starts.
     const [live] = useState(() => ripping && tear === 'cloth' && LIVE_SHAPES.has(knownShape(gift.wrap?.shape)) && typeof Worker !== 'undefined');
     const [mountedAt] = useState(() => performance.now());
-    // The bow first (pulled off by hand), then the paper. A gift bag has no bow (a sack's comes off as usual).
-    const [bowFirst] = useState(() => ripping && !dump);
+    // The bow first (pulled off by hand: a sack's closure, an envelope's seal), then the paper. A gift bag has none.
+    const [bowFirst] = useState(() => ripping && knownShape(gift.wrap?.shape) !== 'bag');
     // And the lid last, pulled off by hand (a bag or sack has none: it's tipped out).
     const [lidLast] = useState(() => ripping && !dump);
+    const bowLine = (() => {
+        const sh = knownShape(gift.wrap?.shape);
+        const closure = look.sack.closure;
+        return sh === 'card' ? 'Peel the seal off!'
+            : sh === 'sack' ? (closure === 'tape' ? 'Peel the tape off!' : closure === 'clip' ? 'Take the clip off!' : 'Pull the staple out!')
+            : 'Pull the bow off!';
+    })();
     const lidLine = (() => {
         const sh = knownShape(gift.wrap?.shape);
-        return sh === 'tube' || sh === 'poster' ? 'Pop the cap off!' : sh === 'lumpy' ? 'Open it up!' : 'Pull the lid off!';
+        return sh === 'tube' || sh === 'poster' ? 'Pop the cap off!' : sh === 'lumpy' ? 'Open it up!' : sh === 'card' ? 'Open the flap!' : 'Pull the lid off!';
     })();
     const ripRef = useRef(ripStart(live, bowFirst, dump, lidLast));
     /** Tipping it out: which way you're turning it. */
@@ -227,8 +236,10 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 host.dataset.rip = st.progress.toFixed(2);
             } else if (ripping) {
                 const wasHeld = st.heldAt !== null, wasDone = st.doneAt !== null;
+                // (No paper: its beat goes by as usual.)
+                if (noPaper && st.heldAt !== null) st.auto = true;
                 const sounds = ripStep(st, ms, now, now - last);
-                if (sounds && sound) {
+                if (sounds && sound && !noPaper) {
                     // The first tear brings the paper beat's own sounds; then a rip each time more comes off.
                     sfx.unwrapCeremony(sounded ? [{ cue: 'tear', at: 0 }] : tearCues.map(c => ({ ...c, at: c.at - PAPER / 1000 })), 1);
                     sounded = true;
@@ -284,20 +295,20 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
             {use3D && (
                 <div ref={hostRef} aria-hidden data-testid="unwrap-3d" data-rip={ripping ? '0.00' : undefined} className="pointer-events-none fixed inset-0 z-[91]" />
             )}
-            {following && heard && (ripPhase === 'holding' || ripPhase === 'bow' || ripPhase === 'lid') && (
+            {following && heard && ((ripPhase === 'holding' && !noPaper) || ripPhase === 'bow' || ripPhase === 'lid') && (
                 // Watching them at it: who's ripping it (no tearing at it yourself).
                 <p data-testid="unwrap-rip-watch" className="pointer-events-none fixed inset-x-0 bottom-[6vh] z-[92] text-center text-white text-xl font-black drop-shadow-lg">
                     {props.ownerName} {dump ? 'is tipping it out!' : ripPhase === 'lid' ? 'is opening it!' : 'is ripping it open!'}
                 </p>
             )}
-            {ripping && !following && (ripPhase === 'holding' || ripPhase === 'bow' || ripPhase === 'lid') && (
+            {ripping && !following && ((ripPhase === 'holding' && !noPaper) || ripPhase === 'bow' || ripPhase === 'lid') && (
                 <div
                     data-testid="unwrap-rip"
                     className="fixed inset-0 z-[92] touch-none cursor-grab active:cursor-grabbing select-none"
                     data-live={live ? 'true' : undefined}
                     data-phase={ripPhase === 'bow' ? 'bow' : ripPhase === 'lid' ? 'lid' : dump ? 'dump' : 'paper'}
                     onPointerDown={e => {
-                        if (dump) {
+                        if (dump && ripPhase === 'holding') {
                             // Anywhere: drag it over (sideways, either way) from here.
                             drag.current = { x: e.clientX, y: e.clientY, moved: 0, held: true, x0: e.clientX, from: ripRef.current.target };
                             e.currentTarget.dataset.holding = 'true';
@@ -317,7 +328,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                         if (!d) return;
                         const step = Math.hypot(e.clientX - d.x, e.clientY - d.y);
                         d.x = e.clientX; d.y = e.clientY; d.moved += step;
-                        if (dump) {
+                        if (dump && ripPhase === 'holding') {
                             // As far over as you've dragged it (a third of the screen or so turns it right over).
                             const dx = e.clientX - (d.x0 ?? e.clientX);
                             if (Math.abs(dx) > 8) { sideRef.current = dx < 0 ? 1 : -1; sceneRef.current?.tipSide(sideRef.current); }
@@ -340,15 +351,15 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                     }}
                     onPointerUp={e => {
                         // A tap on a bag: it's tipped out for you.
-                        if (dump) { if (drag.current && drag.current.moved < 10) ripAuto(ripRef.current); }
+                        if (dump && ripPhase === 'holding') { if (drag.current && drag.current.moved < 10) ripAuto(ripRef.current); }
                         else if (ripPhase === 'lid') {
                             sceneRef.current?.lid.release();
                             // A tap (anywhere): it's off.
                             if (drag.current && drag.current.moved < 10) ripLidOff(ripRef.current, performance.now());
                         } else if (ripPhase === 'bow') {
                             sceneRef.current?.bow.release();
-                            // A tap on the bow: it's off.
-                            if (drag.current?.held && drag.current.moved < 10) ripBowOff(ripRef.current, performance.now());
+                            // A tap (anywhere: a seal or a staple is a small thing to hit): it's off.
+                            if (drag.current && drag.current.moved < 10) ripBowOff(ripRef.current, performance.now());
                         } else if (live) sceneRef.current?.live?.release();
                         else if (drag.current && drag.current.moved < 10) tearAt(RIP.tap);
                         delete e.currentTarget.dataset.holding;
@@ -357,7 +368,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                     onPointerCancel={e => { sceneRef.current?.live?.release(); sceneRef.current?.bow.release(); sceneRef.current?.lid.release(); delete e.currentTarget.dataset.holding; drag.current = null; }}
                 >
                     <div className="absolute inset-x-0 bottom-[3vh] flex flex-col items-center gap-2 pointer-events-none">
-                        <p className="text-white text-2xl font-black drop-shadow-lg motion-safe:animate-bounce">{ripPhase === 'bow' ? 'Pull the bow off!' : ripPhase === 'lid' ? lidLine : dump ? 'Tip it out!' : 'Rip it open!'}</p>
+                        <p className="text-white text-2xl font-black drop-shadow-lg motion-safe:animate-bounce">{ripPhase === 'bow' ? bowLine : ripPhase === 'lid' ? lidLine : dump ? 'Tip it out!' : 'Rip it open!'}</p>
                         <p className="text-white/80 text-sm">{ripPhase === 'bow' || ripPhase === 'lid' ? 'Grab it and yank, or tap it' : dump ? 'Drag it over, either way, or tap it' : live ? 'Grab the paper and pull' : 'Drag across the paper, or tap it'}</p>
                         <button
                             type="button"

@@ -180,6 +180,12 @@ for (const shape of ['bag', 'sack'] as const) {
         const reveal = frame.getByTestId('unwrap-reveal');
         const rip = frame.getByTestId('unwrap-rip');
         const host = frame.getByTestId('unwrap-3d');
+        // A sack's clip comes off first (a tap does it).
+        if (shape === 'sack') {
+            await expect(rip).toHaveAttribute('data-phase', 'bow', { timeout: 10_000 });
+            const b = (await rip.boundingBox())!;
+            await page.mouse.click(b.x + 40, b.y + 40);
+        }
         await expect(rip).toHaveAttribute('data-phase', 'dump', { timeout: 10_000 });
         await expect(rip).toContainText('Tip it out');
         await expect(frame.getByTestId('unwrap-rip-auto')).toContainText('Open it for me');
@@ -242,6 +248,23 @@ test('the lid last: once the paper is off it strains, then waits for you; a yank
     await page.getByTestId('dev-replay').click();
     await offTheBow(page, frame);
     await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 10_000 });
+    await page.mouse.click(box.x + 40, box.y + 40);
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
+});
+
+test('an IOU envelope by hand: peel the seal off (a tap does it), then open the flap', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'card', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+    const reveal = frame.getByTestId('unwrap-reveal');
+    const rip = frame.getByTestId('unwrap-rip');
+    await expect(rip).toHaveAttribute('data-phase', 'bow', { timeout: 10_000 });
+    await expect(rip).toContainText('Peel the seal off');
+    const box = (await rip.boundingBox())!;
+    await page.mouse.click(box.x + 40, box.y + 40);
+    // No paper to tear: on to the flap, which waits for you.
+    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 6_000 });
+    await expect(rip).toContainText('Open the flap');
+    await page.waitForTimeout(2_000);
+    await expect(reveal).toHaveAttribute('data-stage', 'lid');
     await page.mouse.click(box.x + 40, box.y + 40);
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
 });

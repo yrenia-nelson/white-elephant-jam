@@ -378,7 +378,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
                     // While you rip it, "Open it for me" stands in for it.
-                    className={`pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && ripDoneAt === null ? 'invisible' : ''}`}
+                    className={`pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && (ripDoneAt === null || (holdLid && lidOffAt === null)) ? 'invisible' : ''}`}
                 >
                     Skip
                 </button>

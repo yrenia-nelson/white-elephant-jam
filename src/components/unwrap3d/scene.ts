@@ -830,16 +830,20 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     /** The bow pulled by hand: how far (gift space), where to (following someone), and which way it flew. */
     const bowPull = {
         offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
-        grab: null as { plane: THREE.Plane; from: THREE.Vector3 } | null,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3; x: number; y: number } | null,
     };
-    /** How far a pull shows (it gives a little, then less), and how far pops it off. */
-    const BOW_GIVE = 0.45, BOW_POP = 0.8;
+    /**
+     * How far a pull shows (gift space: it gives a little, then less), and how far (of the smaller
+     * side of the screen) pops it off: on the screen, so a small gift's bow is as easy as a big one's.
+     */
+    const BOW_GIVE = 0.45, BOW_POP = 0.24;
+    const pullOf = (px: number, give: number, pop: number) => give * (1 - Math.exp(-px / (pop * Math.min(width, height) * 0.55)));
     /** The lid pulled by hand, as the bow (a lid gives less, and comes off sooner); and straining while it waits. */
     const lidPull = {
         offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
-        grab: null as { plane: THREE.Plane; from: THREE.Vector3 } | null, straining: false,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3; x: number; y: number } | null, straining: false,
     };
-    const LID_GIVE = 0.3, LID_POP = 0.55;
+    const LID_GIVE = 0.3, LID_POP = 0.2;
 
     // Off to the worker. How it went is noted on the canvas (for tests): 'ready' (back before it was
     // needed), 'late' (back after: the tearing started later), or 'pending'.
@@ -1066,10 +1070,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 if (lidPull.popped || flips || !lid.visible) return false;
                 gift.updateMatrixWorld(true);
                 ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                // Anywhere will do (it's what there is to pull at, and a small one's hard to hit): pulled
+                // from wherever you pressed, by as much as you drag.
                 const hit = ray.intersectObject(lid, true)[0];
-                if (!hit) return false;
-                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
-                lidPull.grab = { plane, from: body.worldToLocal(hit.point.clone()).sub(lidPull.offset) };
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit ? hit.point : lid.getWorldPosition(p3));
+                const at = hit ? hit.point : ray.ray.intersectPlane(plane, new THREE.Vector3());
+                if (!at) return false;
+                lidPull.grab = { plane, from: body.worldToLocal(at.clone()).sub(lidPull.offset), x, y };
                 lidPull.goal = null;
                 return true;
             },
@@ -1079,14 +1086,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
                 if (!ray.ray.intersectPlane(g.plane, vp)) return;
                 const pull = body.worldToLocal(vp).sub(g.from);
-                const len = pull.length();
-                if (len > LID_POP) {
+                const px = Math.hypot(x - g.x, y - g.y);
+                if (px > LID_POP * Math.min(width, height)) {
                     lidPull.popped = true;
                     lidPull.dir.copy(pull).normalize();
                     lidPull.grab = null;
                     return;
                 }
-                lidPull.offset.copy(pull).setLength(LID_GIVE * (1 - Math.exp(-len / LID_GIVE)));
+                if (pull.lengthSq() > 1e-12) lidPull.offset.copy(pull).setLength(pullOf(px, LID_GIVE, LID_POP));
             },
             release() { lidPull.grab = null; },
             follow(to) { lidPull.goal = to ? new THREE.Vector3(...to) : null; },
@@ -1102,10 +1109,13 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 if (bowPull.popped || !bow.visible || !bow.parent) return false;
                 gift.updateMatrixWorld(true);
                 ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                // Anywhere will do (it's what there is to pull at, and a small one's hard to hit): pulled
+                // from wherever you pressed, by as much as you drag.
                 const hit = ray.intersectObject(bow, true)[0];
-                if (!hit) return false;
-                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
-                bowPull.grab = { plane, from: body.worldToLocal(hit.point.clone()) };
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit ? hit.point : bow.getWorldPosition(p3));
+                const at = hit ? hit.point : ray.ray.intersectPlane(plane, new THREE.Vector3());
+                if (!at) return false;
+                bowPull.grab = { plane, from: body.worldToLocal(at.clone()), x, y };
                 bowPull.goal = null;
                 return true;
             },
@@ -1115,15 +1125,15 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
                 if (!ray.ray.intersectPlane(g.plane, vp)) return;
                 const pull = body.worldToLocal(vp).sub(g.from);
-                const len = pull.length();
-                if (len > BOW_POP) {
+                const px = Math.hypot(x - g.x, y - g.y);
+                if (px > BOW_POP * Math.min(width, height)) {
                     bowPull.popped = true;
                     bowPull.dir.copy(pull).normalize();
                     bowPull.grab = null;
                     return;
                 }
                 // It gives: further and further for less and less, like a ribbon pulled tight.
-                bowPull.offset.copy(pull).setLength(BOW_GIVE * (1 - Math.exp(-len / BOW_GIVE)));
+                if (pull.lengthSq() > 1e-12) bowPull.offset.copy(pull).setLength(pullOf(px, BOW_GIVE, BOW_POP));
             },
             release() { bowPull.grab = null; },
             follow(to) { bowPull.goal = to ? new THREE.Vector3(...to) : null; },
