@@ -460,8 +460,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 </div>
             </div>
 
-            {/* The banner: who stole what, and who was robbed. */}
-            <div className="relative w-full mt-4 min-h-[6.5rem]">
+            {/* The banner: who stole what, and who was robbed. It slams in from the side, inside the card's edges (clipped to them, side to side). */}
+            <div className="relative w-full mt-9 min-h-[6.5rem] [overflow-x:clip]">
                 {tugging && (
                     <div data-testid="steal-tug" data-me={tugMe} className="flex flex-col items-center gap-2 px-6 text-center">
                         <p className="text-white text-2xl sm:text-3xl font-black drop-shadow-lg motion-safe:animate-bounce">
@@ -469,7 +469,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         </p>
                         {tug?.keeper && (
                             <>
-                                <p className="text-white/80 text-sm">Grab it and yank, or tap</p>
+                                <p className="text-white/90 text-base font-semibold">Grab it and yank, or tap</p>
                                 <button
                                     ref={takeRef}
                                     type="button"
@@ -549,7 +549,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 type="button"
                 data-testid="steal-reveal-skip"
                 onClick={skip}
-                className="relative pointer-events-auto mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
+                className="relative pointer-events-auto mt-2 text-base font-bold text-white hover:text-white px-4 py-1.5 rounded-full border-2 border-white/80"
             >
                 Skip
             </button>
@@ -578,6 +578,6 @@ const Person = ({ who, side, testId, act, variants, avatar, glow = false }: { wh
         animate={act}
     >
         {avatar && <PersonAvatar color={who.color ?? '#4b5563'} className={`w-12 h-12 rounded-full ring-2 ${glow ? 'ring-festive-gold' : 'ring-white/60'}`} />}
-        <span className={`max-w-full truncate font-bold text-sm ${!avatar && glow ? 'text-festive-gold' : 'text-white'}`}>{who.isMe ? 'You' : who.name}</span>
+        <span className={`max-w-full truncate font-bold text-base sm:text-lg drop-shadow ${!avatar && glow ? 'text-festive-gold' : 'text-white'}`}>{who.isMe ? 'You' : who.name}</span>
     </motion.div>
 );
