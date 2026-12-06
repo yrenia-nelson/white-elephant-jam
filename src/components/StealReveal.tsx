@@ -301,7 +301,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             data-stage={stage}
             data-steals-left={left}
             data-figures={figures}
-            className={`pointer-events-none ${contained ? 'absolute z-10' : 'fixed z-[90]'} inset-0 flex flex-col items-center justify-center py-6 overflow-hidden bg-black/70 backdrop-blur-md`}
+            className={`pointer-events-none ${contained ? 'absolute z-10' : 'fixed z-[90]'} inset-0 flex flex-col items-center justify-center py-6 overflow-hidden bg-[#1a1030]/20`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: tr({ duration: 0.35 }) }}
@@ -344,6 +344,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             {past('snatch') && !reduced && (
                 <motion.div aria-hidden className="absolute inset-0 bg-festive-red" initial={{ opacity: 0.4 }} animate={{ opacity: 0 }} transition={tr({ duration: 0.45, ease: 'easeOut' })} />
             )}
+            {/* The scene pops up over the table (which stays in view, barely dimmed): a bright stage of its own. */}
+            <motion.div
+                data-testid="steal-reveal-stage"
+                className="relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 pb-4 rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]"
+                style={{ background: STAGE_BG }}
+                initial={reduced ? { opacity: 0 } : { scale: 0.55, rotate: -4, opacity: 0 }}
+                animate={reduced ? { opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
+                transition={reduced ? { duration: 0.25 } : { type: 'spring', stiffness: 420 * speed, damping: 20 * Math.sqrt(speed) }}
+            >
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
                     className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-3 drop-shadow-lg"
@@ -544,9 +553,16 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             >
                 Skip
             </button>
+            </motion.div>
         </motion.div>
     );
 };
+
+/** The pop-up stage: grape to bubblegum, with soft sunburst rays (bright, and white words still read on it). */
+const STAGE_BG = [
+    'repeating-conic-gradient(from 0deg at 50% 42%, rgba(255,255,255,0.09) 0deg 10deg, transparent 10deg 20deg)',
+    'radial-gradient(circle at 50% 42%, #9d6bff 0%, #7a4cf0 45%, #e0479e 100%)',
+].join(', ');
 
 /**
  * One of the two people in the steal: their name ("You" for you), under their figure; or, without

@@ -390,7 +390,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 >
                     <div className="absolute inset-x-0 bottom-[3vh] flex flex-col items-center gap-2 pointer-events-none">
                         <p className="text-white text-2xl font-black drop-shadow-lg motion-safe:animate-bounce">{ripPhase === 'bow' ? bowLine : ripPhase === 'lid' ? lidLine : dump ? 'Tip it out!' : 'Rip it open!'}</p>
-                        <p className="text-white/80 text-sm">{ripPhase === 'bow' || ripPhase === 'lid' ? 'Grab it and yank, or tap it' : dump ? 'Drag it over, either way, or tap it' : live ? 'Grab the paper and pull' : 'Drag across the paper, or tap it'}</p>
+                        <p className="text-white/90 text-sm font-semibold drop-shadow">{ripPhase === 'bow' || ripPhase === 'lid' ? 'Grab it and yank, or tap it' : dump ? 'Drag it over, either way, or tap it' : live ? 'Grab the paper and pull' : 'Drag across the paper, or tap it'}</p>
                         <button
                             type="button"
                             ref={autoRef}

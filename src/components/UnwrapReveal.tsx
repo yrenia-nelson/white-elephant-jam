@@ -215,8 +215,9 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
             data-stage={stage}
             data-sound-plan={soundPlan.map(c => c.cue).join(' ')}
             // Clicks pass through: the reveal is a show, never a wall in front of the next turn.
-            // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it.
-            className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-black/55 backdrop-blur-[3px]' : 'bg-black/70 backdrop-blur-md'}`}
+            // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it. A
+            // bright grape frost (the steal's pop-up colours), not a dark one: the room stays lit.
+            className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-[#4a22b8]/40 backdrop-blur-[3px]' : 'bg-[#4a22b8]/55 backdrop-blur-md'}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.4 } }}
