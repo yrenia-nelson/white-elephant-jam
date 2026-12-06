@@ -33,18 +33,18 @@ export const PlayerRow = ({ player, position, isActive, isMe, isOnline, canManag
                 : "text-gray-500"
                 }`}
         >
-            <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-xs ring-2 ${isActive ? "bg-festive-gold text-gray-900 ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-500 ring-transparent"
+            <div className={`${dense ? "w-7 h-7 ring-offset-1" : "w-8 h-8 ring-offset-2"} shrink-0 rounded-full flex items-center justify-center font-bold text-sm ring-2 ${isActive ? "bg-festive-gold text-gray-900 ring-festive-gold animate-pulse" : "bg-gray-100 text-gray-500 ring-transparent"
                 }`}>
                 {position}
             </div>
             <div className="flex-1 min-w-0">
                 <span className={`font-bold block min-w-0 truncate ${isActive ? "text-gray-800" : ""}`}>
-                    {player.name} {isMe && <span className="text-[10px] text-festive-red ml-1">(You)</span>}
+                    {player.name} {isMe && <span className="text-xs text-festive-red ml-1">(You)</span>}
                     {isActive && <span className="sr-only">, current turn</span>}
                 </span>
                 {/* Only what needs attention gets words: being online is the norm. */}
                 {(player.isBot || player.autoPlay || !isOnline) && (
-                    <p className="text-[10px] font-bold uppercase">
+                    <p className="text-xs font-bold uppercase">
                         {player.isBot ? <span className="text-amber-900">Bot</span>
                             : player.autoPlay ? <span className="text-sky-700">Away</span>
                             : <span className="text-gray-500">{player.invited ? "Not joined yet" : "Offline"}</span>}

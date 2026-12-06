@@ -15,7 +15,7 @@ export function UpdateBanner() {
                     initial={{ opacity: 0, y: -12 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -12 }}
-                    className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-ink text-white shadow-xl px-4 py-3 flex items-center gap-3 text-sm"
+                    className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-ink text-white shadow-xl px-4 py-3 flex items-center gap-3 text-sm"
                 >
                     <RefreshCw className="w-4 h-4 shrink-0 text-festive-gold" aria-hidden />
                     <p className="flex-1 min-w-0">

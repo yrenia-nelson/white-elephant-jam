@@ -40,12 +40,12 @@ export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT }: { stealsPerGift?
                 <ol className="space-y-1.5 text-sm text-gray-700">
                     {shortRules(stealsPerGift).map(([title, body], i) => (
                         <li key={title} className="flex gap-2">
-                            <span className="w-5 h-5 shrink-0 mt-px rounded-full bg-festive-red text-white text-[11px] font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
+                            <span className="w-5 h-5 shrink-0 mt-px rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
                             <p><span className="font-bold text-gray-900">{title}</span> {body}</p>
                         </li>
                     ))}
                 </ol>
-                <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-base">
                     <WatchFilmButton testId="lobby-watch-film" className="py-2 -my-2 font-bold text-festive-red underline underline-offset-2">
                         New here? Watch how it works
                     </WatchFilmButton>

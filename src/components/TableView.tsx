@@ -584,7 +584,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             transition={{ type: "spring", stiffness: 380, damping: 24 }}
                             className="absolute inset-x-0 top-[14%] z-30 mx-auto w-fit max-w-[85%] pointer-events-none rounded-2xl bg-paper/95 shadow-xl ring-1 ring-black/5 px-5 py-3 text-center"
                         >
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">You shook it</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-600">You shook it</p>
                             <p className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">{bigFeel.line}</p>
                         </motion.div>
                     )}
@@ -603,7 +603,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         type="button"
                         data-testid="reset-view"
                         onClick={() => sceneRef.current?.resetView()}
-                        className="absolute top-3 left-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1 text-xs font-bold text-gray-700 shadow-sm hover:bg-paper"
+                        className="absolute top-3 left-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1.5 text-sm sm:text-base font-bold text-gray-700 shadow-sm hover:bg-paper"
                     >
                         Reset view
                     </button>
@@ -623,7 +623,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
                             // Above the name tag; beside it when the tag is near the top edge (no room above), or
                             // pinned to the edge, pointing out toward the seat, when the seat is out of frame.
-                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[14rem] rounded-2xl bg-paper px-3 py-1.5 text-sm font-semibold text-gray-800 shadow-lg ring-1 ring-black/5 italic`}
                             style={thoughtStyle}
                         >
                             {thoughtBy && <span className="not-italic font-bold text-gray-900">{thoughtBy}: </span>}
@@ -648,7 +648,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             style={at ? { left: clampX(at.x), top: Math.max(26, at.y) } : undefined}
                         >
                             {showName(player.id) ? (
-                                <span className={`block rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-bold whitespace-nowrap max-w-[7rem] truncate shadow-sm ${active ? "bg-festive-gold text-on-gold" : "bg-[#2b2118]/85 text-white"}`}>
+                                <span className={`block rounded-full px-2 py-0.5 text-xs sm:text-sm font-bold whitespace-nowrap max-w-[8rem] sm:max-w-[9rem] truncate shadow-sm ${active ? "bg-festive-gold text-on-gold" : "bg-[#2b2118]/85 text-white"}`}>
                                     {player.id === playerId ? "You" : player.name}
                                     {active && <span className="sr-only">, current turn</span>}
                                 </span>
@@ -750,7 +750,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                         ? <MousePointer2 className="w-5 h-5 drop-shadow" style={{ color, fill: color }} />
                                         : <span className="block w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />}
                             {!faint && (
-                                <span className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: color }}>
+                                <span className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs font-bold text-white shadow" style={{ background: color }}>
                                     {name}
                                 </span>
                             )}
@@ -788,7 +788,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         className="absolute z-10 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
                         style={{ visibility: 'hidden' }}
                     >
-                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold shadow">You brought this</span>
+                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-xs sm:text-sm font-bold text-on-gold shadow">You brought this</span>
                         <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
                     </span>
                 )}
@@ -812,7 +812,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     aria-label={`Wrapped gift${g.wrap ? `: ${sizeLabel(g.wrap.size).toLowerCase()}, ${shapeWord(g.wrap.shape)}` : ""}`}
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
-                                    className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
+                                    className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-base font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
                                     style={placed ? { left: Math.round(at.x), top: Math.round(at.y) } : undefined}
                                 >
                                     {noGl
@@ -826,7 +826,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* At the bottom: the top corners hold Reset view and the latest moves, and on a phone they leave no room. */}
                 {wrapped.length === 0 && (
-                    <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
+                    <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow">The pile is empty.</p>
                 )}
             </div>
 
@@ -856,21 +856,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">
                                                 {selected.photo ? null : <span aria-hidden>{giftEmoji(selected)} </span>}{selectedOwn.name}
                                             </p>
-                                            <p className="text-xs text-gray-500">You brought this · {selectedOwn.wrapped}</p>
-                                            {selectedOwn.shaken && <p className="text-xs text-gray-500" data-testid="table-feel">Shaken, it feels: {selectedOwn.shaken}</p>}
+                                            <p className="text-sm text-gray-600">You brought this · {selectedOwn.wrapped}</p>
+                                            {selectedOwn.shaken && <p className="text-sm text-gray-600" data-testid="table-feel">Shaken, it feels: {selectedOwn.shaken}</p>}
                                         </div>
                                     ) : (
                                     <div className="min-w-0">
                                         <p className="text-sm font-bold text-gray-800">
                                             {selected.wrap ? `${sizeLabel(selected.wrap.size)} · ${shapeLabel(selected.wrap.shape)}` : "Wrapped gift"}
                                         </p>
-                                        <p className="text-xs text-gray-500" data-testid="table-feel">
+                                        <p className="text-sm text-gray-600" data-testid="table-feel">
                                             {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     )}
                                     <div className="flex gap-2">
-                                        <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => onShake(selected.id)} className="btn-secondary !py-1.5 !px-3 text-xs">
+                                        <button type="button" data-testid="table-shake" disabled={!canHandle} onClick={() => onShake(selected.id)} className="btn-secondary !py-2 !px-4 text-base">
                                             Shake
                                         </button>
                                         <button
@@ -878,7 +878,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             data-testid="table-unwrap"
                                             disabled={!isMyTurn || isFinal || actionsDisabled}
                                             onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
-                                            className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50"
+                                            className="btn-primary !py-2 !px-4 text-base disabled:opacity-50"
                                         >
                                             {isMyTurn && !isFinal ? "Unwrap" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
                                         </button>
@@ -887,7 +887,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             )}
                         </motion.div>
                     ) : (
-                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
+                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-sm text-gray-600 py-3">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
@@ -913,14 +913,14 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-800 break-words [overflow-wrap:anywhere]">
                         {displayGiftText(gift.description)}
-                        {gift.link && <> <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
+                        {gift.link && <> <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-sky-800 underline underline-offset-2 whitespace-nowrap">in the shop<span className="sr-only"> (opens in a new tab)</span></a></>}
                     </p>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-sm text-gray-600">
                         {owner?.id === playerId ? "Yours" : `${owner?.name ?? "Someone"}'s`} · {stealsLeftLine(gift.stealsLeft).toLowerCase()}
                     </p>
                 </div>
             </div>
-            <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50">
+            <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-2 !px-4 text-base disabled:opacity-50">
                 {check.can ? (isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
@@ -1019,7 +1019,7 @@ function QuickActions({ at: fixed, sceneRef, followId: giftId, box, gap, avoid, 
                         <span className={`flex h-12 w-12 items-center justify-center rounded-full shadow-lg ring-2 ring-white/80 ${a.primary ? "bg-festive-gold text-on-gold" : "bg-paper text-gray-800"}`}>
                             {a.icon}
                         </span>
-                        <span className="rounded-full bg-[#2b2118]/85 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">{a.label}</span>
+                        <span className="rounded-full bg-[#2b2118]/85 px-2 py-0.5 text-xs sm:text-sm font-bold text-white shadow-sm">{a.label}</span>
                     </motion.button>
                 );
             })}
@@ -1099,7 +1099,7 @@ const HoverCard = ({ hover, box, gameState, playerId, felt, stealCheck, isMyTurn
                     fallback={<span className="block text-4xl text-center mb-2" aria-hidden>{photo.fallback}</span>} />
             )}
             <p className="text-sm font-bold text-gray-800 [overflow-wrap:anywhere]">{title}</p>
-            {lines.map(l => <p key={l} className="text-xs text-gray-500 mt-0.5 [overflow-wrap:anywhere]">{l}</p>)}
+            {lines.map(l => <p key={l} className="text-sm text-gray-600 mt-0.5 [overflow-wrap:anywhere]">{l}</p>)}
         </div>
     );
 };

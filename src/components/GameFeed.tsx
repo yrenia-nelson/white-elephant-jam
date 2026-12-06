@@ -64,10 +64,10 @@ export const GameFeed = ({ gameState, className = '' }: { gameState: GameState; 
                             data-type={e.type}
                             layout
                             initial={{ opacity: 0, x: 24 }}
-                            animate={{ opacity: Math.max(0.45, 1 - i * 0.2), x: 0 }}
+                            animate={{ opacity: Math.max(0.7, 1 - i * 0.15), x: 0 }}
                             exit={{ opacity: 0, transition: { duration: 0.3 } }}
                             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                            className={`flex max-w-full min-w-0 items-center gap-1.5 text-left sm:text-right text-xs font-bold max-sm:!opacity-100 ${i === 0 ? "text-gray-800" : "text-gray-600"} sm:text-white sm:[text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]`}
+                            className={`flex max-w-full min-w-0 items-center gap-1.5 text-left sm:text-right text-sm font-bold max-sm:!opacity-100 ${i === 0 ? "text-gray-800" : "text-gray-600"} sm:text-white sm:[text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]`}
                         >
                             <span className="min-w-0 truncate">{text}</span>
                             {Icon && <Icon className="w-4 h-4 shrink-0 sm:drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]" />}

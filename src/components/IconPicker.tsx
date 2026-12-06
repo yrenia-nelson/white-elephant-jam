@@ -169,26 +169,26 @@ export const IconPicker = ({ description, value, onChange, disabled = false, chi
                             {typedEmoji ? (
                                 <div role="radiogroup" aria-label="Your emoji" className="flex items-center gap-2">
                                     {iconButton(typedEmoji)}
-                                    <span className="text-xs text-gray-500">Use the emoji you typed</span>
+                                    <span className="text-sm text-gray-500">Use the emoji you typed</span>
                                 </div>
                             ) : results ? (
                                 <div role="radiogroup" aria-label="Matching emoji" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                     {results.length
                                         ? results.map(e => iconButton(e))
-                                        : <p className="col-span-full text-xs text-gray-500 py-1">No match. Try another word, or paste any emoji.</p>}
+                                        : <p className="col-span-full text-sm text-gray-500 py-1">No match. Try another word, or paste any emoji.</p>}
                                 </div>
                             ) : (
                                 <>
                                     {suggestions.length > 0 && (
                                         <div>
-                                            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Suggested</p>
+                                            <p className="text-xs font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Suggested</p>
                                             <div role="radiogroup" aria-label="Suggested icons" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                                 {[...suggestions, ...(selected === MYSTERY_ICON ? [] : [MYSTERY_ICON])].map(e => iconButton(e))}
                                             </div>
                                         </div>
                                     )}
                                     <div>
-                                        <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Quick picks</p>
+                                        <p className="text-xs font-bold uppercase tracking-wide text-gray-500 px-1 mb-0.5">Quick picks</p>
                                         <div role="radiogroup" aria-label="Quick picks" className="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5">
                                             {GIFT_ICONS.map(([emoji]) => iconButton(emoji))}
                                         </div>

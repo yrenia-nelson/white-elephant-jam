@@ -15,7 +15,7 @@ export const GiftThumb = ({ gift, className = 'w-12 h-12' }: { gift: Gift; class
 };
 
 export const ShopLink = ({ gift, label = 'See it in the shop' }: { gift: Gift; label?: string }) => gift.link ? (
-    <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" data-testid="shop-link" className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900">
+    <a href={shopHref(gift.link)} target="_blank" rel="noopener noreferrer" data-testid="shop-link" className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900">
         {label} <ExternalLink className="w-3 h-3" aria-hidden />
     </a>
 ) : null;
@@ -48,7 +48,7 @@ export const DeliveryEditor = ({ saved, label, hint, sendAction, disabled }: {
                 onChange={e => setText(e.target.value)}
             />
             <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-gray-600">
+                <p className="text-sm text-gray-600">
                     {hint}
                     {changed && !disabled && <>
                         {" "}
@@ -62,7 +62,7 @@ export const DeliveryEditor = ({ saved, label, hint, sendAction, disabled }: {
                     data-testid="delivery-save"
                     disabled={disabled || !changed}
                     onClick={() => sendAction({ type: 'SET_DELIVERY', text: clean })}
-                    className="btn-secondary !py-1.5 !px-3 text-xs shrink-0 disabled:opacity-50"
+                    className="btn-secondary !py-1.5 !px-3 text-base shrink-0 disabled:opacity-50"
                 >
                     {changed ? 'Save' : saved ? 'Saved' : 'Save'}
                 </button>
@@ -89,7 +89,7 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
         <section data-testid="end-delivery" className="mb-8 mx-auto max-w-xl space-y-4 text-left">
             {won && (
                 <div data-testid="my-end-gift" className="rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-5 py-4 space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
+                    <p className="text-sm font-bold uppercase tracking-widest text-festive-red-dark">You're taking home</p>
                     <div className="flex items-center gap-4">
                         <GiftThumb gift={won} className="w-20 h-20" />
                         <div className="min-w-0">
@@ -121,7 +121,7 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                 const toName = s.toPlayerId ? nameOf(s.toPlayerId) ?? 'The winner' : null;
                 return (
                     <div key={s.giftId} data-testid="end-send" className="rounded-2xl border border-gray-200 bg-paper px-5 py-4 space-y-3">
-                        <p className="text-xs font-bold uppercase tracking-widest text-gray-600 flex items-center gap-1.5"><Truck className="w-4 h-4" aria-hidden /> The gift you brought</p>
+                        <p className="text-sm font-bold uppercase tracking-widest text-gray-600 flex items-center gap-1.5"><Truck className="w-4 h-4" aria-hidden /> The gift you brought</p>
                         <div className="flex items-center gap-4">
                             <GiftThumb gift={gift} className="w-14 h-14" />
                             <div className="min-w-0">
@@ -143,7 +143,7 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                                 aria-pressed={s.sent}
                                 disabled={disabled}
                                 onClick={() => sendAction({ type: 'MARK_SENT', giftId: s.giftId, sent: !s.sent })}
-                                className={`w-full rounded-xl px-3 py-2 text-sm font-bold border ${s.sent ? 'bg-festive-green/10 border-festive-green/40 text-festive-green' : 'bg-paper border-gray-300 text-gray-800 hover:bg-gray-50'} disabled:opacity-50`}
+                                className={`w-full rounded-xl px-3 py-2 text-base font-bold border ${s.sent ? 'bg-festive-green/10 border-festive-green/40 text-festive-green' : 'bg-paper border-gray-300 text-gray-800 hover:bg-gray-50'} disabled:opacity-50`}
                             >
                                 {s.sent ? `Sent. ${toName} can see it's on its way. (Tap to undo)` : "I've sent it"}
                             </button>

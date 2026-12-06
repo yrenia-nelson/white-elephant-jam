@@ -23,7 +23,7 @@ const InfoPage = ({ title, children }: { title: string; children: ReactNode }) =
         <PatternBackdrop />
         <main className="relative z-10 w-full max-w-2xl panel-solid self-start space-y-8 text-gray-700">
             <div className="flex items-center justify-between">
-                <a href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-festive-red">
+                <a href="/" className="inline-flex items-center gap-1.5 text-base font-semibold text-gray-600 hover:text-festive-red">
                     <ArrowLeft className="w-4 h-4" aria-hidden /> Back to start
                 </a>
                 <ThemeToggle quiet className="-my-2" />
@@ -62,7 +62,7 @@ export const HowToPlayPage = () => (
             <ol className="space-y-3" data-testid="how-to-play-rules">
                 {rulesFor().map(([title, body], i) => (
                     <li key={title} className="flex gap-3">
-                        <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
+                        <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-sm font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
                         <p><span className="font-bold text-gray-900">{title}.</span> {body}</p>
                     </li>
                 ))}

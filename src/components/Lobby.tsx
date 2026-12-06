@@ -389,7 +389,7 @@ export const Lobby = () => {
             >
                 {amReady ? <><Check className="w-6 h-6" aria-hidden /> Ready</> : missingMe ? "Add your gift first" : "I'm ready"}
             </button>
-            {amReady && lobbyStartsIn === null && <p className="text-xs text-center text-gray-500">Changed your mind? Press it again.</p>}
+            {amReady && lobbyStartsIn === null && <p className="text-sm text-center text-gray-500">Changed your mind? Press it again.</p>}
         </>
     );
 
@@ -418,7 +418,7 @@ export const Lobby = () => {
                         <button
                             type="button"
                             onClick={handleLeaveLobby}
-                            className="text-sm font-bold px-3 py-2 rounded-xl text-gray-600 hover:bg-gray-100"
+                            className="text-base font-bold px-3 py-2 rounded-xl text-gray-600 hover:bg-gray-100"
                             aria-label="Leave game"
                         >
                             Leave
@@ -450,7 +450,7 @@ export const Lobby = () => {
                                 onClick={copyInviteLink}
                                 data-testid="demo-invite-copy"
                                 disabled={!inviteUrl}
-                                className="w-full py-2.5 rounded-xl font-bold text-sm bg-festive-green text-white hover:bg-festive-green-dark disabled:opacity-50"
+                                className="w-full py-2.5 rounded-xl font-bold text-base bg-festive-green text-white hover:bg-festive-green-dark disabled:opacity-50"
                             >
                                 {copied ? "Link copied. Send it over!" : "Copy the invite link"}
                             </button>
@@ -459,7 +459,7 @@ export const Lobby = () => {
                     <section>
                         <div className="space-y-4">
                             <div>
-                                <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                 <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
                                     <div className="flex-1 min-w-0">
                                         <input
@@ -472,7 +472,7 @@ export const Lobby = () => {
                                             onFocus={(e) => e.currentTarget.select()}
                                             onClick={(e) => e.currentTarget.select()}
                                         />
-                                        <p className="text-[10px] font-bold text-gray-500 uppercase mt-0.5">
+                                        <p className="text-xs font-bold text-gray-500 uppercase mt-0.5">
                                             Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
                                         </p>
                                     </div>
@@ -487,7 +487,7 @@ export const Lobby = () => {
                                             : "text-gray-400 cursor-not-allowed"
                                             }`}
                                     >
-                                        <span className={`text-xs font-bold ${copied ? "text-green-600" : (inviteUrl ? "text-amber-700" : "text-gray-500")}`}>
+                                        <span className={`text-sm font-bold ${copied ? "text-green-600" : (inviteUrl ? "text-amber-700" : "text-gray-500")}`}>
                                             {copied ? "Copied" : "Copy"}
                                         </span>
                                     </button>
@@ -496,7 +496,7 @@ export const Lobby = () => {
                             </div>
                             {!gameState.demoMode && (
                                 // The server keeps an idle game for 28 days; we say 3 weeks so people don't leave it late.
-                                <p data-testid="idle-notice" className="text-xs text-gray-500">
+                                <p data-testid="idle-notice" className="text-sm text-gray-500">
                                     If nobody uses this game for 3 weeks, it closes.
                                 </p>
                             )}
@@ -505,22 +505,22 @@ export const Lobby = () => {
                                 onClick={() => playerId && requestSeatLink(playerId)}
                                 disabled={!playerId || actionsDisabled}
                                 data-testid="my-seat-link"
-                                className="py-2 -my-2 text-xs font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
+                                className="py-2 -my-2 text-sm sm:text-base font-bold text-gray-600 hover:text-festive-red underline underline-offset-2 decoration-gray-300"
                             >
                                 Your personal link (play from another device)
                             </button>}
                             {copyError && (
-                                <p role="status" aria-live="polite" className="text-xs text-center text-festive-red font-semibold">
+                                <p role="status" aria-live="polite" className="text-sm text-center text-festive-red font-semibold">
                                     {copyError}
                                 </p>
                             )}
                             {actionError && (
-                                <div className="flex items-start justify-between gap-3 text-xs font-semibold text-festive-red bg-festive-red/10 border border-festive-red/30 rounded-xl px-3 py-2">
+                                <div className="flex items-start justify-between gap-3 text-sm font-semibold text-festive-red bg-festive-red/10 border border-festive-red/30 rounded-xl px-3 py-2">
                                     <p role="status" aria-live="polite">{actionError}</p>
                                     <button
                                         type="button"
                                         onClick={clearActionError}
-                                        className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-paper/60"
+                                        className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg border border-festive-red/30 hover:bg-paper/60"
                                         aria-label="Dismiss error"
                                     >
                                         Dismiss
@@ -554,7 +554,7 @@ export const Lobby = () => {
                                     <p data-testid="lobby-countdown" role="timer" aria-live="off" className="text-center font-bold text-lg text-festive-green">
                                         Everyone's ready! The game starts in {lobbyStartsIn} {lobbyStartsIn === 1 ? "second" : "seconds"}.
                                     </p>
-                                    {iReadyUp && <p className="text-xs text-center text-gray-500">Not yet? Press Ready again to stop the countdown.</p>}
+                                    {iReadyUp && <p className="text-sm text-center text-gray-500">Not yet? Press Ready again to stop the countdown.</p>}
                                     {lobbyCue && <p className="sr-only" role="status">{lobbyCue}</p>}
                                 </div>
                             )}
@@ -581,7 +581,7 @@ export const Lobby = () => {
                             {gameState.demoMode && (
                                 <>
                                     {demoCue && <p className="sr-only" role="status">{demoCue}</p>}
-                                    <p data-testid="demo-lobby-note" className="text-xs text-center text-amber-800 font-semibold">
+                                    <p data-testid="demo-lobby-note" className="text-sm text-center text-amber-800 font-semibold">
                                         {gameState.demoHosting
                                             ? <span data-testid="demo-hosting-note">{gameState.demoHosting.arriving > 0
                                                 ? `Practice game: you're the host. ${gameState.demoHosting.arriving} more ${gameState.demoHosting.arriving === 1 ? "bot is" : "bots are"} on the way. Try the game details, ${iJustHost ? "" : "add your gift, "}then press I'm ready.`
@@ -601,7 +601,7 @@ export const Lobby = () => {
                                 <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2">
                                     <span id="host-plays-label" className="text-sm">
                                         <span className="font-semibold">Play too</span>
-                                        <span className="block text-xs text-gray-500">{iJustHost ? "Off: you just run the game (no gift, no turn), and a bot takes your seat." : "On: you bring a gift and take turns."}</span>
+                                        <span className="block text-sm text-gray-500">{iJustHost ? "Off: you just run the game (no gift, no turn), and a bot takes your seat." : "On: you bring a gift and take turns."}</span>
                                     </span>
                                     <button
                                         type="button"
@@ -618,7 +618,7 @@ export const Lobby = () => {
                                 </div>
                             )}
                             {!gameState.demoMode && gameState.demoStopReason && (
-                                <p className="text-xs text-center text-amber-800 font-semibold">
+                                <p className="text-sm text-center text-amber-800 font-semibold">
                                     {gameState.demoStopReason}
                                 </p>
                             )}
@@ -644,24 +644,24 @@ export const Lobby = () => {
                             >
                                 I'll play too
                             </button>}
-                            <p role="status" className="text-xs text-center text-gray-500 mt-3">
+                            <p role="status" className="text-sm text-center text-gray-500 mt-3">
                                 {gameState.gifts.length} / {gifters.length} gifts ready
                             </p>
                         </section>
                     )}
                     {/* Someone watching from outside has no gift to add. */}
-                    {playerId && !iJustHost && <section className="section-flat lg:row-span-2">
-                        <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
+                    {playerId && !iJustHost && <section className="section-flat max-sm:!pt-6 lg:row-span-2">
+                        <h3 className="font-bold text-xl mb-3 sm:mb-4 flex items-center gap-2">
                             <Gift className="w-5 h-5 text-festive-red" aria-hidden />
                             Add Your Gift
                         </h3>
                         {gameState.details?.budget && (
-                            <p className="text-xs text-gray-600 -mt-2 mb-3" data-testid="budget-hint">Budget: <span className="font-bold">{gameState.details.budget}</span></p>
+                            <p className="text-sm text-gray-600 -mt-2 mb-3" data-testid="budget-hint">Budget: <span className="font-bold">{gameState.details.budget}</span></p>
                         )}
                         <div className="space-y-3">
                             {/* The link first: it fills in the name and photo. Typing is for no link, or to change the name. */}
                             <ProductLinkField link={giftLink} onChange={setGiftLink} photo={giftPhoto} status={linkStatus} disabled={giftDisabled} />
-                            <label htmlFor="gift-description" className="block text-xs font-bold text-gray-600">
+                            <label htmlFor="gift-description" className="block text-sm font-bold text-gray-600">
                                 {safeLink ? "Name it (change it if you like)" : "Or just type what it is"}
                             </label>
                             <IconPicker key={`icon-${iconRound}`} description={displayGiftText(giftDesc)} value={giftIcon} onChange={setGiftIcon} disabled={giftDisabled}>
@@ -685,7 +685,7 @@ export const Lobby = () => {
                             </IconPicker>
                             {giftDesc.trim() && <WrapPicker key={`wrap-${wrapRound}`} description={displayGiftText(giftDesc)} value={giftWrap} onChange={setGiftWrap} disabled={giftDisabled} shopHint={preview?.wrap} />}
                             {actionsDisabled && (
-                                <p role="status" aria-live="polite" className="text-xs text-center text-gray-500 font-semibold">
+                                <p role="status" aria-live="polite" className="text-sm text-center text-gray-500 font-semibold">
                                     Reconnecting. You can play again when the connection is back.
                                 </p>
                             )}
@@ -697,7 +697,7 @@ export const Lobby = () => {
                                 {myHasSubmittedGift ? "Save Changes" : "Add to Pile"}
                             </button>
                             {myHasSubmittedGift && hasGiftChanges && !giftDisabled && (
-                                <p className="-mt-1 text-xs text-center text-gray-500">
+                                <p className="-mt-1 text-sm text-center text-gray-500">
                                     Not saved yet.{" "}
                                     <button
                                         type="button"
@@ -724,7 +724,7 @@ export const Lobby = () => {
                                 </details>
                             )}
                             {isAdmin && !gameState.demoMode && (
-                                <p className="text-xs text-center text-gray-500">
+                                <p className="text-sm text-center text-gray-500">
                                     Running the game, not playing?{" "}
                                     <button
                                         type="button"
@@ -738,7 +738,7 @@ export const Lobby = () => {
                                 </p>
                             )}
                             {myHasSubmittedGift && (
-                                <p className="text-xs text-center">
+                                <p className="text-sm text-center">
                                     <span className="text-festive-green font-semibold">{giftsLocked ? "Gift submitted." : "Gift submitted. You can edit or retract it until the game starts."}</span>{" "}
                                     {!giftsLocked && <button
                                         type="button"
@@ -765,7 +765,7 @@ export const Lobby = () => {
                                     role="status"
                                     initial={{ scale: 1.15, opacity: 0.6 }}
                                     animate={{ scale: 1, opacity: 1 }}
-                                    className="text-xs text-center text-gray-500"
+                                    className="text-sm text-center text-gray-500"
                                 >
                                     {gameState.gifts.length} / {gifters.length} gifts ready
                                 </motion.p>
@@ -837,10 +837,10 @@ export const Lobby = () => {
                                                 <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                     {p.name} {p.id === playerId && "(You)"}
                                                 </span>
-                                                {p.isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
-                                                {p.isCoAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Co-host</span>}
-                                                {p.isBot && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>}
-                                                {(withFriends || readyUp) && readyIds.has(p.id) && <span data-testid="ready-badge" className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Ready</span>}
+                                                {p.isAdmin && <span className="text-xs px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
+                                                {p.isCoAdmin && <span className="text-xs px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Co-host</span>}
+                                                {p.isBot && <span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold uppercase">Bot</span>}
+                                                {(withFriends || readyUp) && readyIds.has(p.id) && <span data-testid="ready-badge" className="text-xs px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase">Ready</span>}
                                             </div>
                                             {/* Only what needs attention gets words: being online is the norm (the green dot). */}
                                             {(() => {
@@ -850,7 +850,7 @@ export const Lobby = () => {
                                                     (withFriends ? !p.isBot && !readyIds.has(p.id) : notReady.has(p.id)) && (p.hasGift || p.hostOnly) ? "Not ready" : null,
                                                 ].filter(Boolean);
                                                 return (
-                                                    <p className="text-xs text-gray-500">
+                                                    <p className="text-sm text-gray-500">
                                                         {!p.isBot && connectedPlayers.has(p.id) && <span className="sr-only">Online. </span>}
                                                         {notes.join(" · ")}
                                                     </p>
@@ -865,7 +865,7 @@ export const Lobby = () => {
                                                         initial={{ opacity: 0, y: -4, scale: 0.95 }}
                                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                                         exit={{ opacity: 0 }}
-                                                        className="mt-1 inline-block max-w-full rounded-2xl rounded-tl-sm bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 break-words"
+                                                        className="mt-1 inline-block max-w-full rounded-2xl rounded-tl-sm bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-900 break-words"
                                                     >
                                                         “{botThought.line}”
                                                     </motion.p>

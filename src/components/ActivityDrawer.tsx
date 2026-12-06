@@ -29,7 +29,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
             data-testid={`sidebar-tab-${value}`}
             aria-pressed={tab === value}
             onClick={() => setTab(value)}
-            className={`flex-1 px-3 py-1.5 rounded-lg text-sm font-bold transition-colors ${tab === value ? "bg-paper text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+            className={`flex-1 px-3 py-1.5 rounded-lg text-base font-bold transition-colors ${tab === value ? "bg-paper text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
         >
             {label}
         </button>
@@ -54,7 +54,7 @@ export const ActivityDrawer = ({ events, players }: { events: GameEvent[]; playe
                             initial={{ scale: 0.4 }}
                             animate={{ scale: 1 }}
                             exit={{ scale: 0 }}
-                            className="absolute -top-1.5 -right-1.5 min-w-6 h-6 px-1.5 rounded-full bg-festive-red text-white text-xs font-black flex items-center justify-center ring-2 ring-white"
+                            className="absolute -top-1.5 -right-1.5 min-w-6 h-6 px-1.5 rounded-full bg-festive-red text-white text-sm font-black flex items-center justify-center ring-2 ring-white"
                         >
                             {unread > 99 ? "99+" : unread}<span className="sr-only"> new</span>
                         </motion.span>

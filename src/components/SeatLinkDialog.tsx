@@ -64,21 +64,21 @@ export const SeatLinkDialog = () => {
                         value={seatLink.url}
                         aria-label="Personal link"
                         onFocus={e => e.currentTarget.select()}
-                        className="flex-1 min-w-0 bg-transparent font-mono text-xs text-gray-700"
+                        className="flex-1 min-w-0 bg-transparent font-mono text-sm text-gray-700"
                     />
                     <button
                         type="button"
                         onClick={copy}
                         data-testid="seat-link-copy"
                         data-autofocus
-                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-amber-800 hover:bg-paper hover:shadow-sm"
+                        className="shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-2 text-base font-bold text-amber-800 hover:bg-paper hover:shadow-sm"
                     >
                         {copied === seatLink.url ? <CheckCircle2 className="w-4 h-4 text-green-700" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
                         {copied === seatLink.url ? "Copied" : "Copy"}
                     </button>
                 </div>
                 {copyFailed === seatLink.url && (
-                    <p role="status" data-testid="seat-link-copy-failed" className="-mt-2 text-xs font-semibold text-festive-red">
+                    <p role="status" data-testid="seat-link-copy-failed" className="-mt-2 text-sm font-semibold text-festive-red">
                         Could not copy automatically. The link is selected: copy it by hand.
                     </p>
                 )}
@@ -87,12 +87,12 @@ export const SeatLinkDialog = () => {
                         type="button"
                         onClick={regenerate}
                         data-testid="seat-link-regenerate"
-                        className="flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-red"
+                        className="flex items-center gap-1.5 text-base font-bold text-gray-600 hover:text-festive-red"
                     >
                         <RefreshCw className="w-4 h-4" />
                         Make a new link
                     </button>
-                    <form method="dialog"><button type="submit" className="text-sm font-bold px-4 py-2 rounded-xl bg-ink text-white hover:bg-ink-hover">
+                    <form method="dialog"><button type="submit" className="text-base font-bold px-4 py-2 rounded-xl bg-ink text-white hover:bg-ink-hover">
                         Done
                     </button></form>
                 </div>

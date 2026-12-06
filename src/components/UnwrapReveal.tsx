@@ -158,7 +158,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 <motion.div aria-hidden className="absolute inset-0 bg-paper" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={tr({ duration: 0.5, ease: 'easeOut' })} />
             )}
             <div className="relative flex flex-col items-center text-center">
-                <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
+                <p className="text-white/90 font-bold text-base uppercase tracking-[0.2em] min-h-6 max-w-xs [overflow-wrap:anywhere]">
                     {opened ? '' : who.isMine ? 'You are opening a gift' : `${who.ownerName} is opening a gift`}
                 </p>
                 <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
@@ -307,7 +307,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     type="button"
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
-                    className="pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
+                    className="pointer-events-auto mt-6 text-base font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
                 >
                     Skip
                 </button>

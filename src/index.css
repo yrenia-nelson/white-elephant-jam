@@ -275,7 +275,7 @@
     border-radius: 9999px;
     background: #fff;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 700;
     color: #1a120c;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
@@ -310,7 +310,7 @@
     background: #fff;
     color: #1a120c;
     border-radius: 9999px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 700;
     outline: 3px solid var(--color-festive-red-dark);
     outline-offset: 2px;

@@ -11,7 +11,7 @@ const builtOn = build?.builtAt?.toLocaleDateString(undefined, { year: 'numeric',
 export const BuildStamp = () => (
     <p
         data-testid="build-stamp"
-        className="py-3 text-center text-[11px] leading-none text-gray-400"
+        className="py-3 text-center text-xs leading-none text-gray-400"
     >
         {build ? (
             <>

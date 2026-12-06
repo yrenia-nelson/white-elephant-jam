@@ -56,7 +56,7 @@ const Ask = ({ q, onAnswered }: { q: Pending; onAnswered: (ok: boolean, text: st
                 <h1 id={titleId} className="font-display font-bold text-lg text-gray-900">{q.title}</h1>
                 {paragraphs.map((p, i) => <p key={i} className="text-sm text-gray-700 whitespace-pre-line [overflow-wrap:anywhere]">{p}</p>)}
                 {q.kind === 'text' && (
-                    <label className="block text-xs font-bold text-gray-600">
+                    <label className="block text-sm font-bold text-gray-600">
                         {q.label}
                         <input
                             data-testid="confirm-input"
@@ -75,7 +75,7 @@ const Ask = ({ q, onAnswered }: { q: Pending; onAnswered: (ok: boolean, text: st
                     </label>
                 )}
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
-                    <button type="submit" value="cancel" data-testid="confirm-cancel" data-autofocus={q.kind === 'confirm' && q.danger ? true : undefined} className="rounded-xl px-4 py-2 text-sm font-bold border border-gray-300 text-gray-700 bg-paper hover:bg-gray-50">
+                    <button type="submit" value="cancel" data-testid="confirm-cancel" data-autofocus={q.kind === 'confirm' && q.danger ? true : undefined} className="rounded-xl px-4 py-2 text-base font-bold border border-gray-300 text-gray-700 bg-paper hover:bg-gray-50">
                         {q.cancelLabel ?? "Cancel"}
                     </button>
                     <button
@@ -84,8 +84,8 @@ const Ask = ({ q, onAnswered }: { q: Pending; onAnswered: (ok: boolean, text: st
                         data-testid="confirm-ok"
                         data-autofocus={q.kind === 'confirm' && !q.danger ? true : undefined}
                         className={q.danger
-                            ? "rounded-xl px-4 py-2 text-sm font-bold text-white bg-festive-red hover:bg-festive-red-dark"
-                            : "btn-primary !py-2 !px-4 text-sm"}
+                            ? "rounded-xl px-4 py-2 text-base font-bold text-white bg-festive-red hover:bg-festive-red-dark"
+                            : "btn-primary !py-2 !px-4 text-base"}
                     >
                         {q.confirmLabel}
                     </button>
