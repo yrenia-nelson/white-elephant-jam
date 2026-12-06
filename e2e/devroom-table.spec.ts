@@ -213,6 +213,7 @@ for (const shape of ['bag', 'sack'] as const) {
         // Right over: it spills, and what's inside comes.
         await page.mouse.move(x + 400, y, { steps: 12 });
         await page.mouse.up();
+        await expect(frame.getByTestId('sting')).toHaveText('Dumped!', { timeout: 3_000 });
         await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 6_000 });
         await expect(rip).toHaveCount(0);
     });
@@ -251,6 +252,7 @@ test('the lid last: once the paper is off it strains, then waits for you; a yank
         await page.waitForTimeout(25);
     }
     await page.mouse.up();
+    await expect(frame.getByTestId('sting')).toHaveText('Popped!', { timeout: 3_000 });
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
 
     // A tap anywhere does it too.
@@ -429,6 +431,7 @@ test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), t
     await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
     await page.mouse.click(x0, y0);
     await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 3_000 });
+    await expect(frame.getByTestId('sting')).toHaveText('Mine!', { timeout: 3_000 });
 
     // Left alone, "Just take it" fills up, and then it's taken for you.
     await page.getByTestId('dev-replay').click();
