@@ -5,8 +5,8 @@ import { rng, type ClothBox, type Sheet } from './cloth';
  * at it (in a worker: liveCloth.worker.ts), and tears wherever it's pulled too hard, not along lines
  * worked out ahead of time.
  *
- * The paper is a lattice of small squares over the box's top and sides (the corners of the ones in
- * the middle of a face jiggled a little, so a tear wanders). Each square has its own four corners,
+ * The paper is a lattice of small squares over the box's top and sides, or right round a tube, a
+ * hatbox, a lump or a poster tube (their corners jiggled a little, so a tear wanders). Each square has its own four corners,
  * held at their spacing, and is welded to its neighbours along their shared edge: where a weld is
  * pulled apart further than paper gives, it tears. A tear runs: a weld next to a torn one gives more
  * easily. The bottom edge is taped (folded under the box), until it's pulled hard enough.
@@ -95,27 +95,74 @@ export function buildLiveBoxWrap(w: number, h: number, d: number, seed: number, 
         }
         pos.set(p, i * 3);
     });
-    // The squares: each face's, facing out; each with its own four corners.
-    const corners: number[] = []; // lattice point of each copy
-    const tris: number[] = [];
-    const edgeCells = new Map<string, [number, number, number][]>(); // lattice edge -> (cell, its corner at the edge's low end, at its high end)
-    const key = (x: number, y: number) => (x < y ? `${x}-${y}` : `${y}-${x}`);
+    // The squares: each face's, facing out.
+    const quads: Quad[] = [];
     for (const f of [0, 1, 2]) for (const sideVal of [0, n[f]]) {
         if (f === 1 && sideVal === 0) continue;
         const [u, v] = [0, 1, 2].filter(x => x !== f);
         const flip = ((u + 1) % 3 === v ? 1 : -1) * (sideVal === 0 ? -1 : 1) < 0;
         for (let i = 0; i < n[u]; i++) for (let j = 0; j < n[v]; j++) {
             const c = (du: number, dv: number) => { const l = [0, 0, 0]; l[f] = sideVal; l[u] = i + du; l[v] = j + dv; return at(l); };
-            const cell = corners.length / 4;
-            const q = [c(0, 0), c(1, 0), c(0, 1), c(1, 1)];
-            corners.push(...q);
-            const id = (m: number) => cell * 4 + m;
-            for (const [x, y, z] of [[0, 1, 2], [1, 3, 2]]) tris.push(...(flip ? [id(x), id(z), id(y)] : [id(x), id(y), id(z)]));
-            for (const [m1, m2] of [[0, 1], [0, 2], [1, 3], [2, 3]]) {
-                const kk = key(q[m1], q[m2]);
-                const lo = q[m1] < q[m2] ? m1 : m2, hi = lo === m1 ? m2 : m1;
-                edgeCells.set(kk, [...(edgeCells.get(kk) ?? []), [cell, lo, hi]]);
-            }
+            quads.push({ q: [c(0, 0), c(1, 0), c(0, 1), c(1, 1)], flip });
+        }
+    }
+    return assemble(pos, quads, lat.map(l => l[1] === 0), spacing, [0, h * 0.55, 0], r);
+}
+
+/** A square of the wrap: its corners' lattice points (u0v0, u1v0, u0v1, u1v1), and whether it's turned over to face out. */
+type Quad = { q: [number, number, number, number]; flip: boolean };
+
+/**
+ * A wrap round something that isn't a box (a tube, a hatbox, a lumpy gift, a poster tube): a grid of
+ * squares right round it (`around` of them, the last joined back to the first) by `along`, at
+ * `point(a, t)` (a: 0 to 1 round, t: 0 to 1 along). Taped along `tapedAt` (lattice i, j), and outward
+ * is away from `core` (the nearest point inside, for each point).
+ */
+function buildLiveRoundWrap(
+    around: number, along: number, point: (a: number, t: number) => [number, number, number],
+    tapedAt: (i: number, j: number) => boolean, core: (p: [number, number, number]) => [number, number, number],
+    middle: [number, number, number], spacing: number, seed: number,
+): LiveWrap {
+    const r = rng(seed * 17 + 3);
+    const at = (i: number, j: number) => j * around + (i % around);
+    const pos = new Float32Array(around * (along + 1) * 3);
+    const taped: boolean[] = [];
+    for (let j = 0; j <= along; j++) for (let i = 0; i < around; i++) {
+        // Moved about a little round and along (not off the open ends), so a tear wanders.
+        const jx = (r() - 0.5) * 0.45, jy = j > 0 && j < along ? (r() - 0.5) * 0.45 : 0;
+        pos.set(point((i + jx) / around, (j + jy) / along), at(i, j) * 3);
+        taped[at(i, j)] = tapedAt(i, j);
+    }
+    const P = (l: number): [number, number, number] => [pos[l * 3], pos[l * 3 + 1], pos[l * 3 + 2]];
+    const quads: Quad[] = [];
+    for (let j = 0; j < along; j++) for (let i = 0; i < around; i++) {
+        const q: Quad['q'] = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
+        // Turned over if its front (corner 0, 1, 2 anticlockwise) faces in.
+        const [p0, p1, p2] = [P(q[0]), P(q[1]), P(q[2])];
+        const e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+        const nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const mid = [0, 1, 2].map(c => (p0[c] + P(q[3])[c]) / 2) as [number, number, number];
+        const cr = core(mid);
+        quads.push({ q, flip: nrm[0] * (mid[0] - cr[0]) + nrm[1] * (mid[1] - cr[1]) + nrm[2] * (mid[2] - cr[2]) < 0 });
+    }
+    return assemble(pos, quads, taped, spacing, middle, r);
+}
+
+/** Each square gets its own corners; neighbours are welded; the big pieces for finishing are cut. */
+function assemble(pos: Float32Array, quads: Quad[], tapedLattice: boolean[], spacing: number, middle: [number, number, number], r: () => number): LiveWrap {
+    const corners: number[] = []; // lattice point of each copy
+    const tris: number[] = [];
+    const edgeCells = new Map<string, [number, number, number][]>(); // lattice edge -> (cell, its corner at the edge's low end, at its high end)
+    const key = (x: number, y: number) => (x < y ? `${x}-${y}` : `${y}-${x}`);
+    for (const { q, flip } of quads) {
+        const cell = corners.length / 4;
+        corners.push(...q);
+        const id = (m: number) => cell * 4 + m;
+        for (const [x, y, z] of [[0, 1, 2], [1, 3, 2]]) tris.push(...(flip ? [id(x), id(z), id(y)] : [id(x), id(y), id(z)]));
+        for (const [m1, m2] of [[0, 1], [0, 2], [1, 3], [2, 3]]) {
+            const kk = key(q[m1], q[m2]);
+            const lo = q[m1] < q[m2] ? m1 : m2, hi = lo === m1 ? m2 : m1;
+            edgeCells.set(kk, [...(edgeCells.get(kk) ?? []), [cell, lo, hi]]);
         }
     }
     const cells = corners.length / 4;
@@ -149,9 +196,8 @@ export function buildLiveBoxWrap(w: number, h: number, d: number, seed: number, 
     KIND.forEach((kd, li) => { if (kd === WELD && li + 1 < A.length && KIND[li + 1] === WELD && partner[li] < 0) { partner[li] = li + 1; partner[li + 1] = li; } });
     let bi = 0;
     KIND.forEach((kd, li) => { if (kd === BEND) { bendWelds[li * 2] = BW[bi++]; bendWelds[li * 2 + 1] = BW[bi++]; } });
-    const taped = corners.map((l, i) => (lat[l][1] === 0 ? i : -1)).filter(i => i >= 0);
-    // The big pieces it comes apart in, when finished for you: cut by a few planes through the box.
-    const middle: [number, number, number] = [0, h * 0.55, 0];
+    const taped = corners.map((l, i) => (tapedLattice[l] ? i : -1)).filter(i => i >= 0);
+    // The big pieces it comes apart in, when finished for you: cut by a few planes through the middle.
     const planes = [0, 1, 2].map(() => {
         const t = r() * Math.PI * 2, y = (r() - 0.5) * 0.8;
         return [Math.cos(t), y, Math.sin(t)];
@@ -169,6 +215,84 @@ export function buildLiveBoxWrap(w: number, h: number, d: number, seed: number, 
         a: Int32Array.from(A), b: Int32Array.from(B), rest: Float32Array.from(R), k: Float32Array.from(K), kind: Uint8Array.from(KIND),
         bendWelds, partner, taped: Int32Array.from(taped), piece, middle,
     };
+}
+
+/** The shapes torn live (cloth.ts's recipes): a box's wrap, or a grid round a tube, hatbox, lump or poster tube. */
+export type LiveMake = 'boxWrap' | 'tube' | 'round' | 'lumpy' | 'poster';
+export const LIVE_MAKES: readonly LiveMake[] = ['boxWrap', 'tube', 'round', 'lumpy', 'poster'];
+export type LiveRecipe = { make: 'boxWrap'; w: number; h: number; d: number; seed: number } | { make: Exclude<LiveMake, 'boxWrap'>; seed: number };
+
+/** An outline to turn round an axis: (radius, along) points, evened out by length into `n` steps. */
+function evenly(profile: [number, number][], n: number): [number, number][] {
+    const lens = [0];
+    for (let k = 1; k < profile.length; k++) lens.push(lens[k - 1] + Math.hypot(profile[k][0] - profile[k - 1][0], profile[k][1] - profile[k - 1][1]));
+    const total = lens[lens.length - 1];
+    return Array.from({ length: n + 1 }, (_, j) => {
+        const want = (j / n) * total;
+        let k = 1;
+        while (k < lens.length - 1 && lens[k] < want) k++;
+        const f = (want - lens[k - 1]) / ((lens[k] - lens[k - 1]) || 1);
+        return [profile[k - 1][0] + (profile[k][0] - profile[k - 1][0]) * f, profile[k - 1][1] + (profile[k][1] - profile[k - 1][1]) * f];
+    });
+}
+const lengthOf = (profile: [number, number][]) => profile.reduce((sum, p, k) => sum + (k ? Math.hypot(p[0] - profile[k - 1][0], p[1] - profile[k - 1][1]) : 0), 0);
+
+/** The wrap to tear live for a recipe (its sizes as cloth.ts's, from recipe.ts). `grid`: the squares' size. */
+export function buildLiveWrap(recipe: LiveRecipe, grid: number, dims: LiveDims): LiveWrap {
+    if (recipe.make === 'boxWrap') return buildLiveBoxWrap(recipe.w, recipe.h, recipe.d, recipe.seed, grid);
+    const seed = recipe.seed;
+    if (recipe.make === 'tube' || recipe.make === 'round') {
+        // A bottle (body, shoulder, neck: taped round it at the top, where it's gathered) or a hatbox
+        // (straight up, a little lip at the top), standing up; taped round the bottom.
+        const { r, body, neck, top } = recipe.make === 'tube' ? dims.tube : { r: dims.round.r, body: dims.round.h, neck: dims.round.r * 0.97, top: dims.round.h + 0.03 };
+        const shoulder = body + Math.min(0.16, (top - body) * 0.5);
+        const profile: [number, number][] = [[r, 0], [r, body], [(r + neck) / 2, (body + shoulder) / 2], [neck, shoulder], [neck, top]];
+        const around = Math.max(10, Math.round((Math.PI * 2 * r) / grid)), along = Math.max(4, Math.round(lengthOf(profile) / grid));
+        const out = evenly(profile, along);
+        return buildLiveRoundWrap(around, along, (a, t) => {
+            const [rad, y] = sample(out, t);
+            return [rad * Math.sin(a * Math.PI * 2), y, rad * Math.cos(a * Math.PI * 2)];
+        }, (_i, j) => j === 0 || (recipe.make === 'tube' && j === along), p => [0, Math.max(0, Math.min(top, p[1])), 0], [0, top * 0.5, 0], grid * 0.9, seed);
+    }
+    if (recipe.make === 'poster') {
+        // Lying along x, its middle r up: rolled round it, twisted shut past each end; taped along the bottom.
+        const { r, len, ends } = dims.poster;
+        const profile: [number, number][] = [[r * 0.62, -len / 2 - ends], [r * 0.3, -len / 2 - ends * 0.6], [r, -len / 2], [r, len / 2], [r * 0.3, len / 2 + ends * 0.6], [r * 0.62, len / 2 + ends]];
+        const around = Math.max(10, Math.round((Math.PI * 2 * r) / grid) & ~1), along = Math.max(6, Math.round(lengthOf(profile) / grid));
+        const out = evenly(profile, along);
+        return buildLiveRoundWrap(around, along, (a, t) => {
+            const [rad, x] = sample(out, t);
+            return [x, r + rad * Math.cos(a * Math.PI * 2), rad * Math.sin(a * Math.PI * 2)];
+        }, i => i === around / 2, p => [Math.max(-len / 2, Math.min(len / 2, p[0])), r, 0], [0, r, 0], grid * 0.9, seed);
+    }
+    // A lumpy ball: crumpled paper round something odd-shaped, gathered and taped at the very top and bottom.
+    const { rx, ry, rz, cy } = dims.lump;
+    const lump = (a: number, t: number) => 1 + Math.sin(a * 3 + t * 2) * 0.05 + Math.sin(a * 5 - t * 3) * 0.03;
+    const around = Math.max(12, Math.round((Math.PI * 2 * Math.max(rx, rz)) / grid)), along = Math.max(5, Math.round((Math.PI * 0.74 * (rx + ry) / 2) / grid));
+    return buildLiveRoundWrap(around, along, (u, v) => {
+        const t = Math.PI * (0.87 - v * 0.74), a = u * Math.PI * 2, k = lump(a, t);
+        return [rx * k * Math.sin(t) * Math.sin(a), cy + ry * k * Math.cos(t), rz * k * Math.sin(t) * Math.cos(a)];
+    }, (_i, j) => j === 0 || j === along, () => [0, cy, 0], [0, cy, 0], grid * 0.9, seed);
+}
+/** What the paper can't pass through, torn live: as the played-back paper's, but snug (a lump's or a poster tube's fills most of its paper), or it'd slide round it instead of tearing. */
+export function liveSolid(recipe: LiveRecipe, solid: ClothBox, dims: LiveDims): ClothBox {
+    if (recipe.make === 'poster') return { ...solid, rod: [dims.poster.r * 0.9, dims.poster.r, dims.poster.len / 2] };
+    if (recipe.make === 'round') return { ...solid, hx: dims.round.r * 0.93, hz: dims.round.r * 0.93 };
+    if (recipe.make !== 'lumpy') return solid;
+    const { rx, ry, rz, cy } = dims.lump;
+    return { ...solid, egg: [rx * 0.86, ry * 0.86, rz * 0.86, cy] };
+}
+/** The gifts' sizes (recipe.ts's), passed in: this file stays plain numbers. */
+export type LiveDims = {
+    tube: { r: number; body: number; neck: number; top: number };
+    round: { r: number; h: number };
+    poster: { r: number; len: number; ends: number };
+    lump: { rx: number; ry: number; rz: number; cy: number };
+};
+/** Along an evened-out outline, at t (0 to 1, between its points). */
+function sample(out: [number, number][], t: number): [number, number] {
+    const f = Math.max(0, Math.min(1, t)) * (out.length - 1), k = Math.min(out.length - 2, Math.floor(f)), e = f - k;
+    return [out[k][0] + (out[k + 1][0] - out[k][0]) * e, out[k][1] + (out[k + 1][1] - out[k][1]) * e];
 }
 
 type Hand = { idx: number[]; base: Float32Array; out: [number, number, number]; start: number };
@@ -315,8 +439,37 @@ function step(s: LiveState) {
         prev[i] = x;
     }
     const margin = 0.03, floor = solid.bottom ?? 0;
+    const egg = solid.egg, rod = solid.rod;
     const collide = () => {
-        for (let q = 0; q < n; q++) {
+        if (rod) {
+            for (let q = 0; q < n; q++) {
+                // A poster tube lying along x: kept out of it round x (its ends are open: the paper's twisted shut past them).
+                if (Math.abs(p[q * 3]) > rod[2]) continue;
+                const y = p[q * 3 + 1] - rod[1], z = p[q * 3 + 2], rr = Math.hypot(y, z);
+                if (rr >= rod[0] || rr < 1e-6) continue;
+                p[q * 3 + 1] = rod[1] + (y / rr) * rod[0]; p[q * 3 + 2] = (z / rr) * rod[0];
+            }
+            return;
+        }
+        if (egg) for (let q = 0; q < n; q++) {
+            // Something odd-shaped, filling most of its paper: kept out of it (pushed out along the way out).
+            const x = p[q * 3] / egg[0], y = (p[q * 3 + 1] - egg[3]) / egg[1], z = p[q * 3 + 2] / egg[2];
+            const rr = Math.sqrt(x * x + y * y + z * z);
+            if (rr >= 1 || rr < 1e-6) continue;
+            p[q * 3] = (x / rr) * egg[0]; p[q * 3 + 1] = egg[3] + (y / rr) * egg[1]; p[q * 3 + 2] = (z / rr) * egg[2];
+        }
+        else if (solid.round) for (let q = 0; q < n; q++) {
+            // A can (or what's inside a lump): round, `hx` its radius.
+            const x = p[q * 3], y = p[q * 3 + 1], z = p[q * 3 + 2];
+            const rr = Math.hypot(x, z), or = solid.hx + margin - rr;
+            const oy = solid.top + margin - y, ob = y - floor + margin;
+            if (or <= 0 || oy <= 0 || ob <= 0) continue;
+            const least = Math.min(or, oy, ob);
+            if (least === or) { const f = (solid.hx + margin) / (rr || 1e-6); p[q * 3] = (rr ? x : solid.hx) * f; p[q * 3 + 2] = z * f; }
+            else if (least === oy) p[q * 3 + 1] = solid.top + margin;
+            else p[q * 3 + 1] = floor - margin;
+        }
+        else for (let q = 0; q < n; q++) {
             const x = p[q * 3], y = p[q * 3 + 1], z = p[q * 3 + 2];
             const ox = solid.hx + margin - Math.abs(x), oz = solid.hz + margin - Math.abs(z);
             const oy = solid.top + margin - y, ob = y - floor + margin;

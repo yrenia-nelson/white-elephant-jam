@@ -105,9 +105,9 @@ test('pointing at a big table: shown big and named, and your own (hold P, or lon
     await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('ripping a round gift open yourself: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
-    // (A tube comes apart in halves: dragging scrubs its tearing on. A box tears live: below.)
-    const frame = await open(page, { screen: 'unwrap', shape: 'tube', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
+test('ripping it open yourself, not simulated: it waits at the paper for you, tears as you drag, or does it for you', async ({ page }) => {
+    // (Paper that isn't simulated, peeled off in flaps: dragging scrubs its tearing on. Simulated paper tears live: below.)
+    const frame = await open(page, { screen: 'unwrap', shape: 'tube', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'peel' });
     const reveal = frame.getByTestId('unwrap-reveal');
     const rip = frame.getByTestId('unwrap-rip');
     await expect(rip).toBeVisible({ timeout: 10_000 });
@@ -136,6 +136,43 @@ test('ripping a round gift open yourself: it waits at the paper for you, tears a
     await expect(rip).toBeVisible({ timeout: 10_000 });
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
 });
+
+/** Takes hold of the live paper somewhere near the middle of the gift; where it took hold. */
+const holdThePaper = async (page: Page, frame: FrameLocator) => {
+    const rip = frame.getByTestId('unwrap-rip');
+    const box = (await rip.boundingBox())!;
+    const cx = box.x + box.width / 2, cy = box.y + box.height * 0.42;
+    for (const [dx, dy] of [[0, -40], [30, -60], [0, 0], [0, 15], [-40, -20], [0, -90], [0, 40], [60, 15], [-60, 15], [0, 80]]) {
+        await page.mouse.move(cx + dx, cy + dy);
+        await page.mouse.down();
+        if (await rip.getAttribute('data-holding')) return [cx + dx, cy + dy] as const;
+        await page.mouse.up();
+    }
+    return null;
+};
+
+for (const shape of ['tube', 'lumpy', 'poster', 'round'] as const) {
+    test(`ripping a ${shape} open yourself, live: grab the paper and pull, and it tears there`, async ({ page }) => {
+        const frame = await open(page, { screen: 'unwrap', shape, unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'cloth' });
+        const reveal = frame.getByTestId('unwrap-reveal');
+        const rip = frame.getByTestId('unwrap-rip');
+        await expect(rip).toBeVisible({ timeout: 10_000 });
+        await expect(rip).toHaveAttribute('data-live', 'true');
+        await offTheBow(page, frame);
+        await expect(frame.locator('[data-testid="unwrap-3d"] canvas')).toHaveAttribute('data-live', 'ready', { timeout: 10_000 });
+        await expect(reveal).toHaveAttribute('data-stage', 'paper');
+        const at = await holdThePaper(page, frame);
+        expect(at).not.toBeNull();
+        for (let i = 1; i <= 24; i++) {
+            await page.mouse.move(at![0] + i * 9, at![1] - i * 6);
+            await page.waitForTimeout(30);
+        }
+        await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip')), { timeout: 5_000 }).toBeGreaterThan(0.05);
+        await page.mouse.up();
+        await frame.getByTestId('unwrap-rip-auto').click();
+        await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 6_000 });
+    });
+}
 
 test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });

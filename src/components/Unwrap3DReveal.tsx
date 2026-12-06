@@ -9,8 +9,11 @@ import { seedOf, unwrapSceneNow } from './unwrap3d/prepare';
 import { LID, OPEN, PAPER, UNTIE } from './unwrap3d/timeline';
 import { RIP, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from './unwrap3d/rip';
 import { RIP_BURST, RIP_PER_SECOND, RIP_SEND_MS, takeToken, type RipShare } from '../../shared/protocol';
-import { isBoxy } from '../../shared/wrapDims';
-import { knownShape } from '../../shared/wrap';
+import { BOXY_SHAPES } from '../../shared/wrapDims';
+
+/** Torn live (the others: a bag, a sack or an envelope, have no paper to tear). */
+const LIVE_SHAPES = new Set<WrapShape>(['tube', 'round', 'lumpy', 'poster', ...BOXY_SHAPES]);
+import { knownShape, type WrapShape } from '../../shared/wrap';
 import { unwrapSoundGift, unwrapSoundPlan } from '../audio/unwrapSounds';
 import * as sfx from '../audio/sfx';
 
@@ -70,9 +73,9 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         if (!following || !feed) return;
         return feed(r => { ripHeard(followRef.current, r, performance.now()); setHeard(true); });
     }, [following, feed]);
-    // A box's paper is torn live, where you pull at it (liveCloth.ts); other wrappings are a scrub of
-    // the reveal (they come apart in halves anyway). Decided once, as it starts.
-    const [live] = useState(() => ripping && tear === 'cloth' && isBoxy(gift.wrap?.shape) && typeof Worker !== 'undefined');
+    // Paper (a box's, or round a tube, hatbox, lump or poster tube) is torn live, where you pull at it
+    // (liveCloth.ts); without workers, it's a scrub of the reveal. Decided once, as it starts.
+    const [live] = useState(() => ripping && tear === 'cloth' && LIVE_SHAPES.has(knownShape(gift.wrap?.shape)) && typeof Worker !== 'undefined');
     const [mountedAt] = useState(() => performance.now());
     // The bow first (pulled off by hand), then the paper. A gift bag has no bow.
     const [bowFirst] = useState(() => ripping && knownShape(gift.wrap?.shape) !== 'bag');

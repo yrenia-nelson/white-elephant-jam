@@ -1593,10 +1593,13 @@ export class GameState extends DurableObject<Env> {
                 const wrappedGift = this.game.gifts.some(g => g.id === thought.giftId && !g.isUnwrapped && !g.ownerId);
                 const shake = wrappedGift && !last && Math.random() < BOT_SHAKE_CHANCE;
                 if (shake) plan.at += BOT_SHAKE_MS;
+                // A heavy one: it strains at it, for everyone to see (as a person shaking it does).
+                const heavy = shake && thought.giftId ? (() => { try { return this.game.shakeGift(activePlayerId, thought.giftId).weight === "heavy"; } catch { return false; } })() : false;
                 const msg = JSON.stringify({
                     type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line,
                     nextMs: Math.round(plan.at - this.now()),
                     ...(shake ? { shake: true as const } : {}),
+                    ...(heavy ? { heavy: true as const } : {}),
                     ...(last ? { act: plan.decision.kind } : {}),
                 } satisfies ServerMessage);
                 this.sendToWatchers(msg);
@@ -2017,12 +2020,14 @@ export class GameState extends DurableObject<Env> {
                         const { weight, sound } = this.game.shakeGift(playerId, giftId);
                         const shape = this.game.gifts.find(g => g.id === giftId)?.wrap?.shape;
                         this.send(ws, { type: "SHAKE_RESULT", giftId, weight, sound, line: shakeLine(weight, giftId, shape, sound) });
-                        // Everyone sees it wobble (like across the room), but only the shaker feels it.
-                        this.sendToWatchers(JSON.stringify({ type: "GIFT_SHAKEN", giftId, playerId } satisfies ServerMessage));
+                        // Everyone sees it wobble (like across the room), and a heavy one, the shaker strain
+                        // at it; but only the shaker feels it (and hears what's inside).
+                        const shaken = { type: "GIFT_SHAKEN", giftId, playerId, ...(weight === "heavy" ? { heavy: true as const } : {}) } satisfies ServerMessage;
+                        this.sendToWatchers(JSON.stringify(shaken));
                         for (const session of this.sessions.values()) {
                             if (session.ws === ws) continue;
                             try {
-                                this.send(session.ws, { type: "GIFT_SHAKEN", giftId, playerId });
+                                this.send(session.ws, shaken);
                             } catch {
                                 // A socket that's closing: it'll get the next state when it's back.
                             }

@@ -265,8 +265,8 @@ export type ServerMessage =
     | { type: "SEAT_LINK"; playerId: string; token: string }
     /** A model's icon suggestion for a gift description (null: no idea). Sent only to whoever asked. */
     | { type: "ICON_SUGGESTION"; description: string; /** Best first; empty when there's nothing to suggest. */ icons: string[] }
-    /** Someone shook a wrapped gift: everyone sees it wobble. */
-    | { type: "GIFT_SHAKEN"; giftId: string; playerId: string }
+    /** Someone shook a wrapped gift: everyone sees it wobble (and, a heavy one, the shaker strain at it). */
+    | { type: "GIFT_SHAKEN"; giftId: string; playerId: string; heavy?: true }
     /** What the shaker felt. Sent only to them. */
     | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; sound?: WrapSound; line: string }
     /**
@@ -282,7 +282,7 @@ export type ServerMessage =
      * first, and, on its last thought, the move that follows (`act`): everyone's screen walks its
      * pointer there in time, the way a person's would.
      */
-    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string; nextMs?: number; shake?: true; act?: BotAct }
+    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string; nextMs?: number; shake?: true; heavy?: true; act?: BotAct }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** Answers PREVIEW_LINK: the product's name and photo from the shop's page (null when it wouldn't say). */

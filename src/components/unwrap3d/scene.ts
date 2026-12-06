@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CLOTH_TO, clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
 import type { LiveIn, LiveOut } from './liveCloth.worker';
+import { LIVE_MAKES, type LiveMake, type LiveRecipe } from './liveCloth';
 import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
@@ -72,7 +73,7 @@ export interface Unwrap3DScene {
     resize(width: number, height: number): void;
     renderAt(ms: number, from: ScreenPoint, to: ScreenPoint): void;
     dispose(): void;
-    /** Ripping it live (opts.live, a box): null otherwise. */
+    /** Ripping it live (opts.live, paper to tear: not a bag, sack or envelope): null otherwise. */
     live: LiveControl | null;
     /** Pulling the bow off yourself (or watching someone do it): see BowControl. */
     bow: BowControl;
@@ -609,7 +610,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         if (part.plan.part === 'paper') standIn.visible = false;
         return fronts;
     };
-    // Ripping it live: the box's paper is torn as it's pulled at, in a worker of its own (so nothing
+    // Ripping it live: the paper (a box's, or round a tube, hatbox, lump or poster tube) is torn as it's pulled at, in a worker of its own (so nothing
     // else the shared one is working out can hold it up). It sends each frame's paper back; the next
     // frame isn't sent until it's back.
     type Live = {
@@ -623,7 +624,15 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         info: LiveInfo;
     };
     let live: Live | null = null;
-    const liveWanted = !!opts.live && boxy && tear === 'cloth' && typeof Worker !== 'undefined';
+    const liveWanted = !!opts.live && tear === 'cloth' && typeof Worker !== 'undefined';
+    const livePaper = (plan: ClothPlan) => plan.part === 'paper' && (LIVE_MAKES as readonly string[]).includes(plan.recipe.make);
+    /** Which way is out from a point on the paper (pulled that way, it peels off instead of sliding over what's inside). */
+    const outFrom = (p: THREE.Vector3) => {
+        const core = shape === 'poster' ? np.set(Math.max(-POSTER.len / 2, Math.min(POSTER.len / 2, p.x)), POSTER.r, 0)
+            : shape === 'tube' || shape === 'round' ? np.set(0, Math.min(p.y, (shape === 'tube' ? TUBE.top : ROUND.h) * 0.8), 0)
+            : shape === 'lumpy' ? np.set(0, LUMP.cy, 0) : np.set(0, h * 0.5, 0);
+        return p.clone().sub(core).normalize();
+    };
     /** Pull the paper as someone else does (see LiveControl.follow). */
     function followLive(l: Live, at?: [number, number, number], to?: [number, number, number]) {
         if (!l.rest) { l.pendingFollow = { at, to }; return; }
@@ -639,7 +648,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         l.follow = { at, idx, goal: to, target: from };
     }
     function startLive(plan: ClothPlan): Live | null {
-        if (plan.recipe.make !== 'boxWrap') return null;
+        if (!livePaper(plan)) return null;
         let worker: Worker;
         try {
             worker = new Worker(new URL('./liveCloth.worker.ts', import.meta.url), { type: 'module' });
@@ -651,7 +660,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             follow: null, rest: null, pendingFollow: null,
             info: { ready: false, failed: false, progress: 0, torn: 0, fade: 1, done: false, stepMs: 0 },
         };
-        const { w: rw, h: rh, d: rd, seed, spacing } = plan.recipe;
+        const r = plan.recipe;
+        const recipe: LiveRecipe = r.make === 'boxWrap' ? { make: 'boxWrap', w: r.w, h: r.h, d: r.d, seed: r.seed } : { make: r.make as Exclude<LiveMake, 'boxWrap'>, seed: r.seed };
+        // The squares: as a box's paper (finer for a fast device); round shapes the same.
+        const spacing = r.make === 'boxWrap' ? r.spacing : (opts.quality ?? 'high') === 'low' ? 0.13 : 0.09;
         worker.onmessage = (e: MessageEvent<LiveOut>) => {
             const m = e.data;
             if (m.type === 'ready') {
@@ -674,7 +686,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             canvas.dataset.liveStepMs = m.stepMs.toFixed(2);
         };
         worker.onerror = () => { l.info.failed = true; canvas.dataset.live = 'failed'; };
-        worker.postMessage({ type: 'init', w: rw, h: rh, d: rd, seed, spacing, solid: plan.solid } satisfies LiveIn);
+        worker.postMessage({ type: 'init', recipe, spacing, solid: plan.solid } satisfies LiveIn);
         canvas.dataset.live = 'pending';
         return l;
     }
@@ -685,7 +697,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             body.add(standIn);
         }
         for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high', tie: opts.tie })) {
-            if (liveWanted && !live && plan.recipe.make === 'boxWrap') {
+            if (liveWanted && !live && livePaper(plan)) {
                 live = startLive(plan);
                 if (live) continue;
             }
@@ -1067,7 +1079,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 }
                 const from = p3.fromBufferAttribute(pos, idx).clone();
                 // Pulled away from the box as it's dragged, so it peels off instead of sliding over it.
-                const out = from.clone().sub(p3.set(0, h * 0.5, 0)).normalize();
+                const out = outFrom(from);
                 const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
                 l.grab = { idx, plane, from, out, target: [from.x, from.y, from.z] };
                 return true;

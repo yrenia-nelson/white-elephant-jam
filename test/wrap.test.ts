@@ -97,7 +97,7 @@ describe('gift wrapping (server)', () => {
         return { ws, msgs, id: msgs.find(m => m.type === 'JOINED')?.playerId as string };
     };
 
-    it('everyone sees a shaken gift wobble, but only the shaker feels its weight', async () => {
+    it('everyone sees a shaken gift wobble (and the shaker strain at a heavy one), but only the shaker feels its weight', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('wrap-shake'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
@@ -116,7 +116,8 @@ describe('gift wrapping (server)', () => {
         expect(felt).toHaveLength(1);
         expect(felt[0]).toMatchObject({ giftId: skillet.id, weight: 'heavy', sound: 'thud' });
         expect(felt[0].line.length).toBeGreaterThan(0);
-        expect(host.msgs.filter(m => m.type === 'GIFT_SHAKEN')).toEqual([{ type: 'GIFT_SHAKEN', giftId: skillet.id, playerId: bob.id }]);
+        // Heavy: everyone sees Bob strain at it (sweat and strain marks), though only Bob hears what's inside.
+        expect(host.msgs.filter(m => m.type === 'GIFT_SHAKEN')).toEqual([{ type: 'GIFT_SHAKEN', giftId: skillet.id, playerId: bob.id, heavy: true }]);
         expect(host.msgs.some(m => m.type === 'SHAKE_RESULT')).toBe(false);
 
         // Shaking as fast as you can click counts once a second or so. A later action proves the

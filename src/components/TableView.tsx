@@ -35,7 +35,7 @@ type Props = {
     onUnwrap: (giftId: string) => void;
     onSteal: (giftId: string) => void;
     onShake: (giftId: string) => void;
-    shakes: Record<string, { at: number; mine: boolean }>;
+    shakes: Record<string, { at: number; mine: boolean; by?: string; heavy?: boolean }>;
     shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** The big unwrap reveal is covering the table: the players' reactions wait until it's gone. */
     revealing?: boolean;
@@ -555,7 +555,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!shakeFeel) return;
         const weight = shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line);
         sfx.shakeInside(weight, knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
-        // Heavy: you strain at it (sweat and strain marks on your figure). Only you know it's heavy, so only on your screen.
+        // Heavy: you strain at it (sweat and strain marks on your figure; everyone else sees it too).
         if (weight === 'heavy' && playerId) sceneRef.current?.strain(playerId);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
     }, [shakeKey]);
@@ -568,9 +568,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             if (seenShakes.current[id] !== s.at) {
                 seenShakes.current[id] = s.at;
                 if (s.mine) sceneRef.current?.shake(id);
+                // Someone else shook a heavy one: they strain at it.
+                else if (s.heavy && s.by && s.by !== playerId) sceneRef.current?.strain(s.by);
             }
         }
-    }, [shakes]);
+    }, [shakes, playerId]);
 
     // Pinned inside the frame when just off it (you still see the name); hidden when well out of view.
     const inView = (at: { x: number; y: number; behind: boolean } | undefined, margin: number) =>

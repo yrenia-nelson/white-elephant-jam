@@ -39,6 +39,10 @@ export const innerBox = (shape: GiftShape) => {
     const kw = w * 0.84, kh = h * 0.8, kd = d * 0.84, lidH = Math.min(0.12, kh * 0.3);
     return { kw, kh, kd, lidH };
 };
+/** The round shapes' sizes, as liveCloth.ts wants them (it doesn't import this: it stays plain numbers). */
+export const LOOSE_DIMS = {
+    tube: TUBE, round: ROUND, lump: LUMP, poster: POSTER,
+};
 export const TUBE_CAN = { r: TUBE.r * 0.82, h: TUBE.body * 0.86, cap: 0.1 };
 export function solidFor(shape: GiftShape): ClothBox {
     const [w, h, d] = boxDims(shape);
