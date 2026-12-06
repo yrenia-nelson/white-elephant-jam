@@ -4,7 +4,8 @@ import { PAPER, UNTIE } from '../components/unwrap3d/timeline';
 /**
  * The dev room's stand-in opener, ripping their gift open for a watcher's reveal to follow (what
  * they'd share over presence): at the bow, they pull it up and off; at the paper, they grab the top of
- * the box and pull it up and away for a second and a half, let go, then have the rest done for them.
+ * the box and pull it up and away for a second and a half, let go, then have the rest done for them;
+ * then they pull the lid up and off.
  * Times from when the reveal starts, at `speed`.
  */
 export function scriptedRip(speed = 1) {
@@ -25,6 +26,9 @@ export function scriptedRip(speed = 1) {
         }
         at(paper + 2000, { s: 'tear', pr: 0.3 });
         at(paper + 2600, { s: 'done', pr: 1 });
+        // The lid: it strains a moment, then they pull it up and off.
+        for (let k = 0; k <= 6; k++) at(paper + 3800 + k * 100, { s: 'lid', pr: 1, ...(k ? { to: [0.02 * k, 0.05 * k, 0.01 * k] as [number, number, number] } : {}) });
+        at(paper + 4500, { s: 'open', pr: 1 });
         return () => timers.forEach(t => window.clearTimeout(t));
     };
 }

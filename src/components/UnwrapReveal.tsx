@@ -72,7 +72,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null, holdAt }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null, holdAt, holdForLid = false, lidOffAt = null }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -97,6 +97,9 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
      */
     /** Held from here (ms), not the paper beat: a gift bag or sack held as it's about to be turned over. */
     holdAt?: number;
+    /** And the lid, off by hand: once the paper's off, held at the lid's beat (its sounds too) until `lidOffAt`. */
+    holdForLid?: boolean;
+    lidOffAt?: number | null;
     holdForRip?: boolean;
     ripDoneAt?: number | null;
     /**
@@ -133,6 +136,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     // Held for ripping: only what comes before the paper, until it's off (below).
     const hold = holdForRip && !reduced;
     const holdBow = hold && holdForBow;
+    const holdLid = hold && holdForLid;
     // Held up to here at first: the bow's beat, or the paper's.
     const heldTo = holdBow ? REVEAL_STAGES.untie : holdAt ?? REVEAL_STAGES.paper;
     useEffect(() => {
@@ -169,17 +173,30 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         // From where it is now (the lid's beat was a moment ago, for a bag that's just spilled).
         const since = performance.now() - ripDoneAt;
         const from = lid + Math.max(0, since * speed - 20);
-        const plan = soundPlan.filter(c => c.at * 1000 >= from).map(c => ({ ...c, at: c.at - from / 1000 }));
+        // (Held at the lid: only what comes before it flies; the rest once it's off, below.)
+        const until = holdLid ? REVEAL_STAGES.open : Infinity;
+        const plan = soundPlan.filter(c => c.at * 1000 >= from && c.at * 1000 < until).map(c => ({ ...c, at: c.at - from / 1000 }));
         const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
         const after = (ms: number) => Math.max(0, (ms - lid) / speed - since);
-        const timers = [
-            window.setTimeout(() => setStage('lid'), after(lid)),
-            window.setTimeout(() => setStage('open'), after(REVEAL_STAGES.open)),
-            window.setTimeout(onDone, after(REVEAL_TOTAL_MS)),
-        ];
+        const timers = [window.setTimeout(() => setStage('lid'), after(lid))];
+        if (!holdLid) timers.push(window.setTimeout(() => setStage('open'), after(REVEAL_STAGES.open)), window.setTimeout(onDone, after(REVEAL_TOTAL_MS)));
         return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the paper's off
     }, [ripDoneAt]);
+
+    // The lid's off: what's inside, the fanfare, and done.
+    useEffect(() => {
+        if (!holdLid || lidOffAt === null) return;
+        const open = REVEAL_STAGES.open;
+        const since = performance.now() - lidOffAt;
+        const from = open + Math.max(0, since * speed - 20);
+        const plan = soundPlan.filter(c => c.at * 1000 >= from).map(c => ({ ...c, at: c.at - from / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const after = (ms: number) => Math.max(0, (ms - open) / speed - since);
+        const timers = [window.setTimeout(() => setStage('open'), after(open)), window.setTimeout(onDone, after(REVEAL_TOTAL_MS))];
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the lid's off
+    }, [lidOffAt]);
 
     // Fetch the shop's photo while the paper comes off, so it's there the moment the lid flies.
     useEffect(() => {

@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -622,7 +622,7 @@ export class GameState extends DurableObject<Env> {
         if (since > UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS) return;
         const r = m.rip as Record<string, unknown> | undefined;
         const s = r?.s;
-        if (s !== "bow" && s !== "hold" && s !== "tear" && s !== "done") return;
+        if (s !== "bow" && s !== "hold" && s !== "tear" && s !== "done" && s !== "lid" && s !== "open") return;
         const pr = typeof r!.pr === "number" && Number.isFinite(r!.pr) ? Math.round(Math.max(0, Math.min(1, r!.pr)) * 100) / 100 : 0;
         const vec = (v: unknown): [number, number, number] | undefined => {
             if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return undefined;
@@ -631,17 +631,25 @@ export class GameState extends DurableObject<Env> {
         const rip: RipShare = { s, pr };
         const at = vec(r!.at), to = vec(r!.to);
         if (s === "tear" && at && to) { rip.at = at; rip.to = to; }
-        if (s === "bow" && to) rip.to = to;
+        if ((s === "bow" || s === "lid") && to) rip.to = to;
         if (s === "tear" && (r!.side === 1 || r!.side === -1)) rip.side = r!.side;
         // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
         const now = this.now();
         const end = this.revealEndsAt();
         const usual = now + Math.max(0, UNWRAP_REVEAL_MS - since);
         const cap = now + Math.max(0, UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS - since);
-        if (s === "done") {
+        if (s === "open") {
+            // The lid's off: what's inside, and done.
             this.ripDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + REVEAL_AFTER_LID_MS));
+        } else if (this.ripDoneFor === last.id) {
+            // (Already open: nothing more holds it.)
+        } else if (s === "done") {
+            this.ripPaperDoneFor = last.id;
             this.revealUntil = Math.max(usual, Math.min(cap, now + REVEAL_AFTER_RIP_MS));
-        } else if (this.ripDoneFor !== last.id) this.revealUntil = Math.max(end, Math.min(cap, now + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS));
+        }
+        // Still at it (the bow, the paper; once the paper's off, only the lid): on a while past their last word.
+        else if (this.ripPaperDoneFor !== last.id || s === "lid") this.revealUntil = Math.max(end, Math.min(cap, now + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS));
         const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "rip", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: gift.id, rip });
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
@@ -866,6 +874,8 @@ export class GameState extends DurableObject<Env> {
     private revealUntil = 0;
     /** The unwrap whose opener has said the paper's all off (its moment no longer runs on for the rip). */
     private ripDoneFor: string | null = null;
+    /** The unwrap whose paper is all off (from then on, only the lid holds its moment). */
+    private ripPaperDoneFor: string | null = null;
     /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;

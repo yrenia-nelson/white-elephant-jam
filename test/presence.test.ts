@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { GameState } from '../worker/gameState';
-import { REVEAL_AFTER_RIP_MS, RIP_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
+import { REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 
@@ -181,10 +181,24 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const done = await revealEnd();
         expect(done).toBeLessThan(ripping);
         expect(done).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + REVEAL_AFTER_RIP_MS - 500));
-        // And a late word changes nothing.
+        // And a late word about the paper changes nothing.
         rip(host, { giftId, rip: { s: 'tear', pr: 1 } });
         await until(() => presence(bob.msgs).length >= 5);
         expect(await revealEnd()).toBe(done);
+        // At the lid: it waits for them again; and once it's off, just what's inside, from now.
+        rip(host, { giftId, rip: { s: 'lid', pr: 1, to: [0, 0.2, 0] } });
+        await until(() => presence(bob.msgs).length >= 6);
+        expect(presence(bob.msgs)[5].rip).toEqual({ s: 'lid', pr: 1, to: [0, 0.2, 0] });
+        const atLid = await revealEnd();
+        expect(atLid).toBeGreaterThanOrEqual(Date.now() + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS - 500);
+        rip(host, { giftId, rip: { s: 'open', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 7);
+        const opened = await revealEnd();
+        expect(opened).toBeLessThan(atLid);
+        expect(opened).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + REVEAL_AFTER_LID_MS - 500));
+        rip(host, { giftId, rip: { s: 'lid', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 8);
+        expect(await revealEnd()).toBe(opened);
         expect(UNWRAP_REVEAL_MS).toBeGreaterThan(REVEAL_AFTER_RIP_MS);
     });
 });

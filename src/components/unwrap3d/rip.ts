@@ -5,7 +5,7 @@
  * forward. "Open it for me", or a few seconds without a tear, finishes it at the usual pace; then the
  * rest (the lid, what's inside) plays as it always does. Plain numbers, no browser: tested on their own.
  */
-import { FLIP, LID, PAPER, UNTIE } from './timeline';
+import { FLIP, LID, OPEN, PAPER, UNTIE } from './timeline';
 import type { RipShare } from '../../../shared/protocol';
 
 export const RIP = {
@@ -32,6 +32,9 @@ export const RIP = {
     bowMaxMs: 6_000,
     /** Tipping a bag out: it turns as far as you've turned it, at most this fast (of the way to where it spills, a second). */
     dumpRate: 4,
+    /** The lid: left alone this long once it's ready to come off, or held this long at most (from its first push), and it's off (ms). */
+    lidIdleMs: 3_000,
+    lidMaxMs: 7_000,
 } as const;
 
 /**
@@ -69,9 +72,21 @@ export type RipState = {
     bowOffAt: number | null;
     /** A bag or sack, tipped out instead (progress: how far over, to where it spills; it can go back). */
     dump: boolean;
+    /**
+     * The lid last, off by hand: once the paper's off it strains as usual, then holds just as it would
+     * fly off, until you pull it off (or tap). When it got to the lid's beat, when it was ready to come
+     * off (the hold), when you last pulled at it, and when it came off (ms); null before.
+     */
+    lid: boolean;
+    lidAt: number | null;
+    lidReadyAt: number | null;
+    lidTouch: number;
+    lidOffAt: number | null;
+    /** The lid's done for you too ("Open it for me", or you left the bow alone): not just the paper (s.auto can be that alone). */
+    lidAuto: boolean;
 };
 
-export const ripStart = (live = false, bow = false, dump = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null, dump });
+export const ripStart = (live = false, bow = false, dump = false, lid = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null, dump, lid, lidAt: null, lidReadyAt: null, lidTouch: 0, lidOffAt: null, lidAuto: false });
 
 /**
  * The bow, before the rest (run each frame before the paper's step, on the reveal's own clock): it
@@ -87,7 +102,7 @@ export function ripBowStep(s: RipState, revealMs: number, now: number): boolean 
         s.lastTear = now;
     }
     // Left alone at the bow (or held there too long): not into ripping it, so all of it's done for you.
-    if (!s.auto && (now - s.lastTear > RIP.bowIdleMs || now - s.bowHeldAt > RIP.bowMaxMs)) s.auto = true;
+    if (!s.auto && (now - s.lastTear > RIP.bowIdleMs || now - s.bowHeldAt > RIP.bowMaxMs)) { s.auto = true; s.lidAuto = true; }
     if (s.auto) { s.bowOffAt = now; return true; }
     return false;
 }
@@ -103,6 +118,46 @@ export function ripBowMs(s: RipState, revealMs: number, speed = 1) {
     if (!s.bow || s.bowHeldAt === null) return s.bow ? Math.min(revealMs, UNTIE) : revealMs;
     if (s.bowOffAt === null) return UNTIE;
     return Math.max(UNTIE, revealMs - (s.bowOffAt - s.bowHeldAt) * speed);
+}
+
+/** Where the lid holds, ready to fly (the reveal's ms): the very end of its straining. */
+export const LID_HOLD = OPEN - 1;
+
+/**
+ * The lid (run each frame after the paper's step, on the clock that gives: ripRevealMs). It can be
+ * pulled at from its first push; it holds once it's ready to fly; pulled off (ripLidOff) and it's off.
+ * "Open it for me" (s.lidAuto) has it fly as it always would; left alone there a few seconds (or the
+ * cap), the same. Following someone (`following`): only their word, or a long silence, takes it off.
+ * Returns true the frame it comes off.
+ */
+export function ripLidStep(s: RipState, revealMs: number, now: number, following = false): boolean {
+    if (!s.lid || s.lidOffAt !== null) return false;
+    if (s.lidAt === null) {
+        if (revealMs < LID) return false;
+        s.lidAt = now;
+        s.lidTouch = now;
+    }
+    if (s.lidReadyAt === null && revealMs >= LID_HOLD) s.lidReadyAt = now;
+    if (s.lidReadyAt === null) return false;
+    const idle = now - Math.max(s.lidReadyAt, s.lidTouch) > (following ? RIP.lidIdleMs + 3_000 : RIP.lidIdleMs);
+    if ((s.lidAuto && !following) || idle || now - s.lidAt > RIP.lidMaxMs + (following ? 3_000 : 0)) { s.lidOffAt = now; return true; }
+    return false;
+}
+/** You pulled the lid off (or tapped it). */
+export function ripLidOff(s: RipState, now: number) {
+    if (s.lid && s.lidAt !== null && s.lidOffAt === null) s.lidOffAt = now;
+}
+/** You're pulling at the lid: not idle. */
+export const ripLidTouch = (s: RipState, now: number) => { s.lidTouch = now; };
+/**
+ * The reveal's clock with the lid's hold taken out (ms at normal speed; `revealMs` as ripRevealMs
+ * gives it): as usual up to where the lid's ready to fly, held there, then flying from when it came
+ * off (even if that was before it was ready: it flies at once).
+ */
+export function ripLidMs(s: RipState, revealMs: number, now: number, speed = 1) {
+    if (!s.lid || s.lidAt === null) return s.lid ? Math.min(revealMs, LID_HOLD) : revealMs;
+    if (s.lidOffAt === null) return Math.min(revealMs, LID_HOLD);
+    return OPEN + Math.max(0, now - s.lidOffAt) * speed;
 }
 
 /** You tore at it: `amount` of the whole (a tap: RIP.tap; a drag: its pixels / RIP.dragPx). */
@@ -122,6 +177,7 @@ export function ripDump(s: RipState, amount: number, now: number) {
 /** "Open it for me": it finishes at the usual pace. */
 export function ripAuto(s: RipState) {
     s.auto = true;
+    s.lidAuto = true;
 }
 
 /**
@@ -202,6 +258,9 @@ export type RipFollow = {
     /** They're at the bow, pulling it this far (the bow's offset, in the gift's own space); it's off. */
     bowTo?: [number, number, number];
     bowOff: boolean;
+    /** At the lid: pulling it this far (its offset, in the gift's own space); it's off. */
+    lidTo?: [number, number, number];
+    lidOff?: boolean;
     /** Tipping a bag out: which way they're turning it. */
     side?: 1 | -1;
     /** On a box torn live: the bit of paper they're holding and where they're pulling it (none: not holding it). */
@@ -216,7 +275,9 @@ export function ripHeard(f: RipFollow, r: RipShare, now: number) {
     f.heardAt = now;
     // (As they have it now: a bag being tipped goes over and back. Torn paper only ever comes off: see ripFollowSync.)
     f.pr = r.s === 'done' ? 1 : Math.max(0, Math.min(1, r.pr));
-    if (r.s === 'done') f.done = true;
+    if (r.s === 'done' || r.s === 'lid' || r.s === 'open') f.done = true;
+    if (r.s === 'lid') f.lidTo = r.to;
+    if (r.s === 'open') { f.lidOff = true; f.lidTo = undefined; }
     // Anything past the bow means it's off.
     if (r.s !== 'bow') { f.bowOff = true; f.bowTo = undefined; } else f.bowTo = r.to;
     if (r.side === 1 || r.side === -1) f.side = r.side;
@@ -237,6 +298,11 @@ export function ripFollowSync(s: RipState, f: RipFollow, now: number) {
         if (f.bowOff) s.bowOffAt = now;
         else if (!f.said && now - s.bowHeldAt > RIP_FOLLOW.graceMs) { s.auto = true; s.bowOffAt = now; }
         return;
+    }
+    // At the lid: off when theirs is (their pulling at it keeps it from going idle).
+    if (s.lid && s.lidAt !== null && s.lidOffAt === null) {
+        if (f.said) s.lidTouch = Math.max(s.lidTouch, f.heardAt);
+        if (f.lidOff) s.lidOffAt = now;
     }
     if (s.heldAt === null || s.doneAt !== null) return;
     // (Tipping it out: theirs goes over and back, so does this.)

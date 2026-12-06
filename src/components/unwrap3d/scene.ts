@@ -10,7 +10,7 @@ import { curlGeometries } from '../ribbonCurls';
 import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
-import { UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { OPEN, UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -77,6 +77,8 @@ export interface Unwrap3DScene {
     live: LiveControl | null;
     /** Pulling the bow off yourself (or watching someone do it): see BowControl. */
     bow: BowControl;
+    /** Pulling the lid off yourself (or watching someone do it): as the bow (it pops off at the open beat regardless). */
+    lid: LidControl;
     /** A bag or sack being tipped out: which way it's turned over (1: to the left, as it always was; -1: to the right). */
     tipSide(side: 1 | -1): void;
 }
@@ -94,6 +96,11 @@ export interface BowControl {
     /** How far it's pulled (the bow's offset, in the gift's own space), to share; null when not. */
     pulled(): [number, number, number] | null;
     readonly popped: boolean;
+}
+
+/** The lid: as the bow, and it strains at being held shut while it waits for you (`strain`). */
+export interface LidControl extends BowControl {
+    strain(on: boolean): void;
 }
 
 const OUTLINE = '#2b2118';
@@ -827,6 +834,12 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
     /** How far a pull shows (it gives a little, then less), and how far pops it off. */
     const BOW_GIVE = 0.45, BOW_POP = 0.8;
+    /** The lid pulled by hand, as the bow (a lid gives less, and comes off sooner); and straining while it waits. */
+    const lidPull = {
+        offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3 } | null, straining: false,
+    };
+    const LID_GIVE = 0.3, LID_POP = 0.55;
 
     // Off to the worker. How it went is noted on the canvas (for tests): 'ready' (back before it was
     // needed), 'late' (back after: the tearing started later), or 'pending'.
@@ -985,6 +998,27 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 lid.position.set(l.off * 0.6, lidY + l.lift, 0);
                 lid.rotation.set(0, l.off * 1.5, l.tilt);
             }
+            // Pulled by hand: as the bow (stretched toward the hand, sprung back, or popped off and flying that way).
+            if (ms > OPEN + 1 && !lidPull.popped) {
+                lidPull.popped = true;
+                if (lidPull.offset.lengthSq() > 1e-6) lidPull.dir.copy(lidPull.offset).normalize();
+                else lidPull.dir.set(0, 0, 0);
+            }
+            if (lidPull.popped) lidPull.offset.addScaledVector(lidPull.dir, Math.max(0, ms - lidPull.lastMs) / 1000 * 1.6);
+            else if (lidPull.goal) lidPull.offset.lerp(lidPull.goal, 0.35);
+            else if (!lidPull.grab) lidPull.offset.multiplyScalar(0.8);
+            lidPull.lastMs = ms;
+            if (!flips) {
+                const k = 1 / Math.max(0.0001, box.scale.x);
+                lid.position.addScaledVector(lidPull.offset, k);
+                // Waiting for you: it keeps pushing at the lid (a jiggle, now and then a big one).
+                if (lidPull.straining && !lidPull.popped && !lidPull.grab) {
+                    const t = performance.now() / 1000;
+                    const push = Math.max(0, Math.sin(t * 7)) * 0.035 + Math.max(0, Math.sin(t * 2.1) - 0.85) * 0.5;
+                    lid.position.y += push;
+                    lid.rotation.z += push * 1.2;
+                }
+            }
             glowMat.opacity = l.glow;
             const gone = boxGoneAt(ms);
             if (flips) {
@@ -1025,6 +1059,43 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             }
         },
         tipSide(side) { tipSide = side; },
+        lid: {
+            get popped() { return lidPull.popped; },
+            strain(on) { lidPull.straining = on; },
+            grab(x, y) {
+                if (lidPull.popped || flips || !lid.visible) return false;
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                const hit = ray.intersectObject(lid, true)[0];
+                if (!hit) return false;
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
+                lidPull.grab = { plane, from: body.worldToLocal(hit.point.clone()).sub(lidPull.offset) };
+                lidPull.goal = null;
+                return true;
+            },
+            drag(x, y) {
+                const g = lidPull.grab;
+                if (!g || lidPull.popped) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const pull = body.worldToLocal(vp).sub(g.from);
+                const len = pull.length();
+                if (len > LID_POP) {
+                    lidPull.popped = true;
+                    lidPull.dir.copy(pull).normalize();
+                    lidPull.grab = null;
+                    return;
+                }
+                lidPull.offset.copy(pull).setLength(LID_GIVE * (1 - Math.exp(-len / LID_GIVE)));
+            },
+            release() { lidPull.grab = null; },
+            follow(to) { lidPull.goal = to ? new THREE.Vector3(...to) : null; },
+            pulled() {
+                if (lidPull.popped || lidPull.offset.lengthSq() < 1e-6) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return [r(lidPull.offset.x), r(lidPull.offset.y), r(lidPull.offset.z)];
+            },
+        },
         bow: {
             get popped() { return bowPull.popped; },
             grab(x, y) {

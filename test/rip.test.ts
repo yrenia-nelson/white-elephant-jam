@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
+import { RIP, RIP_FOLLOW, ripAuto, ripBowMs, ripBowOff, ripBowStep, ripDump, ripFollowStart, ripFollowSync, ripHeard, ripLiveStep, ripLidMs, ripLidOff, ripLidStep, ripLidTouch, LID_HOLD, ripRevealMs, ripStart, ripStep, ripTear } from '../src/components/unwrap3d/rip';
 import { REVEAL_AFTER_RIP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
-import { FLIP, LID, PAPER, UNTIE, flipAt } from '../src/components/unwrap3d/timeline';
+import { FLIP, LID, OPEN, PAPER, UNTIE, flipAt } from '../src/components/unwrap3d/timeline';
 
 /** Steps it along from `from` to `to` (ms) a frame at a time; returns the tearing sounds due. */
 const run = (s: ReturnType<typeof ripStart>, from: number, to: number, revealAt = (t: number) => t) => {
@@ -325,6 +325,67 @@ describe('ripping the paper off yourself', () => {
             ripFollowSync(s, f, 1000);
             for (let t = 1016; t < 2000 && s.doneAt === null; t += 16) { ripFollowSync(s, f, t); ripStep(s, 0, t, 16); }
             expect(s.doneAt).not.toBeNull();
+        });
+    });
+
+    describe('the lid last', () => {
+        const atLid = () => {
+            const s = ripStart(false, false, false, true);
+            ripStep(s, PAPER, 0, 16);
+            ripAuto(s); // (the paper's done for us here; the lid then goes as it always does)
+            s.lidAuto = false;
+            for (let t = 0; t < 2000 && s.doneAt === null; t += 16) ripStep(s, 0, t, 16);
+            return s;
+        };
+        it('strains as usual, then waits just as it would fly, until you pull it off; then it flies', () => {
+            const s = atLid();
+            const done = s.doneAt!;
+            const clock = (now: number) => ripRevealMs(s, 0, now);
+            expect(ripLidStep(s, clock(done), done)).toBe(false);
+            expect(s.lidAt).toBe(done);
+            // Straining: the clock runs on, up to where it's ready to fly, and holds there.
+            const strainEnd = done + (OPEN - LID) + 10;
+            for (let t = done; t < strainEnd + 1500; t += 16) { ripLidTouch(s, t); expect(ripLidStep(s, clock(t), t)).toBe(false); }
+            expect(ripLidMs(s, clock(strainEnd + 1500), strainEnd + 1500)).toBe(LID_HOLD);
+            // Pulled off: it flies from then.
+            ripLidOff(s, strainEnd + 1600);
+            expect(ripLidMs(s, clock(strainEnd + 1700), strainEnd + 1700)).toBe(OPEN + 100);
+        });
+        it('pulled off while it strains: it flies at once', () => {
+            const s = atLid();
+            const t = s.doneAt! + 300;
+            ripLidStep(s, ripRevealMs(s, 0, t), t);
+            ripLidOff(s, t);
+            expect(ripLidMs(s, ripRevealMs(s, 0, t + 50), t + 50)).toBe(OPEN + 50);
+        });
+        it('left alone once it is ready, or "Open it for me", it flies as it always would', () => {
+            const s = atLid();
+            let t = s.doneAt!;
+            for (; t < s.doneAt! + 20_000 && s.lidOffAt === null; t += 16) ripLidStep(s, ripRevealMs(s, 0, t), t);
+            expect(t - s.doneAt!).toBeGreaterThan(OPEN - LID + RIP.lidIdleMs - 50);
+            expect(t - s.doneAt!).toBeLessThan(OPEN - LID + RIP.lidIdleMs + 200);
+            const quick = atLid();
+            ripAuto(quick);
+            t = quick.doneAt!;
+            for (; t < quick.doneAt! + 5000 && quick.lidOffAt === null; t += 16) ripLidStep(quick, ripRevealMs(quick, 0, t), t);
+            expect(t - quick.doneAt!).toBeLessThan(OPEN - LID + 100);
+        });
+        it('the paper finished for you (60% off, or idle at the paper) is not the lid', () => {
+            const s = atLid();
+            expect(s.auto).toBe(true);
+            expect(s.lidAuto).toBe(false);
+        });
+        it('watching: the lid comes off when theirs does', () => {
+            const s = atLid(), f = ripFollowStart();
+            const t0 = s.doneAt!;
+            ripLidStep(s, ripRevealMs(s, 0, t0), t0, true);
+            ripHeard(f, { s: 'lid', pr: 1, to: [0, 0.1, 0] }, t0 + 100);
+            expect(f.lidTo).toEqual([0, 0.1, 0]);
+            ripFollowSync(s, f, t0 + 100);
+            expect(s.lidOffAt).toBeNull();
+            ripHeard(f, { s: 'open', pr: 1 }, t0 + 2000);
+            ripFollowSync(s, f, t0 + 2000);
+            expect(s.lidOffAt).toBe(t0 + 2000);
         });
     });
 });

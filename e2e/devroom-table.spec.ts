@@ -204,6 +204,48 @@ for (const shape of ['bag', 'sack'] as const) {
     });
 }
 
+test('the lid last: once the paper is off it strains, then waits for you; a yank (or a tap) and it flies', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'cloth' });
+    const reveal = frame.getByTestId('unwrap-reveal');
+    const rip = frame.getByTestId('unwrap-rip');
+    const host = frame.getByTestId('unwrap-3d');
+    await offTheBow(page, frame);
+    // Left alone at the paper, the paper's finished for you, but not the lid.
+    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 10_000 });
+    await expect(rip).toContainText('Pull the lid off');
+    await expect(reveal).toHaveAttribute('data-stage', 'lid');
+    await page.waitForTimeout(1800);
+    const held = await host.getAttribute('data-ms');
+    await page.waitForTimeout(600);
+    expect(await host.getAttribute('data-ms')).toBe(held);
+    await expect(reveal).toHaveAttribute('data-stage', 'lid');
+    // Take hold of the lid (a miss is dragged off, not a tap) and yank it up.
+    const box = (await rip.boundingBox())!;
+    const cx = box.x + box.width / 2, cy = box.y + box.height * 0.42;
+    let at: [number, number] | null = null;
+    for (let dy = -160; dy <= 40 && !at; dy += 10) for (const dx of [0, -40, 40]) {
+        await page.mouse.move(cx + dx, cy + dy);
+        await page.mouse.down();
+        if (await rip.getAttribute('data-holding')) { at = [cx + dx, cy + dy]; break; }
+        await page.mouse.move(cx + dx + 15, cy + dy);
+        await page.mouse.up();
+    }
+    expect(at).not.toBeNull();
+    for (let i = 1; i <= 40 && (await rip.count()); i++) {
+        await page.mouse.move(at![0] + i * 3, at![1] - i * 7);
+        await page.waitForTimeout(25);
+    }
+    await page.mouse.up();
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
+
+    // A tap anywhere does it too.
+    await page.getByTestId('dev-replay').click();
+    await offTheBow(page, frame);
+    await expect(rip).toHaveAttribute('data-phase', 'lid', { timeout: 10_000 });
+    await page.mouse.click(box.x + 40, box.y + 40);
+    await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
+});
+
 test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const reveal = frame.getByTestId('unwrap-reveal');
