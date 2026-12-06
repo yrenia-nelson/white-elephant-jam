@@ -128,7 +128,15 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             cb.current.onReady();
             // A still for reduced motion; otherwise it plays to the end of the splash, then holds.
             if (!reduced) renderer.setAnimationLoop(() => { if (draw() > STEAL_REVEAL_LOCKED_MS) renderer.setAnimationLoop(null); });
-            stop = () => { renderer.setAnimationLoop(null); ro.disconnect(); renderer.dispose(); };
+            // Let the browser have its WebGL context back now (dispose() alone keeps it till it's collected:
+            // a few steals' worth pile up, and past the browser's limit it drops the oldest, the table's).
+            stop = () => {
+                renderer.setAnimationLoop(null);
+                ro.disconnect();
+                scene.traverse(o => { const m = o as { geometry?: { dispose(): void } }; m.geometry?.dispose(); });
+                renderer.dispose();
+                renderer.forceContextLoss();
+            };
         }).catch(() => alive && cb.current.onFail());
         return () => { alive = false; stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per splash (the caller keys it)

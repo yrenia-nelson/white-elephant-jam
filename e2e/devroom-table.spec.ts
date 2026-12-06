@@ -511,3 +511,27 @@ test("a thief runs over toward their cursor (where they went for it), round the 
     off = Math.atan2(Math.sin(off), Math.cos(off));
     expect(Math.abs(off)).toBeLessThan(0.15);
 });
+
+test("many steals in a row never cost the table its 3D (each splash gives its WebGL context back)", async ({ page }) => {
+    test.setTimeout(240_000);
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 3 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const table = frame.getByTestId('table-canvas');
+    // A browser holds ~16 WebGL contexts at once, then drops the oldest: the table's.
+    await table.evaluate(c => {
+        (window as unknown as { tableLost: number }).tableLost = 0;
+        c.addEventListener('webglcontextlost', () => { (window as unknown as { tableLost: number }).tableLost++; });
+    });
+    for (let i = 0; i < 20; i++) {
+        await page.getByTestId('dev-lab-steal-others').click();
+        await expect(frame.getByTestId('steal-cutscene')).toHaveAttribute('data-ready', 'true', { timeout: 10_000 });
+        await frame.getByTestId('steal-reveal-skip').click();
+        await expect(frame.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 15_000 });
+    }
+    expect(await table.evaluate(() => (window as unknown as { tableLost: number }).tableLost)).toBe(0);
+    const alive = await table.evaluate(c => {
+        const gl = (c as HTMLCanvasElement).getContext('webgl2') ?? (c as HTMLCanvasElement).getContext('webgl');
+        return !!gl && !gl.isContextLost();
+    });
+    expect(alive).toBe(true);
+});
