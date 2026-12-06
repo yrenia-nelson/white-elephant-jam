@@ -106,6 +106,13 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
     /** `pointAt`: when they last pointed on purpose (hold P, long-press): shown big for POINT_SHOW_MS. */
     type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number; self?: true };
+    /**
+     * Where each cursor is drawn, in the room: it eases toward its latest spot (updates come ~12 a
+     * second), so it glides; and it's put on screen fresh every frame, so turning the view never makes
+     * it trail behind what it's on (no CSS transition on its screen position).
+     */
+    const cursorShown = useRef(new Map<string, { p: [number, number, number]; t: number }>());
+    const cursorFrame = useRef(0);
     const cursorWorld = useRef(new Map<string, Cursor>());
     // Your own pointer on the table, lately (your figure runs over toward it when you steal).
     const ownCursor = useRef<{ p: [number, number, number]; at: number } | null>(null);
@@ -212,17 +219,35 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!scene) return;
         const now = Date.now();
+        const t = performance.now();
+        let gliding = false;
         const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }> = [];
+        for (const id of cursorShown.current.keys()) if (!cursorWorld.current.has(id)) cursorShown.current.delete(id);
         for (const [playerId, c] of cursorWorld.current) {
-            if (now - c.at > 4000) { cursorWorld.current.delete(playerId); continue; }
-            const at = scene.project(...c.p);
+            if (now - c.at > 4000) { cursorWorld.current.delete(playerId); cursorShown.current.delete(playerId); continue; }
+            // Glide toward where it is now (in the room), about 100 ms behind (a new one starts where it is).
+            let shown = cursorShown.current.get(playerId);
+            if (!shown) shown = { p: [...c.p], t };
+            else {
+                const k = 1 - Math.exp(-(t - shown.t) / 60);
+                shown = { p: [0, 1, 2].map(i => shown!.p[i] + (c.p[i] - shown!.p[i]) * k) as [number, number, number], t };
+                if (Math.hypot(c.p[0] - shown.p[0], c.p[1] - shown.p[1], c.p[2] - shown.p[2]) > 0.005) gliding = true;
+                else shown.p = [...c.p];
+            }
+            cursorShown.current.set(playerId, shown);
+            const at = scene.project(...shown.p);
             const pointing = c.pointAt !== undefined && now - c.pointAt < POINT_SHOW_MS;
             // Your own point, as everyone sees it (only while it's up).
             if (c.self && !pointing) { cursorWorld.current.delete(playerId); continue; }
             if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding, pointing });
         }
         setCursors(prev => (sameJson(prev, list) ? prev : list));
+        // Still gliding: again next frame (the camera moving redraws them anyway).
+        cancelAnimationFrame(cursorFrame.current);
+        if (gliding) cursorFrame.current = requestAnimationFrame(() => projectCursorsRef.current());
     }, []);
+    const projectCursorsRef = useRef(projectCursors);
+    useEffect(() => () => cancelAnimationFrame(cursorFrame.current), []);
     useEffect(() => {
         const scene = sceneRef.current;
         if (!ready || !scene || !size.w) return;
@@ -844,7 +869,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-faint="false"
                             data-pointing="true"
                             data-self={c.playerId === playerId ? "true" : undefined}
-                            className="absolute pointer-events-none z-40 transition-[left,top] duration-150 ease-out"
+                            className="absolute pointer-events-none z-40"
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >
@@ -863,7 +888,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             data-faint={faint ? "true" : "false"}
-                            className={`absolute pointer-events-none transition-[left,top] duration-100 ease-linear ${faint ? "z-30 opacity-45" : "z-40"}`}
+                            className={`absolute pointer-events-none ${faint ? "z-30 opacity-45" : "z-40"}`}
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >

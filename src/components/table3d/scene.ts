@@ -15,7 +15,7 @@ import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emot
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from './theft';
 import { buildFigure, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
-import { figureLook, figureTop, type FigureLook } from './figureLook';
+import { PAWN, figureLook, figureTop, type FigureLook } from './figureLook';
 import { buildShock, buildTears, shockFace, shockPose, tearsGone, tearsPose, type Shock, type Tears } from './shockMarks';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
@@ -1348,7 +1348,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         strains.set(playerId, { group, drops, marks, t0: performance.now(), pawn: p });
     };
     // Shocked (the one robbed, as the thief grabs it): a "!" pops up over them, for a moment.
-    const shocks = new Map<string, Shock & { t0: number; tears: Tears | null }>();
+    const shocks = new Map<string, Shock & { t0: number; tears: Tears | null; pawn: Pawn }>();
+    const headAt = new THREE.Vector3();
     const SHOCK_MS = 1600;
     const shock = (playerId: string) => {
         const p = pawns.get(playerId);
@@ -1360,12 +1361,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         p.group.add(s.group);
         // And tears, on their face (the eyes' group).
         const face = p.eyes[0]?.parent;
-        shocks.set(playerId, { ...s, t0: performance.now(), tears: face ? buildTears(face) : null });
+        shocks.set(playerId, { ...s, t0: performance.now(), tears: face ? buildTears(face) : null, pawn: p });
     };
     const drawShocks = (t: number) => {
         for (const [id, s] of shocks) {
             const k = (t - s.t0) / SHOCK_MS;
             if (k >= 1 || !s.group.parent) { s.group.removeFromParent(); if (s.tears) tearsGone(s.tears); shocks.delete(id); continue; }
+            // Over the middle of their head, straight up, wherever it is (bowled over, it's down by the floor).
+            const look = s.pawn.figure;
+            s.pawn.neck.updateWorldMatrix(true, false);
+            s.pawn.group.worldToLocal(s.pawn.neck.localToWorld(headAt.set(0, PAWN.headUp, 0)));
+            s.group.position.set(headAt.x, headAt.y + figureTop(look) + 0.05 - (PAWN.neckY * look.height + PAWN.headUp), headAt.z);
             shockPose(s, t - s.t0, Math.min(1, (1 - k) * 4));
             if (s.tears) tearsPose(s.tears, t - s.t0, Math.min(1, (1 - k) * 4));
             shockFace(s, camera);
@@ -1800,6 +1806,20 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         return null;
     };
+    /**
+     * Where a pointer at (x, y) is aiming, in the room: the spot on the gift or figure under it, else on
+     * the table top, else on the floor round it (null: off past the room).
+     */
+    const aimAt = (x: number, y: number) => {
+        const hit = pickHit(x, y);
+        if (hit) return hit.point.clone();
+        const top = onTable(x, y);
+        if (top && Math.abs(top.x) <= tableHW && Math.abs(top.z) <= tableHD) return top;
+        raycaster.setFromCamera(ndc(x, y), camera);
+        const p = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR), p)) return top;
+        return Math.abs(p.x) < tableHW + 2 && Math.abs(p.z) < tableHD + 2 ? p : top;
+    };
     const handTargetAt = (x: number, y: number, handY: number) => {
         raycaster.setFromCamera(ndc(x, y), camera);
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -handY);
@@ -1878,7 +1898,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             press = { x, y, t: performance.now(), giftId: null, point: null, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
             pointing = true;
             controls.enabled = false;
-            point(hit?.point ?? onTable(x, y), press.pointer);
+            point(hit?.point ?? aimAt(x, y), press.pointer);
             return;
         }
         // A gift in someone else's hands can't be taken from them, and off your turn you can only look
@@ -1895,7 +1915,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             pointing = true;
             controls.enabled = false;
             setPointing(true);
-            point(hit?.point ?? onTable(press.x, press.y), press.pointer);
+            point(hit?.point ?? aimAt(press.x, press.y), press.pointer);
         }, LONG_PRESS_MS);
     };
     const onMove = (e: PointerEvent) => {
@@ -1905,9 +1925,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!press && e.pointerType !== 'mouse') return;
             const { x, y } = local(e);
             if (press && !pointing && Math.hypot(x - press.x, y - press.y) >= 8) window.clearTimeout(longPress);
-            const p = onTable(x, y);
+            // What's under it: a gift or someone if it's on one (where on it), else the table or the floor.
+            const p = aimAt(x, y);
             const pointer = e.pointerType === 'mouse' ? 'mouse' : 'touch';
             if (e.target === canvas) hoverAt = p;
+            // Turning the view (a drag on the table): whatever you were pointing at stays put, in the
+            // room, while it turns; it doesn't slide off after the spot under your pointer.
+            if (press && !pointing && steering) return;
             if (pointing || ((pointKey || pointMode) && !press)) point(p, pointer);
             else if (p) handlers.onPresence?.({ kind: 'move', pointer, p: v3(p) });
             return;
@@ -1953,7 +1977,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (grab) releaseGrab();
         else if (moved < 8 && performance.now() - press.t < 700) {
             handlers.onTap?.(api.pick(x, y));
-            const at = pickHit(x, y)?.point ?? onTable(x, y);
+            const at = aimAt(x, y);
             if (at) handlers.onPresence?.({ kind: 'tap', pointer: press.pointer, p: v3(at) });
         } else if (press.pointer === 'touch') handlers.onPresence?.({ kind: 'leave', pointer: 'touch' });
         press = null;

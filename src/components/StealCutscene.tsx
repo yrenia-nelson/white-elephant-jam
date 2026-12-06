@@ -66,8 +66,9 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             // (quivering) until it's gone. Drawn over the page (ShockMark), not in 3D: the gift's bubble is
             // right over their head, and it goes in front of that.
             const headTop = new THREE.Vector3();
-            // A little clear of the head (about 16 px), as if it sprang out of it.
-            const victimTop = looks.figureTop(V.f.look) + 0.32;
+            // A little clear of the head (about 16 px), as if it sprang out of it: straight up from the
+            // middle of their head, wherever that is (standing, or flat on the floor once they're bowled over).
+            const aboveHead = looks.figureTop(V.f.look) + 0.32 - (looks.PAWN.neckY * V.f.look.height + looks.PAWN.headUp);
             let shockAt: number | null = null;
             // And tears well up in their eyes and run down their face (on it, in 3D).
             const tears = marks.buildTears(V.f.face);
@@ -107,9 +108,11 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                     if (shown) {
                         shockAt ??= performance.now();
                         // Where the top of their head is on the page (it follows them as they go flying).
-                        V.f.rig.updateWorldMatrix(true, false);
-                        headTop.set(0, victimTop, 0);
-                        V.f.rig.localToWorld(headTop).project(camera);
+                        V.f.neck.updateWorldMatrix(true, false);
+                        headTop.set(0, looks.PAWN.headUp, 0);
+                        V.f.neck.localToWorld(headTop);
+                        headTop.y += aboveHead;
+                        headTop.project(camera);
                         const x = ((headTop.x + 1) / 2) * canvas.clientWidth, y = ((1 - headTop.y) / 2) * canvas.clientHeight;
                         shockMarkPose(mark, x, y, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
                     } else mark.style.opacity = '0';
