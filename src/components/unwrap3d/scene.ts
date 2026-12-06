@@ -137,8 +137,8 @@ const SPOT_SHARE = 0.62, SCREEN_SHARE = 0.26;
 const rand = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 const addLights = (scene: THREE.Scene) => {
-    scene.add(new THREE.HemisphereLight('#fffaf0', '#b9a98a', 1.6));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+    scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+    const sun = new THREE.DirectionalLight('#ffffff', 1.9);
     sun.position.set(-4, 10, 6);
     scene.add(sun);
 };

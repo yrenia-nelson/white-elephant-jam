@@ -45,8 +45,8 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             }
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             const scene = new THREE.Scene();
-            scene.add(new THREE.HemisphereLight('#fffaf0', '#b9a98a', 1.7));
-            const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+            scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+            const sun = new THREE.DirectionalLight('#ffffff', 1.9);
             sun.position.set(-3, 8, 7);
             scene.add(sun);
             const kit = pawn.simpleKit();

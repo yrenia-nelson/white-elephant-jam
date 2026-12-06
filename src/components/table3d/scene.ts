@@ -163,8 +163,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
-    scene.add(new THREE.HemisphereLight('#fffaf0', '#b9a98a', 1.6));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+    // Bright and airy: a light, cool fill from below (no muddy brown sides), and a strong sun.
+    scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+    const sun = new THREE.DirectionalLight('#ffffff', 1.9);
     sun.position.set(-4, 10, 6);
     scene.add(sun);
 

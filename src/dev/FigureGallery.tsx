@@ -40,8 +40,8 @@ function Panel({ s, dark }: { s: GallerySettings; dark: boolean }) {
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             const scene = new THREE.Scene();
             scene.background = new THREE.Color(dark ? '#334530' : '#cfe0c3');
-            scene.add(new THREE.HemisphereLight('#fffaf0', '#b9a98a', 1.6));
-            const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+            scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+            const sun = new THREE.DirectionalLight('#ffffff', 1.9);
             sun.position.set(-4, 10, 6);
             scene.add(sun);
             const kit = pawn.simpleKit();
