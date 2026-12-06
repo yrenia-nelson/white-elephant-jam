@@ -254,6 +254,7 @@ export const GameBoard = () => {
         return {
             me,
             keeper: me === 'thief' ? thiefHere : me === 'victim' && !thiefHere,
+            keeperSide: thiefHere ? 'thief' : 'victim',
             botVictim: !!gameState.players.find(p => p.id === victimId)?.isBot,
             send: me === 'other' ? undefined : (tug: TugShare) => sendPresence({ kind: 'tug', pointer: 'mouse', giftId, tug }),
             feed: listener => onPresence(msg => {

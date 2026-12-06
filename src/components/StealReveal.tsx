@@ -28,6 +28,8 @@ export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 export type StealTug = {
     me: 'thief' | 'victim' | 'other';
     keeper: boolean;
+    /** Whose screen keeps score: only their word moves everyone else's. */
+    keeperSide: 'thief' | 'victim';
     botVictim: boolean;
     send?: (t: TugShare) => void;
     /** Hears the two of them (which of them, and what); returns its unsubscribe. */
@@ -149,7 +151,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
 
     // The tug of war by hand: only at full speed from the start, with motion. As of the start, like who and what.
     const [tug] = useState(tugNow);
-    const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0);
+    // (Nor on a page in the background: no frames there, so no tug.)
+    const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
     const tugRef = useRef(tugStart(!!tug?.keeper, !!tug?.botVictim));
     const [tugging, setTugging] = useState(false);
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
@@ -202,12 +205,14 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             const now = performance.now();
             return { ms, tug: st.at !== null && st.yankAt === null ? { x: st.x, t: now - st.at, grip: tugGrip(st, now) } : undefined };
         };
+        const heardN = { thief: 0, victim: 0 };
         const unhear = tug.feed?.((who, m) => {
             const now = performance.now();
             if (st.keeper) { if (who !== tug.me) tugHeardCount(st, who, m.n, now); }
-            else if (m.s === 'yank' || typeof m.x === 'number') tugHeard(st, m, now);
-            // Hearing the other side haul (a creak, quieter than your own).
-            if (who !== tug.me && m.s === 'tug' && st.at !== null && st.yankAt === null) sfx.tugHaul(false);
+            else if (who === tug.keeperSide) tugHeard(st, m, now);
+            // Hearing the other side haul (a creak, quieter than your own), when they have.
+            if (who !== tug.me && m.n > heardN[who] && st.at !== null && st.yankAt === null) sfx.tugHaul(false);
+            heardN[who] = Math.max(heardN[who], m.n);
         });
         const frame = () => {
             const now = performance.now();
@@ -432,7 +437,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                                 <button
                                     type="button"
                                     data-testid="steal-tug-haul"
-                                    autoFocus
+                                    // (The thief's move: the one robbed didn't ask for their focus to move.)
+                                    autoFocus={tugMe === 'thief'}
                                     // Its own colors: it sits on the dark backdrop in either theme.
                                     className="relative pointer-events-auto mt-1 rounded-full px-7 py-3 text-lg font-black shadow-xl ring-4 ring-white/30 active:scale-95 transition-transform"
                                     style={{ background: '#fffdf7', color: '#1f2937' }}

@@ -14,7 +14,7 @@ import { CUT } from './cutsceneBeats';
  */
 export const TUG = {
     /** The thief's steady pull, nobody touching it (x a second), growing as it goes on. */
-    drift: 0.45,
+    drift: 0.3,
     driftGrow: 0.2,
     /** Each haul by the thief, and each by the one robbed at full strength. */
     thiefTap: 0.07,
@@ -35,6 +35,11 @@ export const TUG = {
     silentMs: 2_500,
     /** Following, and not a word from the score-keeper at all by this long (ms): it goes on. */
     unheardMs: 4_000,
+    /**
+     * Got to the tug this late (ms past it, on the splash's own clock), or a frame this long after the
+     * last: the page was in the background (no frames). It's yanked at once: an old steal isn't a tug.
+     */
+    lateMs: 1_000,
 } as const;
 
 export type TugState = {
@@ -107,8 +112,9 @@ export function tugStep(s: TugState, revealMs: number, now: number, dt: number):
     if (s.at === null) {
         if (revealMs < CUT.arrive) return false;
         s.at = now;
-        if (s.heardYank) { tugYank(s, now); return true; }
+        if (s.heardYank || revealMs > CUT.arrive + TUG.lateMs || dt > TUG.lateMs) { tugYank(s, now); return true; }
     }
+    if (dt > TUG.lateMs) { tugYank(s, now); return true; }
     const t = now - s.at, step = Math.max(0, Math.min(100, dt)) / 1000;
     if (s.keeper) {
         s.x += (TUG.drift + TUG.driftGrow * (t / 1000)) * step;

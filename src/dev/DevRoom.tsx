@@ -171,7 +171,7 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             sound={s.sound}
             startAtMs={s.startAt}
             // Against a bot: robbing Ann, she hangs on by herself; robbed by Bea, your screen keeps score.
-            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: true, botVictim: s.stealMe !== 'victim' } : undefined}
+            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: true, keeperSide: s.stealMe === 'victim' ? 'victim' : 'thief', botVictim: s.stealMe !== 'victim' } : undefined}
         />
     );
 }

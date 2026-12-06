@@ -209,6 +209,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         const cat = await open(stub, 'Cat');
         for (const p of [host, bob, cat]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 3);
+        host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id, cat.id] }));
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
         const [giftId, other] = latest(bob.msgs).gifts.map((g: any) => g.id);
@@ -241,6 +242,10 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         // While they tug, the moment runs on; once it's yanked, just the rest from now.
         const tugging = await revealEnd();
         expect(tugging).toBeGreaterThanOrEqual(Date.now() + TUG_KEEP_MS + STEAL_AFTER_YANK_MS - 500);
+        // The one robbed is up next: their turn's clock starts once the tug's over, and they're told (to the second).
+        await until(() => latest(host.msgs)?.turnTimer?.current?.deadline >= tugging + 59_000);
+        expect(latest(host.msgs).turnTimer.current.deadline).toBeGreaterThanOrEqual(tugging + 59_000);
+        expect(await runInDurableObject(stub, async (instance: GameState) => (instance as any).timer.deadline)).toBe(tugging + 60_000);
         tug(bob, { giftId, tug: { s: 'yank', n: 5, x: 1 } });
         await until(() => presence(cat.msgs).length >= 3);
         const yanked = await revealEnd();

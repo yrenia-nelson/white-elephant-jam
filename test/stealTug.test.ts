@@ -96,4 +96,14 @@ describe("the steal's tug of war", () => {
         expect(run(unheard, 1000, 10_000)).toBeGreaterThanOrEqual(1000 + TUG.unheardMs);
         expect(unheard.yankAt).toBeLessThan(1000 + TUG.unheardMs + 50);
     });
+
+    it("a page that was in the background (no frames) doesn't start an old steal's tug: it's yanked at once", () => {
+        const late = tugStart(true);
+        expect(tugStep(late, CUT.arrive + TUG.lateMs + 100, 5000, 16)).toBe(true);
+        expect(late.yankAt).toBe(5000);
+        const gap = tugStart(true);
+        tugStep(gap, CUT.arrive, 1000, 16);
+        expect(gap.yankAt).toBeNull();
+        expect(tugStep(gap, CUT.arrive + 3000, 4000, 3000)).toBe(true);
+    });
 });

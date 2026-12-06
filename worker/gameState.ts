@@ -647,6 +647,7 @@ export class GameState extends DurableObject<Env> {
             this.tugDoneFor = last.id;
             this.revealUntil = Math.max(usual, Math.min(cap, now + STEAL_AFTER_YANK_MS));
         } else if (this.tugDoneFor !== last.id) this.revealUntil = Math.max(end, Math.min(cap, now + TUG_KEEP_MS + STEAL_AFTER_YANK_MS));
+        this.holdTurnClock();
         const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "tug", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: steal.giftId, tug });
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
@@ -700,6 +701,7 @@ export class GameState extends DurableObject<Env> {
         }
         // Still at it (the bow, the paper; once the paper's off, only the lid): on a while past their last word.
         else if (this.ripPaperDoneFor !== last.id || s === "lid") this.revealUntil = Math.max(end, Math.min(cap, now + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS));
+        this.holdTurnClock();
         const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "rip", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: gift.id, rip });
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
@@ -863,6 +865,24 @@ export class GameState extends DurableObject<Env> {
         this.broadcastState();
         await this.syncDemoDriver();
     }
+
+    /**
+     * The last move's moment ran on (someone ripping their gift open, a steal's tug of war): the turn's
+     * clock, which starts once it's over, starts no sooner (it only ever moves later). Everyone's told
+     * when it's moved a second or more.
+     */
+    private holdTurnClock() {
+        const t = this.timer;
+        if (!t || t.pausedRemaining !== null || !this.turnTimerMs) return;
+        const due = this.revealUntil + this.turnTimerMs;
+        if (due <= t.deadline) return;
+        t.deadline = due;
+        if (due - this.turnClockSent >= 1000) {
+            this.turnClockSent = due;
+            this.broadcastState();
+        }
+    }
+    private turnClockSent = 0;
 
     /** Starts the clock when a timed turn begins; drops it when there's nothing to time. */
     private syncTimer() {
