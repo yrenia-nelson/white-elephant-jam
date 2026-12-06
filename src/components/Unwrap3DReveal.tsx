@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { UnwrapReveal } from './UnwrapReveal';
+import { FuseSpark, Sting, type StingCue } from './Microgame';
 import { SIZE_SCALE } from './giftLook';
 import { unwrapLook } from './unwrap3d/look';
 import type { ScreenPoint, Unwrap3DScene } from './unwrap3d/scene';
@@ -104,6 +105,8 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     const sceneRef = useRef<Unwrap3DScene | null>(null);
     /** "Open it for me": it fills up as the time you've got runs out (set each frame, not rendered). */
     const autoRef = useRef<HTMLButtonElement | null>(null);
+    /** "Got it!" when you've done it yourself (not when it was done for you). */
+    const [sting, setSting] = useState<StingCue | null>(null);
     const [ripPhase, setRipPhase] = useState<'before' | 'bow' | 'holding' | 'lid' | 'done'>('before');
     const [ripDoneAt, setRipDoneAt] = useState<number | null>(null);
     const [lidOffAt, setLidOffAt] = useState<number | null>(null);
@@ -204,7 +207,12 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 if (scene.bow.popped && !following) ripBowOff(st, now);
                 ripBowStep(st, ms, now);
                 if (!wasHeld && st.bowHeldAt !== null && st.bowOffAt === null) setRipPhase('bow');
-                if (st.bowOffAt !== null && !bowNoted) { bowNoted = true; setBowOffAt(st.bowOffAt); setRipPhase(p => (p === 'bow' ? 'before' : p)); }
+                if (st.bowOffAt !== null && !bowNoted) {
+                    bowNoted = true;
+                    setBowOffAt(st.bowOffAt);
+                    setRipPhase(p => (p === 'bow' ? 'before' : p));
+                    if (!st.auto && !following) setSting({ text: 'Got it!', key: now });
+                }
                 ms = ripBowMs(st, ms, speed);
             }
             if (ripping && live) {
@@ -233,7 +241,11 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 if (!lifted && st.progress > 0.04) { lifted = true; if (sound) sfx.unwrapCeremony(liftCues, speed); }
                 if (!wasHeld && st.heldAt !== null) setRipPhase('holding');
                 // (The reveal goes on from the lid's beat, which was a moment before it spilled.)
-                if (!wasDone && st.doneAt !== null) { setRipDoneAt(st.doneAt - (FLIP.tossFrom - LID) / speed); setRipPhase('done'); }
+                if (!wasDone && st.doneAt !== null) {
+                    setRipDoneAt(st.doneAt - (FLIP.tossFrom - LID) / speed);
+                    setRipPhase('done');
+                    if (!st.auto && !following) setSting({ text: 'Dumped!', key: now });
+                }
                 ms = ripRevealMs(st, ms, now, speed);
                 host.dataset.rip = st.progress.toFixed(2);
             } else if (ripping) {
@@ -258,7 +270,12 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                 const wasAt = st.lidAt !== null;
                 ripLidStep(st, ms, now, following);
                 if (!wasAt && st.lidAt !== null && st.lidOffAt === null) setRipPhase('lid');
-                if (st.lidOffAt !== null && !lidNoted) { lidNoted = true; setLidOffAt(st.lidOffAt); setRipPhase(p => (p === 'lid' ? 'done' : p)); }
+                if (st.lidOffAt !== null && !lidNoted) {
+                    lidNoted = true;
+                    setLidOffAt(st.lidOffAt);
+                    setRipPhase(p => (p === 'lid' ? 'done' : p));
+                    if (st.lidHand && !following) setSting({ text: 'Popped!', key: now });
+                }
                 ms = ripLidMs(st, ms, now, speed);
                 scene.lid.strain(st.lidReadyAt !== null && st.lidOffAt === null);
             }
@@ -294,6 +311,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     };
     return (
         <>
+            <div className="fixed inset-0 z-[100] pointer-events-none"><Sting cue={sting} sound={sound} /></div>
             <UnwrapReveal {...props} art={!use3D} holdForRip={ripping} ripDoneAt={ripDoneAt} holdForBow={bowFirst} bowOffAt={bowOffAt} holdAt={dump ? FLIP.tipFrom : undefined} holdForLid={lidLast} lidOffAt={lidOffAt} />
             {use3D && (
                 <div ref={hostRef} aria-hidden data-testid="unwrap-3d" data-rip={ripping ? '0.00' : undefined} className="pointer-events-none fixed inset-0 z-[91]" />
@@ -380,7 +398,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                             autoFocus
                             // Its own colors: it sits on the dark stage in either theme.
                             // Big and easy to hit: plenty of people just want it opened.
-                            className="pointer-events-auto mt-1 inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-lg font-black shadow-xl ring-4 ring-white/30 transition-transform hover:scale-105 active:scale-95"
+                            className="relative pointer-events-auto mt-1 inline-flex items-center gap-2.5 rounded-full px-7 py-3.5 text-lg font-black shadow-xl ring-4 ring-white/30 transition-transform hover:scale-105 active:scale-95"
                             // It fills (left to right) as its time runs out: once full, it's opened for you.
                             style={{ background: 'linear-gradient(to right, #fcd34d calc(var(--left, 0) * 100%), #fffdf7 0)', color: '#1f2937' }}
                             onPointerDown={e => e.stopPropagation()}
@@ -389,6 +407,7 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                             {/* Fast forward (as text, not an emoji). */}
                             <span aria-hidden className="text-2xl leading-none">{'\u23E9\uFE0E'}</span>
                             Open it for me
+                            <FuseSpark />
                         </button>
                     </div>
                 </div>

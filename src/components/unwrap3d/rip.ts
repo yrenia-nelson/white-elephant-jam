@@ -84,9 +84,11 @@ export type RipState = {
     lidOffAt: number | null;
     /** The lid's done for you too ("Open it for me", or you left the bow alone): not just the paper (s.auto can be that alone). */
     lidAuto: boolean;
+    /** The lid came off by hand (pulled or tapped off), not by itself. */
+    lidHand: boolean;
 };
 
-export const ripStart = (live = false, bow = false, dump = false, lid = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null, dump, lid, lidAt: null, lidReadyAt: null, lidTouch: 0, lidOffAt: null, lidAuto: false });
+export const ripStart = (live = false, bow = false, dump = false, lid = false): RipState => ({ progress: 0, target: 0, auto: false, heldAt: null, lastTear: 0, doneAt: null, sounded: 0, live, bow, bowHeldAt: null, bowOffAt: null, dump, lid, lidAt: null, lidReadyAt: null, lidTouch: 0, lidOffAt: null, lidAuto: false, lidHand: false });
 
 /**
  * The bow, before the rest (run each frame before the paper's step, on the reveal's own clock): it
@@ -145,7 +147,7 @@ export function ripLidStep(s: RipState, revealMs: number, now: number, following
 }
 /** You pulled the lid off (or tapped it). */
 export function ripLidOff(s: RipState, now: number) {
-    if (s.lid && s.lidAt !== null && s.lidOffAt === null) s.lidOffAt = now;
+    if (s.lid && s.lidAt !== null && s.lidOffAt === null) { s.lidOffAt = now; s.lidHand = true; }
 }
 /** You're pulling at the lid: not idle. */
 export const ripLidTouch = (s: RipState, now: number) => { s.lidTouch = now; };

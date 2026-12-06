@@ -138,8 +138,11 @@ test('ripping it open yourself, not simulated: it waits at the paper for you, te
     // "Open it for me" fills up as the time runs out.
     const left = async () => Number(await frame.getByTestId('unwrap-rip-auto').evaluate(b => (b as HTMLElement).style.getPropertyValue('--left')) || 0);
     await expect.poll(left, { timeout: 10_000 }).toBeGreaterThan(0.4);
+    await expect(frame.getByTestId('unwrap-rip-auto').getByTestId('fuse-spark')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('open-it-for-me-filling.png') });
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 20_000 });
+    // Done for you: no "Got it!".
+    await expect(frame.getByTestId('sting')).toHaveCount(0);
 });
 
 /** Takes hold of the live paper somewhere near the middle of the gift; where it took hold. */
@@ -383,6 +386,8 @@ test('pulling the bow off yourself: it waits at the bow, gives as you pull, and 
         await page.waitForTimeout(20);
     }
     await page.mouse.up();
+    // Done by hand: a "Got it!" pops up.
+    await expect(frame.getByTestId('sting')).toHaveText('Got it!', { timeout: 3_000 });
     // Off: the clock goes on from the bow's beat (the ribbon comes off), then waits at the paper.
     await expect.poll(async () => Number(await host.getAttribute('data-ms'))).toBeGreaterThan(heldAt);
     await expect(rip).toHaveAttribute('data-phase', 'paper', { timeout: 5_000 });
@@ -415,6 +420,7 @@ test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), t
     await page.mouse.move(x0 + 220, y0 - 40, { steps: 8 });
     await page.mouse.up();
     await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 3_000 });
+    await expect(frame.getByTestId('sting')).toHaveText('Mine!', { timeout: 3_000 });
     await expect(reveal).toHaveAttribute('data-stage', /snatch|land|count|lock/);
     await expect(frame.getByTestId('steal-reveal-banner')).toBeVisible({ timeout: 3_000 });
 
@@ -429,7 +435,11 @@ test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), t
     await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
     const left = async () => Number(await frame.getByTestId('steal-tug-take').evaluate(b => (b as HTMLElement).style.getPropertyValue('--left')) || 0);
     await expect.poll(left, { timeout: 6_000 }).toBeGreaterThan(0.4);
+    // A spark burns along its fill (a fuse).
+    await expect(frame.getByTestId('steal-tug-take').getByTestId('fuse-spark')).toBeVisible();
     await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 6_000 });
+    // Taken for you: no "Mine!".
+    await expect(frame.getByTestId('sting')).toHaveCount(0);
 
     // The one robbed: nothing to do but watch it go (no pad, no button).
     await page.getByTestId('dev-steal-me').selectOption('victim');

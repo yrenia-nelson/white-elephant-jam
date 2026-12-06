@@ -236,6 +236,16 @@ export function robbed(at = 0.75, out?: AudioNode) {
         tone(ac, { freq: f, endFreq: to, start: at + i * 0.32, duration: i === 2 ? 0.7 : 0.3, type: 'sawtooth', volume: 0.12, out }));
 }
 
+/** Did it yourself (pulled the bow off, popped the lid, snatched it): a quick bright "ta-da!". */
+export function sting() {
+    const ac = audio();
+    if (!ac) return;
+    played('sting');
+    tone(ac, { freq: G5, duration: 0.09, type: 'square', volume: 0.1 });
+    tone(ac, { freq: C6, start: 0.08, duration: 0.28, type: 'square', volume: 0.12 });
+    tone(ac, { freq: C6 * 2, start: 0.08, duration: 0.2, type: 'sine', volume: 0.06 });
+}
+
 /** You stole one: a sly triumphant flourish after the snatch. */
 export function gotIt(at = 0.8, out?: AudioNode) {
     const ac = audio();

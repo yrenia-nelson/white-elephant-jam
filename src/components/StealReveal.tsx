@@ -17,6 +17,7 @@ import {
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
+import { FuseSpark, Sting, type StingCue } from './Microgame';
 import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
@@ -154,6 +155,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
     const takeRef = useRef<HTMLButtonElement | null>(null);
+    /** "Mine!" when the thief snatched it themselves (a pull or a tap, not "Just take it" or waiting). */
+    const [sting, setSting] = useState<StingCue | null>(null);
     /** The thief's pull (from where they took hold, in pixels), while they've hold of it; null once let go. */
     const pullRef = useRef<[number, number] | null>(null);
     /** Everyone else's view of the thief's hand on it: the hand and the stretch from the gift to it. */
@@ -305,6 +308,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             transition={tr({ duration: 0.3 })}
         >
             <p className="sr-only" role="status">{announced}</p>
+            <Sting cue={sting} sound={sound} />
             {/* The snatch: the thief grabs it anywhere and pulls (any way): far enough, and it rips free. */}
             {tugging && tug?.keeper && (
                 <div
@@ -322,13 +326,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
                         d.moved = Math.max(d.moved, far);
                         pullRef.current = [e.clientX - d.x, e.clientY - d.y];
+                        const was = tugRef.current.yankAt;
                         tugPull(tugRef.current, far / TUG.pullPx, performance.now());
+                        if (was === null && tugRef.current.yankAt !== null) setSting({ text: 'Mine!', key: performance.now() });
                     }}
                     onPointerUp={() => {
                         const d = drag.current;
                         drag.current = null;
                         pullRef.current = null;
-                        if (d && d.moved < 10) take();
+                        if (d && d.moved < 10) { take(); setSting({ text: 'Mine!', key: performance.now() }); }
                         else tugLetGo(tugRef.current, performance.now());
                     }}
                     onPointerCancel={() => { drag.current = null; pullRef.current = null; tugLetGo(tugRef.current, performance.now()); }}
@@ -468,6 +474,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                                 >
                                     <span aria-hidden className="text-2xl leading-none">{'\u23E9\uFE0E'}</span>
                                     Just take it
+                                    <FuseSpark />
                                 </button>
                             </>
                         )}
