@@ -25,6 +25,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
     clock?: { current: (() => { ms: number; tug?: CutTug }) | null };
 }) {
     const ref = useRef<HTMLCanvasElement>(null);
+    const markRef = useRef<HTMLDivElement>(null);
     // Its clock starts with the splash (not once three.js has loaded), so it keeps step with the gift and the sounds.
     const [t0] = useState(() => performance.now());
     const cb = useRef({ onReady, onFail });
@@ -34,7 +35,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
         if (!canvas) return;
         let alive = true;
         let stop = () => undefined as void;
-        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks')]).then(([THREE, pawn, looks, shocks]) => {
+        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook')]).then(([THREE, pawn, looks]) => {
             if (!alive) return;
             let renderer: InstanceType<typeof THREE.WebGLRenderer>;
             try {
@@ -61,10 +62,12 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                 return { f, shadow };
             };
             const T = build(thief, 'thief'), V = build(victim, 'victim');
-            // The one robbed, shocked: a "!" pops up by their head (the gift's over it) as they notice, and stays
-            // (quivering) until it's gone.
-            const shock = shocks.buildShock(looks.figureTop(V.f.look), -0.8);
-            V.f.rig.add(shock.group);
+            // The one robbed, shocked: a "!" pops out of the top of their head as they notice, and stays
+            // (quivering) until it's gone. Drawn over the page (ShockMark), not in 3D: the gift's bubble is
+            // right over their head, and it goes in front of that.
+            const headTop = new THREE.Vector3();
+            // A little clear of the head (about 16 px), as if it sprang out of it.
+            const victimTop = looks.figureTop(V.f.look) + 0.32;
             let shockAt: number | null = null;
             const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
             const fit = () => {
@@ -96,12 +99,18 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                     who.shadow.position.x = at.x;
                     who.shadow.scale.setScalar(1 / (1 + Math.max(0, at.pose.y) * 0.8));
                 }
+                const mark = markRef.current;
                 const shown = !reduced && ms >= CUT.notice && ms < CUT.yank + 1100;
-                shock.group.visible = shown;
-                if (shown) {
-                    shockAt ??= performance.now();
-                    shocks.shockPose(shock, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
-                    shocks.shockFace(shock, camera);
+                if (mark) {
+                    if (shown) {
+                        shockAt ??= performance.now();
+                        // Where the top of their head is on the page (it follows them as they go flying).
+                        V.f.rig.updateWorldMatrix(true, false);
+                        headTop.set(0, victimTop, 0);
+                        V.f.rig.localToWorld(headTop).project(camera);
+                        const x = ((headTop.x + 1) / 2) * canvas.clientWidth, y = ((1 - headTop.y) / 2) * canvas.clientHeight;
+                        shockMarkPose(mark, x, y, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
+                    } else mark.style.opacity = '0';
                 }
                 renderer.render(scene, camera);
                 // Where it's up to, for tests and the dev room (only in development: a write a frame).
@@ -118,5 +127,56 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
         return () => { alive = false; stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per splash (the caller keys it)
     }, []);
-    return <canvas ref={ref} data-testid="steal-cutscene" aria-hidden className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[min(100vw,56rem)] h-full pointer-events-none" />;
+    return (
+        <>
+            <canvas ref={ref} data-testid="steal-cutscene" aria-hidden className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[min(100vw,56rem)] h-full pointer-events-none" />
+            {/* Over the canvas exactly (and over the gift's bubble): the shocked "!". */}
+            <div aria-hidden className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[min(100vw,56rem)] h-full pointer-events-none z-20">
+                <ShockMark ref={markRef} />
+            </div>
+        </>
+    );
+}
+
+/**
+ * The shocked mark: a big gold "!" with a dark edge, a burst of spiky lines round it and a bead of
+ * sweat, standing on the top of someone's head (its foot at the point `shockMarkPose` puts it).
+ */
+function ShockMark({ ref }: { ref: React.Ref<HTMLDivElement> }) {
+    return (
+        <div ref={ref} data-testid="steal-shock" className="absolute left-0 top-0 w-16 h-[4.5rem] origin-bottom" style={{ opacity: 0 }}>
+            <svg viewBox="0 0 64 72" className="w-full h-full overflow-visible">
+                {/* The burst: spiky lines fanned out over the top. */}
+                <g data-burst stroke="#1f1813" strokeWidth="4" strokeLinecap="round">
+                    {[-70, -42, -14, 14, 42, 70].map(a => {
+                        const r = (a * Math.PI) / 180;
+                        const sx = 32 + Math.sin(r) * 26, sy = 34 - Math.cos(r) * 30;
+                        return <line key={a} x1={sx} y1={sy} x2={32 + Math.sin(r) * 36} y2={34 - Math.cos(r) * 40} />;
+                    })}
+                </g>
+                {/* The "!": gold over a dark edge. */}
+                <g stroke="#1f1813" strokeWidth="4" strokeLinejoin="round" fill="#ffd23f">
+                    <path d="M25 8 H39 L36 46 H28 Z" />
+                    <circle cx="32" cy="59" r="7" />
+                </g>
+                {/* A bead of sweat off to the side. */}
+                <path data-sweat d="M52 28 C56 34 58 38 58 41 A6 6 0 0 1 46 41 C46 38 48 34 52 28 Z" fill="#8fd3ff" stroke="#1f1813" strokeWidth="2.5" />
+            </svg>
+        </div>
+    );
+}
+
+/** Puts it (`x`, `y`: the top of the head, in px), `ms` after it popped (`fade` 1 to 0 takes it away). */
+function shockMarkPose(el: HTMLElement, x: number, y: number, ms: number, fade: number) {
+    // Pops up out of the head, overshoots, settles; then quivers.
+    const k = Math.min(1, ms / 220);
+    const pop = k < 1 ? 1.35 * Math.sin((k * Math.PI) / 2) : 1 + 0.1 * Math.max(0, 1 - (ms - 220) / 300);
+    const rise = (1 - Math.min(1, ms / 220)) * 10;
+    const quiver = Math.sin(ms / 45) * 5 * Math.min(1, ms / 300);
+    el.style.opacity = String(fade);
+    el.style.transform = `translate(${x}px, ${y + rise}px) translate(-50%, -100%) scale(${Math.max(0.01, pop * (0.6 + 0.4 * fade))}) rotate(${quiver}deg)`;
+    const burst = el.querySelector<SVGGElement>('[data-burst]');
+    if (burst) burst.style.opacity = String(0.55 + 0.45 * Math.abs(Math.sin(ms / 95)));
+    const sweat = el.querySelector<SVGPathElement>('[data-sweat]');
+    if (sweat) sweat.style.transform = `translateY(${((ms / 640) % 1) * 14}px)`;
 }
