@@ -74,6 +74,29 @@ describe('3D table layout', () => {
         }
     });
 
+    it('the first pile: gifts side by side, and any on top sit squarely on a bigger box (never half on, tipped)', () => {
+        let stackedAt = Infinity;
+        for (let n = 1; n <= 40; n++) {
+            const ps = players(n);
+            const l = layoutTable(ps, ps.map(p => p.id), gifts(n), 'p0');
+            const r = (p: (typeof l.pile)[number]) => SHAPE_DIMS[p.shape].r * p.k;
+            for (const a of l.pile) for (const b of l.pile) {
+                if (a === b || a.y !== b.y) continue;
+                // On the same level: no overlap.
+                expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(r(a) + r(b) - 1e-9);
+            }
+            for (const top of l.pile.filter(p => p.y > 0)) {
+                stackedAt = Math.min(stackedAt, n);
+                const under = l.pile.find(p => p !== top && p.x === top.x && p.z === top.z && p.y < top.y);
+                expect(under, `${top.giftId} at ${n}`).toBeDefined();
+                expect(SHAPE_DIMS[under!.shape].stackable).toBe(true);
+                expect(r(under!)).toBeGreaterThan(r(top));
+            }
+        }
+        // A party's worth of gifts all fit on the table.
+        expect(stackedAt).toBeGreaterThan(12);
+    });
+
     it('the pile stays clear of the opened gifts in front of each seat', () => {
         for (const n of [3, 6, 10, 12]) {
             const ps = players(n);

@@ -183,17 +183,43 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
     // On the table, neighbours' open boxes mustn't run into each other (on seats they're as far apart as the seats).
     if (!dense) spreadSpots([...spots.values()], hw, hd);
 
-    // The pile: biggest first in the middle, spiralling out; a gift lands on top of the boxes it overlaps
-    // (soft or round things can't hold anything, so it slides off to the side instead).
+    // The pile: biggest first in the middle, spiralling out, each gift on the table beside the others.
+    // Only when there's no room left does one go on top of another, and then squarely in the middle of a
+    // bigger box with nothing on it yet (half on, half off, it lands tipped against the box: it looked
+    // dropped there). Soft or round things can't hold anything.
     const wrapped = gifts.filter(g => !g.isUnwrapped && !g.ownerId);
-    const pileScale = Math.max(0.45, Math.min(1, Math.sqrt(10 / Math.max(1, wrapped.length))));
-    const sized = wrapped
-        .map(g => ({ g, shape: knownShape(g.wrap?.shape), k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
-        .sort((a, b) => b.k - a.k || a.g.id.localeCompare(b.g.id));
-    const placed: Array<PileSpot & { r: number; top: number; stackable: boolean }> = [];
     // Keeps clear of the opened gifts along the edges (in SPOT_IN from it, ~0.33 across their half),
     // and spreads only as far as the pile needs: a few gifts stay together in the middle.
     const roomX = hw - SPOT_IN - 0.4, roomZ = hd - SPOT_IN - 0.4;
+    // Too many to sit side by side: the pile's gifts are drawn a little smaller, as small as it takes
+    // (down to MIN_PILE_SCALE; past that, a few go on top).
+    let pileScale = Math.max(MIN_PILE_SCALE, Math.min(1, Math.sqrt(10 / Math.max(1, wrapped.length))));
+    let pile = placePile(wrapped, pileScale, roomX, roomZ);
+    while (pile.cramped && pileScale > MIN_PILE_SCALE) {
+        pileScale = Math.max(MIN_PILE_SCALE, pileScale * 0.92);
+        pile = placePile(wrapped, pileScale, roomX, roomZ);
+    }
+
+    const extentX = Math.max(...seats.map(s => Math.abs(s.x)), hw) + 0.9;
+    const extentZ = Math.max(...seats.map(s => Math.abs(s.z)), hd) + 0.9;
+    return { hw, hd, dense, seats, pile: pile.spots, spots, extentX, extentZ };
+}
+
+/** Room left between gifts on the pile. */
+const PILE_GAP = 0.08;
+/** The pile's gifts can be drawn down to this much of their usual size, to all fit side by side. */
+const MIN_PILE_SCALE = 0.4;
+
+/**
+ * Lays out the pile (see layoutTable) with its gifts drawn at `pileScale`, in the room it has.
+ * `cramped`: some gift had no room of its own on the table (it went on top of one, or against one).
+ */
+function placePile(wrapped: Gift[], pileScale: number, roomX: number, roomZ: number): { spots: PileSpot[]; cramped: boolean } {
+    let cramped = false;
+    const sized = wrapped
+        .map(g => ({ g, shape: knownShape(g.wrap?.shape), k: SIZE_K[g.wrap?.size ?? "shoebox"] * pileScale }))
+        .sort((a, b) => b.k - a.k || a.g.id.localeCompare(b.g.id));
+    const placed: Array<PileSpot & { r: number; top: number; stackable: boolean; covered: boolean }> = [];
     const spread = 0.9 + 0.5 * Math.sqrt(sized.length);
     const pileX = Math.min(roomX, spread * 1.4), pileZ = Math.min(roomZ, spread);
     sized.forEach(({ g, shape, k }, i) => {
@@ -202,21 +228,25 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
         const jitter = hash(g.id);
         // Inside the pile's area, with room for the gift's own size.
         const fits = (x: number, z: number) => Math.abs(x) + r <= roomX && Math.abs(z) + r <= roomZ;
-        let best: { x: number; z: number; y: number } | null = null;
-        for (let tryN = 0; tryN < 14 && !best; tryN++) {
-            const t = Math.sqrt((i + 0.5 + tryN * 0.7) / Math.max(1, sized.length));
+        // Clear of every gift already down, with a little gap (turned, a box's corners and bow reach out).
+        const clear = (x: number, z: number) => placed.every(p => Math.hypot(p.x - x, p.z - z) >= p.r + r + PILE_GAP);
+        let best: { x: number; z: number; y: number; on?: (typeof placed)[number] } | null = null;
+        // The pile's own spiral first, then further out, as far as the table's room goes.
+        for (let tryN = 0; tryN < 60 && !best; tryN++) {
+            const out = tryN < 14 ? 1 : 1 + (tryN - 14) / 30;
+            const t = Math.min(1.6, Math.sqrt((i + 0.5 + tryN * 0.7) / Math.max(1, sized.length)) * out);
             const a = (i + tryN * 0.37) * GOLDEN + jitter * 0.6;
-            const x = Math.cos(a) * t * pileX, z = Math.sin(a) * t * pileZ;
-            if (!fits(x, z)) continue;
-            let y = 0, blocked = false;
-            for (const p of placed) {
-                const d = Math.hypot(p.x - x, p.z - z);
-                if (d < (p.r + r) * 0.85) {
-                    if (!p.stackable || p.r < r * 0.7) blocked = true;
-                    y = Math.max(y, p.top);
-                }
-            }
-            if (!blocked && y < 2.4) best = { x, z, y };
+            const x = Math.max(-roomX + r, Math.min(roomX - r, Math.cos(a) * t * pileX));
+            const z = Math.max(-roomZ + r, Math.min(roomZ - r, Math.sin(a) * t * pileZ));
+            if (fits(x, z) && clear(x, z)) best = { x, z, y: 0 };
+        }
+        if (!best) cramped = true;
+        if (!best) {
+            // No room on the table: squarely on top of the biggest box that's free and will hold it.
+            const under = placed
+                .filter(p => p.stackable && !p.covered && p.r >= r * 1.05 && p.top + dims.h * k < 2.4)
+                .sort((a, b) => b.r - a.r || a.top - b.top)[0];
+            if (under) best = { x: under.x, z: under.z, y: under.top, on: under };
         }
         if (!best) {
             // Room at the edge of the pile, on the table.
@@ -227,10 +257,8 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
                 y: 0,
             };
         }
-        placed.push({ giftId: g.id, shape, k, ...best, rotY: (jitter - 0.5) * 1.2, r, top: best.y + dims.h * k, stackable: dims.stackable });
+        if (best.on) best.on.covered = true;
+        placed.push({ giftId: g.id, shape, k, x: best.x, y: best.y, z: best.z, rotY: (jitter - 0.5) * 1.2, r, top: best.y + dims.h * k, stackable: dims.stackable, covered: false });
     });
-
-    const extentX = Math.max(...seats.map(s => Math.abs(s.x)), hw) + 0.9;
-    const extentZ = Math.max(...seats.map(s => Math.abs(s.z)), hd) + 0.9;
-    return { hw, hd, dense, seats, pile: placed.map(({ giftId, shape, k, x, y, z, rotY }) => ({ giftId, shape, k, x, y, z, rotY })), spots, extentX, extentZ };
+    return { spots: placed.map(({ giftId, shape, k, x, y, z, rotY }) => ({ giftId, shape, k, x, y, z, rotY })), cramped };
 }
