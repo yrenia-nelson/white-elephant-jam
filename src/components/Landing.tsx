@@ -14,7 +14,6 @@ import { describeBackup, readBackupFile } from './backupFile';
 import { LastGameCard } from './LastGameCard';
 import type { LastGame } from '../context/lastGame';
 import { DEFAULT_DEMO_SEATS, DEMO_SEAT_OPTIONS } from '../../shared/protocol';
-import { BOOMERANG } from './boomerangMode';
 
 const DEMO_SEATS_KEY = 'white_elephant_demo_seats';
 const DEMO_BOOMERANG_KEY = 'white_elephant_demo_boomerang';
@@ -461,8 +460,15 @@ export const Landing = () => {
                                             ))}
                                         </div>
                                     </div>
-                                    <p className="pb-2 text-center text-xs text-gray-500" data-testid="demo-mode-note" aria-live="polite">
-                                        {demoBoomerang ? BOOMERANG.oneLine : "The usual game: the first player gets the last word."}
+                                    {/* What each choice means. Both sit in the same spot (the hidden one keeps its room),
+                                        so switching never moves the demos below. */}
+                                    <p className="grid pb-2 px-2 text-center text-xs leading-snug text-gray-500" data-testid="demo-mode-note" aria-live="polite">
+                                        {([
+                                            [false, "Everyone takes one turn. At the end of the game, the first player gets one last swap with anyone, then it's over."],
+                                            [true, "After everyone's turn, play comes back the other way: one more move each, Swap ⇄ or Keep, and the first player has the final word."],
+                                        ] as const).map(([on, text]) => (
+                                            <span key={String(on)} className={`[grid-area:1/1] ${demoBoomerang === on ? "" : "invisible"}`} aria-hidden={demoBoomerang !== on}>{text}</span>
+                                        ))}
                                     </p>
                                     <div className="divide-y divide-gray-200">
                                     {([

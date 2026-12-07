@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { knownShape } from '../../../shared/wrap';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeftRight, Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Gift, Hand, Link2, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
 import { Burglar } from '../Burglar';
 import { layoutTable, SIZE_K } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
@@ -25,7 +25,8 @@ import { canFilm3D } from './film3d';
 import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, chapterSlug, clock, tableAt } from './script';
+import { INFO_PATHS } from '../infoPaths';
 import { figureLook, nameTagY } from '../table3d/figureLook';
 
 const FLOOR = -0.9;
@@ -71,9 +72,11 @@ const person = (id: string) => ({ id, name: CAST.find(c => c.id === id)!.name, c
  * host over lounge music (captions show every line; the sound toggle silences it all).
  * It starts paused on its title card; chapters can be picked. `autoplay` starts it playing at once,
  * at `startChapter` (for a click that opens it, such as the front page's "Watch how it works").
+ * `cueChapter` (a link to a part, How to Play's …#film-stealing) opens it paused at the start of that
+ * chapter, its picture showing, for Play to start (the browser wants a click before it plays sound).
  */
-export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autoplay?: boolean; startChapter?: number } = {}) => {
-    const startMs = autoplay ? CHAPTER_STARTS[startChapter] ?? 0 : 0;
+export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter }: { autoplay?: boolean; startChapter?: number; cueChapter?: number } = {}) => {
+    const startMs = autoplay ? CHAPTER_STARTS[startChapter] ?? 0 : cueChapter !== undefined ? CHAPTER_STARTS[cueChapter] ?? 0 : 0;
     const boxRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneRef = useRef<TableScene | null>(null);
@@ -94,9 +97,11 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
     const lastMs = useRef(startMs);
     // Bumped on a jump or on Play, so a reveal on screen restarts at the right beat (they run on their own clocks).
     const [epoch, setEpoch] = useState(0);
+    // A click on the picture: a Play or Pause sign that fades in and out over it.
+    const [flash, setFlash] = useState<{ kind: 'play' | 'pause'; key: number } | null>(null);
 
     // The 3D table loads on first Play (the page doesn't pay for it until then).
-    const [started, setStarted] = useState(autoplay);
+    const [started, setStarted] = useState(autoplay || cueChapter !== undefined);
     useEffect(() => {
         if (!started) return;
         let alive = true;
@@ -417,7 +422,11 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
             <div
                 ref={boxRef}
                 className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-outline bg-film-room select-none"
-                onClick={toggle}
+                onClick={() => {
+                    // What the click does, shown big in the middle for a moment, like a video player.
+                    setFlash({ kind: ended || !playing ? 'play' : 'pause', key: Date.now() });
+                    toggle();
+                }}
             >
                 {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
                 <canvas key={started ? 'on' : 'off'} ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
@@ -652,6 +661,28 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                     </ol>
                 )}
 
+                <AnimatePresence>
+                    {flash && (
+                        <motion.div
+                            key={flash.key}
+                            data-testid="film-flash"
+                            data-kind={flash.kind}
+                            aria-hidden
+                            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+                            initial={{ opacity: 0, scale: 0.8 }}
+                            animate={{ opacity: [0, 1, 1, 0], scale: [0.8, 1, 1, 1.25] }}
+                            transition={{ duration: 0.75, times: [0, 0.2, 0.55, 1], ease: 'easeOut' }}
+                            onAnimationComplete={() => setFlash(f => (f?.key === flash.key ? null : f))}
+                        >
+                            <span className="flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-black/55 text-white shadow-lg">
+                                {flash.kind === 'play'
+                                    ? <Play className="w-10 h-10 sm:w-12 sm:h-12 translate-x-0.5" fill="currentColor" />
+                                    : <Pause className="w-10 h-10 sm:w-12 sm:h-12" fill="currentColor" />}
+                            </span>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
                 {/* The chapter, like a training film's lower-third. */}
                 {!card && (
                     <div className="absolute z-10 left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-gray-800">
@@ -751,6 +782,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 <span className="shrink-0 text-sm font-medium tabular-nums text-gray-600" data-testid="film-clock" aria-label={`${clock(ms)} of ${clock(FILM_MS)}`}>
                     {clock(ms)} / {clock(FILM_MS)}
                 </span>
+                <ChapterLink chapter={chapter} />
                 <SoundToggle />
             </div>
             {/* Chapters: jump to any part of the film. */}
@@ -775,3 +807,50 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
         </figure>
     );
 };
+
+/**
+ * A share button beside the sound one: copies a link to the chapter showing (How to Play,
+ * …#film-stealing) and says so for a moment just above it. If the clipboard is blocked, it shows the
+ * link to copy by hand.
+ */
+function ChapterLink({ chapter }: { chapter: number }) {
+    const [copied, setCopied] = useState<string | null>(null);
+    const url = `${window.location.origin}${INFO_PATHS.howToPlay}#film-${chapterSlug(chapter)}`;
+    const title = CHAPTERS[chapter].title;
+    useEffect(() => {
+        if (!copied) return;
+        const t = window.setTimeout(() => setCopied(null), 2200);
+        return () => window.clearTimeout(t);
+    }, [copied]);
+    return (
+        <span className="relative shrink-0">
+            <button
+                type="button"
+                data-testid="film-chapter-link"
+                data-url={url}
+                title={`Copy a link to “${title}”`}
+                aria-label={`Copy a link to this part of the film, “${title}”`}
+                onClick={async () => {
+                    try { await navigator.clipboard.writeText(url); setCopied(title); } catch { window.prompt('Copy this link:', url); }
+                }}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-gray-200 bg-paper text-gray-600 hover:bg-gray-50 hover:text-festive-red"
+            >
+                {copied ? <Check className="w-4 h-4" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}
+            </button>
+            <AnimatePresence>
+                {copied && (
+                    <motion.span
+                        role="status"
+                        data-testid="film-chapter-link-copied"
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        className="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
+                    >
+                        Link to “{copied}” copied
+                    </motion.span>
+                )}
+            </AnimatePresence>
+        </span>
+    );
+}

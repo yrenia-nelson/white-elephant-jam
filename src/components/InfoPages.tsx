@@ -6,6 +6,7 @@ import { PatternBackdrop } from './fx';
 import { rulesFor } from './rules';
 import { BOOMERANG } from './boomerangMode';
 import { OrientationFilm } from './film/OrientationFilm';
+import { chapterFromHash } from './film/script';
 import { ThemeToggle } from './ThemeToggle';
 import { REPO_URL } from './infoPaths';
 
@@ -77,7 +78,8 @@ const TARGETED = "scroll-mt-6 rounded-xl outline-offset-8 data-[linked]:outline-
 function markLinked(scroll: boolean) {
     document.querySelectorAll('[data-linked]').forEach(e => e.removeAttribute('data-linked'));
     const id = decodeURIComponent(window.location.hash.slice(1));
-    const el = id ? document.getElementById(id) : null;
+    // A link into the film (#film-stealing) lights the film up.
+    const el = id ? document.getElementById(id.startsWith('film-') ? 'film' : id) : null;
     if (!el) return;
     el.setAttribute('data-linked', '');
     if (scroll) el.scrollIntoView({ block: 'start' });
@@ -109,6 +111,13 @@ function useScrollToHash() {
 
 export const HowToPlayPage = () => {
     useScrollToHash();
+    // A link to a part of the film (#film-stealing) cues it there; another such link followed on the page re-cues it.
+    const [filmCue, setFilmCue] = useState(() => chapterFromHash(window.location.hash));
+    useEffect(() => {
+        const onHash = () => { const c = chapterFromHash(window.location.hash); if (c !== null) setFilmCue(c); };
+        window.addEventListener('hashchange', onHash);
+        return () => window.removeEventListener('hashchange', onHash);
+    }, []);
     return (
     <InfoPage title="How to Play">
         <p>
@@ -116,7 +125,9 @@ export const HowToPlayPage = () => {
             is a gift exchange game. Each player brings one wrapped gift. Players take turns.
             On your turn, you open a new gift or steal a gift that someone opened before.
         </p>
-        <OrientationFilm />
+        <div id="film" className={TARGETED}>
+            <OrientationFilm key={filmCue ?? 'start'} cueChapter={filmCue ?? undefined} />
+        </div>
         <Section title="Set up a game" id="set-up">
             <ol className="list-decimal pl-5 space-y-2">
                 <li>Type your name and select <span className="font-semibold text-gray-900">Create New Game</span>. You are the host, and you play too. To just run the game instead (no gift and no turn for you), select <span className="font-semibold text-gray-900">Just host</span> in the lobby. You can switch back until the game starts.</li>

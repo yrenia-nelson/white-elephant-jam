@@ -320,6 +320,19 @@ export const CHAPTERS: Chapter[] = [
 export const CHAPTER_STARTS = CHAPTERS.reduce<number[]>((acc, _c, i) => [...acc, i ? acc[i - 1] + CHAPTERS[i - 1].ms : 0], []);
 export const FILM_MS = CHAPTER_STARTS[CHAPTER_STARTS.length - 1] + CHAPTERS[CHAPTERS.length - 1].ms;
 
+/**
+ * Each chapter's part of a link to it (How to Play's …#film-stealing): its title, lower case, dashed.
+ * Changing a title breaks links already sent, so keep them steady.
+ */
+export const chapterSlug = (i: number) => CHAPTERS[i].title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** The film part of an address (#film-stealing → the Stealing chapter's number), or null if it isn't one. */
+export function chapterFromHash(hash: string): number | null {
+    const m = /^#?film-(.+)$/.exec(decodeURIComponent(hash));
+    if (!m) return null;
+    const i = CHAPTERS.findIndex((_c, j) => chapterSlug(j) === m[1]);
+    return i < 0 ? null : i;
+}
+
 /** A film time as m:ss, like a player's clock (whole seconds, rounded down). */
 export const clock = (ms: number) => {
     const s = Math.floor(Math.max(0, ms) / 1000);
