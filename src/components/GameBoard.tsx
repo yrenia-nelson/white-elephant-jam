@@ -10,6 +10,7 @@ import { ActivityDrawer } from './ActivityDrawer';
 import { Unwrap3DReveal } from './Unwrap3DReveal';
 import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
 import { StealSplash } from './StealSplash';
+import { flairFromEvents } from '../../shared/stealFlair';
 import type { StealTug } from './StealReveal';
 import { endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
 import { giftLookAt, giftLookIndex } from './giftLook';
@@ -731,6 +732,7 @@ export const GameBoard = () => {
                         onDone={closeSteal}
                         tug={stealTug}
                         wayBack={!!gameState.reversePass}
+                        flair={flairFromEvents(gameState.events, stealShow.giftId)}
                     />
                 )}
             </AnimatePresence>

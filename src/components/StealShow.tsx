@@ -131,18 +131,6 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
                     )}
                 </>
             )}
-            {s === 'news' && (
-                <div className="absolute inset-x-0 bottom-0 flex items-stretch h-8 overflow-hidden bg-[#0b1c3f]/90 text-white text-sm font-bold">
-                    <span data-testid="steal-show-words" className="shrink-0 flex items-center px-2 bg-red-600 font-black tracking-widest">BREAKING</span>
-                    <div className="relative flex-1 overflow-hidden">
-                        <motion.p className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap"
-                            initial={{ x: '100%' }} animate={reduced ? { x: '0%' } : { x: '-100%' }}
-                            transition={reduced ? { duration: 0 } : { duration: t(7), ease: 'linear' }}>
-                            {`${description} stolen from ${name(victim)} in broad daylight  •  Suspect: ${name(thief)}  •  Witnesses "shocked"  •`}
-                        </motion.p>
-                    </div>
-                </div>
-            )}
             {s === 'wanted' && (past('land') || reduced) && (
                 <motion.div data-testid="steal-show-words" className="absolute left-2 top-1 w-28 px-2 py-1.5 bg-[#f3e2b3] text-[#3b2a20] text-center shadow-xl border-2 border-[#3b2a20] -rotate-6 font-serif"
                     initial={pop('land') ?? { y: -160, rotate: -30, opacity: 0 }}
@@ -163,6 +151,8 @@ export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps
     const c = flair.crowd;
     if (c === 'gasp') return null;
     const t = (sec: number) => sec / speed;
+    // (Clear of the news ticker, when there's one along the bottom.)
+    const low = flair.show === 'news' ? 'bottom-10' : 'bottom-2';
     return (
         <div data-testid="steal-crowd" data-crowd={c} aria-hidden className="absolute inset-0 pointer-events-none z-10">
             {c === 'photo' && past('snatch') && !reduced && !late('land') && (
@@ -170,13 +160,13 @@ export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps
                 <motion.div className="absolute inset-0 bg-white rounded-[2rem]" initial={{ opacity: 0 }}
                     animate={{ opacity: [0, 0.45, 0, 0, 0.35, 0] }} transition={{ duration: t(0.9), times: [0, 0.08, 0.25, 0.55, 0.63, 0.85] }} />
             )}
-            {c === 'photo' && past('snatch') && <span className="absolute right-3 bottom-2 text-2xl">📸</span>}
+            {c === 'photo' && past('snatch') && <span className={`absolute right-3 ${low} text-2xl`}>📸</span>}
             {c === 'popcorn' && (
-                <motion.span className="absolute left-3 bottom-2 text-2xl" animate={reduced ? undefined : { y: [0, -4, 0] }}
+                <motion.span className={`absolute left-3 ${low} text-2xl`} animate={reduced ? undefined : { y: [0, -4, 0] }}
                     transition={{ duration: t(0.5), repeat: Infinity }}>🍿</motion.span>
             )}
             {c === 'slowclap' && past('land') && (
-                <motion.span className="absolute right-3 bottom-2 text-2xl"
+                <motion.span className={`absolute right-3 ${low} text-2xl`}
                     animate={reduced ? undefined : { scale: [1, 1.35, 1] }}
                     transition={{ duration: t(0.9), repeat: 3, repeatDelay: t(0.3) }}>👏</motion.span>
             )}
@@ -221,5 +211,22 @@ export function StealBall({ flair, past, late, speed, reduced, reach }: Pick<Sho
             <span className="absolute left-[52%] top-[18%] w-1.5 h-1.5 rounded-full bg-[#0a0f26]" />
             <span className="absolute left-[42%] top-[40%] w-1.5 h-1.5 rounded-full bg-[#0a0f26]" />
         </motion.div>
+    );
+}
+
+/** The news show's ticker: a BREAKING strip along the bottom of the splash's card (under Skip, clear of the figures and the banner). */
+export function StealTicker({ flair, thief, victim, description, speed, reduced }: Pick<ShowProps, 'flair' | 'thief' | 'victim' | 'description' | 'speed' | 'reduced'>) {
+    if (flair.show !== 'news') return null;
+    return (
+        <div aria-hidden className="absolute inset-x-0 bottom-0 flex items-stretch h-8 overflow-hidden rounded-b-[1.75rem] bg-[#0b1c3f]/90 text-white text-sm font-bold pointer-events-none">
+            <span data-testid="steal-show-words" className="shrink-0 flex items-center pl-6 pr-2 bg-red-600 font-black tracking-widest">BREAKING</span>
+            <div className="relative flex-1 overflow-hidden">
+                <motion.p className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap"
+                    initial={{ x: reduced ? '2%' : '40%' }} animate={reduced ? { x: '2%' } : { x: '-110%' }}
+                    transition={reduced ? { duration: 0 } : { duration: 6 / speed, ease: 'linear' }}>
+                    {`${description} stolen from ${name(victim)} in broad daylight  •  Suspect: ${name(thief)}  •  Witnesses "shocked"  •`}
+                </motion.p>
+            </div>
+        </div>
     );
 }

@@ -51,8 +51,15 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
 
         // On the table first: the thief runs over and grabs it, and the one robbed is bowled over.
         for (const p of [thief, opener, watcher]) {
-            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:robbed\b/, { timeout: 5000 });
+            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:(robbed|faint|fist|chase|knees|cling)\b/, { timeout: 5000 });
         }
+        // Every screen plays the same look (stealFlair.ts: dealt from the steal's event), at the table and on the splash.
+        const looks = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('table-canvas').getAttribute('data-steal-flair')));
+        expect(looks[0]).toBeTruthy();
+        expect(new Set(looks).size).toBe(1);
+        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveAttribute('data-show', /\w/, { timeout: 8000 });
+        const shows = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('steal-reveal').getAttribute('data-show')));
+        expect(new Set(shows).size).toBe(1);
         // Then the splash, everyone's worded for them; the newest reveal replaces the unwrap's.
         const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
         const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');

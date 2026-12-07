@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank, type TugState } from '../src/components/stealTug';
+import { STOP_MISS_X, STOP_SWEEP_MS, TUG, TUG_GAME, TUG_WORDS, stopMarker, tugCountdown, tugDragPull, tugHeard, tugHeave, tugLetGo, tugMash, tugMs, tugPull, tugStart, tugStep, tugStop, tugYank, type TugGame, type TugState } from '../src/components/stealTug';
+import { GETAWAYS } from '../shared/stealFlair';
 import { CUT } from '../src/components/cutsceneBeats';
 
 /** Steps it a frame at a time from `from` to `to` (ms; the splash's clock is the same); when it was snatched. */
@@ -103,5 +104,67 @@ describe("the steal's snatch, by hand", () => {
         tugStep(gap, CUT.arrive, 1000, 16);
         expect(gap.yankAt).toBeNull();
         expect(tugStep(gap, CUT.arrive + 3000, 4000, 3000)).toBe(true);
+    });
+});
+
+describe('the snatch as a microgame (the getaway picks which)', () => {
+    /** Held, as the thief's screen, at the hold. */
+    const held = (game: TugGame) => {
+        const s = tugStart(true, game);
+        tugStep(s, CUT.arrive, CUT.arrive, 16);
+        return s;
+    };
+    it('every getaway has a game, and every game a word, a hint and a win', () => {
+        for (const g of GETAWAYS) expect(TUG_WORDS[TUG_GAME[g]].call).toBeTruthy();
+        expect(new Set(GETAWAYS.map(g => TUG_GAME[g])).size).toBe(GETAWAYS.length);
+    });
+    it('mash: enough quick taps snatch it; slow ones slip back', () => {
+        const s = held('mash');
+        let t = CUT.arrive, won = false;
+        for (let i = 0; i < 12 && !won; i++) { t += 120; tugStep(s, t, t, 120); won = tugMash(s, t); }
+        expect(won).toBe(true);
+        const slow = held('mash');
+        let u = CUT.arrive;
+        for (let i = 0; i < 6; i++) { u += 600; tugStep(slow, u, u, 600); tugMash(slow, u); }
+        expect(slow.yankAt).toBeNull();
+    });
+    it('heave: hold long enough and up it comes; let go and it sinks', () => {
+        const s = held('heave');
+        tugHeave(s, true, CUT.arrive);
+        expect(run(s, CUT.arrive, CUT.arrive + 2000)).not.toBeNull();
+        const t = held('heave');
+        tugHeave(t, true, CUT.arrive);
+        run(t, CUT.arrive, CUT.arrive + 600);
+        const was = t.x;
+        tugHeave(t, false, CUT.arrive + 600);
+        run(t, CUT.arrive + 600, CUT.arrive + 700);
+        expect(t.x).toBeLessThan(was);
+    });
+    it('stop: a tap in the gold snatches it; outside it is a near thing', () => {
+        const s = held('stop');
+        const mid = s.at! + STOP_SWEEP_MS / 4; // the marker's in the middle a quarter of the way through a sweep
+        expect(Math.abs(stopMarker(s, mid) - 0.5)).toBeLessThan(1e-9);
+        expect(tugStop(s, mid)).toBe('hit');
+        const m = held('stop');
+        expect(tugStop(m, m.at! + 10)).toBe('miss');
+        expect(m.x).toBeGreaterThanOrEqual(STOP_MISS_X);
+        expect(m.yankAt).toBeNull();
+    });
+    it('flick: only toward the one robbed counts, and a good flick let go is enough', () => {
+        expect(tugDragPull('flick', 100, 0)).toBe(0);
+        expect(tugDragPull('flick', -TUG.pullPx, 0)).toBe(1);
+        expect(tugDragPull('slide', -100, 0)).toBe(0);
+        expect(tugDragPull('slide', TUG.pullPx / 2, 50)).toBe(0.5);
+        const s = held('flick');
+        tugPull(s, tugDragPull('flick', -0.5 * TUG.pullPx, 0), CUT.arrive + 50);
+        tugLetGo(s, CUT.arrive + 60);
+        expect(s.yankAt).toBe(CUT.arrive + 60);
+        const weak = held('flick');
+        tugPull(weak, 0.2, CUT.arrive + 50);
+        tugLetGo(weak, CUT.arrive + 60);
+        expect(weak.yankAt).toBeNull();
+    });
+    it('left alone, every game is still snatched for you in the end', () => {
+        for (const g of Object.values(TUG_GAME)) expect(run(held(g), CUT.arrive, CUT.arrive + TUG.idleMs + 100)).not.toBeNull();
     });
 });

@@ -16,12 +16,12 @@ import {
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
-import { StealBall, StealCrowd, StealShow, StealTrail } from './StealShow';
+import { StealBall, StealCrowd, StealShow, StealTicker, StealTrail } from './StealShow';
 import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
 import { FuseSpark, Sting, type StingCue } from './Microgame';
-import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
+import { STOP_ZONE, TUG, TUG_GAME, TUG_WORDS, stopMarker, tugCountdown, tugDragPull, tugHeard, tugHeave, tugLetGo, tugMash, tugMs, tugPull, tugStart, tugStep, tugStop, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 /**
@@ -173,7 +173,12 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
     // A tug by hand is its own snatch: no bowling ball then (the cutscene acts out the tug instead).
     const cutLook: StealFlair = tugOn && look.getaway === 'bowl' ? { ...look, getaway: 'tiptoe' } : look;
-    const tugRef = useRef(tugStart(!!tug?.keeper));
+    // Which microgame the snatch is (the getaway's): its word, and how you play it.
+    const game = TUG_GAME[look.getaway];
+    const words = TUG_WORDS[game];
+    const tugRef = useRef(tugStart(!!tug?.keeper, game));
+    /** The stop game's sweeping marker (the thief's screen). */
+    const stopRef = useRef<HTMLDivElement | null>(null);
     const [tugging, setTugging] = useState(false);
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +293,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             const held = st.at !== null && st.yankAt === null;
             if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * 2 * CUT_PPU).toFixed(1)}px 0` : '';
             takeRef.current?.style.setProperty('--left', tugCountdown(st, now).toFixed(3));
+            stopRef.current?.style.setProperty('--at', stopMarker(st, now).toFixed(3));
             // The thief's hand, yanking (on everyone else's screen): from the gift's middle, less how far it's come.
             if (handRef.current && stretchRef.current) {
                 const on = held && handTo !== null;
@@ -393,28 +399,46 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 <div
                     data-testid="steal-tug-pad"
                     className="absolute inset-0 pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
+                    data-game={game}
                     onPointerDown={e => {
+                        const st = tugRef.current, now = performance.now();
+                        const won = () => setSting({ text: words.win, key: now });
+                        // The tap games: each press is a go.
+                        if (game === 'mash') { if (tugMash(st, now)) won(); return; }
+                        if (game === 'stop') {
+                            const r = tugStop(st, now);
+                            if (r === 'hit') won();
+                            else if (r === 'miss') setSting({ text: 'Whoops!', key: now });
+                            return;
+                        }
                         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                        if (game === 'heave') { tugHeave(st, true, now); return; }
                         drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
                         pullRef.current = [0, 0];
-                        tugPull(tugRef.current, 0, performance.now());
+                        tugPull(st, 0, now);
                     }}
                     onPointerMove={e => {
                         const d = drag.current;
                         if (!d) return;
-                        const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-                        d.moved = Math.max(d.moved, far);
-                        pullRef.current = [e.clientX - d.x, e.clientY - d.y];
+                        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+                        d.moved = Math.max(d.moved, Math.hypot(dx, dy));
+                        pullRef.current = [dx, dy];
                         const was = tugRef.current.yankAt;
-                        tugPull(tugRef.current, far / TUG.pullPx, performance.now());
-                        if (was === null && tugRef.current.yankAt !== null) setSting({ text: 'Mine!', key: performance.now() });
+                        tugPull(tugRef.current, tugDragPull(game, dx, dy), performance.now());
+                        if (was === null && tugRef.current.yankAt !== null) setSting({ text: words.win, key: performance.now() });
                     }}
                     onPointerUp={() => {
+                        const st = tugRef.current, now = performance.now();
+                        if (game === 'heave') { tugHeave(st, false, now); return; }
                         const d = drag.current;
                         drag.current = null;
                         pullRef.current = null;
-                        if (d && d.moved < 10) { take(); setSting({ text: 'Mine!', key: performance.now() }); }
-                        else tugLetGo(tugRef.current, performance.now());
+                        if (!d) return;
+                        // A tap snatches it, in the plain yank.
+                        if (game === 'yank' && d.moved < 10) { take(); setSting({ text: words.win, key: now }); return; }
+                        const was = st.yankAt;
+                        tugLetGo(st, now);
+                        if (was === null && st.yankAt !== null) setSting({ text: words.win, key: now });
                     }}
                     onPointerCancel={() => { drag.current = null; pullRef.current = null; tugLetGo(tugRef.current, performance.now()); }}
                 />
@@ -426,13 +450,14 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             {/* The scene pops up over the table (which stays in view, barely dimmed): a bright stage of its own. */}
             <motion.div
                 data-testid="steal-reveal-stage"
-                className="relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 pb-4 rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]"
+                className={`relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 ${look.show === 'news' ? 'pb-11' : 'pb-4'} rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]`}
                 style={{ background: STAGE_BG }}
                 initial={reduced ? { opacity: 0 } : { scale: 0.55, rotate: -4, opacity: 0 }}
                 animate={reduced ? { opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
                 transition={reduced ? { duration: 0.25 } : { type: 'spring', stiffness: 420 * speed, damping: 20 * Math.sqrt(speed) }}
             >
             <StealCrowd flair={look} past={past} late={late} speed={speed} reduced={reduced} />
+            {(!swap || wayBack) && <StealTicker flair={look} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} />}
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
                     className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-3 drop-shadow-lg"
@@ -560,11 +585,18 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 {tugging && (
                     <div data-testid="steal-tug" data-me={tugMe} className="flex flex-col items-center gap-2 px-6 text-center">
                         <p className="text-white text-2xl sm:text-3xl font-black drop-shadow-lg motion-safe:animate-bounce">
-                            {tugMe === 'thief' ? 'Snatch it!' : `${shown.thief.name} is taking it!`}
+                            {tugMe === 'thief' ? words.call : `${shown.thief.name} is taking it!`}
                         </p>
                         {tug?.keeper && (
                             <>
-                                <p className="text-white/90 text-base font-semibold">Grab it and yank, or tap</p>
+                                <p data-testid="steal-tug-hint" className="text-white/90 text-base font-semibold">{words.hint}</p>
+                                {game === 'stop' && (
+                                    // The sweep: a marker going to and fro over a bar with a gold middle.
+                                    <div data-testid="steal-tug-stop" ref={stopRef} className="relative w-56 h-5 rounded-full bg-white/25 ring-2 ring-white/60 overflow-hidden" style={{ '--at': 0 } as React.CSSProperties}>
+                                        <div className="absolute inset-y-0 bg-festive-gold" style={{ left: `${(0.5 - STOP_ZONE) * 100}%`, width: `${STOP_ZONE * 200}%` }} />
+                                        <div className="absolute inset-y-[-2px] w-1.5 -ml-[3px] rounded bg-[#1f1813]" style={{ left: 'calc(var(--at) * 100%)' }} />
+                                    </div>
+                                )}
                                 <button
                                     ref={takeRef}
                                     type="button"

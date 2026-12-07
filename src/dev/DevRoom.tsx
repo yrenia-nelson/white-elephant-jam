@@ -12,6 +12,7 @@ import { DEMO_SEAT_OPTIONS } from '../../shared/protocol';
 import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
 import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
+import { CROWDS, GETAWAYS, REACTIONS, SHOWS, stealFlair, type Crowd, type Getaway, type Kicker, type Reaction, type Show, type StealFlair } from '../../shared/stealFlair';
 
 void loadUnwrapScene();
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
@@ -73,6 +74,15 @@ type Settings = {
     stealTug: boolean;
     stealsLeft: number;
     stealsPerGift: number;
+    /** A steal's look (stealFlair.ts): each '' is dealt (a new one each replay), else pinned. */
+    stealGetaway: Getaway | '';
+    stealReaction: Reaction | '';
+    stealCrowd: Crowd | '';
+    stealShow: Show | '';
+    stealKicker: Kicker | '';
+    stealHeat: number;
+    stealGag: 'pocket' | 'juggle' | '';
+    stealDance: boolean;
     speed: number;
     startAt: number;
     sound: boolean;
@@ -105,6 +115,7 @@ type Settings = {
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealTug: false, stealsLeft: 2, stealsPerGift: 3,
+    stealGetaway: '', stealReaction: '', stealCrowd: '', stealShow: '', stealKicker: '', stealHeat: 0, stealGag: '', stealDance: false,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, ripWatch: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
     labPlayers: 16, labOpened: 6, labSeat: 'player',
     figCount: 24, figPrefix: 'p', figEmote: 'none',
@@ -127,6 +138,20 @@ const devWrap = (s: Settings) => ({
     ...(s.insideShape ? { inside: { size: s.insideSize, shape: s.insideShape } } : {}),
     ...(s.nested ? { nested: true as const } : {}),
 });
+
+/** The look the panel pins on a steal (what's left '' is dealt). */
+export function devPin(s: Settings): Partial<StealFlair> {
+    return {
+        ...(s.stealGetaway ? { getaway: s.stealGetaway } : {}),
+        ...(s.stealReaction ? { reaction: s.stealReaction } : {}),
+        ...(s.stealCrowd ? { crowd: s.stealCrowd } : {}),
+        ...(s.stealShow ? { show: s.stealShow } : {}),
+        ...(s.stealKicker ? { kickers: [s.stealKicker] } : {}),
+        ...(s.stealHeat ? { heat: Math.max(0, Math.min(3, s.stealHeat)) as StealFlair['heat'] } : {}),
+        ...(s.stealGag ? { gag: s.stealGag } : {}),
+        ...(s.stealDance ? { dance: true } : {}),
+    };
+}
 
 /** One reveal, as these settings describe it (full window: in a frame, it runs inside an iframe). */
 function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => void }) {
@@ -172,6 +197,8 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             startAtMs={s.startAt}
             // As the thief, you snatch it; otherwise there's no thief to follow, and it goes on by itself.
             tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: s.stealMe === 'thief' } : undefined}
+            // Each replay deals the next look (whatever isn't pinned).
+            flair={stealFlair({ giftId: gift.id, fromId: 'p3', n: run, seed: 1, heat: 1, pin: devPin(s) })}
         />
     );
 }
@@ -368,9 +395,9 @@ function Room() {
                         </label>
                         <p className="bg-[#26324a] px-1.5">▼ Moves</p>
                         <div className="grid grid-cols-3 gap-1">
-                            <button type="button" data-testid="dev-lab-steal-from-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'fromMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">Steal from me</button>
-                            <button type="button" data-testid="dev-lab-steal-to-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'toMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">I steal</button>
-                            <button type="button" data-testid="dev-lab-steal-others" onClick={() => cmd({ kind: 'steal', who: 'others' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a]">Others steal</button>
+                            <button type="button" data-testid="dev-lab-steal-from-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'fromMe', pin: devPin(s) })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">Steal from me</button>
+                            <button type="button" data-testid="dev-lab-steal-to-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'toMe', pin: devPin(s) })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">I steal</button>
+                            <button type="button" data-testid="dev-lab-steal-others" onClick={() => cmd({ kind: 'steal', who: 'others', pin: devPin(s) })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a]">Others steal</button>
                             <button type="button" data-testid="dev-lab-open-1" onClick={() => cmd({ kind: 'open', count: 1 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 1</button>
                             <button type="button" data-testid="dev-lab-open-5" onClick={() => cmd({ kind: 'open', count: 5 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 5</button>
                             <button type="button" data-testid="dev-lab-turn" onClick={() => cmd({ kind: 'turn' })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Next turn</button>
@@ -485,6 +512,24 @@ function Room() {
                     </>}
                     </div>
 
+                    {(s.screen === 'steal' || s.screen === 'table') && <div className="space-y-1.5" data-testid="dev-steal-look">
+                    <p className="bg-[#26324a] px-1.5">▼ Steal look (blank: dealt)</p>
+                    {([
+                        ['stealGetaway', 'Getaway', GETAWAYS], ['stealReaction', 'Robbed', REACTIONS], ['stealCrowd', 'Crowd', CROWDS],
+                        ['stealShow', 'Show', SHOWS], ['stealKicker', 'Kicker', ['revenge', 'fresh', 'host', 'hot', 'locks']], ['stealGag', 'Gift gag', ['pocket', 'juggle']],
+                    ] as const).map(([key, label, values]) => (
+                        <label key={key} className={row}>{label}
+                            <select data-testid={`dev-${key}`} className={input} value={s[key]} onChange={e => set(key, e.target.value as never)}>
+                                <option value="">Dealt</option>
+                                {values.map(v => <option key={v} value={v}>{v}</option>)}
+                            </select>
+                        </label>
+                    ))}
+                    <label className={row}>Heat
+                        <input type="number" data-testid="dev-stealHeat" className={`${input} w-14`} min={0} max={3} value={s.stealHeat} onChange={e => set('stealHeat', Number(e.target.value))} />
+                    </label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.stealDance} onChange={e => set('stealDance', e.target.checked)} /> Victory dance</label>
+                    </div>}
                     {(s.screen === 'unwrap' || s.screen === 'steal') && <div className="space-y-1.5">
                     <p className="bg-[#26324a] px-1.5">▼ Playback</p>
                     <label className={row}>Speed

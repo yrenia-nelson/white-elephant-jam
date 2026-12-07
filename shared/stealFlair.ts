@@ -132,7 +132,7 @@ export function stealFlair(f: StealFacts): StealFlair {
     const big = f.size === "big" || f.size === "huge";
     const gag: StealFlair["gag"] = f.size === "pocket" ? "pocket" : f.fragile && !big ? "juggle" : null;
     // Big gifts are heavy: the thief staggers home under it. Otherwise it's the next in the deck.
-    const getaway: Getaway = big ? "stagger" : dealt(GETAWAYS.filter(g => g !== "stagger"), f.seed, "getaway", f.n);
+    const getaway: Getaway = f.pin?.getaway ?? (big ? "stagger" : dealt(GETAWAYS.filter(g => g !== "stagger"), f.seed, "getaway", f.n));
     const kickers: Kicker[] = [];
     if (f.revenge) kickers.push("revenge");
     if (f.fresh) kickers.push("fresh");
