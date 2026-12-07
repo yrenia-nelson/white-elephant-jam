@@ -414,40 +414,49 @@ export const Landing = () => {
                                     </WatchFilmButton>
                                     {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
                                     <div role="group" aria-label="Practice demos" data-testid="demo-group">
-                                    {/* Practice with a crowd the size of a real game: one line, centered, read as a sentence. */}
-                                    <p className="pt-3 pb-1 text-center text-sm text-gray-500">
-                                        Play these demos with{" "}
-                                        <select
-                                            data-testid="demo-seats"
-                                            aria-label="How many people in the demos, you included"
-                                            className="mx-0.5 rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-0.5 text-base font-bold text-gray-700"
-                                            value={demoSeats}
-                                            disabled={isConnecting}
-                                            onChange={e => pickDemoSeats(Number(e.target.value))}
-                                        >
-                                            {DEMO_SEAT_OPTIONS.map(n => (
-                                                <option key={n} value={n}>{n}</option>
-                                            ))}
-                                        </select>
-                                        {/* In quotes: apart from you (and a friend), they're bots. */}
-                                        {" "}&ldquo;people&rdquo;
-                                        {/* Too long for a phone's line (the select's label says it there). */}
-                                        <span className="hidden sm:inline"> (you included)</span>
-                                    </p>
-                                    {/* The standard game, or boomerang mode (play comes back the other way at the end). */}
-                                    <p className="pb-1 text-center text-sm text-gray-500">
-                                        <label className="inline-flex items-center gap-1.5 cursor-pointer" title={BOOMERANG.oneLine}>
-                                            <input
-                                                type="checkbox"
-                                                data-testid="demo-boomerang"
-                                                className="w-4 h-4 accent-violet-600"
-                                                checked={demoBoomerang}
+                                    {/* How the demos play: a crowd the size of a real game, and the standard game or boomerang mode. One row, centered (it wraps on a phone). */}
+                                    <div className="pt-3 pb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-gray-500">
+                                        <label className="inline-flex items-center gap-1.5">
+                                            <select
+                                                data-testid="demo-seats"
+                                                aria-label="How many people in the demos, you included"
+                                                className="rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-1 text-base font-bold text-gray-700"
+                                                value={demoSeats}
                                                 disabled={isConnecting}
-                                                onChange={e => pickDemoBoomerang(e.target.checked)}
-                                            />
-                                            <span>in <span aria-hidden>🪃 </span><span className="font-bold text-gray-700">boomerang mode</span></span>
+                                                onChange={e => pickDemoSeats(Number(e.target.value))}
+                                            >
+                                                {DEMO_SEAT_OPTIONS.map(n => (
+                                                    <option key={n} value={n}>{n}</option>
+                                                ))}
+                                            </select>
+                                            {/* In quotes: apart from you (and a friend), they're bots. */}
+                                            <span>&ldquo;people&rdquo;<span className="hidden sm:inline"> (you included)</span></span>
                                         </label>
-                                        <span className="block text-xs text-gray-400">{demoBoomerang ? BOOMERANG.oneLine : "Off: the standard game, where the first player gets the last word."}</span>
+                                        {/* The standard game, or boomerang mode (play comes back the other way at the end): two choices, one lit. */}
+                                        <div role="radiogroup" aria-label="Which game the demos play" className="inline-flex rounded-full border border-gray-200 bg-gray-100 p-0.5">
+                                            {([
+                                                { on: false, testId: "demo-standard", label: "Standard", icon: null },
+                                                { on: true, testId: "demo-boomerang", label: "Boomerang", icon: "🪃" },
+                                            ] as const).map(o => (
+                                                <label key={o.testId} className={`relative cursor-pointer ${isConnecting ? "pointer-events-none opacity-60" : ""}`}>
+                                                    <input
+                                                        type="radio"
+                                                        name="demo-mode"
+                                                        data-testid={o.testId}
+                                                        className="peer sr-only"
+                                                        checked={demoBoomerang === o.on}
+                                                        disabled={isConnecting}
+                                                        onChange={() => pickDemoBoomerang(o.on)}
+                                                    />
+                                                    <span className={`flex items-center gap-1 rounded-full px-3 py-1 font-bold transition-colors text-gray-500 hover:text-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-festive-gold ${o.on ? "peer-checked:bg-violet-100 peer-checked:text-violet-800 peer-checked:shadow-sm" : "peer-checked:bg-paper peer-checked:text-gray-800 peer-checked:shadow-sm"}`}>
+                                                        {o.icon && <span aria-hidden>{o.icon}</span>}{o.label}
+                                                    </span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <p className="pb-2 text-center text-xs text-gray-500" data-testid="demo-mode-note" aria-live="polite">
+                                        {demoBoomerang ? BOOMERANG.oneLine : "The usual game: the first player gets the last word."}
                                     </p>
                                     <div className="divide-y divide-gray-200">
                                     {([
