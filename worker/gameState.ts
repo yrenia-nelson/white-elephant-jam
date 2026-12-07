@@ -1440,6 +1440,12 @@ export class GameState extends DurableObject<Env> {
     }
 
     /** At the start, anyone still without a gift is lent one, so the game can begin. */
+    /** A demo's turn order: the people playing early on (see demoTurnOrder), the bots around them. */
+    private demoTurnOrder(): string[] {
+        const gifters = this.game.gifterIds();
+        return demoTurnOrder(gifters.filter(id => this.game.players.get(id)?.isBot), gifters.filter(id => !this.game.players.get(id)?.isBot));
+    }
+
     private lendDemoGifts() {
         for (const p of this.demoHumans()) {
             if (this.game.gifts.some(g => g.submittedById === p.id)) continue;
@@ -1518,7 +1524,7 @@ export class GameState extends DurableObject<Env> {
                 this.demoStartsAt = null;
                 this.demoScript = [];
                 this.lendDemoGifts();
-                this.game.startGame(undefined, hostId);
+                this.game.startGame(this.demoTurnOrder(), hostId);
             }
         }
         this.syncTimer();
@@ -1568,20 +1574,7 @@ export class GameState extends DurableObject<Env> {
 
         this.ensureHumanHasGift(requesterId);
         this.addDemoBotsAndGifts(bots);
-        const botIds = Array.from(this.game.players.values())
-            .filter((player) => player.isBot)
-            .map((player) => player.id);
-        const humanIds = Array.from(this.game.players.values())
-            .filter((player) => !player.isBot)
-            .map((player) => player.id);
-        // A random spot in line, but never first: at least one bot goes before you, so you see a turn played.
-        const order = [...botIds];
-        for (let i = order.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [order[i], order[j]] = [order[j], order[i]];
-        }
-        for (const id of humanIds) order.splice(1 + Math.floor(Math.random() * order.length), 0, id);
-        this.game.startGame(order, requesterId, true);
+        this.game.startGame(this.demoTurnOrder(), requesterId, true);
 
         const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
         this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
@@ -2892,4 +2885,34 @@ export class GameState extends DurableObject<Env> {
         }
         this.lastStatus = status;
     }
+}
+
+/** The latest turn a person gets in a demo: however big the table, they're never left waiting long. */
+export const DEMO_LATEST_TURN = 4;
+
+/**
+ * A demo's turn order: each person playing gets a random turn from the 2nd to the 4th (never the first,
+ * so they see a turn played before theirs; more people than that and the rest follow straight after),
+ * and the bots, shuffled, fill in around them.
+ */
+export function demoTurnOrder(botIds: string[], humanIds: string[], random: () => number = Math.random): string[] {
+    const shuffle = <T,>(xs: T[]) => {
+        const out = [...xs];
+        for (let i = out.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1));
+            [out[i], out[j]] = [out[j], out[i]];
+        }
+        return out;
+    };
+    const bots = shuffle(botIds), humans = shuffle(humanIds);
+    if (bots.length === 0) return humans;
+    const n = bots.length + humans.length;
+    // The spots people may take (0-based): 1 to 3, or as many as it takes, and never past the end.
+    const last = Math.min(n - 1, Math.max(DEMO_LATEST_TURN - 1, humans.length));
+    const spots = shuffle(Array.from({ length: last }, (_, i) => i + 1)).slice(0, humans.length).sort((a, b) => a - b);
+    const order: string[] = [];
+    for (let at = 0, h = 0, b = 0; at < n; at++) {
+        order.push(h < humans.length && spots[h] === at ? humans[h++] : b < bots.length ? bots[b++] : humans[h++]);
+    }
+    return order;
 }

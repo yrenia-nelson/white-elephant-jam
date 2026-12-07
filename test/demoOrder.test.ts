@@ -1,8 +1,47 @@
 import { env } from 'cloudflare:test';
 import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
+import { demoTurnOrder } from '../worker/gameState';
 
-// The host's demo: where you go in line (a random spot, never first), and the dev tools' "Me next".
+// Where people go in a demo's line: a random turn from the 2nd to the 4th, however big the table.
+describe('demoTurnOrder', () => {
+    const bots = (n: number) => Array.from({ length: n }, (_, i) => `bot${i}`);
+    it('puts you at turn 2, 3 or 4 at a table of 24, each of them sometimes, and keeps everyone once', () => {
+        const seen = new Set<number>();
+        for (let i = 0; i < 200; i++) {
+            const order = demoTurnOrder(bots(23), ['me']);
+            expect(order).toHaveLength(24);
+            expect(new Set(order).size).toBe(24);
+            const at = order.indexOf('me');
+            expect(at).toBeGreaterThanOrEqual(1);
+            expect(at).toBeLessThanOrEqual(3);
+            seen.add(at);
+        }
+        expect([...seen].sort()).toEqual([1, 2, 3]);
+    });
+    it('two friends: both by turn 4, never first', () => {
+        for (let i = 0; i < 200; i++) {
+            const order = demoTurnOrder(bots(22), ['me', 'buddy']);
+            for (const who of ['me', 'buddy']) expect(order.indexOf(who)).toBeGreaterThanOrEqual(1);
+            for (const who of ['me', 'buddy']) expect(order.indexOf(who)).toBeLessThanOrEqual(3);
+            expect(new Set(order).size).toBe(24);
+        }
+    });
+    it('more people than turns 2 to 4: they all go straight after the first bot', () => {
+        const order = demoTurnOrder(bots(5), ['a', 'b', 'c', 'd', 'e']);
+        expect(order.slice(1, 6).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect(order[0]).toMatch(/^bot/);
+    });
+    it('a small table: never first, never past the end', () => {
+        for (let i = 0; i < 50; i++) {
+            const order = demoTurnOrder(bots(1), ['me']);
+            expect(order).toEqual(['bot0', 'me']);
+        }
+        expect(demoTurnOrder([], ['me', 'you']).sort()).toEqual(['me', 'you']);
+    });
+});
+
+// The host's demo: where you go in line (turn 2 to 4), and the dev tools' "Me next".
 describe('the host demo turn order', () => {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
     const until = async (check: () => unknown, timeoutMs = 3000) => {
@@ -24,13 +63,14 @@ describe('the host demo turn order', () => {
         return { ws, msgs, me };
     };
 
-    it('puts you at a random spot in line, but never first', async () => {
+    it('puts you at a random spot in line from turn 2 to 4, never first', async () => {
         const spots = new Set<number>();
         for (let i = 0; i < 12; i++) {
             const { ws, msgs, me } = await startDemo(`demo-order-${i}`);
             const order: string[] = latest(msgs).turnOrder;
             const at = order.indexOf(me);
             expect(at).toBeGreaterThan(0);
+            expect(at).toBeLessThanOrEqual(3);
             spots.add(at);
             ws.close();
         }

@@ -67,6 +67,9 @@ describe('demo table size', () => {
             const s = latest(msgs);
             expect(s.players).toHaveLength(players);
             expect(s.turnOrder).toHaveLength(players);
+            const me = s.players.find((p: any) => !p.isBot).id;
+            expect(s.turnOrder.indexOf(me)).toBeGreaterThanOrEqual(1);
+            expect(s.turnOrder.indexOf(me)).toBeLessThanOrEqual(3);
             expect(s.gifts).toHaveLength(players);
             const bots = s.players.filter((p: any) => p.isBot);
             expect(bots).toHaveLength(players - 1);
@@ -96,6 +99,10 @@ describe('demo table size', () => {
         s = latest(msgs);
         expect(s.status).toBe('PLAYING');
         expect(s.players).toHaveLength(24);
+        // However big the table, the person playing goes 2nd, 3rd or 4th.
+        const me = s.players.find((p: any) => !p.isBot)!.id;
+        expect(s.turnOrder.indexOf(me)).toBeGreaterThanOrEqual(1);
+        expect(s.turnOrder.indexOf(me)).toBeLessThanOrEqual(3);
         // 21 arrivals and some smack talk in 10 s: far fewer than one line per arrival.
         expect(said() - before).toBeLessThan(16);
         ws.close();
