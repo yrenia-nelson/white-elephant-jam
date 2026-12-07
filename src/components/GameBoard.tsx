@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { siteAddress } from '../context/lastGame';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
@@ -82,8 +82,11 @@ export const GameBoard = () => {
         setReveal(newestMoment === newestSteal ? null : newestMoment);
         setStealShow(newestMoment === newestSteal ? newestSteal : null);
     }
-    const closeReveal = useCallback(() => setReveal(null), []);
-    const closeSteal = useCallback(() => setStealShow(null), []);
+    // Each closes only its own: one fading out (still mounted for its exit, its timers live) mustn't
+    // close a newer one that's just come up. (One per key, so it's the same function while it plays.)
+    const revealKey = reveal?.key, stealKey = stealShow?.key;
+    const closeReveal = useMemo(() => () => setReveal(r => r?.key === revealKey ? null : r), [revealKey]);
+    const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey]);
     // A steal's splash and its sound: StealSplash (shared with the dev room's table).
     const reducedMotion = !!useReducedMotion();
     // The 3D unwrap: fetch its scene now, and work out each still-wrapped gift's paper ahead of time

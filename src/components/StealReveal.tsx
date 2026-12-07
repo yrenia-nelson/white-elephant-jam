@@ -165,6 +165,17 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const rootRef = useRef<HTMLDivElement | null>(null);
     const doneRef = useRef(onDone);
     useEffect(() => { doneRef.current = onDone; });
+    // It ends once (Skip, then its own end, both call this).
+    const finishedRef = useRef(false);
+    const finish = () => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        doneRef.current();
+    };
+    /** Stops its sound now (Skip: it doesn't play on through the splash fading out). */
+    const stopSoundRef = useRef<() => void>(() => undefined);
+    /** The thief's screen tells everyone else it's snatched, if it hasn't yet (ending early: they'd wait on it). */
+    const sayTakenRef = useRef<() => void>(() => undefined);
     const tugMe = tug?.me ?? 'other';
     // (The thief's, with nothing live on it (reduced motion): it's snatched at once, for everyone else's.)
     useEffect(() => {
@@ -179,7 +190,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             : sfx.stealCeremony({ role, locks, short: reduced, snatchMs: STEAL_STAGES.snatch / speed, lockMs: STEAL_STAGES.lock / speed });
         const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
         if (!reduced) for (const s of stages.slice(1)) if (stealStageAt(s) / speed > startAtMs) timers.push(window.setTimeout(() => setStage(s), after(stealStageAt(s))));
-        timers.push(window.setTimeout(onDone, after(stealRevealMs(locks, reduced))));
+        timers.push(window.setTimeout(finish, after(stealRevealMs(locks, reduced))));
+        stopSoundRef.current = stop;
         return () => {
             timers.forEach(t => window.clearTimeout(t));
             stop();
@@ -194,6 +206,15 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         const t0 = performance.now();
         let last = t0, raf = 0, at: StealStage = 'present', yanked = false, sentAt = -Infinity, sentKey = '', creakAt = 0;
         let stopSound = () => undefined as void;
+        stopSoundRef.current = () => stopSound();
+        // Whatever ends it (snatched, Skip before the hold, a frame that throws, the splash going), the
+        // thief's screen says it's snatched: everyone else is holding at the snatch, waiting to hear.
+        let saidTaken = false;
+        sayTakenRef.current = () => {
+            if (saidTaken || !tug.keeper) return;
+            saidTaken = true;
+            tug.send?.({ s: 'yank', x: 1 });
+        };
         const share = (now: number, force = false) => {
             if (!tug.keeper || !tug.send) return;
             const x = Math.round(st.x * 100) / 100;
@@ -222,8 +243,9 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         const step = () => {
             const now = performance.now();
             const e = now - t0;
+            const dt = now - last;
             const was = st.at;
-            tugStep(st, e, now, now - last);
+            tugStep(st, e, now, dt);
             last = now;
             if (was === null && st.at !== null && st.yankAt === null) { setTugging(true); share(now, true); }
             if (st.at !== null && st.yankAt === null) share(now);
@@ -233,7 +255,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             if (st.yankAt !== null && !yanked) {
                 yanked = true;
                 setTugging(false);
-                if (tug.keeper) tug.send?.({ s: 'yank', x: 1 });
+                sayTakenRef.current();
                 if (sound) stopSound = sfx.stealCeremony({ role, locks, yanked: true, snatchMs: 0, lockMs: STEAL_STAGES.lock - STEAL_STAGES.snatch });
             }
             ms = tugMs(st, e, now);
@@ -247,7 +269,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             if (handRef.current && stretchRef.current) {
                 const on = held && handTo !== null;
                 if (on) {
-                    const k = Math.min(1, ((now - last) || 16) / 1000 * 14);
+                    const k = Math.min(1, (dt || 16) / 1000 * 14);
                     hand[0] += (handTo![0] - hand[0]) * k;
                     hand[1] += (handTo![1] - hand[1]) * k;
                 }
@@ -259,15 +281,24 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 stretchRef.current.style.transform = `rotate(${Math.atan2(hy, hx).toFixed(3)}rad)`;
             }
             if (rootRef.current) rootRef.current.dataset.tugX = st.x.toFixed(2);
-            if (ms >= stealRevealMs(locks, false)) { doneRef.current(); return; }
+            if (ms >= stealRevealMs(locks, false)) { finish(); return; }
             raf = requestAnimationFrame(frame);
         };
         // A frame that throws mustn't leave the splash up over the table for good: it ends there.
         const frame = () => {
-            try { step(); } catch (e) { console.error('steal splash frame', e); doneRef.current(); }
+            try { step(); } catch (e) { console.error('steal splash frame', e); sayTakenRef.current(); finish(); }
         };
         raf = requestAnimationFrame(frame);
-        return () => { cancelAnimationFrame(raf); unhear?.(); stopSound(); clockRef.current = null; };
+        return () => {
+            cancelAnimationFrame(raf);
+            // Gone for good, not just run again (development runs every effect twice at first, and the second
+            // puts its own sayTaken in): only then is it said, or the thief's screen would say it at once.
+            const say = sayTakenRef.current;
+            queueMicrotask(() => { if (sayTakenRef.current === say) say(); });
+            unhear?.();
+            stopSound();
+            clockRef.current = null;
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
     }, []);
 
@@ -281,7 +312,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         const st = tugRef.current;
         // The thief's Skip snatches it (for everyone), and it goes on from there.
         if (tugging && tug?.keeper && st.yankAt === null) tugYank(st, performance.now());
-        else onDone();
+        else { sayTakenRef.current(); stopSoundRef.current(); finish(); }
     };
 
     useEffect(() => {
@@ -296,6 +327,22 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const announced = `${headline} ${robbed} ${locks ? "It's locked now: nobody can steal it again." : `${stealsLeftLine(left)}.`}`;
     const flying = past('snatch') && !past('land');
     const landed = past('land');
+
+    const skipRef = useRef<HTMLButtonElement>(null);
+    // Keyboard users: the Unwrap/Steal button they pressed is gone, so focus would fall to <body>.
+    // Put it on Skip (without scrolling), and hand it back to the table when the reveal ends.
+    useEffect(() => {
+        const before = document.activeElement as HTMLElement | null;
+        const skip = skipRef.current;
+        skip?.focus({ preventScroll: true });
+        return () => {
+            // (Only if it's still on Skip, or nowhere: someone who's gone on to type in the chat keeps their place.)
+            const now = document.activeElement;
+            if (now && now !== document.body && now !== skip) return;
+            const back = before?.isConnected ? before : document.querySelector<HTMLElement>('[data-testid="table-view"] button');
+            back?.focus({ preventScroll: true });
+        };
+    }, []);
 
     return (
         <motion.div
@@ -550,6 +597,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                     ))}
             </div>
             <button
+                ref={skipRef}
                 type="button"
                 data-testid="steal-reveal-skip"
                 onClick={skip}

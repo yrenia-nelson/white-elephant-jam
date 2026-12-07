@@ -144,7 +144,7 @@ test('the demo needs no name, and dragging the table looks around without select
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 10 });
     await page.mouse.up();
     await expect(page.getByTestId('reset-view')).toBeVisible();
-    // Top left, out of the way of the moves feed in the top right.
+    // Top left, out of the way of the moves feed.
     const reset = (await page.getByTestId('reset-view').boundingBox())!;
     const view = (await page.getByTestId('table-view').boundingBox())!;
     expect(reset.x - view.x).toBeLessThan(view.width / 4);

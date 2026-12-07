@@ -47,7 +47,8 @@ export function FilmUnwrap3D({ gift, look, at, fit, onFail }: { gift: Gift; look
         return () => {
             ro.disconnect();
             s.dispose();
-            s.canvas.remove();
+            // (Only if it's still here: a newer unwrap may have it now.)
+            if (s.canvas.parentNode === host) s.canvas.remove();
             setScene(null);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)

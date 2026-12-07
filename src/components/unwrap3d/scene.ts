@@ -123,7 +123,8 @@ const iouFace = (color: string) => {
         ctx.fillText('IOU', 64, 46);
         ctx.fillRect(16, 78, 96, 5);
     }
-    return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+    const map = new THREE.CanvasTexture(c);
+    return { material: new THREE.MeshLambertMaterial({ map }), map };
 };
 const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h;
 /** How tall the gift stands on screen once it's arrived, as a share of the canvas height. */
@@ -152,6 +153,12 @@ const addLights = (scene: THREE.Scene) => {
  * compiled in the background, using the browser's parallel compiling where it has it.
  */
 let shared: { renderer: THREE.WebGLRenderer; warm: Promise<void> } | null = null;
+/**
+ * Whose renderer it is just now: the unwrap made last. The one before may still be on the page for a
+ * moment (fading out as the next starts), and mustn't draw over the new one, size the canvas, or
+ * shrink it to nothing as it goes.
+ */
+let owner: object | null = null;
 function sharedRenderer() {
     // Its context was lost (a GPU reset, the browser short of room): a new one, or every unwrap after would draw nothing.
     if (shared?.renderer.getContext().isContextLost()) {
@@ -181,6 +188,8 @@ function sharedRenderer() {
 export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const { renderer, warm } = sharedRenderer();
     const canvas = renderer.domElement;
+    const me = {};
+    owner = me;
     delete canvas.dataset.cloth;
     delete canvas.dataset.live;
     delete canvas.dataset.liveStepMs;
@@ -368,7 +377,11 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(CARD.w * 0.9, CARD.d * 0.9)), glowMat);
         glow.rotation.x = -Math.PI / 2;
         glow.position.y = 0.056;
-        const card = new THREE.Mesh(keep(new THREE.BoxGeometry(CARD.w * 0.8, CARD.d * 0.75, 0.02)), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), keep(iouFace(opts.ribbon)), mat('#fffdf5')]);
+        // (Its texture is thrown away with it too: throwing a material away leaves its texture.)
+        const face = iouFace(opts.ribbon);
+        keep(face.map);
+        const iou = keep(face.material);
+        const card = new THREE.Mesh(keep(new THREE.BoxGeometry(CARD.w * 0.8, CARD.d * 0.75, 0.02)), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), iou, mat('#fffdf5')]);
         card.rotation.x = -Math.PI / 2;
         card.position.y = 0.04;
         iouCard = card;
@@ -855,7 +868,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // needed), 'late' (back after: the tearing started later), or 'pending'.
     let lastMs = 0, disposed = false;
     const note = () => {
-        if (!parts.length) return;
+        if (!parts.length || owner !== me) return;
         canvas.dataset.cloth = parts.some(p => p.offset > 0) ? 'late' : parts.every(p => p.ready) ? 'ready' : 'pending';
     };
     note();
@@ -898,11 +911,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         resize(wPx, hPx) {
             width = Math.max(1, wPx);
             height = Math.max(1, hPx);
-            renderer.setSize(width, height, false);
+            // (A newer unwrap has the canvas: it sizes it.)
+            if (owner === me) renderer.setSize(width, height, false);
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
         },
         renderAt(ms, from, to) {
+            // A newer unwrap has the renderer (this one's on its way out): nothing more of this one is drawn.
+            if (owner !== me) return;
             const fly = flyAt(ms);
             toWorld(from, fromW);
             toWorld(to, toW);
@@ -963,7 +979,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 clothFront.opacity = clothBack.opacity = tissueMat.opacity = tissuePink.opacity = fade;
                 // Live: never got going (no worker after all) — the stand-in goes when the lid comes off.
                 if (live?.info.failed) standIn.visible = ms < CLOTH_TO;
-                anyLoose ||= ms >= PAPER_AT;
+                // (Torn by hand, or finished for you, it comes off before the paper beat: its outline goes with the first tear.)
+                anyLoose ||= ms >= PAPER_AT || (!!live && (live.finish || live.info.torn > 0 || live.info.progress > 0));
             }
             paperOutline.visible = !anyLoose;
 
@@ -1201,6 +1218,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             for (const x of disposables) x.dispose();
             // The renderer (and its canvas) is kept for the next unwrap, but not its full-screen buffers
             // (with antialiasing, a lot of GPU memory to hold all game long): the next unwrap sizes it again.
+            // Unless the next is already using it: then it's left as that one has it.
+            if (owner !== me) return;
+            owner = null;
             renderer.setSize(1, 1, false);
         },
     };

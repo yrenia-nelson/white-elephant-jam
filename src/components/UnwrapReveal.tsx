@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion, type Variant, type Variants } from 'framer-motion';
 import type { Gift } from '../../shared/protocol';
 import { WrappedGiftArt } from './GiftArt';
@@ -209,6 +209,22 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         ? `${who.isMine ? "You got" : `${who.ownerName} got`} ${displayGiftText(gift.description)}${who.giverLine ? `. ${who.giverLine}` : ""}.`
         : who.isMine ? "You are opening a gift." : `${who.ownerName} is opening a gift.`;
 
+    const skipRef = useRef<HTMLButtonElement>(null);
+    // Keyboard users: the Unwrap/Steal button they pressed is gone, so focus would fall to <body>.
+    // Put it on Skip (without scrolling), and hand it back to the table when the reveal ends.
+    useEffect(() => {
+        const before = document.activeElement as HTMLElement | null;
+        const skip = skipRef.current;
+        skip?.focus({ preventScroll: true });
+        return () => {
+            // (Only if it's still on Skip, or nowhere: someone who's gone on to type in the chat keeps their place.)
+            const now = document.activeElement;
+            if (now && now !== document.body && now !== skip) return;
+            const back = before?.isConnected ? before : document.querySelector<HTMLElement>('[data-testid="table-view"] button');
+            back?.focus({ preventScroll: true });
+        };
+    }, []);
+
     return (
         <motion.div
             data-testid="unwrap-reveal"
@@ -232,7 +248,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
                     {opened ? '' : who.isMine ? 'You are opening a gift' : `${who.ownerName} is opening a gift`}
                 </p>
-                <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
+                <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 max-h-[40svh] max-w-[40svh] flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
                     {/* The spotlight from above. */}
                     <motion.div
                         aria-hidden
@@ -348,7 +364,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     {opened && !reduced && <Sparkles speed={speed} />}
                 </motion.div>
                 <motion.p
-                    className="mt-1 text-white/90 font-bold text-lg min-h-7 max-w-md [overflow-wrap:anywhere]"
+                    className="mt-1 text-white font-bold text-lg min-h-7 max-w-md [overflow-wrap:anywhere] [text-shadow:0_1px_3px_rgb(30_10_80/0.85)]"
                     animate={{ opacity: opened ? 1 : 0 }}
                     transition={tr({ delay: opened ? 0.3 : 0, duration: 0.5 })}
                 >
@@ -366,7 +382,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 {who.giverLine && (
                     <motion.p
                         data-testid="unwrap-reveal-giver"
-                        className="mt-2 max-w-md text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
+                        className="mt-2 max-w-md rounded-full bg-ink/70 px-3 text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
                         initial={{ opacity: 0, y: 6 }}
                         animate={opened ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
                         transition={tr({ duration: 0.5, delay: opened ? 1.3 : 0, ease: 'easeOut' })}
@@ -375,11 +391,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     </motion.p>
                 )}
                 <button
+                    ref={skipRef}
                     type="button"
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
                     // While you rip it, "Open it for me" stands in for it.
-                    className={`pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && (ripDoneAt === null || (holdLid && lidOffAt === null)) ? 'invisible' : ''}`}
+                    className={`pointer-events-auto mt-6 [@media(max-height:480px)]:mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && (ripDoneAt === null || (holdLid && lidOffAt === null)) ? 'invisible' : ''}`}
                 >
                     Skip
                 </button>

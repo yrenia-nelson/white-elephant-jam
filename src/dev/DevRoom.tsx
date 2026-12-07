@@ -192,12 +192,19 @@ function Embedded() {
             }
             setMsg({ s: e.data.s, run: e.data.run });
         };
+        // The room's shortcuts (R, H, Esc) listen on the parent page: pass them up when the frame has focus.
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+            if (e.key === 'r' || e.key === 'h' || e.key === 'Escape') window.parent.postMessage({ type: 'devroom-key', key: e.key }, window.location.origin);
+        };
         window.addEventListener('message', onMessage);
+        window.addEventListener('keydown', onKey);
         window.parent.postMessage({ type: 'devroom-ready' }, window.location.origin);
-        return () => window.removeEventListener('message', onMessage);
+        return () => { window.removeEventListener('message', onMessage); window.removeEventListener('keydown', onKey); };
     }, []);
     if (!msg) return null;
-    if (msg.s.screen === 'figures') return <FigureGallery s={{ count: msg.s.figCount, prefix: msg.s.figPrefix, emote: msg.s.figEmote }} />;
+    if (msg.s.screen === 'figures') return <FigureGallery key={msg.run} s={{ count: msg.s.figCount, prefix: msg.s.figPrefix, emote: msg.s.figEmote }} />;
     if (msg.s.screen === 'table') {
         return <TableLab key={`${msg.s.labPlayers}|${msg.s.labOpened}|${msg.s.labSeat}|${msg.run}`} s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} command={command} />;
     }
@@ -246,15 +253,21 @@ function Room() {
 
     // R replays; H hides the panel; Escape goes back to the gallery, if that's where it came from.
     useEffect(() => {
+        const act = (key: string) => {
+            if (key === 'r') setRun(r => r + 1);
+            if (key === 'h') setPanelOpen(v => !v);
+            if (key === 'Escape') setS(p => (p.fromGallery && p.screen !== 'gallery' ? { ...p, screen: 'gallery', fromGallery: false } : p));
+        };
         const onKey = (e: KeyboardEvent) => {
             const t = e.target as HTMLElement | null;
             if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-            if (e.key === 'r') setRun(r => r + 1);
-            if (e.key === 'h') setPanelOpen(v => !v);
-            if (e.key === 'Escape') setS(p => (p.fromGallery && p.screen !== 'gallery' ? { ...p, screen: 'gallery', fromGallery: false } : p));
+            act(e.key);
         };
+        // The same keys, pressed while the frame has focus (it passes them up).
+        const onFrameKey = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'devroom-key') act(e.data.key); };
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        window.addEventListener('message', onFrameKey);
+        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('message', onFrameKey); };
     }, []);
 
     // A gift tapped in the gallery: watch it unwrap.
@@ -326,12 +339,14 @@ function Room() {
                         ⟲ Replay (R)
                     </button>
 
+                    {(s.screen === 'unwrap' || s.screen === 'steal') && <>
                     <p className="bg-[#26324a] px-1.5">▼ Gift</p>
                     <select data-testid="dev-gift" className={`${input} w-full`} value={s.gift} onChange={e => set('gift', Number(e.target.value))}>
                         {GIFTS.map((g, i) => <option key={g.label} value={i}>{g.label}</option>)}
                     </select>
                     <input className={`${input} w-full`} placeholder="Name (overrides the preset)" value={s.customDescription} onChange={e => set('customDescription', e.target.value)} />
                     <input className={`${input} w-full`} placeholder="Photo link, https://… (overrides)" value={s.customPhoto} onChange={e => set('customPhoto', e.target.value)} />
+                    </>}
                     </div>
 
                     <div className="space-y-1.5">
@@ -435,7 +450,7 @@ function Room() {
                         </label>
                         <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.nested} onChange={e => set('nested', e.target.checked)} /> Box in a box</label>
                         <label className={row}>Paper #{s.look}
-                            <input type="range" min={0} max={23} value={s.look} onChange={e => set('look', Number(e.target.value))} />
+                            <input type="range" min={0} max={Math.max(47, s.look)} value={s.look} onChange={e => set('look', Number(e.target.value))} />
                         </label>
                         <p className="bg-[#26324a] px-1.5">▼ People</p>
                         <label className={row}>Opened by
@@ -470,7 +485,7 @@ function Room() {
                     </>}
                     </div>
 
-                    <div className="space-y-1.5">
+                    {(s.screen === 'unwrap' || s.screen === 'steal') && <div className="space-y-1.5">
                     <p className="bg-[#26324a] px-1.5">▼ Playback</p>
                     <label className={row}>Speed
                         <select className={input} value={s.speed} onChange={e => set('speed', Number(e.target.value))}>
@@ -490,7 +505,7 @@ function Room() {
                     </div>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.sound} onChange={e => set('sound', e.target.checked)} /> Sound (from the start only)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.loop} onChange={e => set('loop', e.target.checked)} /> Loop</label>
-                    </div>
+                    </div>}
 
                     <div className="space-y-1.5">
                     <p className="bg-[#26324a] px-1.5">▼ Screen</p>

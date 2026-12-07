@@ -44,6 +44,16 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                 cb.current.onFail();
                 return;
             }
+            // Let the browser have its WebGL context back when it goes (dispose() alone keeps it till it's
+            // collected: a few steals' worth pile up, and past the browser's limit it drops the oldest, the
+            // table's). Set now, so it's given back even if building the figures below throws.
+            let ro: ResizeObserver | null = null;
+            stop = () => {
+                renderer.setAnimationLoop(null);
+                ro?.disconnect();
+                renderer.dispose();
+                renderer.forceContextLoss();
+            };
             renderer.setPixelRatio(gpu.pixelRatio());
             const scene = new THREE.Scene();
             scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
@@ -86,7 +96,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                 camera.lookAt(0, y0, 0);
             };
             fit();
-            const ro = new ResizeObserver(fit);
+            ro = new ResizeObserver(fit);
             ro.observe(canvas);
             const reach = reachPx / PPU;
             const draw = () => {
@@ -126,16 +136,21 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             draw();
             canvas.dataset.ready = 'true';
             cb.current.onReady();
-            // A still for reduced motion; otherwise it plays to the end of the splash, then holds.
-            if (!reduced) renderer.setAnimationLoop(() => { if (draw() > STEAL_REVEAL_LOCKED_MS) renderer.setAnimationLoop(null); });
-            // Let the browser have its WebGL context back now (dispose() alone keeps it till it's collected:
-            // a few steals' worth pile up, and past the browser's limit it drops the oldest, the table's).
-            stop = () => {
-                renderer.setAnimationLoop(null);
-                ro.disconnect();
-                renderer.dispose();
-                renderer.forceContextLoss();
-            };
+            // A still for reduced motion; otherwise it plays to the end of the splash, then holds. (Stopped
+            // after the frame: three.js asks for the next one once the callback returns, so stopping it from
+            // inside would leave it running.) A frame that throws: the flat figures instead.
+            let held = false;
+            const hold = () => { held = true; queueMicrotask(() => renderer.setAnimationLoop(null)); };
+            if (!reduced) renderer.setAnimationLoop(() => {
+                if (held) return;
+                try {
+                    if (draw() > STEAL_REVEAL_LOCKED_MS) hold();
+                } catch (e) {
+                    console.error('steal cutscene frame', e);
+                    hold();
+                    if (alive) cb.current.onFail();
+                }
+            });
         }).catch(() => alive && cb.current.onFail());
         return () => { alive = false; stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per splash (the caller keys it)

@@ -163,7 +163,7 @@ export const PracticeControls = ({ gameState, disabled, sendAction }: {
                             Me next
                         </button>
                         <span className="ml-2 text-[#a0a0b0]">
-                            {myIndex < 0 ? "// you're just hosting" : !waiting ? "// you've had your turn (or it's yours now)" : nextAlready ? "// you're up next" : "// jump the line: you play after this turn"}
+                            {myIndex < 0 ? "// you're just hosting" : gameState.activePlayerId === me ? "// it's your turn now" : !waiting ? "// you've had your turn" : nextAlready ? "// you're up next" : "// jump the line: you play after this turn"}
                         </span>
                     </div>
                 )}

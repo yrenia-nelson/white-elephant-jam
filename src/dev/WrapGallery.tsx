@@ -362,7 +362,7 @@ export function WrapGallery({ onPick }: { onPick: (s: GallerySpec) => void }) {
             </div>
             {inspect && <Inspect spec={inspect} onClose={() => setInspect(null)} onUnwrap={onPick} />}
             {/* The tables take the mouse wheel (to zoom), so jump between them from here. */}
-            <nav className="sticky top-0 z-10 -mx-4 mb-3 flex flex-wrap gap-1 bg-gray-50/95 px-4 py-1">
+            <nav className="sticky top-0 z-10 -mx-4 mb-3 flex flex-nowrap sm:flex-wrap overflow-x-auto gap-1 [&>button]:shrink-0 bg-gray-50/95 px-4 py-1">
                 <button type="button" className={chip(false)} onClick={() => document.getElementById('gallery-top')?.scrollIntoView({ behavior: 'smooth' })}>Browse</button>
                 {all.map(s => (
                     <button key={s.title} type="button" className={chip(false)}

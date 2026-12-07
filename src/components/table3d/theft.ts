@@ -25,20 +25,54 @@ const shortestTurn = (from: number, to: number) => {
     return d;
 };
 
+/** How far the table's edge, `out` beyond it, is from the middle in the direction `a`. */
+const edgeAt = (a: number, hw: number, hd: number, out: number) =>
+    1 / Math.max(Math.abs(Math.cos(a)) / (hw + out), Math.abs(Math.sin(a)) / (hd + out), 1e-6);
+
+/** The furthest round the table a thief goes: a bit short of a whole lap. */
+const MOST_TURN = 2 * Math.PI - 0.4;
+
+/**
+ * How far round the table (an angle, signed) from `seat` to `reach`. The shorter way; or, given `near`
+ * (the turn it was a moment ago), the way that carries on from that, so a reach that moves past the point
+ * opposite the seat doesn't flip the thief to the other side of the table: they keep going the way they set off.
+ */
+export function turnBetween(seat: XZ, reach: XZ, near?: number): number {
+    let d = shortestTurn(Math.atan2(seat.z, seat.x), Math.atan2(reach.z, reach.x));
+    if (near === undefined) return d;
+    d += 2 * Math.PI * Math.round((near - d) / (2 * Math.PI));
+    return Math.max(-MOST_TURN, Math.min(MOST_TURN, d));
+}
+
+/**
+ * Where a thief stops to grab when they go by their cursor: level with it (the same direction from the
+ * table's middle), `out` beyond the table's edge, which is where the seats are. Null if the cursor is too
+ * near the middle to say which direction that is.
+ */
+export function cursorReach(cursor: XZ, hw: number, hd: number, out: number): XZ | null {
+    if (Math.hypot(cursor.x, cursor.z) <= 0.3) return null;
+    const a = Math.atan2(cursor.z, cursor.x);
+    const r = edgeAt(a, hw, hd, out);
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+}
+
+/** How much of the way to a new target to go in `dt` ms (settling in about `ms`), whatever the frame rate. */
+export const easeStep = (dt: number, ms: number) => 1 - Math.exp(-Math.max(0, dt) / ms);
+
 /**
  * Where the thief is, `travel` (0..1) of the way from their seat to beside the one robbed: round the table,
- * the shorter way, never across it. The table is `hw` by `hd` (half its width and depth) about the middle;
- * the path keeps `clear` outside its edge.
+ * never across it. The shorter way, unless `turn` says how far round to go (see turnBetween). The table is
+ * `hw` by `hd` (half its width and depth) about the middle; the path keeps `clear` outside its edge, and
+ * follows the edge (as far out from it as the seat and the reach are), so it stays on the rug at the corners.
  */
-export function aroundTable(seat: XZ, reach: XZ, travel: number, hw: number, hd: number, clear: number): XZ {
+export function aroundTable(seat: XZ, reach: XZ, travel: number, hw: number, hd: number, clear: number, turn?: number): XZ {
     const t = clamp01(travel);
     const a0 = Math.atan2(seat.z, seat.x), a1 = Math.atan2(reach.z, reach.x);
-    const a = a0 + shortestTurn(a0, a1) * t;
-    const r0 = Math.hypot(seat.x, seat.z), r1 = Math.hypot(reach.x, reach.z);
-    const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
-    // How far the table's edge (plus the clearance) is from the middle, in this direction.
-    const edge = 1 / Math.max(c / (hw + clear), s / (hd + clear), 1e-6);
-    const r = Math.max(r0 + (r1 - r0) * t, edge);
+    const a = a0 + (turn ?? shortestTurn(a0, a1)) * t;
+    // How far out from the edge (plus the clearance) each end is.
+    const out0 = Math.hypot(seat.x, seat.z) - edgeAt(a0, hw, hd, clear);
+    const out1 = Math.hypot(reach.x, reach.z) - edgeAt(a1, hw, hd, clear);
+    const r = edgeAt(a, hw, hd, clear) + Math.max(0, out0 + (out1 - out0) * t);
     return { x: Math.cos(a) * r, z: Math.sin(a) * r };
 }
 

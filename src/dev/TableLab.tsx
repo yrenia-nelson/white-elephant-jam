@@ -46,12 +46,15 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
     }) as unknown as GameContextType, []);
     const emit = useCallback((msg: Parameters<PresenceListener>[0]) => { for (const l of listeners.current) l(msg); }, []);
 
-    const busy = useRef(false);
+    // The command the panel last sent when this table was built belongs to the table before it (a
+    // replay or new settings remount it): don't play it again here. A ref, so StrictMode's second mount skips it too.
+    const mountedAt = useRef(command?.n);
+    // Moves wait their turn (a steal takes a few seconds to stage): none is dropped.
+    const queue = useRef(Promise.resolve());
     useEffect(() => {
-        if (!command || busy.current) return;
+        if (!command || command.n === mountedAt.current) return;
         const c = command.c;
         const go = async () => {
-            busy.current = true;
             try {
                 if (c.kind === 'open') setGame(g => openMore(g, c.count));
                 else if (c.kind === 'turn') setGame(g => {
@@ -84,11 +87,12 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
                     const name = (id: string) => (id === me ? 'You' : done.game.players.find(p => p.id === id)?.name);
                     setStatus(`${name(plan.thief)} steals from ${name(plan.victim)}`);
                 }
-            } finally {
-                busy.current = false;
+            } catch (e) {
+                console.error(e);
             }
         };
-        void go();
+        // A beat after each move, so the next one reads the table it left (gameRef follows a render).
+        queue.current = queue.current.then(go).then(() => wait(50)).then(() => undefined);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per command
     }, [command?.n]);
 

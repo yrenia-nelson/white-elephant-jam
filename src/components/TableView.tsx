@@ -18,6 +18,7 @@ import { SIZE_K, layoutTable } from './table3d/layout';
 import { figureLook, nameTagY } from './table3d/figureLook';
 import { trashHeaps } from './table3d/trash';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
+import type { GiftPose } from '../../shared/protocol';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
 import { useBotCursor } from './table3d/useBotCursor';
@@ -100,11 +101,22 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const sceneRef = useRef<TableScene | null>(null);
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
+    const [viewMoved, setViewMoved] = useState(false);
+    // The Point button: your pointer points for everyone until you press the table (or for a while).
+    const [pointMode, setPointMode] = useState(false);
+    const latest = useRef({ layout, opened, gifts: gameState.gifts });
+    useEffect(() => {
+        latest.current = { layout, opened, gifts: gameState.gifts };
+    });
     // The table's WebGL context: lost and not given back (a GPU reset, the browser short of room), it's
     // built again on a fresh canvas (a lost canvas can't get a new one). A few times, then the flat view.
     const [glEpoch, setGlEpoch] = useState(0);
     /** Rebuilds for a lost context lately (not a hot reload's): past a few close together, the flat view. */
     const lostRebuilds = useRef(0);
+    /** Where the wrapped gifts were on the table that just went (a lost context), for the one built next. */
+    const keptPoses = useRef<GiftPose[]>([]);
+    /** The scene and the server's rest poses last given to it: given again only when either is new. */
+    const posesGiven = useRef<{ scene: TableScene | null; poses: GiftPose[] | null }>({ scene: null, poses: null });
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
     const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
@@ -126,7 +138,33 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     useEffect(() => {
         let alive = true;
         let waitRestore = 0, settled = 0;
+        // Whether the context is lost right now (given back, there's nothing to build again).
+        let lost = false;
         const canvas = canvasRef.current;
+        const unlisten = () => {
+            window.clearTimeout(waitRestore);
+            window.clearTimeout(settled);
+            document.removeEventListener('visibilitychange', lostRebuild);
+            canvas?.removeEventListener('webglcontextlost', onLost);
+            canvas?.removeEventListener('webglcontextrestored', onRestored);
+        };
+        // The scene goes (its listeners first: letting its context go counts as losing it).
+        const drop = () => {
+            unlisten();
+            const scene = sceneRef.current;
+            if (!scene) return;
+            // Where the wrapped gifts are now, for the table built next (else they'd be back where they
+            // were when you joined).
+            const poses: GiftPose[] = [];
+            for (const g of latest.current.gifts) {
+                const pose = g.isUnwrapped || g.ownerId ? null : scene.restingPoseOf(g.id);
+                if (pose) poses.push(pose);
+            }
+            keptPoses.current = poses;
+            if (canvas) canvas.dataset.gl = 'done';
+            sceneRef.current = null;
+            scene.dispose();
+        };
         const rebuild = () => {
             setReady(false);
             setGlEpoch(e => e + 1);
@@ -138,13 +176,47 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 document.addEventListener('visibilitychange', lostRebuild, { once: true });
                 return;
             }
-            if (!alive) return;
-            if (++lostRebuilds.current > 3) { setNoGl(true); return; }
+            // (Given back while the tab was hidden: it's drawing again.)
+            if (!alive || !lost) return;
+            if (++lostRebuilds.current > 3) {
+                // The flat view, and nothing of the 3D table left over it: the scene stops (its loop, its
+                // listeners), and so do the things placed by it (name tags, pointers, Reset view, Point).
+                drop();
+                cancelAnimationFrame(cursorFrame.current);
+                cursorWorld.current.clear();
+                cursorShown.current.clear();
+                setReady(false);
+                setNoGl(true);
+                setOverlay({ seats: [], bubbles: [], piles: [] });
+                setCursors([]);
+                setRipples([]);
+                setViewMoved(false);
+                setPointMode(false);
+                setHover(null);
+                return;
+            }
             rebuild();
         };
         // Lost: the browser may give it back (the scene then redraws); if not soon, build it again.
-        const onLost = () => { window.clearTimeout(waitRestore); waitRestore = window.setTimeout(lostRebuild, 2500); };
-        const onRestored = () => window.clearTimeout(waitRestore);
+        // (It hasn't held, either: the count of rebuilds doesn't start again while it's lost.)
+        const onLost = () => {
+            lost = true;
+            window.clearTimeout(settled);
+            window.clearTimeout(waitRestore);
+            waitRestore = window.setTimeout(lostRebuild, 2500);
+        };
+        // Given back: nothing to build again (nor once the tab is looked at again, if it was waiting for that).
+        const onRestored = () => {
+            lost = false;
+            window.clearTimeout(waitRestore);
+            document.removeEventListener('visibilitychange', lostRebuild);
+            holdOn();
+        };
+        // Held a minute without trouble: the count of rebuilds starts again.
+        const holdOn = () => {
+            window.clearTimeout(settled);
+            settled = window.setTimeout(() => { lostRebuilds.current = 0; }, 60_000);
+        };
         import('./table3d/scene').then(({ createTableScene }) => {
             if (!alive || !canvas) return;
             // This canvas already had a table that let its context go (hot reload in development): a fresh one.
@@ -153,8 +225,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 sceneRef.current = createTableScene(canvas);
                 canvas.addEventListener('webglcontextlost', onLost);
                 canvas.addEventListener('webglcontextrestored', onRestored);
-                // Held a minute without trouble: the count of rebuilds starts again.
-                settled = window.setTimeout(() => { lostRebuilds.current = 0; }, 60_000);
+                holdOn();
                 setReady(true);
             } catch {
                 setNoGl(true);
@@ -162,14 +233,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }).catch(() => alive && setNoGl(true));
         return () => {
             alive = false;
-            window.clearTimeout(waitRestore);
-            window.clearTimeout(settled);
-            document.removeEventListener('visibilitychange', lostRebuild);
-            canvas?.removeEventListener('webglcontextlost', onLost);
-            canvas?.removeEventListener('webglcontextrestored', onRestored);
-            if (sceneRef.current && canvas) canvas.dataset.gl = 'done';
-            sceneRef.current?.dispose();
-            sceneRef.current = null;
+            drop();
         };
     }, [glEpoch]);
 
@@ -214,7 +278,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });
-    const [viewMoved, setViewMoved] = useState(false);
     useEffect(() => {
         const el = boxRef.current;
         if (!el) return;
@@ -222,10 +285,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
-    const latest = useRef({ layout, opened, gifts: gameState.gifts });
-    useEffect(() => {
-        latest.current = { layout, opened, gifts: gameState.gifts };
-    });
     const reproject = useCallback(() => {
         const scene = sceneRef.current;
         if (!scene) return;
@@ -266,7 +325,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             let shown = cursorShown.current.get(playerId);
             if (!shown) shown = { p: [...c.p], t };
             else {
-                const k = 1 - Math.exp(-(t - shown.t) / 60);
+                // (As if a frame or two went by at most: a cursor that sat still a while was last put on
+                // screen long ago, and would jump straight to its new spot.)
+                const k = 1 - Math.exp(-Math.min(t - shown.t, 34) / 60);
                 shown = { p: [0, 1, 2].map(i => shown!.p[i] + (c.p[i] - shown!.p[i]) * k) as [number, number, number], t };
                 if (Math.hypot(c.p[0] - shown.p[0], c.p[1] - shown.p[1], c.p[2] - shown.p[2]) > 0.005) gliding = true;
                 else shown.p = [...c.p];
@@ -289,7 +350,16 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!ready || !scene || !size.w) return;
         scene.resize(size.w, size.h);
-        scene.setRestPoses(restPoses);
+        // Where gifts came to rest, once per table and per set from the server (it puts them there, so
+        // given again on every update it would put back whatever has moved since). A table built again
+        // after a lost context also gets where its gifts were on the old one, over the server's.
+        const given = posesGiven.current;
+        if (given.scene !== scene) scene.setRestPoses([...restPoses, ...keptPoses.current]);
+        else if (given.poses !== restPoses) {
+            keptPoses.current = [];
+            scene.setRestPoses(restPoses);
+        }
+        posesGiven.current = { scene, poses: restPoses };
         // Before the update, so the next player's hop (started by it) waits for the reveal too.
         scene.holdReactions(revealing);
         // A table that can't take this update shouldn't take the whole page down with it.
@@ -368,8 +438,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; delete c.__cursorAt; delete c.__pawnAt; };
     }, [ready, playerId, layout]);
 
-    // The Point button: your pointer points for everyone until you press the table (or for a while).
-    const [pointMode, setPointMode] = useState(false);
     const [coarse] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
@@ -377,18 +445,51 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // Pointing on purpose: at most every POINT_SEND_MS, within the budget the server keeps (never past it).
     const lastPoint = useRef(0);
     const pointBucket = useRef({ tokens: POINT_BURST, updatedAt: 0 });
+    // A point held back by that limit: the latest goes out as soon as it may (else where you last
+    // pointed might never be seen, by you or anyone).
+    const latePoint = useRef<{ msg: PresenceMsg; timer: number } | null>(null);
+    const sharePresenceRef = useRef<(msg: PresenceMsg) => void>(() => undefined);
+    // Whether your pointer has been shared from this table (so leaving it says so).
+    const shared = useRef(false);
+    const sendPresenceRef = useRef(sendPresence);
+    useEffect(() => {
+        sendPresenceRef.current = sendPresence;
+    });
+    // The table goes away (another view, another page): a held-back move isn't sent after it, and
+    // your pointer leaves everyone's table now rather than fading out.
+    useEffect(() => () => {
+        if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+        if (latePoint.current) { window.clearTimeout(latePoint.current.timer); latePoint.current = null; }
+        if (shared.current) sendPresenceRef.current({ kind: 'leave', pointer: 'mouse' });
+    }, []);
     const sharePresence = (msg: PresenceMsg) => {
         if (msg.p) ownCursor.current = { p: msg.p, at: Date.now() };
+        shared.current = msg.kind !== 'leave';
         if (msg.kind === 'point') {
+            const now = performance.now();
+            const wait = POINT_SEND_MS - (now - lastPoint.current);
+            if (wait > 0 || !takeToken(pointBucket.current, now, POINT_BURST, POINT_PER_SECOND)) {
+                const late = latePoint.current;
+                if (late) late.msg = msg;
+                else {
+                    const timer = window.setTimeout(() => {
+                        const m = latePoint.current?.msg;
+                        latePoint.current = null;
+                        if (m) sharePresenceRef.current(m);
+                    }, Math.max(wait, 1000 / POINT_PER_SECOND));
+                    latePoint.current = { msg, timer };
+                }
+                return;
+            }
+            if (latePoint.current) { window.clearTimeout(latePoint.current.timer); latePoint.current = null; }
+            lastPoint.current = now;
+            if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+            sendPresence(msg);
+            // Your own point, drawn as everyone sees it: only one that went out.
             if (msg.p && playerId) {
                 cursorWorld.current.set(playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now(), pointAt: Date.now(), self: true });
                 projectCursors();
             }
-            const now = performance.now();
-            if (now - lastPoint.current < POINT_SEND_MS || !takeToken(pointBucket.current, now, POINT_BURST, POINT_PER_SECOND)) return;
-            lastPoint.current = now;
-            if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
-            sendPresence(msg);
             return;
         }
         // Where gifts are goes out on its own beat (the scene sends it ~12 a second), and a gift's
@@ -398,7 +499,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const now = performance.now();
             if (now - lastSent.current < 80) {
                 if (pendingMove.current) window.clearTimeout(pendingMove.current);
-                pendingMove.current = window.setTimeout(() => { lastSent.current = performance.now(); sendPresence(msg); }, 80);
+                pendingMove.current = window.setTimeout(() => { pendingMove.current = null; lastSent.current = performance.now(); sendPresence(msg); }, 80);
                 return;
             }
             lastSent.current = now;
@@ -406,6 +507,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
         sendPresence(msg);
     };
+    useEffect(() => { sharePresenceRef.current = sharePresence; });
     // Taps pick gifts (or a seat's gift); grabbing a wrapped gift and wiggling it shakes it.
     useEffect(() => {
         sceneRef.current?.setHandlers({
@@ -644,15 +746,20 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // shaker's screen runs it), so it looks the same for all.
     const seenShakes = useRef<Record<string, number>>({});
     useEffect(() => {
+        // No table just now (still loading, or being built again): they wait for it, not marked seen.
+        const scene = sceneRef.current;
+        if (!ready || !scene) return;
         for (const [id, s] of Object.entries(shakes)) {
             if (seenShakes.current[id] !== s.at) {
                 seenShakes.current[id] = s.at;
-                if (s.mine) sceneRef.current?.shake(id);
+                // (One from a while ago, from before the table was there, isn't acted out late.)
+                if (Date.now() - s.at > 3000) continue;
+                if (s.mine) scene.shake(id);
                 // Someone else shook a heavy one: they strain at it.
-                else if (s.heavy && s.by && s.by !== playerId) sceneRef.current?.strain(s.by);
+                else if (s.heavy && s.by && s.by !== playerId) scene.strain(s.by);
             }
         }
-    }, [shakes, playerId]);
+    }, [shakes, playerId, ready]);
 
     // Pinned inside the frame when just off it (you still see the name); hidden when well out of view.
     const inView = (at: { x: number; y: number; behind: boolean } | undefined, margin: number) =>
@@ -672,7 +779,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const thoughtStyle = !thoughtAt ? undefined
         : thoughtPinned ? { left: Math.max(8, Math.min(size.w - 8, thoughtAt.x)), top: Math.max(40, Math.min(size.h - 24, thoughtAt.y)) }
         : thoughtBeside ? { left: thoughtAt.x + (thoughtLeft ? -52 : 52), top: thoughtAt.y }
-        : { left: clampX(thoughtAt.x), top: thoughtAt.y - 28 };
+        // (Centred over the tag: the whole bubble, up to 12rem across, kept on the canvas, not just its middle.)
+        : { left: Math.max(Math.min(100, size.w / 2), Math.min(size.w - Math.min(100, size.w / 2), thoughtAt.x)), top: thoughtAt.y - 28 };
     const thoughtBy = botThought && thoughtPinned ? gameState.players.find(p => p.id === botThought.playerId)?.name : undefined;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
@@ -715,7 +823,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     key={glEpoch}
                     ref={canvasRef}
                     data-testid="table-canvas"
-                    className={`absolute inset-0 w-full h-full ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
+                    className={`absolute inset-0 w-full h-full ${noGl ? "hidden" : ""} ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
                     aria-hidden
                 />
                 <AnimatePresence>
@@ -745,7 +853,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
-                {viewMoved && (
+                {viewMoved && ready && !noGl && (
                     <button
                         type="button"
                         data-testid="reset-view"
@@ -770,7 +878,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
                             // Above the name tag; beside it when the tag is near the top edge (no room above), or
                             // pinned to the edge, pointing out toward the seat, when the seat is out of frame.
-                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            // (w-max: a box placed near the right edge would otherwise shrink to the room left
+                            // there, a word a line, tall enough to cover the figures.)
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none w-max max-w-[min(12rem,calc(100%-16px))] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
                             style={thoughtStyle}
                         >
                             {thoughtBy && <span className="not-italic font-bold text-gray-900">{thoughtBy}: </span>}
@@ -872,7 +982,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Point for everyone: one button, its keyboard shortcut on it (a phone's is a long-press). Players only.
                     Its own colors: it sits on the table's floor in either theme. */}
-                {playerId && inPlay && ready && (
+                {playerId && inPlay && ready && !noGl && (
                     <button
                         type="button"
                         data-testid="point-button"
@@ -1013,16 +1123,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </div>
                 )}
 
-                {/* At the bottom: the top corners hold Reset view and the latest moves, and on a phone they leave no room. */}
+                {/* At the bottom, in the middle: Point is at the left, the latest moves at the right (a big screen). */}
                 {wrapped.length === 0 && (
                     <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
                 )}
+                {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
+                <div className="hidden sm:block"><GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" /></div>
             </div>
 
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
                 z-30: under the table's own z-40 layers (a bot's thought, pointers, quick actions), as when it was inside. */}
-            <GameFeed gameState={gameState} className="sm:absolute sm:right-3 sm:top-3 sm:!mt-0 z-30" />
+            {/* Bottom right, on a big screen: along the top are the far seats (their figures, name tags and thoughts). */}
+            <div className="sm:hidden"><GameFeed gameState={gameState} /></div>
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
             <div className="min-h-[3.25rem]" aria-live="polite">
@@ -1076,7 +1189,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             )}
                         </motion.div>
                     ) : (
-                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
+                        // (On a phone, clear of the Activity button in the corner, which would cover its end.)
+                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3 pr-36 sm:pr-0">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}

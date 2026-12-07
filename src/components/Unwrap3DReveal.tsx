@@ -111,15 +111,20 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     const [ripDoneAt, setRipDoneAt] = useState<number | null>(null);
     const [lidOffAt, setLidOffAt] = useState<number | null>(null);
     const [bowOffAt, setBowOffAt] = useState<number | null>(null);
-    // No 3D after all: the rest goes on as if it hadn't been held.
+    // No 3D after all: the rest goes on as if it hadn't been held. Whatever was already done by hand
+    // keeps its time; a lid still on (the paper off already) comes off as if it hadn't been held either,
+    // or the reveal would wait for it for good, with no Skip.
     useEffect(() => {
-        if (ripping && failed && ripDoneAt === null) queueMicrotask(() => {
-            setBowOffAt(mountedAt + (UNTIE - startAtMs * speed) / speed);
-            setRipDoneAt(mountedAt + (LID - startAtMs * speed) / speed); // (a bag's: as if over at the lid's beat)
-            setLidOffAt(mountedAt + (OPEN - startAtMs * speed) / speed);
+        if (!ripping || !failed) return;
+        if (ripDoneAt !== null && !(lidLast && lidOffAt === null)) return;
+        queueMicrotask(() => {
+            const paperOff = ripDoneAt ?? mountedAt + (LID - startAtMs * speed) / speed; // (a bag's: as if over at the lid's beat)
+            setBowOffAt(at => at ?? mountedAt + (UNTIE - startAtMs * speed) / speed);
+            setRipDoneAt(at => at ?? paperOff);
+            setLidOffAt(at => at ?? paperOff + (OPEN - LID) / speed);
             setRipPhase('done');
         });
-    }, [ripping, failed, ripDoneAt, mountedAt, startAtMs, speed]);
+    }, [ripping, failed, ripDoneAt, lidLast, lidOffAt, mountedAt, startAtMs, speed]);
 
     useEffect(() => {
         const host = hostRef.current;
@@ -145,6 +150,10 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         // The canvas every unwrap shares: on the page while this one plays.
         const canvas = scene.canvas;
         host.appendChild(canvas);
+        // Its WebGL context lost while this one plays (a GPU reset, the browser short of room): nothing
+        // more would be drawn, so the 2D reveal takes over (the next unwrap gets a fresh renderer).
+        const lost = () => { console.warn('3D unwrap lost its WebGL context, using the 2D reveal'); setFailed(true); };
+        canvas.addEventListener('webglcontextlost', lost);
         const fit = () => scene.resize(window.innerWidth, window.innerHeight);
         fit();
         window.addEventListener('resize', fit);
@@ -301,9 +310,11 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
         return () => {
             cancelAnimationFrame(raf);
             window.removeEventListener('resize', fit);
+            canvas.removeEventListener('webglcontextlost', lost);
             scene.dispose();
             sceneRef.current = null;
-            canvas.remove();
+            // Only if it's still here: the next reveal (up while this one fades out) may have taken it already.
+            if (canvas.parentNode === host) canvas.remove();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
     }, [use3D]);
@@ -313,6 +324,15 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
     const tearAt = (amount: number) => {
         ripTear(ripRef.current, amount, performance.now());
     };
+    // A drag doesn't carry over from one thing to the next (the bow, the paper, the lid): when one's
+    // done its overlay may go with the pointer still down, and its pointerup never comes.
+    const letGo = () => {
+        drag.current = null;
+        sceneRef.current?.live?.release();
+        sceneRef.current?.bow.release();
+        sceneRef.current?.lid.release();
+    };
+    useEffect(letGo, [ripPhase]);
     return (
         <>
             <div className="fixed inset-0 z-[100] pointer-events-none"><Sting cue={sting} sound={sound} /></div>
@@ -351,6 +371,8 @@ export function Unwrap3DReveal({ from, tear = 'cloth', tearSeed, quality, worker
                     onPointerMove={e => {
                         const d = drag.current;
                         if (!d) return;
+                        // No button down (a touch counts as one): the drag ended somewhere its pointerup was missed.
+                        if (!e.buttons) { letGo(); delete e.currentTarget.dataset.holding; return; }
                         const step = Math.hypot(e.clientX - d.x, e.clientY - d.y);
                         d.x = e.clientX; d.y = e.clientY; d.moved += step;
                         if (dump && ripPhase === 'holding') {
