@@ -50,6 +50,8 @@ const DEMO_LOBBY_STEP_MS = 2500;
 const DEMO_COUNTDOWN_MS = 10_000;
 /** A host demo: the first bot walks in after this, and the rest one every so often. */
 const HOSTING_DEMO_FIRST_ARRIVAL_MS = 2500;
+/** After a host demo's host chooses to just host, the bot taking their seat walks in. */
+const HOSTING_DEMO_EXTRA_ARRIVAL_MS = 1500;
 const HOSTING_DEMO_ARRIVAL_GAP_MS = 4500;
 /** A big host demo's bots come in quicker, so the last one is in about this long after the first. */
 const HOSTING_DEMO_ARRIVALS_SPAN_MS = 27_000;
@@ -105,7 +107,8 @@ export function lobbySmackLines(gift: string | null, rival: string | null): stri
         ...LOBBY_ASIDES,
     ];
 }
-type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift; quiet?: true } | { at: number; kind: "talk" | "call" };
+/** `extra`: the bot who takes the seat of a host demo's host who is just hosting. */
+type DemoBeat = { at: number; kind: "arrive"; profile: { name: string } & DemoGift; quiet?: true; extra?: true } | { at: number; kind: "talk" | "call" };
 /**
  * Bots walking in, the i-th at `at(i)`. One coming in hard on the heels of the last one who spoke
  * comes in quietly, so a crowd arriving isn't a wall of speech bubbles.
@@ -369,6 +372,7 @@ export class GameState extends DurableObject<Env> {
                     this.demoStopReason = stored.demoStopReason ?? null;
                     this.demoWithFriends = !!stored.demoWithFriends;
                     this.demoHosting = !!stored.demoHosting;
+                    this.demoExtraBotId = typeof stored.demoExtraBotId === "string" && this.game.players.has(stored.demoExtraBotId) ? stored.demoExtraBotId : null;
                     this.demoAfk = new Set(Array.isArray(stored.demoAfk) ? stored.demoAfk.filter((id: unknown) => typeof id === "string" && this.game.players.has(id)) : []);
                     this.demoOwnerId = typeof stored.demoOwnerId === "string" ? stored.demoOwnerId : null;
                     this.demoReady = new Set(Array.isArray(stored.demoReady) ? stored.demoReady.filter((id: unknown) => typeof id === "string") : []);
@@ -1041,6 +1045,7 @@ export class GameState extends DurableObject<Env> {
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoHosting = false;
+        this.demoExtraBotId = null;
         this.demoAfk.clear();
         this.demoOwnerId = null;
         this.demoReady.clear();
@@ -1219,6 +1224,11 @@ export class GameState extends DurableObject<Env> {
      * starts the game, and the bots play the round with you.
      */
     demoHosting = false;
+    /**
+     * The bot who walked in when a host demo's host chose to just host, so the table is still the size
+     * picked. It leaves again if the host goes back to playing before the start.
+     */
+    demoExtraBotId: string | null = null;
     /** A practice game's dev tools: bots the (human) host sent AFK. They stop playing and look like an offline player. */
     demoAfk = new Set<string>();
     demoOwnerId: string | null = null;
@@ -1307,6 +1317,33 @@ export class GameState extends DurableObject<Env> {
         this.game.recordEvent("DEMO_STARTED", `${name} is hosting a practice game. Bots are on their way.`, requesterId);
     }
 
+    /**
+     * A host demo keeps the table the size picked: when its host chooses to just host, one more bot
+     * walks in to take their seat; if they go back to playing, that bot leaves again (or never comes).
+     */
+    private keepHostingDemoTableSize() {
+        if (!this.game.hostPlays) {
+            const taken = new Set([
+                ...[...this.game.players.values()].map(p => p.name.toLowerCase()),
+                ...this.demoScript.flatMap(b => b.kind === "arrive" ? [b.profile.name.toLowerCase()] : []),
+            ]);
+            const free = DEMO_BOT_PROFILES.filter(p => !taken.has(p.name.toLowerCase()));
+            const profile = this.randomItem(free) ?? { name: "Chaos Elf", ...DEMO_SPARE_GIFT };
+            this.demoScript.push({ at: this.now() + HOSTING_DEMO_EXTRA_ARRIVAL_MS, kind: "arrive", profile, extra: true });
+            this.demoScript.sort((a, b) => a.at - b.at);
+            return;
+        }
+        const coming = this.demoScript.findIndex(b => b.kind === "arrive" && b.extra);
+        if (coming >= 0) this.demoScript.splice(coming, 1);
+        const id = this.demoExtraBotId;
+        this.demoExtraBotId = null;
+        if (id && this.game.players.has(id)) {
+            this.game.leaveLobby(id);
+            this.lobbyReady.delete(id);
+            this.demoAfk.delete(id);
+        }
+    }
+
     /** A host demo's lobby beat: whoever is due walks in (with their gift, ready), or says something. */
     private runHostingDemoBeats(now: number) {
         let changed = false;
@@ -1314,6 +1351,7 @@ export class GameState extends DurableObject<Env> {
             const beat = this.demoScript.shift()!;
             if (beat.kind === "arrive") {
                 const botId = this.addDemoBot(beat.profile, true);
+                if (beat.extra) this.demoExtraBotId = botId;
                 this.lobbyReady.add(botId);
                 if (!beat.quiet) {
                     this.sayInLobby(botId, this.randomItem(ARRIVAL_LINES) ?? ARRIVAL_LINES[0]);
@@ -1559,6 +1597,7 @@ export class GameState extends DurableObject<Env> {
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoHosting = false;
+        this.demoExtraBotId = null;
         this.demoAfk.clear();
         this.demoScript = [];
         this.demoOwnerId = null;
@@ -1596,6 +1635,7 @@ export class GameState extends DurableObject<Env> {
             demoStopReason: this.demoStopReason,
             demoWithFriends: this.demoWithFriends,
             demoHosting: this.demoHosting,
+            ...(this.demoExtraBotId ? { demoExtraBotId: this.demoExtraBotId } : {}),
             ...(this.demoAfk.size > 0 ? { demoAfk: Array.from(this.demoAfk) } : {}),
             demoOwnerId: this.demoOwnerId,
             demoReady: Array.from(this.demoReady),
@@ -1970,7 +2010,9 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         // A practice host can try either way; in the other demos a bot hosts, or there is no lobby.
                         if (this.demoMode && !this.hostingDemoLobby()) throw new Error("In this practice game, the host always plays.");
+                        const hostPlayed = this.game.hostPlays;
                         this.game.setHostPlays(playerId, action.plays !== false);
+                        if (this.hostingDemoLobby() && hostPlayed !== this.game.hostPlays) this.keepHostingDemoTableSize();
                         if (this.game.adminId) this.lobbyReady.delete(this.game.adminId);
                     }
                     break;
@@ -2616,6 +2658,7 @@ export class GameState extends DurableObject<Env> {
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoHosting = false;
+        this.demoExtraBotId = null;
         this.demoAfk.clear();
         this.demoOwnerId = null;
         this.demoReady.clear();

@@ -207,6 +207,7 @@ test('Try being a host: a Play too switch lets you just run the game, and the bo
     await sw.click();
     await answerOnPage(page); // "your gift leaves the pile"
     await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByText('a bot takes your seat')).toBeVisible();
     await expect(page.getByTestId('just-hosting')).toBeVisible();
     await expect(page.getByTestId('host-play-too')).toHaveCount(0); // the switch does it
     await expect(page.locator(GIFT_INPUT)).toHaveCount(0);
@@ -221,8 +222,9 @@ test('Try being a host: a Play too switch lets you just run the game, and the bo
 
     await page.getByTestId('ready-up').click();
     await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId('table-wrapped-gift')).toHaveCount(4); // the four bots' gifts, not yours
-    await expect(page.getByTestId('table-seat')).toHaveCount(4);
+    // A bot took your seat, so the table is still the 5 picked: five bots' gifts, none of yours.
+    await expect(page.getByTestId('table-wrapped-gift')).toHaveCount(5);
+    await expect(page.getByTestId('table-seat')).toHaveCount(5);
 });
 
 test('Try being a host: practice sending a bot AFK, in the lobby and at the table, and handle it with the real tools', async ({ page }, testInfo) => {

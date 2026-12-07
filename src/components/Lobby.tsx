@@ -601,7 +601,7 @@ export const Lobby = () => {
                                 <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2">
                                     <span id="host-plays-label" className="text-sm">
                                         <span className="font-semibold">Play too</span>
-                                        <span className="block text-xs text-gray-500">{iJustHost ? "Off: you just run the game. No gift, no turn." : "On: you bring a gift and take turns."}</span>
+                                        <span className="block text-xs text-gray-500">{iJustHost ? "Off: you just run the game (no gift, no turn), and a bot takes your seat." : "On: you bring a gift and take turns."}</span>
                                     </span>
                                     <button
                                         type="button"
