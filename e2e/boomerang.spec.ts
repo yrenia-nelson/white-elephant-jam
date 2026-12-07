@@ -35,7 +35,11 @@ for (const boomerang of [true, false]) {
             await page.goto('/');
             const box = page.getByTestId('demo-boomerang');
             await expect(box).not.toBeChecked(); // off unless you ask for it
-            if (boomerang) await box.check();
+            // (The switch's radios are hidden behind their labels: press the label, as a person does.)
+            if (boomerang) {
+                await page.locator('label').filter({ has: box }).click();
+                await expect(box).toBeChecked();
+            }
             await shot('front-page');
             await page.getByTestId('demo-play').click();
             await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 20_000 });

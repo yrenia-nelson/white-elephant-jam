@@ -124,9 +124,9 @@ for (const { width, height, scheme, name } of [
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto('/');
-        // A sentence, with a real label for the select; the options are plain numbers, and the "people" are
-        // in quotes (apart from you, they're bots).
-        await expect(page.getByTestId('demo-group')).toContainText('Play these demos with');
+        // A real label for the select; the options are plain numbers, and the "people" are in quotes (apart
+        // from you, they're bots). Beside it, the standard game or boomerang mode.
+        await expect(page.getByRole('radiogroup', { name: 'Which game the demos play' })).toBeVisible();
         await expect(page.getByTestId('demo-group')).toContainText('\u201cpeople\u201d');
         await expect(page.getByTestId('demo-group')).not.toContainText('Table size');
         const select = page.getByLabel('How many people in the demos, you included');
