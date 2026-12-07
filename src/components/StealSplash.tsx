@@ -17,7 +17,7 @@ function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playe
  * from the moment of the steal. Shared by the game board and the dev room's table, so what's tried in the
  * dev room is what a game does. Put it in an AnimatePresence, keyed by the steal.
  */
-export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDone, tug }: {
+export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDone, tug, wayBack = false }: {
     show: StolenMoment;
     gift: Gift;
     players: Pick<Player, 'id' | 'name'>[];
@@ -26,6 +26,8 @@ export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDo
     onDone: () => void;
     /** A tug of war by hand (see StealReveal): then the splash plays its own sound, from the yank. */
     tug?: StealTug;
+    /** Boomerang mode's way back: a swap there is a Swap ⇄, not a steal. */
+    wayBack?: boolean;
 }) {
     const reducedMotion = !!useReducedMotion();
     const [tugOn] = useState(!!tug && !reducedMotion);
@@ -53,6 +55,7 @@ export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDo
             thief={stealPersonOf(players, show.to, playerId)}
             victim={stealPersonOf(players, show.from, playerId)}
             swap={show.swap}
+            wayBack={wayBack}
             stealsLeft={gift.stealsLeft}
             stealsPerGift={stealsPerGift}
             onDone={onDone}

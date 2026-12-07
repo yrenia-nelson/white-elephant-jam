@@ -137,6 +137,12 @@ export interface TableScene {
     pawnAt(playerId: string): { x: number; z: number } | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
+    /**
+     * Boomerang mode's big moment (every gift is open, play comes back the other way): a boomerang
+     * flies around the table and back, and the camera swings with it and returns (unless you've moved
+     * the view yourself). Reduced motion: no fling, no swing.
+     */
+    boomerang(): void;
     /** Back to the starting view. */
     resetView(): void;
     /**
@@ -2173,6 +2179,55 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         dirty = true;
     };
 
+    // Boomerang mode's moment: a boomerang goes three-quarters of the way round the table, turns, and
+    // comes back to where it set off; the camera swings out with it and back.
+    const FLING_MS = 3600;
+    let fling: { start: number; group: THREE.Group; swing: boolean; fromP: THREE.Vector3; target: THREE.Vector3 } | null = null;
+    const buildBoomerang = () => {
+        const group = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ color: '#d98b3a', roughness: 0.55 });
+        const stripe = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.6 });
+        for (const side of [-1, 1]) {
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.2), wood);
+            arm.position.set(side * 0.34, 0, -0.14);
+            arm.rotation.y = side * 0.62;
+            group.add(arm);
+            const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.21), stripe);
+            band.position.set(side * 0.56, 0, -0.3);
+            band.rotation.y = side * 0.62;
+            group.add(band);
+        }
+        group.scale.setScalar(1.1);
+        return group;
+    };
+    const stepFling = (t: number) => {
+        if (!fling) return;
+        const p = Math.min(1, (t - fling.start) / FLING_MS);
+        // Out and round (ease out), a beat at the turn, then back the way it came (ease in).
+        const out = p < 0.5 ? 1 - (1 - p / 0.5) ** 2 : 1 - ((p - 0.5) / 0.5) ** 2;
+        const theta = -Math.PI / 2 + out * Math.PI * 1.5;
+        const rx = tableHW + 0.9, rz = tableHD + 0.9;
+        fling.group.position.set(Math.cos(theta) * rx, 1.5 + Math.sin(p * Math.PI) * 0.9, Math.sin(theta) * rz);
+        fling.group.rotation.set(0.35, t * 0.022, 0);
+        if (fling.swing && !steering) {
+            // Round the table a little way, following it out, then back.
+            const angle = Math.sin(p * Math.PI) * 0.7;
+            const off = fling.fromP.clone().sub(fling.target);
+            off.applyAxisAngle(new THREE.Vector3(0, 1, 0), -angle);
+            camera.position.copy(fling.target).add(off);
+            camera.lookAt(controls.target);
+            viewChanged = true;
+        }
+        canvas.dataset.boomerang = p < 1 ? 'flying' : 'back';
+        if (p >= 1) {
+            scene.remove(fling.group);
+            fling.group.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+            if (fling.swing && !steering) camera.position.copy(fling.fromP);
+            fling = null;
+        }
+        dirty = true;
+    };
+
     // ---------------------------------------------------------------------------------------------
     let dirty = true;
     const onScheme = () => {
@@ -2210,11 +2265,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             dirty = true;
             viewChanged = true;
         }
+        stepFling(t);
         if (controls.update()) dirty = true;
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
+        const animating = acting || !!fling || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -2565,6 +2621,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 b.angularVelocity.setZero();
                 b.sleep();
             }
+            dirty = true;
+        },
+        boomerang() {
+            if (fling) return;
+            if (reducedMotion) { canvas.dataset.boomerang = 'back'; return; }
+            const group = buildBoomerang();
+            scene.add(group);
+            glide = null;
+            fling = { start: performance.now(), group, swing: !userMoved, fromP: camera.position.clone(), target: controls.target.clone() };
             dirty = true;
         },
         resetView() {

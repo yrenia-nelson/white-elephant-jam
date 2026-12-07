@@ -34,6 +34,7 @@ import { BackupTools } from './BackupTools';
 import { askConfirm } from './confirm';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ElephantMascot } from './ElephantMascot';
+import { onTheWayBack } from './boomerang';
 
 const NO_GIFTS: never[] = [];
 /** The longest the board waits for the game's last reveal before showing the end screen anyway. */
@@ -151,6 +152,8 @@ export const GameBoard = () => {
         ? "Reconnecting..."
         : !gameState.activePlayerId
             ? "Waiting for turn..."
+            : onTheWayBack(gameState)
+                ? (isMyTurn ? "Your Move: Swap ⇄ or Keep" : `${activePlayerName}: Swap ⇄ or Keep`)
             : gameState.status === "FINAL_STEAL"
                 ? (isMyTurn ? "Final Choice!" : `${activePlayerName}'s Final Choice`)
                 : (isMyTurn ? "Your Turn!" : `${activePlayerName}'s Turn`);
@@ -253,13 +256,19 @@ export const GameBoard = () => {
     /** Whether you can steal (or, on the final turn, swap for) this opened gift, and if not, why. */
     const stealCheck = (gift: Gift): StealCheck => {
         const justTakenFromMe = gameState.lastSteal?.giftId === gift.id && gameState.lastSteal?.victimId === playerId;
+        // Boomerang mode's way back: no taking back what was swapped away from you, and a locked gift stays put.
+        const pass = gameState.reversePass && isFinalTurn ? gameState.reversePass : null;
+        const swappedFromMe = !!pass && !!playerId && (pass.swappedAway[playerId] ?? []).includes(gift.id);
+        const mineLocked = !!pass && gameState.gifts.some(g => g.ownerId === playerId && g.stealsLeft <= 0);
         const can = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
-            && !justTakenFromMe && (!isFinalTurn || iHoldAGift);
+            && !justTakenFromMe && !swappedFromMe && !mineLocked && (!isFinalTurn || iHoldAGift);
         const why = !isMyTurn ? "Not your turn"
             : actionsDisabled ? "Reconnecting..."
             : gift.ownerId === playerId ? "Yours"
             : gift.stealsLeft <= 0 ? "Locked"
             : justTakenFromMe ? "Just taken from you"
+            : swappedFromMe ? "Swapped away from you"
+            : mineLocked ? "Yours is locked"
             : "Not available";
         return { can, why };
     };
@@ -593,7 +602,7 @@ export const GameBoard = () => {
                                 )}
                             </div>
                         )}
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} demo={!!gameState.demoMode} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} boomerang={!!gameState.boomerang} demo={!!gameState.demoMode} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
@@ -629,7 +638,9 @@ export const GameBoard = () => {
                 {/* Only when it says something the turn label doesn't. */}
                 {isMyTurn && isFinalTurn && (
                     <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
-                        Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.
+                        {onTheWayBack(gameState)
+                            ? `Your one move on the way back: Swap ⇄ your gift for any opened gift that isn't locked, or keep yours. ${gameState.reversePass!.order.at(-1) === playerId ? "You have the final word: then the game ends." : "Then play carries on back round the table."}`
+                            : "Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends."}
                     </p>
                 )}
                 {isMyTurn && gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId && (
@@ -719,6 +730,7 @@ export const GameBoard = () => {
                         stealsPerGift={stealsPerGiftOf(gameState)}
                         onDone={closeSteal}
                         tug={stealTug}
+                        wayBack={!!gameState.reversePass}
                     />
                 )}
             </AnimatePresence>

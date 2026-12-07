@@ -33,16 +33,17 @@ export function stealFilmMs(t: number, locks: boolean) {
 
 export type Reveal =
     | { kind: 'open'; beat: number; start: number; end: number; speed: number; gift: string; who: CastId }
-    | { kind: 'steal'; beat: number; start: number; end: number; speed: number; gift: string; who: CastId; from: CastId; stealsLeft: number };
+    | { kind: 'steal' | 'swap'; beat: number; start: number; end: number; speed: number; gift: string; who: CastId; from: CastId; stealsLeft: number };
 
 export const REVEALS: Reveal[] = BEATS.flatMap((b): Reveal[] => {
     const m = b.move;
     const p = paceAt(b.t);
     if (m?.kind === 'open') return [{ kind: 'open', beat: b.t, start: b.t, end: b.t + unwrapFilmMs(b.t), speed: p.unwrap, gift: m.gift, who: m.who }];
-    if (m?.kind === 'steal') {
+    // A swap on boomerang mode's way back gets the same moment, headed Swap ⇄.
+    if (m?.kind === 'steal' || m?.kind === 'swap') {
         const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)!.ownerId as CastId;
         const stealsLeft = tableAt(b.t).gifts.find(g => g.id === m.gift)!.stealsLeft;
-        return [{ kind: 'steal', beat: b.t, start: b.t + STEAL_SPLASH_DELAY_MS, end: b.t + stealFilmMs(b.t, stealsLeft <= 0), speed: p.steal, gift: m.gift, who: m.who, from, stealsLeft }];
+        return [{ kind: m.kind, beat: b.t, start: b.t + STEAL_SPLASH_DELAY_MS, end: b.t + stealFilmMs(b.t, stealsLeft <= 0), speed: p.steal, gift: m.gift, who: m.who, from, stealsLeft }];
     }
     return [];
 });
@@ -52,7 +53,7 @@ export function revealAt(ms: number): { reveal: Reveal; into: number } | null {
     for (const r of REVEALS) {
         if (ms < r.start || ms >= r.end) continue;
         const into = ms - r.start;
-        return { reveal: r, into: r.kind === 'steal' ? Math.round(STEAL_SPLASH_FROM_MS / r.speed) + into : into };
+        return { reveal: r, into: r.kind !== 'open' ? Math.round(STEAL_SPLASH_FROM_MS / r.speed) + into : into };
     }
     return null;
 }

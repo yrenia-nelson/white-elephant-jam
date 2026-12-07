@@ -1,5 +1,5 @@
 import { REACHES, along, cursorPhase, minJerk } from '../src/components/film/filmCursor';
-import { REVEALS, revealAt } from '../src/components/film/filmReveals';
+import { REVEALS, revealAt, type Reveal } from '../src/components/film/filmReveals';
 import { describe, expect, it } from 'vitest';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
@@ -32,6 +32,39 @@ describe('the orientation film', () => {
 
     it(`shows a gift locking after ${STEALS_PER_GIFT} steals`, () => {
         expect(tableAt(FILM_MS).gifts.some(g => g.stealsLeft === 0)).toBe(true);
+    });
+
+    it("plays boomerang mode's way back by its rules: reverse order ending on Gifter A, one move each, one for one", () => {
+        const i = CHAPTERS.findIndex(c => c.title === 'Boomerang mode');
+        expect(i).toBeGreaterThan(CHAPTERS.findIndex(c => c.title === 'The end'));
+        const c = CHAPTERS[i];
+        expect(c.beats.filter(b => b.fling)).toHaveLength(1);
+        // Turns go D, C, B, then A: the first gifter has the final word.
+        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['d', 'c', 'b', 'a']);
+        const swaps = c.beats.flatMap(b => (b.move?.kind === 'swap' ? [b.move.who] : []));
+        expect(new Set(swaps).size).toBe(swaps.length); // one move each
+        // D holds the locked pickle, so D keeps it; nobody's swap takes it.
+        const before = tableAt(CHAPTER_STARTS[i] - 1);
+        const after = tableAt(CHAPTER_STARTS[i] + c.ms - 1);
+        expect(before.gifts.find(g => g.id === 'g1')!.ownerId).toBe('d');
+        expect(after.gifts.find(g => g.id === 'g1')!.ownerId).toBe('d');
+        expect(after.gifts.every(g => g.ownerId)).toBe(true);
+        // The narrator uses the words the rules use.
+        const said = c.captions.map(x => x.text).join(' ');
+        for (const words of ["play comes back the other way, and everyone gets one more move", 'The first pass is a mystery; the way back is a market.', 'Early pickers finally get a real choice.', "Freezes carry over: a gift that's been fought over stays close to locked.", 'Player 1 has the final word.']) expect(said).toContain(words);
+    });
+
+    it('refuses a swap the way back would not allow', () => {
+        const i = CHAPTERS.findIndex(c => c.title === 'Boomerang mode');
+        const t = tableAt(CHAPTER_STARTS[i] - 1);
+        // The locked pickle can't be taken, and its holder can't swap it away.
+        expect(() => play(play(t, { kind: 'turn', who: 'c' }), { kind: 'swap', who: 'c', gift: 'g1' })).toThrow(/locked/);
+        expect(() => play(play(t, { kind: 'turn', who: 'd' }), { kind: 'swap', who: 'd', gift: 'g2' })).toThrow(/locked/);
+        // A one-for-one trade: C's LEGO goes to A, who can't then take the Chia Pet back.
+        const swapped = play(play(t, { kind: 'turn', who: 'c' }), { kind: 'swap', who: 'c', gift: 'g2' });
+        expect(swapped.gifts.find(g => g.id === 'g2')!.ownerId).toBe('c');
+        expect(swapped.gifts.find(g => g.id === 'g4')!.ownerId).toBe('a');
+        expect(() => play(play(swapped, { kind: 'turn', who: 'a' }), { kind: 'swap', who: 'a', gift: 'g2' })).toThrow(/no taking it back/);
     });
 
     it('refuses a move the game would not allow', () => {
@@ -73,7 +106,7 @@ describe('the orientation film', () => {
         expect(clock(0)).toBe('0:00');
         expect(clock(9_999)).toBe('0:09');
         expect(clock(61_000)).toBe('1:01');
-        expect(clock(FILM_MS)).toMatch(/^[2-5]:\d\d$/); // a few minutes
+        expect(clock(FILM_MS)).toMatch(/^[2-7]:\d\d$/); // a few minutes
     });
 
     it('finds the chapter and caption at any time', () => {
@@ -145,7 +178,7 @@ describe('the faux cursors', () => {
     });
 
     it('reach for every gift a gifter opens, steals or shakes, arriving as it happens', () => {
-        const acts = BEATS.filter(b => (b.move && (b.move.kind === 'open' || b.move.kind === 'steal')) || b.shake);
+        const acts = BEATS.filter(b => (b.move && (b.move.kind === 'open' || b.move.kind === 'steal' || b.move.kind === 'swap')) || b.shake);
         expect(REACHES).toHaveLength(acts.length);
         for (const r of REACHES) {
             expect(cursorPhase(r.arrive - 1, null)).toMatchObject({ phase: 'to', reach: { who: r.who, gift: r.gift } });
@@ -164,6 +197,7 @@ describe('the sped-up reveals', () => {
         const moves = BEATS.filter(b => b.move);
         expect(REVEALS.filter(r => r.kind === 'open')).toHaveLength(moves.filter(b => b.move!.kind === 'open').length);
         expect(REVEALS.filter(r => r.kind === 'steal')).toHaveLength(moves.filter(b => b.move!.kind === 'steal').length);
+        expect(REVEALS.filter(r => r.kind === 'swap')).toHaveLength(moves.filter(b => b.move!.kind === 'swap').length);
         for (const r of REVEALS) {
             const next = moves.find(b => b.t > r.beat);
             if (next) expect(r.end, `${r.kind} ${r.gift} at ${r.beat} runs into the next move`).toBeLessThanOrEqual(next.t);
@@ -173,7 +207,7 @@ describe('the sped-up reveals', () => {
     });
 
     it('know who was robbed, and that the third steal locks the gift', () => {
-        const steals = REVEALS.filter(r => r.kind === 'steal');
+        const steals = REVEALS.filter((r): r is Extract<Reveal, { kind: 'steal' | 'swap' }> => r.kind !== 'open');
         for (const s of steals) expect(s.from).not.toBe(s.who);
         expect(steals.some(s => s.stealsLeft === 0)).toBe(true);
     });

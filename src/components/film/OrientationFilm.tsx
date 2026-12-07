@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { knownShape } from '../../../shared/wrap';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Gift, Hand, Lock, MousePointer2, PackageOpen, Pause, Play, RotateCcw, UserPlus, Vibrate } from 'lucide-react';
 import { Burglar } from '../Burglar';
 import { layoutTable, SIZE_K } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
@@ -17,6 +17,8 @@ import { createFilmSound, type FilmSound } from './narration';
 import { FilmLobby } from './FilmLobby';
 import { UnwrapReveal } from '../UnwrapReveal';
 import { StealReveal } from '../StealReveal';
+import { BoomerangBanner } from '../boomerang';
+import { BOOMERANG_MOMENT_MS } from '../../../shared/protocol';
 import { revealAt } from './filmReveals';
 import { FilmUnwrap3D } from './FilmUnwrap3D';
 import { canFilm3D } from './film3d';
@@ -46,6 +48,8 @@ const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode
     shake: p => <Vibrate {...p} aria-hidden />,
     open: p => <PackageOpen {...p} aria-hidden />,
     steal: p => <Burglar {...p} />,
+    swap: p => <ArrowLeftRight {...p} aria-hidden />,
+    boomerang: p => <RotateCcw {...p} aria-hidden />,
     lock: p => <Lock {...p} aria-hidden />,
 };
 /** The lobby chapter: the film rewinds into it. */
@@ -285,9 +289,15 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
             }
             // A steal is acted out at the table: the thief runs over, grabs it and runs back (the others react).
             const m = b.move;
-            if (m?.kind === 'steal') {
+            // A swap on the way back too: they run over for it (their own gift goes the other way).
+            if (m?.kind === 'steal' || m?.kind === 'swap') {
                 const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
                 if (from) scene.steal(m.gift, from, m.who);
+            }
+            // Boomerang mode: play turns round, and the boomerang flies round the table.
+            if (b.fling) {
+                scene.boomerang();
+                sfx.chime();
             }
             if (!b.emote) continue;
             const e = b.emote;
@@ -329,6 +339,8 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
         push: Math.min(1, ms / CHAPTERS[0].ms),
     } : null;
     const ended = ms >= FILM_MS;
+    /** Boomerang mode's moment: the Boomerang! banner, as long as it shows in a game. */
+    const flung = BEATS.some(b => b.fling && ms >= b.t && ms < b.t + BOOMERANG_MOMENT_MS);
     const reveal = revealAt(ms);
     /** The unwrap and steal moments need about 600 by 560 px to lay out without cutting anything off. */
     // The rewind into the lobby: it builds over the end of the chapter before, flashes at the cut, and clears.
@@ -475,6 +487,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 </AnimatePresence>
                 {/* The game's own unwrapping and steal moments, sped up and silent (the narrator talks over them). */}
                 <div className="absolute inset-0 z-20 pointer-events-none [&_button]:hidden">
+                    <BoomerangBanner show={flung && !card && !lobby} firstName={CAST[0].name} />
                     <AnimatePresence>
                         {reveal && !card && !lobby && (
                             // Both are laid out for a whole window: shrink them to fit the frame (a phone's is small).
@@ -508,6 +521,8 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                                 thief={person(reveal.reveal.who)}
                                 victim={person(reveal.reveal.from)}
                                 stealsLeft={reveal.reveal.stealsLeft}
+                                swap={reveal.reveal.kind === 'swap'}
+                                wayBack={reveal.reveal.kind === 'swap'}
                                 onDone={noop}
                             />
                             )}

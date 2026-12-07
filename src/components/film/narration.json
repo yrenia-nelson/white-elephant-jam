@@ -187,34 +187,69 @@
             "file": "10-3-9627fb08.mp3"
         },
         "11-0": {
-            "text": "If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.",
-            "ms": 10209,
-            "file": "11-0-bad857d0.mp3"
+            "text": "Want a longer game? The host can turn on boomerang mode. After everyone's turn, play comes back the other way, and everyone gets one more move.",
+            "ms": 8519,
+            "file": "11-0-3fe43c32.mp3"
         },
         "11-1": {
-            "text": "Not everyone has a steady connection, or a phone from this decade. If someone drops out, the host can send them their own link back in, with their seat and gift right where they left them.",
-            "ms": 11128,
-            "file": "11-1-002a3bcb.mp3"
+            "text": "The first pass is a mystery; the way back is a market. Early pickers finally get a real choice.",
+            "ms": 6783,
+            "file": "11-1-dbf82b53.mp3"
         },
         "11-2": {
-            "text": "Closed the tab? No need to dig up the link. Go to WhiteElephantJam.com on this device, and tap Rejoin.",
-            "ms": 6350,
-            "file": "11-2-2894fbf9.mp3"
+            "text": "Freezes carry over: a gift that's been fought over stays close to locked. The Yodeling Pickle is locked, so Gifter D keeps it.",
+            "ms": 8504,
+            "file": "11-2-1f16c341.mp3"
+        },
+        "11-3": {
+            "text": "Your one move: swap your gift for any open gift that is not locked, one for one. Or keep yours. Gifter C swaps the LEGO sunflowers for Bob Ross.",
+            "ms": 11498,
+            "file": "11-3-754dcbcf.mp3"
+        },
+        "11-4": {
+            "text": "Gifter B keeps the cast iron. Nobody argues with the person holding the cast iron.",
+            "ms": 5883,
+            "file": "11-4-a3cc7357.mp3"
+        },
+        "11-5": {
+            "text": "Player 1 has the final word. No taking back a gift swapped away from you, so Bob Ross is out of reach.",
+            "ms": 7215,
+            "file": "11-5-c2d3a8d0.mp3"
+        },
+        "11-6": {
+            "text": "Gifter A takes the skillet, and Gifter B gets flowers that never need watering. Then the game ends.",
+            "ms": 6914,
+            "file": "11-6-1ad09f27.mp3"
         },
         "12-0": {
-            "text": "Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.",
-            "ms": 5530,
-            "file": "12-0-a2824996.mp3"
+            "text": "If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.",
+            "ms": 10209,
+            "file": "12-0-bad857d0.mp3"
         },
         "12-1": {
-            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
-            "ms": 6239,
-            "file": "12-1-92c30cf5.mp3"
+            "text": "Not everyone has a steady connection, or a phone from this decade. If someone drops out, the host can send them their own link back in, with their seat and gift right where they left them.",
+            "ms": 11128,
+            "file": "12-1-002a3bcb.mp3"
         },
         "12-2": {
+            "text": "Closed the tab? No need to dig up the link. Go to WhiteElephantJam.com on this device, and tap Rejoin.",
+            "ms": 6350,
+            "file": "12-2-2894fbf9.mp3"
+        },
+        "13-0": {
+            "text": "Want a practice run first? The demos let you try the lobby, or jump into a round, with bots playing along.",
+            "ms": 5530,
+            "file": "13-0-a2824996.mp3"
+        },
+        "13-1": {
+            "text": "Remember, it is a game. The gifts are silly. The friendships are real. Mostly.",
+            "ms": 6239,
+            "file": "13-1-92c30cf5.mp3"
+        },
+        "13-2": {
             "text": "Thank you, gifters. You may now begin. Please steal responsibly.",
             "ms": 5144,
-            "file": "12-2-a7f43532.mp3"
+            "file": "13-2-a7f43532.mp3"
         }
     }
 }

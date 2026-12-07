@@ -23,6 +23,7 @@ import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
 import { useBotCursor } from './table3d/useBotCursor';
 import * as sfx from '../audio/sfx';
+import { BoomerangBanner, onTheWayBack, useBoomerangMoment } from './boomerang';
 
 export type StealCheck = { can: boolean; why: string };
 
@@ -74,6 +75,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // What you felt when you shook each gift (this visit only), so you can compare without re-shaking.
     const [felt, setFelt] = useState<Record<string, string>>({});
     const isFinal = gameState.status === "FINAL_STEAL";
+    // Boomerang mode's way back: everyone's last move is Swap ⇄ or Keep.
+    const wayBack = onTheWayBack(gameState);
+    const boomerangLive = useBoomerangMoment(gameState, revealing);
     // Off your turn the table is look-only: tap and look around, but no picking up or shaking gifts.
     const canHandle = isMyTurn && !actionsDisabled;
     // A host who is just hosting takes no turns: the table is look-only for them, like for a watcher.
@@ -416,6 +420,15 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             }
         }
     }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
+    // Boomerang!: it flies round the table and back, the camera swings with it, and everyone cheers.
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!ready || !scene || !boomerangLive) return;
+        scene.boomerang();
+        sfx.chime();
+        for (const s of layout.seats) scene.emote(s.playerId, 'cheer');
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per boomerang
+    }, [ready, boomerangLive]);
     // ?faces=0 shows the players without eyes; and in development, window.__emote(kind, playerId?)
     // acts one out on demand (yours by default), to try them without playing a whole game, and
     // window.__lookOf(playerId) says where someone's looking.
@@ -841,7 +854,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
-        <div ref={tableRef} data-testid="table-view" className="relative space-y-3">
+        <div ref={tableRef} data-testid="table-view" data-way-back={wayBack ? 'true' : undefined} className="relative space-y-3">
+            <BoomerangBanner show={!!boomerangLive} firstName={(() => {
+                const last = gameState.reversePass?.order.at(-1);
+                return last === playerId ? "You" : gameState.players.find(p => p.id === last)?.name ?? null;
+            })()} />
             <div
                 ref={boxRef}
                 // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.
@@ -1012,7 +1029,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     const actions: QuickAction[] = [];
                     if (selected.isUnwrapped) {
                         const check = stealCheck(selected);
-                        if (isMyTurn && check.can) actions.push({ key: "steal", label: isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
+                        if (isMyTurn && check.can) actions.push({ key: "steal", label: wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
                     } else {
                         if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { onShake(selected.id); setSelectedId(null); } });
                         if (isMyTurn && !isFinal && !actionsDisabled) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
@@ -1216,7 +1233,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-paper px-3 py-2 shadow-sm"
                         >
                             {selected.isUnwrapped ? (
-                                <OpenedActions gift={selected} gameState={gameState} playerId={playerId} check={stealCheck(selected)} isFinal={isFinal} onSteal={() => { onSteal(selected.id); setSelectedId(null); }} />
+                                <OpenedActions gift={selected} gameState={gameState} playerId={playerId} check={stealCheck(selected)} isFinal={isFinal} wayBack={wayBack} onSteal={() => { onSteal(selected.id); setSelectedId(null); }} />
                             ) : (
                                 <>
                                     {selectedOwn ? (
@@ -1248,7 +1265,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
                                             className="btn-primary !py-2 !px-4 text-base disabled:opacity-50"
                                         >
-                                            {isMyTurn && !isFinal ? "Unwrap" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
+                                            {isMyTurn && !isFinal ? "Unwrap" : wayBack ? "All open" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
                                         </button>
                                     </div>
                                 </>
@@ -1258,7 +1275,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         // (On a phone, clear of the Activity button in the corner, which would cover its end.)
                         <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-sm text-gray-600 py-3 pr-36 sm:pr-0">
                             {isMyTurn
-                                ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
+                                ? wayBack ? "Your move on the way back: tap someone's gift to Swap ⇄, or keep yours."
+                                : isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
                         </motion.p>
                     )}
@@ -1268,8 +1286,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     );
 };
 
-function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
-    gift: Gift; gameState: GameState; playerId: string | null; check: StealCheck; isFinal: boolean; onSteal: () => void;
+function OpenedActions({ gift, gameState, playerId, check, isFinal, wayBack, onSteal }: {
+    gift: Gift; gameState: GameState; playerId: string | null; check: StealCheck; isFinal: boolean; wayBack: boolean; onSteal: () => void;
 }) {
     const owner = gameState.players.find(p => p.id === gift.ownerId);
     return (
@@ -1290,7 +1308,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 </div>
             </div>
             <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-2 !px-4 text-base disabled:opacity-50">
-                {check.can ? (isFinal ? "Swap" : "Steal") : check.why}
+                {check.can ? (wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
     );

@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties } from "react";
 import {
-    ArchiveRestore, Check, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPen, UserPlus, Vote,
+    ArchiveRestore, Check, RotateCcw, Flag, Gift, Hourglass, KeyRound, Play, Settings2, Sparkles, Undo2, UserMinus, UserPen, UserPlus, Vote,
 } from "lucide-react";
 import type { GameEvent, GameEventType } from "../../shared/protocol";
 import { Burglar } from "./Burglar";
@@ -14,6 +14,8 @@ export const KINDS: Record<GameEventType, Kind> = {
     STOLEN: { icon: Burglar, tone: "text-festive-red bg-red-50", move: true },
     SWAPPED: { icon: Burglar, tone: "text-festive-red bg-red-50", move: true },
     PASSED_FINAL: { icon: Check, tone: "text-festive-green bg-green-50", move: true },
+    // Boomerang mode: every gift is open and play comes back the other way.
+    BOOMERANG: { icon: RotateCcw, tone: "text-violet-600 bg-violet-50", move: true },
     STARTED: { icon: Play, tone: "text-festive-green bg-green-50", move: true },
     FORCE_STARTED: { icon: Play, tone: "text-festive-green bg-green-50", move: true },
     DEMO_STARTED: { icon: Sparkles, tone: "text-festive-green bg-green-50", move: true },
@@ -34,6 +36,7 @@ export const KINDS: Record<GameEventType, Kind> = {
     HOST_ROLE: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
     STAND_IN_HOST: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
     SEAT_RELEASED: { icon: KeyRound, tone: "text-gray-500 bg-gray-100", move: false },
+    BOOMERANG_SET: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
     TIMER_CHANGED: { icon: Hourglass, tone: "text-gray-500 bg-gray-100", move: false },
     DEMO_STOPPED: { icon: Flag, tone: "text-gray-500 bg-gray-100", move: false },
     RENAMED: { icon: UserPen, tone: "text-gray-500 bg-gray-100", move: false },

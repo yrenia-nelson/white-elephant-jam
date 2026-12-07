@@ -12,20 +12,25 @@ const UPCOMING = 3;
  */
 export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playerId: string | null }) => {
     const [expanded, setExpanded] = useState(false);
-    const { turnOrder, currentPlayerIndex, activePlayerId, status } = gameState;
+    const { activePlayerId, status } = gameState;
     if (status !== "PLAYING" && status !== "FINAL_STEAL") return null;
+    // Boomerang mode's way back: its own order (the first pass, backwards, ending on player 1).
+    const pass = status === "FINAL_STEAL" ? gameState.reversePass ?? null : null;
+    const turnOrder = pass ? pass.order : gameState.turnOrder;
+    const currentPlayerIndex = pass ? Math.max(0, pass.index) : gameState.currentPlayerIndex;
     const nameOf = (id: string) => (id === playerId ? "You" : gameState.players.find(p => p.id === id)?.name ?? "Player");
     const holds = (id: string) => gameState.gifts.some(g => g.ownerId === id);
-    const final = status === "FINAL_STEAL";
+    const final = status === "FINAL_STEAL" && !pass;
     // Next in line: the first scheduled player still waiting for a gift (not whoever is up now).
-    const nextId = final ? null : turnOrder.slice(currentPlayerIndex).find(id => id !== activePlayerId && !holds(id)) ?? null;
+    const nextId = pass ? turnOrder[currentPlayerIndex + 1] ?? null
+        : final ? null : turnOrder.slice(currentPlayerIndex).find(id => id !== activePlayerId && !holds(id)) ?? null;
     const activeIndex = activePlayerId ? turnOrder.indexOf(activePlayerId) : -1;
-    const playingAgain = !final && activeIndex >= 0 && activeIndex < currentPlayerIndex;
+    const playingAgain = !final && !pass && activeIndex >= 0 && activeIndex < currentPlayerIndex;
 
     const rows = turnOrder.map((id, i) => {
         const now = id === activePlayerId;
         const next = id === nextId;
-        const done = !now && (final || i < currentPlayerIndex || (i === currentPlayerIndex && holds(id) && !next));
+        const done = !now && (pass ? i < currentPlayerIndex : final || i < currentPlayerIndex || (i === currentPlayerIndex && holds(id) && !next));
         return { id, i, now, next, done, state: now ? "now" : next ? "next" : done ? "done" : "waiting" };
     });
     // A big game: the players up now and next, then the next few; the rest fold into "done" and "+N more".
@@ -38,13 +43,13 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
 
     return (
         <nav aria-label="Turn order" data-testid="turn-order" className="flex items-start gap-2 text-sm">
-            <span className="shrink-0 pt-1 text-xs font-bold uppercase tracking-wider text-gray-500">{final ? "Last word" : "Turn order"}</span>
+            <span className="shrink-0 pt-1 text-xs font-bold uppercase tracking-wider text-gray-500">{pass ? <><span aria-hidden>🪃 </span>Way back</> : final ? "Last word" : "Turn order"}</span>
             <ol className="flex flex-wrap items-center gap-1.5 min-w-0">
                 {compact && doneCount > 0 && (
                     <li><button type="button" data-testid="turn-order-done" onClick={() => setExpanded(true)} className={pill}><Check className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden />{doneCount} done</button></li>
                 )}
                 {shown.map(({ id, i, now, next, done, state }) => {
-                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
+                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : pass ? "now (swap or keep)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
                     return (
                         <li
                             key={id}

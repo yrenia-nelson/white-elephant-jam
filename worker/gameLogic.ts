@@ -1,11 +1,11 @@
-import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer } from "../shared/protocol";
+import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer, ReversePass } from "../shared/protocol";
 import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 import { sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
 
-export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal };
+export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal, ReversePass };
 export { sanitizePlayerName };
 
 /** A player as stored on the server (the public view adds hasGift/isAdmin/isCoAdmin). */
@@ -49,6 +49,13 @@ export class GameLogic {
     hostPlays = true;
     /** How many steals a gift can take before it locks. A host can change it in the lobby only. */
     stealsPerGift: number = STEALS_PER_GIFT;
+    /**
+     * Boomerang mode (a host's choice in the lobby): once every gift is open, play comes back the
+     * other way and everyone gets one more move, Swap ⇄ or Keep, ending on the first player.
+     * The pass runs under the FINAL_STEAL status, with `reversePass` set.
+     */
+    boomerang = false;
+    reversePass: ReversePass | null = null;
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -297,6 +304,19 @@ export class GameLogic {
         return true;
     }
 
+    /** A host turns boomerang mode on or off, in the lobby only. Returns whether it changed. */
+    setBoomerang(on: boolean, requesterId: string): boolean {
+        if (!this.canManage(requesterId)) throw new Error("Only a host or co-host can turn boomerang mode on or off.");
+        if (this.status !== "LOBBY") throw new Error("Boomerang mode can't change once the game has started.");
+        if (on === this.boomerang) return false;
+        this.boomerang = on;
+        const name = this.players.get(requesterId)?.name ?? "The host";
+        this.recordEvent("BOOMERANG_SET", on
+            ? `${name} turned on boomerang mode: after everyone's turn, play comes back the other way.`
+            : `${name} turned off boomerang mode.`, requesterId);
+        return true;
+    }
+
     /** `waitingOn`: names of players who haven't said they're ready yet (only Force Start skips them). */
     startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[] } = {}) {
         if (this.status !== "LOBBY") return;
@@ -346,6 +366,7 @@ export class GameLogic {
         this.currentPlayerIndex = 0;
         this.lastSteal = null;
         this.firstMoverId = null;
+        this.reversePass = null;
         this.tally = { steals: {}, robbed: {} };
         this.startedAt = Date.now();
         // Picks the first player who can actually move (with no gifts at all, the game just ends).
@@ -499,6 +520,7 @@ export class GameLogic {
             lastSteal: this.lastSteal,
             firstMoverId: this.firstMoverId,
             tally: this.tally,
+            reversePass: this.reversePass,
         });
     }
 
@@ -510,6 +532,7 @@ export class GameLogic {
         this.currentPlayerIndex = snapshot.currentPlayerIndex;
         this.lastSteal = snapshot.lastSteal ? { ...snapshot.lastSteal } : null;
         this.firstMoverId = snapshot.firstMoverId ?? null;
+        this.reversePass = snapshot.reversePass ? structuredClone(snapshot.reversePass) : null;
         this.tally = structuredClone(snapshot.tally ?? { steals: {}, robbed: {} });
         const active = snapshot.activePlayerId && this.players.has(snapshot.activePlayerId) ? snapshot.activePlayerId : null;
         this.setActive(null); // restart the turn clock
@@ -608,9 +631,16 @@ export class GameLogic {
         if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === playerId) {
             return false;
         }
-        if (this.status === "FINAL_STEAL" && !this.gifts.some(g => g.ownerId === playerId)) {
+        if (this.status === "FINAL_STEAL") {
             // A final swap needs a gift to hand over.
-            return false;
+            const mine = this.gifts.find(g => g.ownerId === playerId);
+            if (!mine) return false;
+            if (this.reversePass) {
+                // Frozen stays frozen: a locked gift stays with whoever holds it.
+                if (mine.stealsLeft <= 0) return false;
+                // No taking back a gift that was swapped away from you on the way back.
+                if (this.reversePass.swappedAway[playerId]?.includes(gift.id)) return false;
+            }
         }
         return true;
     }
@@ -641,12 +671,20 @@ export class GameLogic {
 
         if (this.status === "FINAL_STEAL") {
             // Final turn: the first player swaps their gift for any eligible opened gift, then the game ends.
+            // In boomerang mode's reverse pass, it's one move each and play goes on to the next player.
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
             this.countSteal(thiefId, victimId, chosen);
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
+            if (this.reversePass) {
+                const away = this.reversePass.swappedAway;
+                away[victimId] = [...(away[victimId] ?? []), gift.id];
+                this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName}.`, thiefId);
+                this.nextReverseTurn();
+                return;
+            }
             this.status = "ENDED";
             this.setActive(null);
             this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId);
@@ -694,7 +732,10 @@ export class GameLogic {
 
         // Everyone has had their turn: the first player gets a final swap-or-keep.
         const firstPlayerId = this.firstMoverId ?? this.turnOrder[0];
-        if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
+        if (this.status === "PLAYING" && this.boomerang) {
+            // Boomerang mode: play comes back the other way instead (it ends on the first player).
+            if (this.startReversePass(firstPlayerId)) return;
+        } else if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
             this.status = "FINAL_STEAL";
             this.setActive(firstPlayerId);
             return;
@@ -704,9 +745,56 @@ export class GameLogic {
         this.setActive(null);
     }
 
+    /**
+     * Boomerang mode: every gift is open and everyone has had their turn, so play comes back the other
+     * way. Everyone holding a gift gets one move, in reverse turn order, ending on the first player
+     * (who has the final word). False when there's nobody to play it (the game just ends).
+     */
+    private startReversePass(firstPlayerId: string | undefined): boolean {
+        const order = [...this.turnOrder].reverse().filter(id => this.gifts.some(g => g.ownerId === id));
+        if (firstPlayerId && order.includes(firstPlayerId)) {
+            order.splice(order.indexOf(firstPlayerId), 1);
+            order.push(firstPlayerId);
+        }
+        if (order.length === 0) return false;
+        this.status = "FINAL_STEAL";
+        this.lastSteal = null;
+        this.reversePass = { order, index: -1, swappedAway: {} };
+        this.recordEvent("BOOMERANG", "Boomerang! After everyone's turn, play comes back the other way, and everyone gets one more move.");
+        this.nextReverseTurn();
+        return true;
+    }
+
+    /**
+     * The next player on the way back. Someone with no swap to make (only locked gifts, or theirs is
+     * locked) is passed over: their only move is to keep. After the last one, the game is over.
+     */
+    private nextReverseTurn() {
+        const pass = this.reversePass!;
+        for (pass.index++; pass.index < pass.order.length; pass.index++) {
+            const id = pass.order[pass.index];
+            if (!this.players.has(id) || !this.gifts.some(g => g.ownerId === id)) continue;
+            if (!this.gifts.some(g => this.isStealable(id, g))) continue;
+            this.setActive(id);
+            return;
+        }
+        pass.index = pass.order.length;
+        this.status = "ENDED";
+        this.setActive(null);
+    }
+
     passFinalSteal(playerId: string) {
         if (this.status !== "FINAL_STEAL") return;
         if (this.activePlayerId !== playerId) return;
+
+        if (this.reversePass) {
+            // On the way back: keeping is a move too, and play goes on.
+            this.lastSteal = null;
+            const name = this.players.get(playerId)?.name ?? "A player";
+            this.recordEvent("PASSED_FINAL", `${name} kept their gift.`, playerId);
+            this.nextReverseTurn();
+            return;
+        }
 
         // The first player chooses to keep their gift.
         this.status = "ENDED";
@@ -784,6 +872,8 @@ export class GameLogic {
             lastSteal: this.lastSteal,
             turnStartedAt: this.turnStartedAt,
             stealsPerGift: this.stealsPerGift,
+            ...(this.boomerang ? { boomerang: true } : {}),
+            ...(this.reversePass ? { reversePass: this.reversePass } : {}),
             ...(revealAll ? {
                 endStats: {
                     steals: { ...this.tally.steals },
@@ -815,6 +905,8 @@ export class GameLogic {
             startedAt: this.startedAt,
             ...(this.hostPlays ? {} : { hostPlays: false }),
             stealsPerGift: this.stealsPerGift,
+            ...(this.boomerang ? { boomerang: true } : {}),
+            ...(this.reversePass ? { reversePass: this.reversePass } : {}),
         };
     }
 
@@ -866,6 +958,8 @@ export class GameLogic {
         this.hostPlays = source.hostPlays !== false;
         // Games saved before hosts could pick it lock gifts after the default number of steals.
         this.stealsPerGift = sanitizeStealsPerGift(source.stealsPerGift) ?? STEALS_PER_GIFT;
+        this.boomerang = source.boomerang === true;
+        this.reversePass = sanitizeReversePass(source.reversePass, id => this.players.has(id));
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"
             ? { giftId: rawLastSteal.giftId, victimId: rawLastSteal.victimId }
@@ -879,4 +973,20 @@ export class GameLogic {
                 .filter((id: unknown): id is string => typeof id === "string" && this.coAdminIds.has(id))
         );
     }
+}
+
+/** A stored reverse pass, cleaned (null if it isn't one). `known` says which player ids still exist. */
+export function sanitizeReversePass(raw: unknown, known: (playerId: string) => boolean): ReversePass | null {
+    if (!raw || typeof raw !== "object") return null;
+    const r = raw as { order?: unknown; index?: unknown; swappedAway?: unknown };
+    if (!Array.isArray(r.order) || !Number.isInteger(r.index)) return null;
+    const order = r.order.filter((id): id is string => typeof id === "string" && known(id));
+    const index = Math.max(-1, Math.min(order.length, r.index as number));
+    const swappedAway: Record<string, string[]> = {};
+    if (r.swappedAway && typeof r.swappedAway === "object") {
+        for (const [id, gifts] of Object.entries(r.swappedAway)) {
+            if (known(id) && Array.isArray(gifts)) swappedAway[id] = gifts.filter((g): g is string => typeof g === "string");
+        }
+    }
+    return { order, index, swappedAway };
 }

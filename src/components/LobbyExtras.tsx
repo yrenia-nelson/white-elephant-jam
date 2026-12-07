@@ -7,6 +7,7 @@ import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
 import type { Wrap } from '../../shared/wrap';
 import type { GameAction } from '../context/GameContext';
+import { BOOMERANG } from './boomerang';
 
 const SYNC_DELAY_MS = 300;
 const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over", topic: "Topic" };
@@ -41,6 +42,31 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
 };
 
 /**
+ * Boomerang mode (off unless a host turns it on, lobby only): after everyone's turn, play comes back
+ * the other way and everyone gets one more move.
+ */
+const BoomerangToggle = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (action: GameAction) => void }) => {
+    const locked = gameState.status !== "LOBBY";
+    return (
+        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-gray-600">
+            <input
+                type="checkbox"
+                data-testid="boomerang-toggle"
+                className="w-4 h-4 accent-violet-600"
+                checked={!!gameState.boomerang}
+                disabled={disabled || locked}
+                onChange={e => sendAction({ type: "SET_BOOMERANG", on: e.target.checked })}
+            />
+            <span><span aria-hidden>🪃 </span>{BOOMERANG.name}</span>
+            <span className="basis-full font-normal text-gray-500" data-testid="boomerang-hint">
+                {BOOMERANG.oneLine} {BOOMERANG.market} {BOOMERANG.earlyPickers} {BOOMERANG.freezes} {BOOMERANG.finalWord}
+                {locked ? " (Set before the game started.)" : ""}
+            </span>
+        </label>
+    );
+};
+
+/**
  * The real-world side of the exchange: budget, how gifts get handed over, and the topic (shown to
  * everyone as a banner, see TopicBanner). Hosts edit it live:
  * each field syncs as they type, and other hosts see who is typing where ("Ann is editing…").
@@ -68,11 +94,12 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     if (!canManage) {
         const steals = stealsPerGiftOf(gameState);
         const unusualSteals = steals !== STEALS_PER_GIFT;
-        if (!saved.budget && !saved.notes && !unusualSteals) return null;
+        if (!saved.budget && !saved.notes && !unusualSteals && !gameState.boomerang) return null;
         return (
             <div className="section-flat space-y-2" data-testid="gift-details">
                 <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
                 {unusualSteals && <p className="text-sm text-gray-700" data-testid="details-steals"><span className="font-bold">Steals:</span> gifts lock after {stealsWord(steals)}.</p>}
+                {gameState.boomerang && <p className="text-sm text-gray-700" data-testid="details-boomerang"><span className="font-bold">🪃 {BOOMERANG.name}:</span> {BOOMERANG.oneLine}</p>}
                 {saved.budget && <p className="text-sm text-gray-700"><span className="font-bold">Budget:</span> {saved.budget}</p>}
                 {saved.notes && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-bold">Handing gifts over:</span> {saved.notes}</p>}
             </div>
@@ -158,6 +185,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
             </label>
             <TopicEditor gameState={gameState} playerId={playerId} disabled={disabled} sendAction={sendAction} />
             <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
+            <BoomerangToggle gameState={gameState} disabled={disabled} sendAction={sendAction} />
         </div>
     );
 };

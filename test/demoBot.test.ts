@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { appeal, botLines, planBotTurn, shortName } from '../worker/demoBot';
+import { appeal, botLines, planBotTurn, shortName, WAY_BACK_SWAP_MARGIN } from '../worker/demoBot';
 import { ARRIVAL_LINES, LOBBY_ASIDES, lobbyGiftLines, lobbyRivalLines, lobbySmackLines } from '../worker/gameState';
 import type { Gift } from '../shared/protocol';
 
@@ -86,6 +86,24 @@ describe('demo bots', () => {
         if (appeal('bot', best) - appeal('bot', mine) > 0.25) expect(d).toMatchObject({ kind: 'steal', giftId: best.id });
         else expect(d.kind).toBe('keep');
         expect(planBotTurn({ botId: 'bot', gifts: [mine], stealable: [], wrapped: [], final: true, nameOf, random: seeded(3) }).kind).toBe('keep');
+    });
+
+    it('on boomerang mode\'s way back, trade for any gift they like a bit more (a market), else keep', () => {
+        let swaps = 0;
+        for (let i = 0; i < 40; i++) {
+            const mine = gift(`mine${i}`, 'bot', true);
+            const all = [mine, ...opened];
+            const best = [...opened].sort((a, b) => appeal('bot', b) - appeal('bot', a))[0];
+            const d = planBotTurn({ botId: 'bot', gifts: all, stealable: opened, wrapped: [], final: true, wayBack: true, nameOf, random: seeded(i) });
+            const gain = appeal('bot', best) - appeal('bot', mine);
+            if (gain > WAY_BACK_SWAP_MARGIN) {
+                expect(d).toMatchObject({ kind: 'steal', giftId: best.id });
+                swaps++;
+            } else expect(d.kind).toBe('keep');
+        }
+        // More trades than the last word's "much more" would make (and some keeps).
+        expect(swaps).toBeGreaterThan(10);
+        expect(swaps).toBeLessThan(40);
     });
 
     it('name gifts the way people do', () => {

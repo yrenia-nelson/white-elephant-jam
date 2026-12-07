@@ -6,6 +6,8 @@
  * ID (so nothing in the file can name a seat or a secret that exists anywhere), and a file whose
  * parts contradict each other is refused rather than repaired: a real backup always passes.
  */
+import { sanitizeReversePass } from "./gameLogic";
+import type { ReversePass } from "../shared/protocol";
 import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_PLAYERS, backupVersionError, type BackupGift, type GameBackup } from "../shared/backup";
 import { GAME_EVENT_TYPES, STEALS_PER_GIFT, TURN_TIMER_OPTIONS_MS, sanitizeStealsPerGift, type GameEventType, type GameStatus } from "../shared/protocol";
 import { sanitizeBudget, sanitizeEventMessage, sanitizeGiftDescription, sanitizeNotes, sanitizePlayerName, sanitizeTopic } from "../shared/text";
@@ -72,6 +74,8 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
             startedAt: g.startedAt,
             hostPlays: g.hostPlays,
             stealsPerGift: g.stealsPerGift,
+            ...(g.boomerang ? { boomerang: true } : {}),
+            ...(g.reversePass ? { reversePass: structuredClone(g.reversePass) } : {}),
             events: g.events.map(e => ({ timestamp: e.timestamp, type: e.type, actorId: e.actorId, message: e.message })),
         },
         settings: { turnTimerMs: src.turnTimerMs, giversOnOpen: src.giversOnOpen, budget: src.details.budget, notes: src.details.notes, topic: src.details.topic },
@@ -99,6 +103,8 @@ export type RestoredBackup = {
         startedAt: number | null;
         hostPlays: boolean;
         stealsPerGift: number;
+        boomerang?: boolean;
+        reversePass?: ReversePass | null;
     };
     details: GameDetails;
     turnTimerMs: number;
@@ -246,6 +252,16 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
         events.push({ id: newId(), timestamp: e.timestamp, type: e.type as GameEventType, actorId: pid(e.actorId), message });
     }
 
+    // Boomerang mode's way back, in the new IDs (a player or gift that isn't in the backup is dropped).
+    const reversePassRaw = isObj(game.reversePass) ? game.reversePass : null;
+    const reversePass = reversePassRaw && status !== "LOBBY" && status !== "PLAYING" ? sanitizeReversePass({
+        order: Array.isArray(reversePassRaw.order) ? reversePassRaw.order.map(pid) : [],
+        index: reversePassRaw.index,
+        swappedAway: Object.fromEntries(Object.entries(isObj(reversePassRaw.swappedAway) ? reversePassRaw.swappedAway : {})
+            .map(([id, gifts]) => [pid(id), Array.isArray(gifts) ? gifts.map(gid).filter(Boolean) : []] as const)
+            .filter(([id]) => id)),
+    }, () => true) : null;
+
     const settings = isObj(file.settings) ? file.settings : {};
     // Addresses are never read from a file, even one that has them: players enter them again.
     const delivery = isObj(file.delivery) ? file.delivery : {};
@@ -272,6 +288,8 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
             startedAt: isTime(game.startedAt) ? game.startedAt : null,
             hostPlays,
             stealsPerGift,
+            ...(game.boomerang === true ? { boomerang: true } : {}),
+            ...(reversePass ? { reversePass } : {}),
         },
         details: { budget: sanitizeBudget(settings.budget), notes: sanitizeNotes(settings.notes), topic: sanitizeTopic(settings.topic) },
         turnTimerMs: (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(settings.turnTimerMs as number) ? settings.turnTimerMs as number : 0,
