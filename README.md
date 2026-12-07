@@ -123,8 +123,12 @@ npm run deploy                                               # then production
   was built for. It ignores `--env`, so after a normal build it deploys *production*.
   `npm run deploy:staging` (`scripts/deploy-staging.mjs`) builds for staging and refuses to deploy
   unless the build's config names the staging Worker with no routes.
-- `/robots.txt` allows indexing only on `whiteelephantjam.com`. Staging, the workers.dev addresses
-  and local dev all answer `Disallow: /` (`worker/robots.ts`).
+- The game's main address is https://white-elephant-jam.cc.workers.dev. whiteelephantjam.com still
+  reaches the same Worker, but for now its pages move players back to the workers.dev address, seat
+  and all (`src/canonicalHost.ts`), because some workplaces won't let the new domain through;
+  www.whiteelephantjam.com redirects there too (`worker/wwwRedirect.ts`, `npm run deploy:www`).
+- `/robots.txt` allows indexing only on the main address. Staging, whiteelephantjam.com and local dev
+  all answer `Disallow: /` (`worker/robots.ts`).
 - The smoke test (`smoke/staging.smoke.ts`, its own Playwright config, never part of `npm test`) plays
   a whole game with a real shop link, a reload mid-game and a quiet spell (only the 20 s presence
   alarm wakes the Durable Object then). It also runs a practice game, whose countdown and bots run on alarms. It prints
@@ -158,7 +162,7 @@ npx wrangler secret put DEBUG_TOKEN --env staging
 ```
 
 ```bash
-curl -H "Authorization: Bearer $DEBUG_TOKEN" https://whiteelephantjam.com/debug/game/<id>
+curl -H "Authorization: Bearer $DEBUG_TOKEN" https://white-elephant-jam.cc.workers.dev/debug/game/<id>
 ```
 
 Asking about a game that doesn't exist returns empty storage; it doesn't create a game.
@@ -168,7 +172,7 @@ AI is the only cost that grows on its own; everything else fits in the Workers P
 usage for ordinary traffic.
 
 ```bash
-curl -H "Authorization: Bearer $DEBUG_TOKEN" https://whiteelephantjam.com/debug/ai
+curl -H "Authorization: Bearer $DEBUG_TOKEN" https://white-elephant-jam.cc.workers.dev/debug/ai
 ```
 
 ## Sound

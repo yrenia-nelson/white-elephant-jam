@@ -142,11 +142,11 @@ export function lastGameLabel(game: LastGame): string {
     return topic.length > 48 ? `${topic.slice(0, 47).trimEnd()}…` : topic;
 }
 
-/** This site's address as people type it ("whiteelephantjam.com"; staging and dev say their own). */
+/** This site's address as people type it ("white-elephant-jam.cc.workers.dev"; staging and dev say their own). */
 export function siteAddress(): string {
     try {
-        return (globalThis as { location?: { host?: string } }).location?.host?.replace(/^www\./, "") || "whiteelephantjam.com";
+        return (globalThis as { location?: { host?: string } }).location?.host?.replace(/^www\./, "") || "white-elephant-jam.cc.workers.dev";
     } catch {
-        return "whiteelephantjam.com";
+        return "white-elephant-jam.cc.workers.dev";
     }
 }
