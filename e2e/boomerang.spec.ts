@@ -1,0 +1,131 @@
+import { test, expect, type Page } from '@playwright/test';
+import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
+
+/**
+ * Boomerang mode in the demos: the front page's "in boomerang mode" box plays the demo that way (after
+ * everyone's turn, play comes back the other way, and everyone gets one more move: Swap ⇄ or Keep),
+ * and with it off the demo is the standard game it always was. Each runs a whole demo to the end. The
+ * first pass is hurried along with the host's Pick now (the bots' own play there is covered elsewhere);
+ * on the way back the bots play for themselves.
+ */
+
+type GiftLite = { id: string; ownerId: string | null; isUnwrapped: boolean; stealsLeft: number };
+type StateLite = {
+    status: string;
+    activePlayerId: string | null;
+    gifts: GiftLite[];
+    events: { type: string; actorId: string | null }[];
+    players: { id: string; name: string; isBot?: boolean }[];
+    boomerang?: boolean;
+    reversePass?: { order: string[]; index: number; swappedAway: Record<string, string[]> } | null;
+};
+type WejWindow = Window & { __wejNet: { send: (m: unknown) => void; lastState?: StateLite; me?: string } };
+const lastState = (page: Page) => page.evaluate(() => (window as unknown as WejWindow).__wejNet.lastState ?? null);
+const meOf = (page: Page) => page.evaluate(() => (window as unknown as WejWindow).__wejNet.me ?? null);
+const rawSend = (page: Page, msg: unknown) => page.evaluate(m => (window as unknown as WejWindow).__wejNet.send(m), msg);
+
+for (const boomerang of [true, false]) {
+    test(`a demo ${boomerang ? 'in boomerang mode reaches and finishes the way back' : 'with boomerang mode off is the standard game'}`, async ({ browser }) => {
+        test.setTimeout(420_000);
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addInitScript(() => { (window as unknown as { __wejNet: unknown }).__wejNet = {}; });
+        const page = await ctx.newPage();
+        const shot = (name: string) => page.screenshot({ path: `test-results/boomerang/${boomerang ? 'on' : 'off'}-${name}.png` });
+        try {
+            await page.goto('/');
+            const box = page.getByTestId('demo-boomerang');
+            await expect(box).not.toBeChecked(); // off unless you ask for it
+            if (boomerang) await box.check();
+            await shot('front-page');
+            await page.getByTestId('demo-play').click();
+            await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 20_000 });
+            const me = await meOf(page);
+            expect(me).toBeTruthy();
+
+            // The rules say which game this is.
+            await page.getByTestId('how-it-works').first().click();
+            const dialog = page.getByTestId('how-it-works-dialog');
+            await expect(dialog).toContainText(boomerang ? 'play comes back the other way' : 'Last word');
+            if (boomerang) await expect(dialog).not.toContainText('Last word');
+            await page.keyboard.press('Escape');
+
+            let sawMoment = false, sawWayBackLabel = false, sawWayBackOrder = false, iSwappedOrKept = false;
+            let lastPick = '';
+            for (const start = Date.now(); Date.now() - start < 360_000;) {
+                const s = await lastState(page);
+                if (!s) { await page.waitForTimeout(200); continue; }
+                expect(!!s.boomerang).toBe(boomerang);
+                if (s.status === 'ENDED') break;
+                if (await page.getByTestId('boomerang-moment').isVisible().catch(() => false)) {
+                    if (!sawMoment) await shot('moment');
+                    sawMoment = true;
+                }
+                const wayBack = s.status === 'FINAL_STEAL' && !!s.reversePass;
+                if (wayBack) {
+                    // Quick looks only: a missing element must not hold the loop up.
+                    const label = (await page.getByTestId('turn-label').first().textContent({ timeout: 1000 }).catch(() => '')) ?? '';
+                    if (/Swap ⇄ or Keep/.test(label)) sawWayBackLabel = true;
+                    if (await page.getByTestId('turn-order').getByText('Way back').first().isVisible().catch(() => false)) sawWayBackOrder = true;
+                }
+                if (s.activePlayerId === me) {
+                    if (s.status === 'PLAYING') {
+                        if (!(await tryUnwrapFromTable(page))) await tryStealFromTable(page);
+                    } else if (wayBack) {
+                        // Your one move on the way back: Swap ⇄ if you can, else keep.
+                        await page.waitForTimeout(800);
+                        await shot('your-move');
+                        const did = await tryStealFromTable(page);
+                        if (!did) await page.getByRole('button', { name: 'Keep My Gift' }).click({ timeout: 3000 }).catch(() => undefined);
+                        iSwappedOrKept = true;
+                        await shot('after-your-move');
+                    } else {
+                        await page.getByRole('button', { name: 'Keep My Gift' }).click({ timeout: 3000 }).catch(() => undefined);
+                    }
+                    await page.waitForTimeout(500);
+                    continue;
+                }
+                // A bot's turn in the first pass: hurry it along (once per turn). On the way back, and
+                // on the standard game's last word, the bots choose for themselves.
+                if (s.status === 'PLAYING' && s.activePlayerId) {
+                    const key = `${s.activePlayerId}:${s.events.length}`;
+                    if (key !== lastPick) {
+                        lastPick = key;
+                        await rawSend(page, { type: 'PICK_NOW', targetPlayerId: s.activePlayerId });
+                    }
+                }
+                await page.waitForTimeout(300);
+            }
+
+            const end = await lastState(page);
+            expect(end?.status).toBe('ENDED');
+            await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 30_000 });
+            await shot('end');
+            const types = end!.events.map(e => e.type);
+            if (boomerang) {
+                expect(types).toContain('BOOMERANG');
+                expect(sawMoment).toBe(true);
+                expect(sawWayBackLabel).toBe(true);
+                expect(sawWayBackOrder).toBe(true);
+                // The whole way back was played: one move each, nobody twice, and it finished.
+                const pass = end!.reversePass!;
+                expect(pass.index).toBe(pass.order.length);
+                const back = end!.events.slice(types.indexOf('BOOMERANG') + 1).filter(e => e.type === 'SWAPPED' || e.type === 'PASSED_FINAL');
+                expect(back.length).toBeGreaterThan(0);
+                expect(new Set(back.map(e => e.actorId)).size).toBe(back.length);
+                // Bots moved on the way back too, by themselves.
+                const bots = new Set(end!.players.filter(p => p.isBot).map(p => p.id));
+                expect(back.some(e => bots.has(e.actorId ?? ''))).toBe(true);
+                // You had your move, unless nothing was left for you to swap for.
+                if (pass.order.includes(me!)) expect(iSwappedOrKept || !back.some(e => e.actorId === me)).toBe(true);
+            } else {
+                expect(types).not.toContain('BOOMERANG');
+                expect(end!.reversePass ?? null).toBeNull();
+                expect(sawMoment).toBe(false);
+                // The standard ending: the first player's last word (a swap or a keep) ended it.
+                expect(types.some(t => t === 'SWAPPED' || t === 'PASSED_FINAL')).toBe(true);
+            }
+        } finally {
+            await ctx.close();
+        }
+    });
+}

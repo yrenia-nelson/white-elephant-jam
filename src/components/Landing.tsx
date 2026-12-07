@@ -14,8 +14,14 @@ import { describeBackup, readBackupFile } from './backupFile';
 import { LastGameCard } from './LastGameCard';
 import type { LastGame } from '../context/lastGame';
 import { DEFAULT_DEMO_SEATS, DEMO_SEAT_OPTIONS } from '../../shared/protocol';
+import { BOOMERANG } from './boomerangMode';
 
 const DEMO_SEATS_KEY = 'white_elephant_demo_seats';
+const DEMO_BOOMERANG_KEY = 'white_elephant_demo_boomerang';
+/** Whether this browser last asked for its demos in boomerang mode (off unless it did). */
+function savedDemoBoomerang(): boolean {
+    try { return localStorage.getItem(DEMO_BOOMERANG_KEY) === '1'; } catch { return false; }
+}
 /** The demo table size this browser picked last (the default if none, or storage is off). */
 function savedDemoSeats(): number {
     try {
@@ -92,6 +98,12 @@ export const Landing = () => {
     const pickDemoSeats = (n: number) => {
         setDemoSeats(n);
         try { localStorage.setItem(DEMO_SEATS_KEY, String(n)); } catch { /* storage off: just for now */ }
+    };
+    // The demos in boomerang mode or the standard game (remembered too).
+    const [demoBoomerang, setDemoBoomerang] = useState(savedDemoBoomerang);
+    const pickDemoBoomerang = (on: boolean) => {
+        setDemoBoomerang(on);
+        try { if (on) localStorage.setItem(DEMO_BOOMERANG_KEY, '1'); else localStorage.removeItem(DEMO_BOOMERANG_KEY); } catch { /* just for now */ }
     };
     const [validationError, setValidationError] = useState<string | null>(() => {
         // If someone followed a busted invite link, say so up front instead of leaving a confusing half-state.
@@ -176,7 +188,7 @@ export const Landing = () => {
         setValidationError(null);
         // The demo is for a quick look: no name needed (you play as "Defacto", the default mayor of SimCity fame).
         const normalizedName = sanitizePlayerName(name) || "Defacto";
-        await startDemoGame(normalizedName, as, demoSeats);
+        await startDemoGame(normalizedName, as, demoSeats, demoBoomerang);
     };
 
     // "Try a practice round first" (from an invite) opens /?practice=guest in a new tab.
@@ -421,6 +433,21 @@ export const Landing = () => {
                                         {" "}&ldquo;people&rdquo;
                                         {/* Too long for a phone's line (the select's label says it there). */}
                                         <span className="hidden sm:inline"> (you included)</span>
+                                    </p>
+                                    {/* The standard game, or boomerang mode (play comes back the other way at the end). */}
+                                    <p className="pb-1 text-center text-sm text-gray-500">
+                                        <label className="inline-flex items-center gap-1.5 cursor-pointer" title={BOOMERANG.oneLine}>
+                                            <input
+                                                type="checkbox"
+                                                data-testid="demo-boomerang"
+                                                className="w-4 h-4 accent-violet-600"
+                                                checked={demoBoomerang}
+                                                disabled={isConnecting}
+                                                onChange={e => pickDemoBoomerang(e.target.checked)}
+                                            />
+                                            <span>in <span aria-hidden>🪃 </span><span className="font-bold text-gray-700">boomerang mode</span></span>
+                                        </label>
+                                        <span className="block text-xs text-gray-400">{demoBoomerang ? BOOMERANG.oneLine : "Off: the standard game, where the first player gets the last word."}</span>
                                     </p>
                                     <div className="divide-y divide-gray-200">
                                     {([

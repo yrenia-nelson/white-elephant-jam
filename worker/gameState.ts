@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose, BOOMERANG_MOMENT_MS, REVERSE_PASS_TIMER_SHARE } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -674,7 +674,7 @@ export class GameState extends DurableObject<Env> {
             tug.at = (at as number[]).map(n => Math.round(Math.max(-2, Math.min(2, n)) * 100) / 100) as [number, number];
         }
         const now = this.now();
-        const end = this.revealEndsAt();
+        const end = this.moveMomentEndsAt();
         const usual = now + Math.max(0, STEAL_MOMENT_MS - since);
         const cap = now + Math.max(0, STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS - since);
         if (s === "yank") {
@@ -725,7 +725,7 @@ export class GameState extends DurableObject<Env> {
         if (s === "tear" && (r!.side === 1 || r!.side === -1)) rip.side = r!.side;
         // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
         const now = this.now();
-        const end = this.revealEndsAt();
+        const end = this.moveMomentEndsAt();
         const usual = now + Math.max(0, UNWRAP_REVEAL_MS - since);
         const cap = now + Math.max(0, UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS - since);
         if (s === "open") {
@@ -913,7 +913,7 @@ export class GameState extends DurableObject<Env> {
     private holdTurnClock() {
         const t = this.timer;
         if (!t || t.pausedRemaining !== null || !this.turnTimerMs) return;
-        const due = this.revealUntil + this.turnTimerMs;
+        const due = this.revealUntil + this.boomerangTail() + this.turnLimitMs();
         if (due <= t.deadline) return;
         t.deadline = due;
         if (due - this.turnClockSent >= 1000) {
@@ -922,6 +922,11 @@ export class GameState extends DurableObject<Env> {
         }
     }
     private turnClockSent = 0;
+
+    /** This turn's time limit: the host's, or a share of it on boomerang mode's way back (one quick move each). */
+    private turnLimitMs(): number {
+        return this.game.reversePass && this.game.status === "FINAL_STEAL" ? Math.round(this.turnTimerMs * REVERSE_PASS_TIMER_SHARE) : this.turnTimerMs;
+    }
 
     /** Starts the clock when a timed turn begins; drops it when there's nothing to time. */
     private syncTimer() {
@@ -935,7 +940,7 @@ export class GameState extends DurableObject<Env> {
         const turnKey = `${active.id}:${this.game.turnStartedAt ?? 0}`;
         if (this.timer?.turnKey === turnKey) return;
         // The clock starts once the last gift has finished opening on everyone's screen.
-        this.timer = { turnKey, deadline: Math.max(this.now(), this.revealEndsAt()) + this.turnTimerMs, pausedRemaining: null };
+        this.timer = { turnKey, deadline: Math.max(this.now(), this.revealEndsAt()) + this.turnLimitMs(), pausedRemaining: null };
     }
 
     /** Host actions that only make sense for the turn they were looking at. */
@@ -989,10 +994,30 @@ export class GameState extends DurableObject<Env> {
     private tugDoneFor: string | null = null;
     /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
+        return this.moveMomentEndsAt() + this.boomerangTail();
+    }
+
+    /**
+     * Boomerang mode's "Boomerang!" comes once the move that began it has played out (the last gift's
+     * unwrap, as long as its opener rips): until the first move on the way back, it adds its own moment.
+     */
+    private boomerangTail(): number {
+        if (this.game.status !== "FINAL_STEAL" || !this.game.reversePass) return 0;
+        for (let i = this.game.events.length - 1; i >= 0; i--) {
+            const type = this.game.events[i].type;
+            if (type === "BOOMERANG") return BOOMERANG_MOMENT_MS;
+            if (type === "SWAPPED" || type === "PASSED_FINAL" || type === "UNWRAPPED" || type === "STOLEN") return 0;
+        }
+        return 0;
+    }
+
+    /** When the newest unwrap's or steal's (or, on the way back, swap's) moment is over on everyone's screen. */
+    private moveMomentEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;
         for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
             const type = this.game.events[i].type;
-            if (type === "UNWRAPPED" || (type === "STOLEN" && this.game.status !== "ENDED")) last = this.game.events[i];
+            // A swap on boomerang mode's way back has its moment too (the last word's swap ends the game).
+            if (type === "UNWRAPPED" || ((type === "STOLEN" || type === "SWAPPED") && this.game.status !== "ENDED")) last = this.game.events[i];
         }
         if (last && last.id !== this.seenUnwrapId) {
             // However late we notice it, it ends when it would have (an old one, or one an undo
@@ -1578,7 +1603,8 @@ export class GameState extends DurableObject<Env> {
     }
 
     /** `bots`: how many bots sit with you (see demoBotCount). */
-    private startDemo(requesterId: string, as: "host" | "guest" | "friends" | "hosting" = "host", bots = demoBotCount(undefined)) {
+    /** `boomerang`: the practice game plays boomerang mode (see GameLogic.boomerang). */
+    private startDemo(requesterId: string, as: "host" | "guest" | "friends" | "hosting" = "host", bots = demoBotCount(undefined), boomerang = false) {
         if (this.game.status !== "LOBBY") {
             throw new Error("You can start demo mode only from the lobby.");
         }
@@ -1593,6 +1619,8 @@ export class GameState extends DurableObject<Env> {
         this.demoStopReason = null;
         // Practice games are played by everyone at the table, the host included.
         this.game.hostPlays = true;
+        // Set straight on the game (not setBoomerang): no log line, it's part of how the demo was asked for.
+        this.game.boomerang = boomerang;
         if (as === "guest" || as === "friends") {
             this.startGuestDemo(requesterId, as === "friends", bots);
             return;
@@ -1733,6 +1761,7 @@ export class GameState extends DurableObject<Env> {
                     stealable: this.game.gifts.filter(g => this.game.isStealable(activePlayerId, g)),
                     wrapped: final ? [] : this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId),
                     final,
+                    wayBack: final && !!this.game.reversePass,
                     nameOf: id => this.game.players.get(id ?? "")?.name ?? "someone",
                     stealsPerGift: this.game.stealsPerGift,
                 });
@@ -1838,6 +1867,7 @@ export class GameState extends DurableObject<Env> {
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
+                "SET_BOOMERANG",
                 "SET_STEALS_PER_GIFT",
                 "EXPORT_BACKUP",
                 "IMPORT_BACKUP",
@@ -2002,7 +2032,7 @@ export class GameState extends DurableObject<Env> {
                     await this.checkHostPresence();
                     if (this.timer && this.timer.pausedRemaining === null && this.timer.deadline <= this.now()) {
                         // It ran out while nobody was here: give the turn a fresh clock instead of skipping it.
-                        this.timer.deadline = this.now() + this.turnTimerMs;
+                        this.timer.deadline = this.now() + this.turnLimitMs();
                     }
                     break;
                 }
@@ -2041,7 +2071,7 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "START_DEMO":
                     if (playerId) {
-                        this.startDemo(playerId, action.as === "guest" || action.as === "friends" || action.as === "hosting" ? action.as : "host", demoBotCount(action.seats));
+                        this.startDemo(playerId, action.as === "guest" || action.as === "friends" || action.as === "hosting" ? action.as : "host", demoBotCount(action.seats), action.boomerang === true);
                         console.log("Demo mode started!");
                     }
                     break;
@@ -2387,6 +2417,11 @@ export class GameState extends DurableObject<Env> {
                         else this.sentGiftIds.add(gift.id);
                     }
                     break;
+                case "SET_BOOMERANG":
+                    if (playerId) {
+                        if (!this.game.setBoomerang(action.on === true, playerId)) return;
+                    }
+                    break;
                 case "SET_GIVERS_ON_OPEN":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change when givers are named.");
@@ -2720,7 +2755,7 @@ export class GameState extends DurableObject<Env> {
         // Nobody else is back yet: the turn clock (if any) starts paused.
         this.syncTimer();
         const timer = this.timer as GameState["timer"];
-        if (timer) timer.pausedRemaining = this.turnTimerMs;
+        if (timer) timer.pausedRemaining = this.turnLimitMs();
         // The importer may now sit in a seat with a different name: tell their page.
         this.send(importerWs, { type: "JOINED", playerId: importerId, playerToken: importerToken, name });
     }

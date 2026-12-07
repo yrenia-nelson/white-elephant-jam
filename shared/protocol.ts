@@ -86,8 +86,20 @@ export const GAME_EVENT_TYPES = [
     "RESTORED",
     /** Someone's name changed (theirs, or a host fixed it). */
     "RENAMED",
+    /** Boomerang mode: every gift is open, and play comes back the other way (the reverse pass begins). */
+    "BOOMERANG",
+    /** A host turned boomerang mode on or off (lobby only). */
+    "BOOMERANG_SET",
 ] as const;
 export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
+
+/**
+ * Boomerang mode's reverse pass: once every gift is open, play comes back the other way and everyone
+ * holding a gift gets one more move, Swap ⇄ or Keep, ending on the first player. `order` is that pass's
+ * turn order, `index` whose turn it is in it (order.length once it's over). `swappedAway`: per player,
+ * the gifts swapped away from them in this pass (they can't take those back).
+ */
+export type ReversePass = { order: string[]; index: number; swappedAway: Record<string, string[]> };
 
 export type LastSteal = {
     giftId: string;
@@ -165,6 +177,10 @@ export type GameState = {
      * older server: read it as `stealsPerGiftOf(state)`, which falls back to STEALS_PER_GIFT.
      */
     stealsPerGift?: number;
+    /** Host setting: after the last gift is opened, play comes back the other way (see ReversePass). */
+    boomerang?: boolean;
+    /** While (and after) boomerang mode's reverse pass runs. Status is FINAL_STEAL while it's on. */
+    reversePass?: ReversePass | null;
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
 };
@@ -303,6 +319,10 @@ export const UNWRAP_REVEAL_MS = 7_800;
  * it out, as they do an unwrap. The client's steal beats (src/components/stealBeats.ts) fit inside it.
  */
 export const STEAL_MOMENT_MS = 7_600;
+/** The "Boomerang!" moment as the reverse pass begins: bots and auto-play wait it out, like an unwrap. */
+export const BOOMERANG_MOMENT_MS = 4_500;
+/** In boomerang mode's reverse pass, a timed turn gets this share of the host's turn limit. */
+export const REVERSE_PASS_TIMER_SHARE = 0.5;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 

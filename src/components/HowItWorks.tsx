@@ -10,7 +10,7 @@ const minutes = (ms: number) => `${Math.round(ms / 60_000)} minute${Math.round(m
 
 
 /** The rules, in a dialog anyone can open from any screen. */
-export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = false, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; /** A demo: the front page never offers it back. */ demo?: boolean; compact?: boolean; quiet?: boolean }) => {
+export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, boomerang = false, demo = false, compact = false, quiet = false }: { details?: GameDetails; turnLimitMs?: number; /** This game's steal limit (none: the general rules). */ stealsPerGift?: number; /** This game plays boomerang mode. */ boomerang?: boolean; /** A demo: the front page never offers it back. */ demo?: boolean; compact?: boolean; quiet?: boolean }) => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -54,7 +54,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                                 </div>
                             )}
                             <ol className="space-y-3">
-                                {rulesFor(stealsPerGift).map(([title, body], i) => (
+                                {rulesFor(stealsPerGift, boomerang).map(([title, body], i) => (
                                     <li key={title} className="flex gap-3">
                                         <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-sm font-bold flex items-center justify-center">{i + 1}</span>
                                         <p className="text-sm text-gray-700"><span className="font-bold text-gray-900">{title}.</span> {body}</p>

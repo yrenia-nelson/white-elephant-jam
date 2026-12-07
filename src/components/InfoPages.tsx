@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { ANYONE_CAN_NUDGE_MS, VOTE_MS } from '../../shared/protocol';
 import { PatternBackdrop } from './fx';
 import { rulesFor } from './rules';
+import { BOOMERANG } from './boomerangMode';
 import { OrientationFilm } from './film/OrientationFilm';
 import { ThemeToggle } from './ThemeToggle';
 import { REPO_URL } from './infoPaths';
@@ -67,6 +68,18 @@ export const HowToPlayPage = () => (
                     </li>
                 ))}
             </ol>
+        </Section>
+        <Section title="Boomerang mode (optional)">
+            <div data-testid="how-to-play-boomerang" className="space-y-2">
+                <p><span className="font-semibold text-gray-900">{BOOMERANG.oneLine}</span> The host turns it on in the lobby.</p>
+                <p>{BOOMERANG.market} {BOOMERANG.marketWhy} {BOOMERANG.earlyPickers}</p>
+                <ul className="list-disc pl-5 space-y-1">
+                    <li>{BOOMERANG.oneMove}</li>
+                    <li>{BOOMERANG.freezes} {BOOMERANG.freezesHow}</li>
+                    <li>{BOOMERANG.noTakeBacks}</li>
+                    <li>{BOOMERANG.finalWord} The way back ends on the first player, then the game is over.</li>
+                </ul>
+            </div>
         </Section>
         <Section title="On the table">
             <p>The gifts are on a table. Drag the table to look around. On your turn, select a gift. Then open it if it is wrapped, or steal it if it is open.</p>

@@ -42,7 +42,7 @@ export const drift = (home: Pt, ms: number, seed = 0): Pt => ({
     y: home.y + 6 * Math.sin(ms / 1250 + seed * 2),
 });
 
-/** A reach: a gifter's cursor going to a gift (to open, steal or shake it), arriving as the move happens. */
+/** A reach: a gifter's cursor going to a gift (to open, steal, swap for or shake it), arriving as the move happens. */
 export type Reach = { who: CastId; gift: string; start: number; arrive: number; until: number; back: number; hold: boolean };
 
 const TRAVEL = 1100;
@@ -50,7 +50,7 @@ const RETURN = 900;
 
 export const REACHES: Reach[] = BEATS.flatMap(b => {
     const m = b.move;
-    if (m && (m.kind === 'open' || m.kind === 'steal')) return [{ who: m.who, gift: m.gift, arrive: b.t, hold: false }];
+    if (m && (m.kind === 'open' || m.kind === 'steal' || m.kind === 'swap')) return [{ who: m.who, gift: m.gift, arrive: b.t, hold: false }];
     if (b.shake) return [{ who: b.shake.who, gift: b.shake.gift, arrive: b.t, hold: true }];
     return [];
 }).map(r => ({ ...r, start: r.arrive - TRAVEL, until: r.arrive + (r.hold ? 900 : 450), back: r.arrive + (r.hold ? 900 : 450) + RETURN }));

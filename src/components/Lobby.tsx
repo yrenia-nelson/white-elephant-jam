@@ -411,7 +411,7 @@ export const Lobby = () => {
                         </span>
                     </div>
                     <div className="flex items-center gap-1">
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} demo={!!gameState.demoMode} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} boomerang={!!gameState.boomerang} demo={!!gameState.demoMode} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button
@@ -878,7 +878,7 @@ export const Lobby = () => {
                 </section>
 
                 <div className="md:col-start-1 order-3 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:[&>.section-flat]:border-t-0 lg:[&>.section-flat]:pt-0 lg:border-t lg:border-t-gray-200 lg:pt-8 min-w-0 md:border-r md:border-gray-200 md:pr-8">
-                    <LobbyRules stealsPerGift={stealsPerGiftOf(gameState)} />
+                    <LobbyRules stealsPerGift={stealsPerGiftOf(gameState)} boomerang={!!gameState.boomerang} />
                     <GiftDetailsCard
                         gameState={gameState}
                         playerId={playerId}

@@ -41,7 +41,10 @@ export type Move =
     | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
-    | { kind: 'steal'; who: CastId; gift: string };
+    | { kind: 'steal'; who: CastId; gift: string }
+    // Boomerang mode's way back: a one-for-one trade (they give their own gift for it). No chains, no
+    // locked gifts either way, and never a gift swapped away from them on the way back.
+    | { kind: 'swap'; who: CastId; gift: string };
 
 export type Beat = {
     at: number;
@@ -49,6 +52,8 @@ export type Beat = {
     emote?: { who: CastId | 'others'; kind: EmoteKind; toward?: CastId; except?: CastId[] };
     /** A player picks up a wrapped gift and shakes it: it hops, and they're told how it feels (only they are, in the game). */
     shake?: { who: CastId; gift: string; feel: string };
+    /** Boomerang mode turns play round: the boomerang flies round the table, and the Boomerang! banner shows. */
+    fling?: true;
 };
 
 export type Chapter = {
@@ -263,6 +268,32 @@ export const CHAPTERS: Chapter[] = [
         ms: 30280,
     },
     {
+        title: 'Boomerang mode',
+        captions: [
+            { at: 300, text: "Want a longer game? The host can turn on boomerang mode. After everyone's turn, play comes back the other way, and everyone gets one more move.", say: "Want a longer game? <short pause> The host can turn on boomerang mode. After everyone's turn, play comes back the other way, <short pause> and everyone gets one more move.", note: 'bright, letting them in on a fun option' },
+            { at: 9900, text: 'The first pass is a mystery; the way back is a market. Early pickers finally get a real choice.', say: 'The first pass is a mystery; <short pause> the way back is a market. <short pause> Early pickers finally get a real choice.', note: 'a neat little turn of phrase, then warm' },
+            { at: 17000, text: "Freezes carry over: a gift that's been fought over stays close to locked. The Yodeling Pickle is locked, so Gifter D keeps it.", say: "Freezes carry over: a gift that's been fought over stays close to locked. <short pause> The Yodeling Pickle is locked, so Gifter D keeps it.", note: 'clear, then a fond shrug' },
+            { at: 26000, text: 'Your one move: swap your gift for any open gift that is not locked, one for one. Or keep yours. Gifter C swaps the LEGO sunflowers for Bob Ross.', say: 'Your one move: swap your gift for any open gift that is not locked, one for one. <short pause> Or keep yours. <short pause> Gifter C swaps the LEGO sunflowers for Bob Ross.', note: 'clear and procedural, then amused' },
+            { at: 38000, text: 'Gifter B keeps the cast iron. Nobody argues with the person holding the cast iron.', say: 'Gifter B keeps the cast iron. <short pause> Nobody argues with the person holding the cast iron.', note: 'dry' },
+            { at: 44300, text: 'Player 1 has the final word. No taking back a gift swapped away from you, so Bob Ross is out of reach.', say: 'Player 1 has the final word. <short pause> No taking back a gift swapped away from you, so Bob Ross is out of reach.', note: 'clear, then gently sympathetic' },
+            { at: 52000, text: 'Gifter A takes the skillet, and Gifter B gets flowers that never need watering. Then the game ends.', say: 'Gifter A takes the skillet, <short pause> and Gifter B gets flowers that never need watering. <short pause> Then the game ends.', note: 'announcing it, a dry aside, then warm and final' },
+        ],
+        beats: [
+            { at: 0, fling: true },
+            { at: 1200, emote: { who: 'others', kind: 'cheer' } },
+            { at: 17000, move: { kind: 'turn', who: 'd' } },
+            { at: 19500, emote: { who: 'd', kind: 'think' } },
+            { at: 26000, move: { kind: 'turn', who: 'c' } },
+            { at: 28000, move: { kind: 'swap', who: 'c', gift: 'g2' } },
+            { at: 38000, move: { kind: 'turn', who: 'b' } },
+            { at: 44300, move: { kind: 'turn', who: 'a' } },
+            { at: 45800, emote: { who: 'a', kind: 'think' } },
+            { at: 52500, move: { kind: 'swap', who: 'a', gift: 'g3' } },
+            { at: 60000, emote: { who: 'others', kind: 'cheer' } },
+        ],
+        ms: 61500,
+    },
+    {
         title: 'If something goes wrong',
         captions: [
             { at: 600, text: 'If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.', say: 'If someone wanders off on their turn, the host can let them go last, so the game keeps moving. <short pause> Or mark them away, and everyone else votes on their moves. <short pause> Democracy.', note: 'clear and practical, then dry' },
@@ -299,7 +330,11 @@ export const clock = (ms: number) => {
 export const BEATS: Array<Beat & { t: number }> = CHAPTERS.flatMap((c, i) => c.beats.map(b => ({ ...b, t: CHAPTER_STARTS[i] + b.at })));
 
 /** The table as the film starts: nobody joined yet, no gifts in, nobody's turn, nothing on the table. */
-export type FilmTable = { gifts: Gift[]; seated: CastId[]; giftsIn: CastId[]; readyIn: CastId[]; activeId: string | null; onTable: boolean };
+export type FilmTable = {
+    gifts: Gift[]; seated: CastId[]; giftsIn: CastId[]; readyIn: CastId[]; activeId: string | null; onTable: boolean;
+    /** Boomerang mode's way back: the gifts swapped away from each gifter (they can't take those back). */
+    swappedAway?: Partial<Record<CastId, string[]>>;
+};
 export const START: FilmTable = {
     gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
     seated: [],
@@ -345,6 +380,22 @@ export function play(t: FilmTable, m: Move): FilmTable {
     if (t.activeId !== m.who) throw new Error(`${m.who} moved on ${t.activeId}'s turn`);
     const gift = t.gifts.find(g => g.id === m.gift);
     if (!gift) throw new Error(`no gift ${m.gift}`);
+    if (m.kind === 'swap') {
+        // As worker/gameLogic.ts plays the way back (isStealable, stealGift): one for one.
+        const mine = t.gifts.find(g => g.ownerId === m.who);
+        if (!mine) throw new Error(`${m.who} holds no gift to swap`);
+        if (mine.stealsLeft <= 0) throw new Error(`${m.who}'s own gift is locked`);
+        if (!gift.isUnwrapped || !gift.ownerId) throw new Error(`${m.gift} isn't open`);
+        if (gift.ownerId === m.who) throw new Error(`${m.gift} is already ${m.who}'s`);
+        if (gift.stealsLeft <= 0) throw new Error(`${m.gift} is locked`);
+        if (t.swappedAway?.[m.who]?.includes(m.gift)) throw new Error(`${m.gift} was swapped away from ${m.who}: no taking it back`);
+        const from = gift.ownerId as CastId;
+        return {
+            ...t,
+            gifts: t.gifts.map(g => (g.id === m.gift ? { ...g, ownerId: m.who, stealsLeft: g.stealsLeft - 1 } : g.id === mine.id ? { ...g, ownerId: from } : g)),
+            swappedAway: { ...t.swappedAway, [from]: [...(t.swappedAway?.[from] ?? []), m.gift] },
+        };
+    }
     if (t.gifts.some(g => g.ownerId === m.who)) throw new Error(`${m.who} already holds a gift`);
     if (m.kind === 'open') {
         if (gift.isUnwrapped) throw new Error(`${m.gift} is already open`);

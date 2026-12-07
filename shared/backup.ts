@@ -6,7 +6,7 @@
  * It holds private things: who brought which gift, and what's inside the gifts still wrapped. It never
  * holds personal links or any other seat secret, so it can't sign anyone in.
  */
-import type { GameEventType, GameStatus } from "./protocol";
+import type { GameEventType, GameStatus, ReversePass } from "./protocol";
 import type { Wrap } from "./wrap";
 import { sanitizePlayerName } from "./text";
 
@@ -56,6 +56,9 @@ export type GameBackup = {
         hostPlays: boolean;
         /** How many times each gift can be stolen before it locks. */
         stealsPerGift: number;
+        /** Boomerang mode (absent: off), and its way back once it's begun. */
+        boomerang?: boolean;
+        reversePass?: ReversePass;
         events: { timestamp: number; type: GameEventType; actorId: string | null; message: string }[];
     };
     settings: { turnTimerMs: number; giversOnOpen: boolean; budget: string; notes: string; topic: string };

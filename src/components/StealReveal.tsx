@@ -112,12 +112,14 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false, wayBack = false }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
     /** The last word's swap at the end of the game (they give their own gift for it), not a steal. */
     swap?: boolean;
+    /** Boomerang mode's way back: a swap there is headed Swap ⇄ (with ⇄ on the badge), not Steal!. */
+    wayBack?: boolean;
     /** Steals the gift has left after this one (0: this steal locked it). */
     stealsLeft: number;
     /** The game's steal limit (the ring's arcs). */
@@ -415,9 +417,11 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 >
                     {/* The burglar on a gold badge with a dark edge, big enough to read at a glance. */}
                     <span data-testid="steal-reveal-badge" className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-festive-gold text-[#1f1813] ring-4 ring-[#1f1813] shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
-                        <Burglar className="w-9 h-9 sm:w-10 sm:h-10" />
+                        {swap && wayBack
+                            ? <span className="text-3xl sm:text-4xl font-black leading-none" aria-hidden>⇄</span>
+                            : <Burglar className="w-9 h-9 sm:w-10 sm:h-10" />}
                     </span>
-                    Steal!
+                    {swap && wayBack ? "Swap ⇄" : "Steal!"}
                 </motion.p>
 
                 <div className="relative mt-6 w-full h-60 flex items-center justify-center">

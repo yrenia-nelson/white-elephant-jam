@@ -23,6 +23,11 @@ export type BotTurn = {
     wrapped: Gift[];
     /** The final turn: swap for an opened gift, or keep your own. */
     final: boolean;
+    /**
+     * Boomerang mode's way back (with `final`): everyone's last move, Swap ⇄ or Keep. Every gift is open,
+     * so it's a market: a bot trades for a gift it likes a little more, not only for one it loves.
+     */
+    wayBack?: boolean;
     nameOf: (playerId: string | null) => string;
     random?: () => number;
     /** The game's steal limit (gifts taken this many times are locked). */
@@ -95,6 +100,13 @@ export const botLines = {
         `Nice ${gift}. Not enough.`,
         "Close. Not close enough.",
     ],
+    /** Boomerang mode's way back: a look round the market first. */
+    wayBackOwn: [
+        "The way back. Let's shop…",
+        "Everything's open now…",
+        "Market's open. Hmm.",
+        "Now I can see it all…",
+    ],
     finalKeep: [
         "Nah, I'm keeping mine.",
         "I'll stick with this one.",
@@ -165,6 +177,9 @@ export const botLines = {
     },
 };
 
+/** On boomerang mode's way back, a bot swaps for a gift it likes at least this much more than its own. */
+export const WAY_BACK_SWAP_MARGIN = 0.05;
+
 export function planBotTurn(turn: BotTurn): BotDecision {
     const random = turn.random ?? Math.random;
     const { botId, stealable, wrapped } = turn;
@@ -175,11 +190,13 @@ export function planBotTurn(turn: BotTurn): BotDecision {
 
     if (turn.final) {
         const mine = turn.gifts.find(g => g.ownerId === botId);
-        const want = best && mine && appeal(botId, best, limit) - appeal(botId, mine, limit) > 0.25;
+        // The last word is a big call (it ends the game); on the way back it's one trade among many.
+        const margin = turn.wayBack ? WAY_BACK_SWAP_MARGIN : 0.25;
+        const want = best && mine && appeal(botId, best, limit) - appeal(botId, mine, limit) > margin;
         if (want) {
             return {
                 kind: "steal", giftId: best.id, ponder: [
-                    { giftId: mine.id, line: pick(botLines.finalOwn, random) },
+                    { giftId: mine.id, line: pick(turn.wayBack ? botLines.wayBackOwn : botLines.finalOwn, random) },
                     { giftId: best.id, line: pick(botLines.finalEye(shortName(best.description)), random) },
                     { giftId: best.id, line: pick(botLines.finalSwap(owner(best)), random) },
                 ],
