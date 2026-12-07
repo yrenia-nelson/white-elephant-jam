@@ -3,7 +3,10 @@
 // is built again on a fresh canvas, once the tab is being looked at; more than three of those close
 // together and it's the flat view for good. Held a minute without trouble, the count starts again.
 //
-// Abstracted: what's drawn; time is the timers firing (2.5 s, a minute) as steps of their own, in any
+// And the flat view must still let you play: an opened gift has a bubble over it on the 3D table (put
+// where the table projects it), and the flat view has nothing to project, so it lists them instead.
+//
+// Abstracted: what's drawn (bar whether there's a way to pick an opened gift); time is the timers firing (2.5 s, a minute) as steps of their own, in any
 // order with the browser's own (losing the context, giving it back, the tab hidden or shown).
 //
 // Each part names the code it models in an `@code <file>: <exact snippet>` line. test/specRefs.test.ts
@@ -24,11 +27,12 @@ module tableGl {
   // What mustn't happen (set when it does):
   var rebuiltHealthy: bool // a table that had its context (given back) was torn down and built again
   var resetWhileLost: bool // the count started again while it was lost (it hadn't held)
+  var opened: bool         // a gift has been opened (and can be picked, to steal or look at)
   var lastAction: str
 
   action init = all {
     ctx' = "ok", flat' = false, visible' = true, waitTimer' = false, waitVisible' = false,
-    settledTimer' = true, count' = 0, rebuiltHealthy' = false, resetWhileLost' = false, lastAction' = "init",
+    settledTimer' = true, count' = 0, rebuiltHealthy' = false, resetWhileLost' = false, opened' = false, lastAction' = "init",
   }
 
   // A new scene on a fresh canvas (the effect runs again for the new glEpoch).
@@ -37,7 +41,7 @@ module tableGl {
     ctx == "none", not(flat),
     ctx' = "ok", settledTimer' = true,
     flat' = flat, visible' = visible, waitTimer' = false, waitVisible' = false, count' = count,
-    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "build",
+    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "build",
   }
 
   // The browser takes the context away: wait to see if it's given back; it hasn't held.
@@ -46,7 +50,7 @@ module tableGl {
     ctx == "ok",
     ctx' = "lost", waitTimer' = true, settledTimer' = false,
     flat' = flat, visible' = visible, waitVisible' = waitVisible, count' = count,
-    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "lose",
+    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "lose",
   }
   // Given back: nothing to build again, nor once the tab's looked at; the minute's wait starts again.
   // @code src/components/TableView.tsx: const onRestored = () => {
@@ -55,7 +59,7 @@ module tableGl {
     ctx == "lost",
     ctx' = "ok", waitTimer' = false, waitVisible' = false, settledTimer' = true,
     flat' = flat, visible' = visible, count' = count,
-    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "restore",
+    rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "restore",
   }
 
   // Built again (or, past the limit, the flat view), if it's still lost and the tab is looked at.
@@ -66,11 +70,11 @@ module tableGl {
     if (not(visible)) all {
       waitVisible' = true,
       ctx' = ctx, flat' = flat, visible' = visible, waitTimer' = false, settledTimer' = settledTimer, count' = count,
-      rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = name,
+      rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = name,
     } else if (ctx != "lost") all {
       waitVisible' = false,
       ctx' = ctx, flat' = flat, visible' = visible, waitTimer' = false, settledTimer' = settledTimer, count' = count,
-      rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = name,
+      rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = name,
     } else all {
       // The old scene goes either way (the flat view, or a fresh canvas).
       ctx' = "none", waitTimer' = false, waitVisible' = false,
@@ -79,7 +83,7 @@ module tableGl {
       settledTimer' = false,
       visible' = visible,
       rebuiltHealthy' = (rebuiltHealthy or ctx == "ok"),
-      resetWhileLost' = resetWhileLost, lastAction' = name,
+      resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = name,
     }
 
   action waitRunsOut = all { waitTimer, lostRebuild("waitRunsOut") }
@@ -87,7 +91,7 @@ module tableGl {
     not(visible), not(waitVisible),
     visible' = true,
     ctx' = ctx, flat' = flat, waitTimer' = waitTimer, waitVisible' = waitVisible, settledTimer' = settledTimer,
-    count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "shown",
+    count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "shown",
   }
   // (Shown with a rebuild waiting on it: lostRebuild runs as it becomes visible.)
   action shownThenRebuild = all {
@@ -96,17 +100,17 @@ module tableGl {
     // As lostRebuild, now visible.
     if (ctx != "lost") all {
       ctx' = ctx, flat' = flat, waitTimer' = waitTimer, waitVisible' = false, settledTimer' = settledTimer,
-      count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "shownNotLost",
+      count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "shownNotLost",
     } else all {
       ctx' = "none", waitTimer' = false, waitVisible' = false, count' = count + 1, flat' = count + 1 > MAX_REBUILDS,
-      settledTimer' = false, rebuiltHealthy' = (rebuiltHealthy or ctx == "ok"), resetWhileLost' = resetWhileLost, lastAction' = "shownRebuild",
+      settledTimer' = false, rebuiltHealthy' = (rebuiltHealthy or ctx == "ok"), resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "shownRebuild",
     },
   }
   action hidden = all {
     visible,
     visible' = false,
     ctx' = ctx, flat' = flat, waitTimer' = waitTimer, waitVisible' = waitVisible, settledTimer' = settledTimer,
-    count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "hidden",
+    count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, opened' = opened, lastAction' = "hidden",
   }
   // Held a minute: the count starts again.
   action settles = all {
@@ -114,10 +118,24 @@ module tableGl {
     count' = 0, settledTimer' = false,
     resetWhileLost' = (resetWhileLost or ctx == "lost"),
     ctx' = ctx, flat' = flat, visible' = visible, waitTimer' = waitTimer, waitVisible' = waitVisible,
-    rebuiltHealthy' = rebuiltHealthy, lastAction' = "settles",
+    rebuiltHealthy' = rebuiltHealthy, opened' = opened, lastAction' = "settles",
   }
 
-  action step = any { build, lose, restore, waitRunsOut, shown, shownThenRebuild, hidden, settles }
+  // Someone opens a gift.
+  action openGift = all {
+    not(opened),
+    opened' = true,
+    ctx' = ctx, flat' = flat, visible' = visible, waitTimer' = waitTimer, waitVisible' = waitVisible, settledTimer' = settledTimer,
+    count' = count, rebuiltHealthy' = rebuiltHealthy, resetWhileLost' = resetWhileLost, lastAction' = "openGift",
+  }
+  // How an opened gift is picked: its bubble on the 3D table (not in the flat view: nowhere to put
+  // it), or the flat view's own list of them.
+  // @code src/components/TableView.tsx: // The flat view lists them itself (below): nothing is projected to place a bubble by.
+  // @code src/components/TableView.tsx: {noGl && opened.length > 0 && (
+  def bubbles: bool = opened and not(flat)
+  def flatList: bool = opened and flat
+
+  action step = any { build, lose, restore, waitRunsOut, shown, shownThenRebuild, hidden, settles, openGift }
 
   // ---- what must always hold ----
   // Only a table that's lost its context is torn down and built again.
@@ -129,5 +147,9 @@ module tableGl {
   // The flat view has no 3D table left running, and nothing waiting to build one.
   val flatIsFlat = flat implies (ctx == "none" and not(waitTimer) and not(waitVisible) and not(settledTimer))
 
-  val inv = onlyLostIsRebuilt and resetsOnlyWhenHeld and rebuildsAreBounded and flatIsFlat
+  // An opened gift can always be picked (to steal it), in the flat view too: once, it couldn't.
+  // (While a table is being built again, for a moment, it can't.)
+  val openedCanBePicked = (opened and (flat or ctx == "ok")) implies (bubbles or flatList)
+
+  val inv = onlyLostIsRebuilt and resetsOnlyWhenHeld and rebuildsAreBounded and flatIsFlat and openedCanBePicked
 }

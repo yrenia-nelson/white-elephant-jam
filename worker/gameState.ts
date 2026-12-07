@@ -227,6 +227,8 @@ type VoteState = {
 type UndoState = {
     snapshot: ReturnType<GameLogic["moveState"]>;
     label: string;
+    /** The practice game this move ended (it stops itself then): an undo starts it again. */
+    demo?: { withFriends: boolean; hosting: boolean; ownerId: string | null; afk: string[] };
 };
 
 type PersistedMeta = {
@@ -1550,6 +1552,10 @@ export class GameState extends DurableObject<Env> {
     private async stopDemoInternal(reason: string, actorId: string | null = null) {
         if (!this.demoMode) return;
 
+        // Ended by a move the host can still undo: keep what the undo needs to bring the practice game back.
+        if (this.undo && !actorId) {
+            this.undo.demo = { withFriends: this.demoWithFriends, hosting: this.demoHosting, ownerId: this.demoOwnerId, afk: [...this.demoAfk] };
+        }
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoHosting = false;
@@ -2447,10 +2453,19 @@ export class GameState extends DurableObject<Env> {
                         if (typeof action.expectLabel === "string" && action.expectLabel !== this.undo.label) {
                             throw new Error("The last move changed, so the undo did not happen. Check the new last move, then try again.");
                         }
-                        const { snapshot, label } = this.undo;
+                        const { snapshot, label, demo } = this.undo;
                         this.undo = null;
                         this.vote = null;
                         this.game.restoreMoveState(snapshot);
+                        // The move ended a practice game: it's one again (or its bots would never move).
+                        if (demo && !this.demoMode) {
+                            this.demoMode = true;
+                            this.demoWithFriends = demo.withFriends;
+                            this.demoHosting = demo.hosting;
+                            this.demoOwnerId = demo.ownerId;
+                            this.demoAfk = new Set(demo.afk.filter(id => this.game.players.has(id)));
+                            this.demoStopReason = null;
+                        }
                         const actorName = this.game.players.get(playerId)?.name ?? "A host";
                         this.game.recordEvent("UNDONE", `${actorName} undid: ${label}`, playerId);
                     }

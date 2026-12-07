@@ -916,6 +916,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Opened gifts: what's inside, floating over the box in front of its holder */}
                 {opened.map(g => {
+                    // The flat view lists them itself (below): nothing is projected to place a bubble by.
+                    if (noGl) return null;
                     const at = giftSpot(g.id, g.ownerId);
                     const shown = !!(at && inView(at, 0));
                     const locked = g.stealsLeft <= 0;
@@ -1094,7 +1096,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
                 {wrapped.length > 0 && (
-                    <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
+                    <div className={noGl ? `absolute inset-x-0 top-0 ${opened.length > 0 ? "h-1/2" : "h-full"} overflow-y-auto p-3 flex flex-wrap content-start gap-2` : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
                         {wrapped.map(g => {
                             const at = pilePos.get(g.id);
                             // Only over a gift that's in view; one off the edge stays a screen-reader-only button.
@@ -1123,9 +1125,32 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </div>
                 )}
 
+                {/* The flat view (no WebGL): opened gifts as a list too, so they can be seen, tapped and stolen. */}
+                {noGl && opened.length > 0 && (
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 overflow-y-auto border-t border-black/10 p-3 flex flex-wrap content-start gap-2" role="group" aria-label="Opened gifts">
+                        {opened.map(g => {
+                            const locked = g.stealsLeft <= 0;
+                            const label = `${ownerName(g)} gift: ${displayGiftText(g.description)}, ${locked ? "locked" : `${g.stealsLeft} ${g.stealsLeft === 1 ? "steal" : "steals"} left`}`;
+                            return (
+                                <button
+                                    key={`${g.id}:${g.ownerId}`}
+                                    type="button"
+                                    data-testid="table-opened-gift"
+                                    data-gift-id={g.id}
+                                    aria-pressed={selectedId === g.id}
+                                    onClick={() => select(g.id)}
+                                    className={`rounded-xl border-2 bg-paper px-3 py-2 text-left text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}`}
+                                >
+                                    <span aria-hidden>{giftEmoji(g)} </span>{label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
                 {/* At the bottom, in the middle: Point is at the left, the latest moves at the right (a big screen). */}
                 {wrapped.length === 0 && (
-                    <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
+                    <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-3"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow`}>The pile is empty.</p>
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
                 {wideTable && <GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" />}
@@ -1167,7 +1192,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${sizeLabel(selected.wrap.size)} · ${shapeLabel(selected.wrap.shape)}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
+                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? (noGl ? "On your turn, you can shake it." : "On your turn, you can pick it up and shake it.") : noGl ? "Press Shake to feel how heavy it is." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     )}

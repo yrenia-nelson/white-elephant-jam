@@ -122,6 +122,21 @@ describe('ripping the paper off yourself', () => {
             expect(busy.progress).toBe(1);
             expect(ripRevealMs(busy, 0, RIP.maxHoldMs + 1000)).toBe(LID + 100);
         });
+        it('watching: finished here too once theirs is off enough to be finished for them, not only at their "done"', () => {
+            const s = ripStart(true), f = ripFollowStart();
+            ripLiveStep(s, PAPER, 0, 0, 0, false, true);
+            ripHeard(f, { s: 'tear', pr: RIP.liveEnough - 0.1 }, 100);
+            ripFollowSync(s, f, 100);
+            expect(s.auto).toBe(false);
+            ripHeard(f, { s: 'tear', pr: RIP.liveEnough }, 400);
+            ripFollowSync(s, f, 400);
+            expect(s.auto).toBe(true);
+            // (A scrub, not torn live, follows their progress itself: nothing's finished for it.)
+            const scrub = ripStart();
+            ripStep(scrub, PAPER, 0, 16);
+            ripFollowSync(scrub, f, 400);
+            expect(scrub.auto).toBe(false);
+        });
     });
 
     describe('following someone else ripping it (their RipShare, over presence)', () => {

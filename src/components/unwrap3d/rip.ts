@@ -326,5 +326,9 @@ export function ripFollowSync(s: RipState, f: RipFollow, now: number) {
     // (Tipping it out: theirs goes over and back, so does this.)
     s.target = s.dump && f.said && !s.auto ? f.pr : Math.max(s.target, f.pr);
     if (f.said) s.lastTear = Math.max(s.lastTear, f.heardAt);
-    if (!s.auto && (f.done || (!f.said && now - s.heldAt > RIP_FOLLOW.graceMs))) s.auto = true;
+    // A box torn live follows only a held bit of paper (f.at/f.to), not their progress: once theirs is
+    // past the point where the opener's own is finished for them (RIP.liveEnough), finish this one too,
+    // or it sits fully wrapped until their 'done' and only then starts tearing (a long lag behind them).
+    const theirsGoing = s.live && f.said && f.pr >= RIP.liveEnough;
+    if (!s.auto && (f.done || theirsGoing || (!f.said && now - s.heldAt > RIP_FOLLOW.graceMs))) s.auto = true;
 }

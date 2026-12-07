@@ -104,7 +104,10 @@ export const GameBoard = () => {
     // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
     // your gift) isn't one, so those go straight there.
     const ended = gameState?.status === "ENDED";
-    const finishingLastMove = ended && endedOnAMove(gameState?.events.at(-1)) && (!!stealShow || !!reveal);
+    // A demo adds its own "The practice game ended." line (no actor) after the move that ended it: look past it.
+    // (One with an actor is the host pressing "End practice game": that still goes straight to the end screen.)
+    const lastGameEvent = [...(gameState?.events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+    const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);
     const gameOver = ended && !finishingLastMove;
     // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.
     useEffect(() => {
@@ -262,7 +265,7 @@ export const GameBoard = () => {
             }),
         };
     })();
-    const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
+    const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id), gameState.status !== "LOBBY");
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
     // Who brought a gift, once the server says (at the end, or on opening when the host turns that on).
     const giverName = (id: string | null) => !id ? null : id === playerId ? "you" : gameState.players.find(p => p.id === id)?.name ?? null;

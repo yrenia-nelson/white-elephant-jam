@@ -1075,7 +1075,8 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             // Live: the next frame of the paper, once the last is back.
             if (live?.info.ready && !live.pending && !live.info.done) {
                 const now = performance.now();
-                const dtMs = live.lastStep ? Math.min(50, now - live.lastStep) : 1000 / 60;
+                // (Being finished: all of a slow frame, so it's off as soon on a slow device, and the opener's 'done' isn't seconds late.)
+                const dtMs = live.lastStep ? Math.min(live.finish ? 250 : 50, now - live.lastStep) : 1000 / 60;
                 live.lastStep = now;
                 live.pending = true;
                 // Following someone: their pull arrives a few times a second; it's eased toward, so it moves smoothly.

@@ -211,3 +211,61 @@ describe('demo bots at the table', () => {
         expect(s.demoLobby).toBeNull();
     });
 });
+
+describe('undoing the move that ended a practice game', () => {
+    const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const until = async (check: () => unknown, timeoutMs = 3000) => {
+        for (const start = Date.now(); !check() && Date.now() - start < timeoutMs;) await wait(10);
+    };
+    const latest = (m: any[]) => [...m].reverse().find(x => x.type === 'STATE_UPDATE')?.state;
+
+    it('brings the practice game back, bots and all', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('demo-undo-end'));
+        const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket!;
+        ws.accept();
+        const msgs: any[] = [];
+        ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
+        ws.send(JSON.stringify({ type: 'JOIN', protocol: PROTOCOL, name: 'Host' }));
+        await until(() => msgs.some(m => m.type === 'JOINED'));
+        const me = msgs.find(m => m.type === 'JOINED').playerId as string;
+        ws.send(JSON.stringify({ type: 'START_DEMO' }));
+        await until(() => latest(msgs)?.status === 'PLAYING');
+
+        let clock = Date.now();
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).now = () => clock; });
+        const step = async () => {
+            const s = latest(msgs);
+            const n = msgs.length;
+            if (s.activePlayerId === me) {
+                const wrapped = s.gifts.find((g: any) => !g.isUnwrapped);
+                const stealable = s.gifts.find((g: any) => g.isUnwrapped && g.ownerId && g.ownerId !== me && g.stealsLeft > 0);
+                ws.send(JSON.stringify(s.status === 'FINAL_STEAL' ? { type: 'PASS' }
+                    : wrapped ? { type: 'UNWRAP', giftId: wrapped.id } : { type: 'STEAL', giftId: stealable.id }));
+            } else {
+                clock += 4500;
+                await runDurableObjectAlarm(stub);
+            }
+            await until(() => msgs.length > n, 1000);
+        };
+        for (let i = 0; i < 300 && latest(msgs)?.status !== 'ENDED'; i++) await step();
+        // The practice game stops itself once its last move is made.
+        await until(() => latest(msgs)?.status === 'ENDED' && latest(msgs)?.demoMode === false);
+        const ended = latest(msgs);
+        expect(ended.status).toBe('ENDED');
+        expect(ended.demoMode).toBe(false);
+        expect(ended.undoLabel).toBeTruthy();
+
+        ws.send(JSON.stringify({ type: 'UNDO', expectLabel: ended.undoLabel }));
+        await until(() => latest(msgs)?.events.at(-1)?.type === 'UNDONE');
+        const back = latest(msgs);
+        expect(back.status).not.toBe('ENDED');
+        expect(back.demoMode).toBe(true);
+        expect(back.demoStopReason).toBeNull();
+
+        // And it plays on: the bots still move, through to the end again.
+        for (let i = 0; i < 50 && latest(msgs)?.status !== 'ENDED'; i++) await step();
+        expect(latest(msgs).status).toBe('ENDED');
+        ws.close();
+    }, 60000);
+});

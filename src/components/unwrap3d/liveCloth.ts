@@ -23,6 +23,8 @@ export const LIVE = {
     /** A step of the simulation (ms), and at most this many per frame (a slow frame just runs slow). */
     stepMs: 1000 / 120,
     maxSteps: 4,
+    /** Being finished for you, it keeps time (no hand to wait on): as many steps as the frame took, up to this many. */
+    finishSteps: 30,
     iterations: 10,
     gravity: 7,
     damp: 0.985,
@@ -419,7 +421,7 @@ function breakLink(s: LiveState, l: number) {
 
 /** Moves it on by `dtMs` (at most a few steps). Returns how many welds tore. */
 export function liveStep(s: LiveState, dtMs: number): number {
-    const steps = Math.max(1, Math.min(LIVE.maxSteps, Math.round(dtMs / LIVE.stepMs)));
+    const steps = Math.max(1, Math.min(s.finishAt !== null ? LIVE.finishSteps : LIVE.maxSteps, Math.round(dtMs / LIVE.stepMs)));
     const before = s.torn;
     for (let i = 0; i < steps; i++) step(s);
     return s.torn - before;

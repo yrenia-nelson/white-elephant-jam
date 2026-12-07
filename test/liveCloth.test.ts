@@ -98,6 +98,19 @@ describe('live paper', () => {
         expect(liveProgress(s)).toBeGreaterThan(0.6);
     });
 
+    it('finished for you on a slow device, it keeps time (torn by hand, a slow frame just runs slow)', () => {
+        const slow = 200;
+        const byHand = box(), ms0 = byHand.ms;
+        liveStep(byHand, slow);
+        expect(byHand.ms - ms0).toBeCloseTo(LIVE.maxSteps * LIVE.stepMs);
+        const s = box();
+        liveFinish(s);
+        let frames = 0;
+        while (!liveDone(s) && frames < 100) { liveStep(s, slow); frames++; }
+        expect(liveDone(s)).toBe(true);
+        expect(frames * slow).toBeLessThan(2500);
+    });
+
     describe('round a tube, a hatbox, a lump or a poster tube', () => {
         const make = (shape: 'tube' | 'round' | 'lumpy' | 'poster') => liveStart(buildLiveWrap({ make: shape, seed: 3 }, 0.13, LOOSE_DIMS), liveSolid({ make: shape, seed: 3 }, solidFor(shape), LOOSE_DIMS));
         // Somewhere on its side, and out from there.

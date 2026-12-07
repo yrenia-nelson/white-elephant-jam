@@ -80,11 +80,14 @@ export function giftLookAt(index: number): GiftLook {
 }
 
 /**
- * Each gift's position for `giftLookAt`, from its random ID (sorted), so the look stays put all game
- * and says nothing about who brought it.
+ * Each gift's position for `giftLookAt`, so the look says nothing about who brought it and stays put.
+ * In the lobby, from its random ID (sorted): gifts come and go in the order people join. Once play
+ * starts, its place in the pile: the server shuffles the pile then, and a late arrival's gift only
+ * ever goes on the end, so nobody else's gift changes its paper (sorted IDs would shift every gift
+ * after the newcomer's) and every gift still gets a different paper up to 10.
  */
-export function giftLookIndex(giftIds: string[]): Map<string, number> {
-    return new Map([...giftIds].sort().map((id, i) => [id, i]));
+export function giftLookIndex(giftIds: string[], inPlay = false): Map<string, number> {
+    return new Map((inPlay ? giftIds : [...giftIds].sort()).map((id, i) => [id, i]));
 }
 
 /** The icon to show for an opened gift: the giver's pick, or our guess from the description. */

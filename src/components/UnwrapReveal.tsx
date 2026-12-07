@@ -210,30 +210,43 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         : who.isMine ? "You are opening a gift." : `${who.ownerName} is opening a gift.`;
 
     const skipRef = useRef<HTMLButtonElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    // While you rip it, "Open it for me" stands in for Skip (hidden, so it can't hold focus).
+    const skipHidden = hold && (ripDoneAt === null || (holdLid && lidOffAt === null));
     // Keyboard users: the Unwrap/Steal button they pressed is gone, so focus would fall to <body>.
-    // Put it on Skip (without scrolling), and hand it back to the table when the reveal ends.
+    // Put it on Skip (without scrolling), or on the reveal itself while Skip's hidden (till "Open it
+    // for me" takes it), and hand it back to the table when the reveal ends.
     useEffect(() => {
         const before = document.activeElement as HTMLElement | null;
-        const skip = skipRef.current;
+        const skip = skipRef.current, root = rootRef.current;
         skip?.focus({ preventScroll: true });
+        if (document.activeElement !== skip) root?.focus({ preventScroll: true });
         return () => {
-            // (Only if it's still on Skip, or nowhere: someone who's gone on to type in the chat keeps their place.)
+            // (Only if it's still here, or nowhere: someone who's gone on to type in the chat keeps their place.)
             const now = document.activeElement;
-            if (now && now !== document.body && now !== skip) return;
+            if (now && now !== document.body && now !== skip && now !== root) return;
             const back = before?.isConnected ? before : document.querySelector<HTMLElement>('[data-testid="table-view"] button');
             back?.focus({ preventScroll: true });
         };
     }, []);
+    // Skip's back (the paper's off, and "Open it for me" with it): focus left with nowhere to be goes to it.
+    useEffect(() => {
+        if (skipHidden) return;
+        const now = document.activeElement;
+        if (!now || now === document.body || now === rootRef.current) skipRef.current?.focus({ preventScroll: true });
+    }, [skipHidden]);
 
     return (
         <motion.div
+            ref={rootRef}
+            tabIndex={-1}
             data-testid="unwrap-reveal"
             data-stage={stage}
             data-sound-plan={soundPlan.map(c => c.cue).join(' ')}
             // Clicks pass through: the reveal is a show, never a wall in front of the next turn.
             // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it. A
             // bright grape frost (the steal's pop-up colours), not a dark one: the room stays lit.
-            className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-[#4a22b8]/40 backdrop-blur-[3px]' : 'bg-[#4a22b8]/55 backdrop-blur-md'}`}
+            className={`pointer-events-none outline-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-[#4a22b8]/40 backdrop-blur-[3px]' : 'bg-[#4a22b8]/55 backdrop-blur-md'}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.4 } }}
@@ -396,7 +409,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
                     // While you rip it, "Open it for me" stands in for it.
-                    className={`pointer-events-auto mt-6 [@media(max-height:480px)]:mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${hold && (ripDoneAt === null || (holdLid && lidOffAt === null)) ? 'invisible' : ''}`}
+                    className={`pointer-events-auto mt-6 [@media(max-height:480px)]:mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${skipHidden ? 'invisible' : ''}`}
                 >
                     Skip
                 </button>
