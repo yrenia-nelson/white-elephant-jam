@@ -166,9 +166,9 @@ test("a demo bot looks where its pointer goes, not just at a gift it's holding",
     let samples = 0, looking = 0;
     for (let i = 0; i < 80 && samples < 30; i++) {
         const r = await page.evaluate(() => {
-            const names = [...document.querySelectorAll('[data-testid="table-seat"]')].map(e => e.getAttribute('data-player-name'));
+            const names = Array.from(document.querySelectorAll('[data-testid="table-seat"]')).map(e => e.getAttribute('data-player-name'));
             const lookOf = (window as unknown as { __lookOf: (seat: number) => { weight: number } | null }).__lookOf;
-            return [...document.querySelectorAll('[data-testid="remote-cursor"][data-holding="false"]')]
+            return Array.from(document.querySelectorAll('[data-testid="remote-cursor"][data-holding="false"]'))
                 .map(c => names.indexOf(c.getAttribute('data-player-name')))
                 .filter(seat => seat > 0)
                 .map(seat => (lookOf(seat)?.weight ?? 0) > 0.5);
