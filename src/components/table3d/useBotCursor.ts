@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { GiftPose } from '../../../shared/protocol';
 import type { BotThought } from '../../context/GameContext';
 import type { TableScene } from './scene';
+import { THEFT_MS } from './theft';
 import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, tapOnlyFidget, type Beat, type FidgetTap, type Vec3 } from './botCursor';
 
 /** A waiting bot: where its pointer is (null: resting, none shown), when it picks again, and a tap it has planned. */
@@ -18,6 +19,13 @@ type Run = {
     heavy?: boolean;
     /** Its turn is over: the pointer heads home and is gone at this time. */
     goneAt: number | null;
+    /** What its latest thought is about, and whether that ends in a steal (or a swap). */
+    thought?: { giftId: string | null; steal: boolean };
+    /**
+     * It stole: its hand keeps hold of the gift while its figure runs over (going to its pointer, as a
+     * person's does), then rides along with it back to its seat, and lets go.
+     */
+    steal?: { giftId: string; t0: number };
 };
 
 type Looker = { sceneRef: RefObject<TableScene | null>; tap: (playerId: string, p: Vec3) => void };
@@ -91,6 +99,11 @@ export function useBotCursor(opts: {
                 tapAt(latest.current, r.playerId, r.p);
             }
             letGo(r);
+            if (r.thought?.steal && r.thought.giftId && latest.current.sceneRef.current?.worldOf(r.thought.giftId)) {
+                r.steal = { giftId: r.thought.giftId, t0: now };
+                r.goneAt = now + THEFT_MS + 450;
+                continue;
+            }
             const home = latest.current.homeOf(r.playerId) ?? r.p;
             r.beat = planBeat({ now, from: r.p, target: home, giftId: null, windowMs: 1400, random: Math.random });
             r.goneAt = now + 1100;
@@ -138,6 +151,7 @@ export function useBotCursor(opts: {
         });
         r.tapped = false;
         r.heavy = shake && !!thought.heavy;
+        r.thought = { giftId: thought.giftId, steal: thought.act === 'steal' };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thought
     }, [opts.botThought?.key]);
 
@@ -195,6 +209,13 @@ export function useBotCursor(opts: {
             if (r.goneAt !== null && now >= r.goneAt) {
                 show(r.playerId, null);
                 runs.current.delete(r.playerId);
+                return;
+            }
+            if (r.steal) {
+                // Holding on to what it stole: over it where it lay, then carried along with it.
+                const at = sceneRef.current?.worldOf(r.steal.giftId) ?? r.p;
+                r.p = at;
+                show(r.playerId, { p: at, holding: now - r.steal.t0 < THEFT_MS });
                 return;
             }
             const s = sampleBeat(r.beat, now);

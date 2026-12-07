@@ -546,10 +546,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             },
             onPresence: msg => sharePresence(msg),
             onPointMode: on => setPointMode(on),
-            // A cursor that moved in the last few seconds (yours, or one of theirs). A thief goes where theirs
-            // is; not a bot's, which heads home once it's tapped (and the thief went with it).
+            // A cursor that moved in the last few seconds (yours, or one of theirs; a bot's keeps hold of
+            // what it steals, see useBotCursor). A thief goes where theirs is.
             cursorOf: id => {
-                if (latest.current.players.find(p => p.id === id)?.isBot) return null;
                 const c = id === playerId ? ownCursor.current : cursorWorld.current.get(id);
                 return c && Date.now() - c.at < 3000 ? c.p : null;
             },

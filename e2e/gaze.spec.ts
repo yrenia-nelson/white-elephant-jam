@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readyUp, startGame } from './lobby';
+import { tryUnwrapFromTable } from './tableActions';
 import { mkdirSync } from 'node:fs';
 
 // Eyeing gifts: whoever hovers over a gift (their turn or not), their avatar on everyone else's
@@ -180,4 +181,34 @@ test("a demo bot looks where its pointer goes, not just at a gift it's holding",
     expect(samples).toBeGreaterThan(5);
     // (Easing in after a pointer first shows takes a moment: most, not all.)
     expect(looking / samples).toBeGreaterThan(0.6);
+});
+
+test("a demo bot's own hand does its stealing: it keeps hold of the gift as its figure runs over and back", async ({ page }) => {
+    test.setTimeout(200_000);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.fill('#player-name', 'Alex');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 20000 });
+    const canvas = page.getByTestId('table-canvas');
+    // Bots play on (yours too: auto-play) until one of them steals.
+    let thief: string | null = null, holding = 0, looked = 0;
+    for (const start = Date.now(); Date.now() - start < 120_000 && looked < 12;) {
+        const r = await page.evaluate(() => {
+            const reactions = document.querySelector('[data-testid="table-canvas"]')?.getAttribute('data-reactions') ?? '';
+            const steals = reactions.split(' ').filter(x => x.endsWith(':steal')).map(x => x.slice(0, -':steal'.length));
+            const held = Array.from(document.querySelectorAll('[data-testid="remote-cursor"][data-holding="true"]')).map(c => c.getAttribute('data-player-id'));
+            return { steals, held };
+        });
+        const newest = r.steals.at(-1) ?? null;
+        if (newest && newest !== thief) { thief = newest; holding = 0; looked = 0; }
+        if (thief) { looked++; if (r.held.includes(thief)) holding++; }
+        // My own turn: unwrap one (a person playing along), so the game goes on.
+        if (!thief && await page.getByText('Your Turn!').isVisible().catch(() => false)) await tryUnwrapFromTable(page);
+        await page.waitForTimeout(100);
+    }
+    await expect(canvas).toHaveAttribute('data-reactions', /:steal\b/);
+    expect(thief).toBeTruthy();
+    // Right after the steal (about a second of it): the thief's hand has hold of the gift.
+    expect(holding).toBeGreaterThan(4);
 });
