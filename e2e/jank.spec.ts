@@ -748,6 +748,52 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
 });
 
+test('Leaving mid-game shows both ways back, each with Copy: the invite link and your personal link', async ({ browser, browserName }) => {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 700 },
+        permissions: browserName === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
+    });
+    const page = await context.newPage();
+    try {
+        await page.goto('/');
+        await page.fill(PLAYER_NAME_INPUT, 'Alex');
+        await page.getByTestId('demo-play').click();
+        await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
+        const game = new URL(page.url()).searchParams.get('game');
+        expect(game).toBeTruthy();
+
+        await page.getByRole('button', { name: 'Leave game' }).click();
+        const dialog = page.getByTestId('confirm-dialog');
+        await expect(dialog).toBeVisible();
+        const origin = new URL(page.url()).origin;
+        await expect(dialog.getByTestId('leave-invite-link-value')).toHaveValue(`${origin}/?game=${game}`);
+        const personal = dialog.getByTestId('leave-personal-link-value');
+        await expect(personal).toHaveValue(new RegExp(`^${origin.replace(/[.]/g, '\\.')}/\\?game=${game}&seat=.+`));
+        const personalUrl = await personal.inputValue();
+        // Copy doesn't answer the question: the dialog stays, and says it's copied.
+        await dialog.getByTestId('leave-personal-link-copy').click();
+        await expect(dialog.getByTestId('leave-personal-link-copy')).toContainText('Copied');
+        await dialog.getByTestId('leave-invite-link-copy').click();
+        await expect(dialog.getByTestId('leave-invite-link-copy')).toContainText('Copied');
+        await expect(dialog).toBeVisible();
+        await answerOnPage(page);
+        await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+
+        // The personal link, on another device: back in the game as Alex, no name asked.
+        const other = await browser.newContext({ viewport: { width: 390, height: 700 } });
+        try {
+            const elsewhere = await other.newPage();
+            await elsewhere.goto(personalUrl);
+            await expect(elsewhere.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
+            await expect(elsewhere.locator(PLAYER_NAME_INPUT)).toHaveCount(0);
+        } finally {
+            await other.close();
+        }
+    } finally {
+        await context.close();
+    }
+});
+
 test('Mobile game header leave button keeps visible text label', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/');

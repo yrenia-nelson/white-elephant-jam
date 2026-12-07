@@ -11,7 +11,10 @@ type Question = {
     cancelLabel?: string;
     /** Something that can't be taken back: Cancel gets the focus, and the button is red. */
     danger?: boolean;
+    /** Links to show under the message, each with a Copy button (the way back to a game, say). */
+    links?: ShownLink[];
 };
+export type ShownLink = { label: string; url: string; testId: string; note?: string };
 type TextQuestion = Question & { label: string; initial?: string; maxLength?: number };
 export type Pending = (Question & { kind: 'confirm'; resolve: (ok: boolean) => void })
     | (TextQuestion & { kind: 'text'; resolve: (text: string | null) => void });

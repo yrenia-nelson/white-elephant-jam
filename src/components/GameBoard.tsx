@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { siteAddress } from '../context/lastGame';
+import { getSeatToken } from '../context/seatToken';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
 import { TurnOrder } from './TurnOrder';
@@ -191,11 +192,22 @@ export const GameBoard = () => {
         const midGame = gameState.status === "PLAYING" || gameState.status === "FINAL_STEAL";
         if (midGame && me && !me.isBot && !me.hostOnly) {
             // Leaving mid-game would stall your turns, so it steps you away: everyone else votes for you.
+            // The ways back, to copy now: the invite link (on this device), and your personal link (anywhere).
+            const gameId = new URLSearchParams(window.location.search).get("game") ?? "";
+            const seat = gameId ? getSeatToken(gameId) : "";
+            const invite = gameId ? `${window.location.origin}/?game=${encodeURIComponent(gameId)}` : "";
+            const links = [
+                ...(invite ? [{ label: "Invite link", url: invite, testId: "leave-invite-link", note: "Open it on this device to come back." }] : []),
+                ...(invite && seat ? [{ label: "Your personal link", url: `${invite}&seat=${encodeURIComponent(seat)}`, testId: "leave-personal-link", note: "Open it on any device to play as you. Keep it private: anyone with it can play as you." }] : []),
+            ];
             const ok = await askConfirm({
                 title: "Leave the game?",
-                message: gameState.demoMode
+                message: links.length
+                    ? "While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open one of these links."
+                    : gameState.demoMode
                     ? "While you are away, the other players vote on your moves, so the game does not wait for you. To come back, open the invite link on this device. On a different device, open your personal link."
                     : `While you are away, the other players vote on your moves, so the game does not wait for you. To come back, go to ${siteAddress()} again on this device: the front page has a Rejoin button. On a different device, open your personal link.`,
+                links,
                 confirmLabel: "Leave",
                 cancelLabel: "Stay",
             });
