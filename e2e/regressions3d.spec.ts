@@ -193,3 +193,34 @@ test('dev room: R replays while the frame has focus', async ({ page }) => {
     await expect(reveal).not.toHaveAttribute('data-marked', 'first', { timeout: 5_000 });
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 15_000 });
 });
+
+// Guards: picking a gift that's on the move looks at it where it ends up, not where it was picked.
+// Before: the camera glided to the spot it was clicked at, and the gift (flying to its thief) was gone from it.
+test('table lab: clicking a gift as it flies to its thief keeps it in view', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const frame = await open(page, { screen: 'table', labPlayers: 6, labOpened: 5, labSeat: 'watcher', frame: 'window', panel: false });
+    const lab = frame.getByTestId('table-lab');
+    const canvas = frame.getByTestId('table-canvas');
+    await expect(lab).toHaveAttribute('data-opened', '5', { timeout: 20_000 });
+    await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 20_000 });
+    const bubbles = frame.getByTestId('table-opened-gift');
+    const spots = () => bubbles.evaluateAll(els => els.map(e => ({ id: e.getAttribute('data-gift-id'), x: parseFloat((e as HTMLElement).style.left), y: parseFloat((e as HTMLElement).style.top) })));
+    const before = await spots();
+    await page.getByTestId('dev-lab-steal-others').click();
+    // The one that's on its way: click it as soon as it's moved.
+    let moving: string | null = null;
+    await expect.poll(async () => {
+        const now = await spots();
+        moving = now.find(s => { const b = before.find(o => o.id === s.id); return b && Number.isFinite(s.x) && Math.hypot(s.x - b.x, s.y - b.y) > 20; })?.id ?? null;
+        return moving;
+    }, { timeout: 15_000, intervals: [50] }).not.toBeNull();
+    await frame.locator(`[data-testid="table-opened-gift"][data-gift-id="${moving}"]`).dispatchEvent('click');
+    // Once it's landed and the camera's done: it's in view, near the middle (its bubble is nudged off
+    // faces and name tags, so not quite on it). Before, it was out of view altogether.
+    await page.waitForTimeout(4000);
+    await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 20_000 });
+    const box = (await canvas.boundingBox())!;
+    const gift = (await spots()).find(s => s.id === moving)!;
+    expect(Math.hypot(gift.x - box.width / 2, gift.y - box.height / 2), 'from the middle of the view').toBeLessThan(box.height * 0.25);
+});

@@ -35,7 +35,9 @@ const GOLDEN = 2.39996;
 /** Seats stand this far out from the table's edge. */
 const SEAT_OUT = 0.85;
 /** Opened gifts sit this far in from the edge, in front of their holder. */
-const SPOT_IN = 0.6;
+export const SPOT_IN = 0.6;
+/** Opened gifts keep at least this far apart, centre to centre: an open box's width and a bit. */
+export const OPENED_GAP = 1.3;
 
 /** Seed from an id, so the same gift always lands the same way. */
 const hash = (s: string) => {
@@ -82,6 +84,73 @@ function aroundTable(hw: number, hd: number, s: number) {
     return segs[0].at(0);
 }
 
+/**
+ * Moves the opened gifts' spots apart where they crowd (two seats either side of a corner both point
+ * at it), in place. Each one stays on the line SPOT_IN in from the table's edge and slides along it,
+ * so none ends up nearer the edge or the pile; a corner seat's starts at that line's corner.
+ */
+export function spreadSpots(spots: Array<{ x: number; z: number }>, hw: number, hd: number, gap = OPENED_GAP) {
+    const a = hw - SPOT_IN, b = hd - SPOT_IN;
+    /** Onto the line: out to it from inside (toward whichever side is nearer), back to it from outside. */
+    const onLine = (p: { x: number; z: number }) => {
+        const x = Math.max(-a, Math.min(a, p.x)), z = Math.max(-b, Math.min(b, p.z));
+        const inside = Math.abs(x) < a && Math.abs(z) < b;
+        const toSide = inside && a - Math.abs(x) < b - Math.abs(z);
+        p.x = inside && toSide ? (x < 0 ? -a : a) : x;
+        p.z = inside && !toSide ? (z < 0 ? -b : b) : z;
+    };
+    spots.forEach(onLine);
+    for (let pass = 0; pass < 40; pass++) {
+        let moved = false;
+        for (let i = 0; i < spots.length; i++) {
+            for (let j = i + 1; j < spots.length; j++) {
+                const p = spots[i], q = spots[j];
+                let dx = q.x - p.x, dz = q.z - p.z;
+                const d = Math.hypot(dx, dz);
+                if (d >= gap - 1e-3) continue;
+                // Two on the same point: apart along the side they're on.
+                if (d < 1e-6) { dx = Math.abs(p.z) >= b ? 1 : 0; dz = 1 - dx; } else { dx /= d; dz /= d; }
+                // A bit more than half each: sliding back onto the line gives some of it up at a corner.
+                const push = (gap - d) * 0.6;
+                p.x -= dx * push; p.z -= dz * push;
+                q.x += dx * push; q.z += dz * push;
+                onLine(p); onLine(q);
+                moved = true;
+            }
+        }
+        if (!moved) break;
+    }
+}
+
+/**
+ * Where a bit of an opened gift's litter (a ribbon, a scrap, the little box beside it) lies so that
+ * it's on the table: `off` is where it would lie from the gift at `at`, `r` how big it is. Still on
+ * the table, it stays. Otherwise it goes round the gift to the nearest place that is (`tuck`: it's
+ * pulled in toward the gift instead, as a flap of paper under the box is).
+ */
+export function litterOnTable(at: { x: number; z: number }, off: { x: number; z: number }, r: number, hw: number, hd: number, tuck = false) {
+    const mx = Math.max(0, hw - r - LITTER_IN), mz = Math.max(0, hd - r - LITTER_IN);
+    const on = (o: { x: number; z: number }) => Math.abs(at.x + o.x) <= mx + 1e-9 && Math.abs(at.z + o.z) <= mz + 1e-9;
+    if (on(off)) return off;
+    if (!tuck) {
+        for (let step = 1; step <= 12; step++) {
+            for (const turn of [step, -step]) {
+                const c = Math.cos(turn * (Math.PI / 12)), s = Math.sin(turn * (Math.PI / 12));
+                const o = { x: off.x * c - off.z * s, z: off.x * s + off.z * c };
+                if (on(o)) return o;
+            }
+        }
+    }
+    // Toward the gift, as far as it takes (the gift itself is on the table; if not, as near as the table goes).
+    for (let k = 0.9; k > 0; k -= 0.1) {
+        const o = { x: off.x * k, z: off.z * k };
+        if (on(o)) return o;
+    }
+    return { x: Math.max(-mx, Math.min(mx, at.x)) - at.x, z: Math.max(-mz, Math.min(mz, at.z)) - at.z };
+}
+/** Litter keeps this far in from the table's edge. */
+const LITTER_IN = 0.05;
+
 /** How far it is all the way around the seats' path. */
 const pathLength = (hw: number, hd: number) => 4 * hw + 4 * hd + 2 * Math.PI * SEAT_OUT;
 
@@ -111,6 +180,8 @@ export function layoutTable(players: Pick<Player, 'id'>[], turnOrder: string[], 
         const back = dense ? 0 : SEAT_OUT + SPOT_IN + s.ring * 0.9 * s.scale;
         spots.set(s.playerId, { x: s.x - nx * back, z: s.z - nz * back, angle: s.angle });
     }
+    // On the table, neighbours' open boxes mustn't run into each other (on seats they're as far apart as the seats).
+    if (!dense) spreadSpots([...spots.values()], hw, hd);
 
     // The pile: biggest first in the middle, spiralling out; a gift lands on top of the boxes it overlaps
     // (soft or round things can't hold anything, so it slides off to the side instead).

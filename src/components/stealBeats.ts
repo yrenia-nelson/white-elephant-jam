@@ -53,6 +53,17 @@ export function stealHeadline(thief: StealWho, description: string): string {
     return stop(`${thief.isMe ? 'You' : thief.name} stole ${giftPhrase(description)}`);
 }
 
+/** The final swap's banner: "Bea swapped for a yodeling pickle." (not a steal: they give theirs for it). */
+export function swapHeadline(thief: StealWho, description: string): string {
+    return stop(`${thief.isMe ? 'You' : thief.name} swapped for ${giftPhrase(description)}`);
+}
+
+/** The final swap's second line, about the other side of it: "Ann gets Bea's gift instead." */
+export function swappedLine(victim: StealWho, thief: StealWho): string {
+    const theirs = thief.isMe ? 'your' : `${thief.name}'s`;
+    return victim.isMe ? `You get ${theirs} gift instead.` : `${victim.name} gets ${theirs} gift instead.`;
+}
+
 /** The banner's second line, about the one robbed: "Ann has been robbed." (or "You've been robbed!"). */
 export function robbedLine(victim: StealWho): string {
     return victim.isMe ? "You've been robbed!" : `${victim.name} has been robbed.`;
@@ -65,7 +76,7 @@ export function stealsLeftLine(stealsLeft: number): string {
 }
 
 /** A gift that just changed hands, as useGiftMoments reports it. */
-export type StolenMoment = { giftId: string; key: number; from: string; to: string };
+export type StolenMoment = { giftId: string; key: number; from: string; to: string; /** The last word's swap, not a steal. */ swap?: boolean };
 
 /**
  * Which steal (if any) gets the big reveal: the newest one, and only for a real steal. The last word's
@@ -84,7 +95,7 @@ export function pickStealReveal(
         if (newestEvent.actorId && m.to !== newestEvent.actorId) continue;
         if (!best || m.key > best.key) best = m;
     }
-    return best;
+    return best && newestEvent.type === 'SWAPPED' ? { ...best, swap: true } : best;
 }
 
 /**

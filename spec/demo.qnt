@@ -44,7 +44,8 @@ module demo {
 
   // ---- the page ----
   pure def endedOnAMove(e: Event): bool = e.t == "move"
-  // @code src/components/GameBoard.tsx: const lastGameEvent = [...(gameState?.events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+  // @code src/components/GameBoard.tsx: [...(events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+  // @code src/components/GameBoard.tsx: const lastGameEvent = newestGameEvent(gameState?.events);
   pure def lastGameEvent(es: List[Event]): Event =
     es.foldl({ t: "", actor: false }, (a, e) => if (e.t == "demoStopped" and not(e.actor)) a else e)
   // @code src/components/GameBoard.tsx: const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);

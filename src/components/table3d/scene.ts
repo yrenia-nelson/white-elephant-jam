@@ -13,6 +13,7 @@ import { curlGeometries } from '../ribbonCurls';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry } from '../sackShape';
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, cursorReach, easeStep, theftAt, turnBetween } from './theft';
+import { SPOT_IN, litterOnTable } from './layout';
 import { buildFigure, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
 import { PAWN, figureLook, figureTop, type FigureLook } from './figureLook';
@@ -829,13 +830,18 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const paper = paperOf(g);
         const inside = g.inside ?? { shape: g.shape, k: g.k, kind: 'same' as const };
         const ratio = Math.min(1, inside.k / g.k);
+        // What lies loose about the gift: settleLitter keeps it on the table, wherever the gift ends up.
+        const litter = <T extends THREE.Object3D>(o: T, r: number, tuck = false) => {
+            o.userData.litter = { x: o.position.x, z: o.position.z, r, tuck };
+            return o;
+        };
         // The ribbon, untied: two loose strips on the table beside the gift.
         const looseRibbon = (x: number, z: number) => {
             for (const [dx, rot] of [[0, 0.5], [0.12, -0.7]] as const) {
                 const strip = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.09), ribbon, 0);
                 strip.position.set(x + dx, 0.012, z);
                 strip.rotation.y = rot;
-                grp.add(strip);
+                grp.add(litter(strip, 0.26));
             }
         };
         // Torn scraps of the paper around the base.
@@ -845,7 +851,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const bit = mesh(new THREE.CircleGeometry(0.1 + (i % 2) * 0.04, 3), paper, 0);
                 bit.rotation.set(-Math.PI / 2, 0, a);
                 bit.position.set(Math.cos(a) * r, 0.01, Math.sin(a) * r);
-                grp.add(bit);
+                grp.add(litter(bit, 0.14));
             }
         };
         // The paper, torn off and crumpled flat where the gift stood.
@@ -855,7 +861,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const flap = mesh(new THREE.ConeGeometry(0.34 * r / 0.6, 0.16, 3), paper, 1.06);
                 flap.position.set(Math.cos(a) * r * 0.65, 0.06, Math.sin(a) * r * 0.65);
                 flap.rotation.set(Math.PI / 2 - 0.35, 0, a + Math.PI / 2);
-                grp.add(flap);
+                grp.add(litter(flap, 0.3 * r / 0.6, true));
             }
         };
         const PRODUCT = '#f2eee6', KRAFT = '#cf9d63';
@@ -870,7 +876,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             scraps(reach * 1.5);
             const small = openBox(inside.shape, KRAFT, Math.max(0.3, ratio), new THREE.Vector3(reach + 0.25, 0, 0.35), false);
             small.rotation.y = 0.4;
-            grp.add(small);
+            grp.add(litter(small, (Math.max(dimsOf(inside.shape).w, dimsOf(inside.shape).d) / 2) * Math.max(0.3, ratio)));
             looseRibbon(-reach, reach + 0.1);
         } else if (inside.kind === 'product') {
             const at = new THREE.Vector3(0, 0, 0);
@@ -883,7 +889,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 tornPaper(reach);
                 looseRibbon(reach * 0.8, reach * 0.9);
             }
-            grp.add(openBox(inside.shape, inside.shape === 'tube' ? KRAFT : PRODUCT, ratio, at, true));
+            const product = openBox(inside.shape, inside.shape === 'tube' ? KRAFT : PRODUCT, ratio, at, true);
+            // Out beside a bag, it's loose on the table too.
+            grp.add(at.x ? litter(product, (Math.max(dimsOf(inside.shape).w, dimsOf(inside.shape).d) / 2) * ratio) : product);
         } else if (isBoxy(g.shape) || g.shape === 'round') {
             // The paper's torn off: the plain box it was round, the paper in torn flaps and scraps about it.
             grp.add(openBox(g.shape, KRAFT, 1, new THREE.Vector3(), false));
@@ -907,7 +915,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const sheet = mesh(new THREE.BoxGeometry(0.42, 0.03, 0.36), color, 1.08);
                 sheet.position.set(0.55 + i * 0.12, 0.02 + i * 0.025, -0.15 + i * 0.16);
                 sheet.rotation.set(0.08 * (i - 1), i * 0.6, 0.06 * i);
-                grp.add(sheet);
+                grp.add(litter(sheet, 0.25));
             });
         } else if (g.shape === 'sack') {
             grp.add(...paperSack(g, true));
@@ -917,14 +925,45 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const crumple = mesh(new THREE.IcosahedronGeometry(0.2, 0), paper, 1.06);
             crumple.scale.set(1.2, 0.6, 1);
             crumple.position.set(-0.55, 0.12, 0.25);
-            grp.add(crumple, hole(0.5, 0.5, 0.012));
+            grp.add(litter(crumple, 0.24), hole(0.5, 0.5, 0.012));
             looseRibbon(0.45, 0.4);
         }
         grp.add(footprintShadow(g.shape));
-        // As big as it was wrapped (a huge gift is capped so it doesn't crowd its holder's seat).
-        const k = Math.min(g.k, 1.15), [jx, jy, jz] = g.jitter ?? [1, 1, 1];
+        // As big as it was wrapped (a huge gift is capped so it doesn't crowd its holder's seat), but
+        // no bigger than fits between its spot and the table's edge (SPOT_IN). Its own x is toward its
+        // holder; something long (a long box, a poster) lies along the edge instead, and no longer than
+        // leaves its neighbours room.
+        const [jx, jy, jz] = g.jitter ?? [1, 1, 1];
+        const long = inside.kind !== 'iou' && (g.shape === 'flat' || g.shape === 'longbox' || g.shape === 'poster');
+        // A drum's lid leans against its side, toward the edge.
+        const out = long ? (outerDims.d / 2) * jz : (outerDims.w / 2 + (g.shape === 'round' ? 0.14 : 0)) * jx;
+        const k = Math.min(g.k, 1.15, (SPOT_IN - 0.02) / out, long ? OPENED_LONG / ((outerDims.w / 2) * jx) : Infinity);
         grp.scale.set(k * jx, k * jy, k * jz);
+        grp.userData.turn = long ? Math.PI / 2 : 0;
         return grp;
+    };
+    /** Half the length an opened long gift may lie along the edge. */
+    const OPENED_LONG = 0.8;
+    /**
+     * Moves an opened gift's litter (ribbon, scraps, torn paper, the little box beside it) so none of it
+     * lies past the table's edge, for the gift resting at (x, z). Again whenever that changes: the same
+     * gift is someone else's after a steal, in front of another seat.
+     */
+    const settleLitter = (group: THREE.Group, x: number, z: number, hw: number, hd: number) => {
+        const key = `${x}|${z}|${group.rotation.y}|${hw}|${hd}`;
+        if (group.userData.settled === key) return;
+        group.userData.settled = key;
+        const c = Math.cos(group.rotation.y), s = Math.sin(group.rotation.y), sx = group.scale.x, sz = group.scale.z;
+        for (const child of group.children) {
+            const l = child.userData.litter as { x: number; z: number; r: number; tuck: boolean } | undefined;
+            if (!l) continue;
+            // From the group's own axes to the room's (turned about y, as three.js turns it), and back.
+            const lx = l.x * sx, lz = l.z * sz;
+            const to = litterOnTable({ x, z }, { x: lx * c + lz * s, z: -lx * s + lz * c }, l.r * Math.max(sx, sz), hw, hd, l.tuck);
+            child.position.x = (to.x * c - to.z * s) / sx;
+            child.position.z = (to.x * s + to.z * c) / sz;
+        }
+        dirty = true;
     };
 
     /**
@@ -1511,7 +1550,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 if (o) drop(o.group);
                 const group = buildOpened(g);
                 tagHits(group, g.id);
-                group.rotation.y = g.rotY;
+                group.rotation.y = g.rotY + group.userData.turn;
                 group.visible = !g.hidden;
                 group.position.copy(first ? target : start);
                 scene.add(group);
@@ -1524,7 +1563,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 o.anim = { from, to: target, t0: now, dur: Math.min(1000, 350 + far * 90), arc: Math.min(2.5, 0.6 + far * 0.25) };
                 o.target = target;
             }
-            o.group.rotation.y = g.rotY;
+            o.group.rotation.y = g.rotY + o.group.userData.turn;
+            // On a seat (a big party) there's no table under it to keep to.
+            if (!g.hidden) settleLitter(o.group, g.x, g.z, model.hw, model.hd);
         }
         for (const id of [...wrapped.keys()]) if (!seen.has(id)) removeWrapped(id);
         for (const [id, o] of opened) if (!seen.has(id)) { drop(o.group); opened.delete(id); }
@@ -1588,7 +1629,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         selectedId = model.selectedId;
         if (selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, true); }
 
-        if (first || resized || Math.abs(extentX - model.extentX) > 0.01 || Math.abs(extentZ - model.extentZ) > 0.01) {
+        // Where the seats stand (the view is framed to keep the ones along the sides in it: see frame).
+        const seatsAt = model.seats.map(s => [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100] as [number, number]);
+        const seatsMoved = seatsAt.length !== seatSpots.length || seatsAt.some((s, i) => s[0] !== seatSpots[i][0] || s[1] !== seatSpots[i][1]);
+        seatSpots = seatsAt;
+        if (first || resized || seatsMoved || Math.abs(extentX - model.extentX) > 0.01 || Math.abs(extentZ - model.extentZ) > 0.01) {
             tableHW = model.hw;
             tableHD = model.hd;
             extentX = model.extentX;
@@ -1604,6 +1649,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // never under the table, never far off it.
     let width = 1, height = 1, extentX = 7, extentZ = 4.5, tableHW = 5, tableHD = 2.3;
     let userMoved = false;
+    /** Where each seat stands (x, z), as last given: the view is framed to keep the side seats in it. */
+    let seatSpots: Array<[number, number]> = [];
     const ELEVATION = (55 * Math.PI) / 180;
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
@@ -1635,14 +1682,35 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const dv = (halfD * Math.sin(ELEVATION) + 1.2) / Math.tan(v / 2);
         return Math.max(dh, dv) * 1.02;
     };
+    /** How much of a seat past its middle the starting view takes in (a pawn is ~0.35 across its half, its turn ring 0.8). */
+    const SEAT_IN_VIEW = 0.45;
+    /** How high up a seated figure the starting view keeps in (above the floor): its shoulders and head. */
+    const SEAT_HEAD = 1.4;
     const frame = (moveCamera: boolean) => {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         controls.maxDistance = fitDistance(extentX, extentZ) * 1.25;
         controls.minDistance = 3.2;
         if (moveCamera) {
-            // Framed on the whole table top, end to end (seats along the sides may be half in view).
-            const d = framing === 'room' ? fitDistance(tableHW + 1.6, tableHD + 0.6) : fitDistance(tableHW + 0.5, tableHD * 0.92);
+            // Framed on the whole table top, end to end, and wide enough that whoever sits along the
+            // sides is in view: the figure, and more than half of the ring under them when it's their turn.
+            // (A seat nearer the camera than the table's middle is cut off sooner: the view narrows toward
+            // you, so fitting the table's width at its middle left those seats as slivers at the edge.)
+            let d = framing === 'room' ? fitDistance(tableHW + 1.6, tableHD + 0.6) : fitDistance(tableHW + 0.5, tableHD * 0.92);
+            if (framing !== 'room') {
+                const tanH = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+                for (const [x, z] of seatSpots) {
+                    // (An outer ring of seats, at a big party, doesn't push the view out further.)
+                    const ax = Math.min(Math.abs(x), tableHW + SEAT_OUT);
+                    // How far along the view the seat's figure is (up at its shoulders and head, which are nearer
+                    // the camera than its feet, so further out to the side), short of the distance to the target.
+                    const nearer = (z - 0.3) * Math.cos(ELEVATION) + (FLOOR + SEAT_HEAD) * Math.sin(ELEVATION);
+                    d = Math.max(d, (ax + SEAT_IN_VIEW) / tanH + nearer);
+                }
+                // (On a narrow screen that can be further out than zooming out goes: it goes that far,
+                // or the seats at the corners start out cut off at the sides.)
+                controls.maxDistance = Math.max(controls.maxDistance, d);
+            }
             controls.target.set(0, 0, 0.3);
             camera.position.set(0, d * Math.sin(ELEVATION), 0.3 + d * Math.cos(ELEVATION));
             camera.lookAt(controls.target);
@@ -2093,11 +2161,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     // costs nothing, which matters on phones and when several players share a slow machine).
     // Looking closer at a gift: the camera glides there, and back to where it was when you let go.
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let glide: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; start: number } | null = null;
+    /** A gift being looked at that may be on the move (tossed, carried, flying to a thief): it's followed. */
+    type Follow = { giftId: string; aim: (at: [number, number, number]) => THREE.Vector3; off: THREE.Vector3; last: [number, number, number] };
+    let glide: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; start: number; follow?: Follow } | null = null;
+    /** How long after the glide a gift that's still moving is followed, at most (ms): a whole theft. */
+    const FOLLOW_MS = THEFT_MS + 500;
     let beforeFocus: { t: THREE.Vector3; p: THREE.Vector3; moved: boolean } | null = null;
     const GLIDE_MS = 450;
-    const glideTo = (toT: THREE.Vector3, toP: THREE.Vector3) => {
-        glide = { fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP, start: performance.now() };
+    const glideTo = (toT: THREE.Vector3, toP: THREE.Vector3, follow?: Follow) => {
+        glide = { fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP, start: performance.now(), follow };
         dirty = true;
     };
 
@@ -2117,9 +2189,24 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (glide) {
             const p = reducedMotion ? 1 : Math.min(1, (t - glide.start) / GLIDE_MS);
             const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2; // ease in and out
+            // Where the gift is now (not where it was when it was picked).
+            const f = glide.follow;
+            const now = f ? api.worldOf(f.giftId) : null;
+            // (On the move: it moved this frame, or it's being stolen (it waits for the thief's hand, then
+            // flies), or it's a wrapped gift still tumbling.)
+            const w = f ? wrapped.get(f.giftId) : undefined;
+            const moved = !!(f && now && (Math.hypot(now[0] - f.last[0], now[1] - f.last[1], now[2] - f.last[2]) > 1e-3
+                || [...thefts.values()].some(th => th.giftId === f.giftId)
+                || (w && w.body.sleepState !== CANNON.Body.SLEEPING)));
+            if (f && now) {
+                glide.toT.copy(f.aim(now));
+                glide.toP.copy(glide.toT).add(f.off);
+                f.last = now;
+            }
             controls.target.lerpVectors(glide.fromT, glide.toT, e);
             camera.position.lerpVectors(glide.fromP, glide.toP, e);
-            if (p >= 1) glide = null;
+            // Done, unless it's still on the move (then it's kept in view a little longer).
+            if (p >= 1 && (!moved || t - glide.start > GLIDE_MS + FOLLOW_MS)) glide = null;
             dirty = true;
             viewChanged = true;
         }
@@ -2501,9 +2588,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
 
             const w = wrapped.get(giftId);
             // Aimed at its middle (bow included); an opened gift's item floats above its box.
-            const toT = new THREE.Vector3(at[0], w ? w.body.position.y + 0.15 * w.k : 0.5, at[2]);
-            toT.x = Math.max(-tableHW * 0.9, Math.min(tableHW * 0.9, toT.x));
-            toT.z = Math.max(-tableHD * 0.9, Math.min(tableHD * 0.9, toT.z));
+            const aim = (a: [number, number, number]) => new THREE.Vector3(
+                Math.max(-tableHW * 0.9, Math.min(tableHW * 0.9, a[0])),
+                w ? w.body.position.y + 0.15 * w.k : 0.5,
+                Math.max(-tableHD * 0.9, Math.min(tableHD * 0.9, a[2])),
+            );
+            const toT = aim(at);
             const dir = camera.position.clone().sub(controls.target);
             const flat = Math.hypot(dir.x, dir.z) || 1;
             const angle = Math.max(Math.atan2(dir.y, flat), ELEVATION);
@@ -2512,7 +2602,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const dist = Math.max(controls.minDistance, span / (0.35 * 2 * Math.tan((camera.fov * Math.PI) / 360)));
             const toP = toT.clone().add(new THREE.Vector3((dir.x / flat) * Math.cos(angle) * dist, Math.sin(angle) * dist, (dir.z / flat) * Math.cos(angle) * dist));
             userMoved = true;
-            glideTo(toT, toP);
+            glideTo(toT, toP, { giftId, aim, off: toP.clone().sub(toT), last: at });
         },
         tip(giftId, rad) {
             const b = wrapped.get(giftId)?.body;

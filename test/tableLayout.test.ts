@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SHAPE_DIMS, layoutTable } from '../src/components/table3d/layout';
+import { OPENED_GAP, SHAPE_DIMS, SPOT_IN, layoutTable, litterOnTable } from '../src/components/table3d/layout';
 import type { Gift } from '../shared/protocol';
 import { WRAP_SHAPES, type WrapShape, type WrapSize } from '../shared/wrap';
 
@@ -84,6 +84,44 @@ describe('3D table layout', () => {
                     expect(Math.hypot(p.x - spot.x, p.z - spot.z)).toBeGreaterThan(SHAPE_DIMS[p.shape].r * p.k + 0.33);
                 }
             }
+        }
+    });
+
+    it("opened gifts keep a box's width apart, whoever you are, and no nearer the edge", () => {
+        for (let n = 2; n <= 12; n++) {
+            const ps = players(n);
+            for (const me of ps) {
+                const l = layoutTable(ps, ps.map(p => p.id), [], me.id);
+                const spots = [...l.spots.values()];
+                for (const a of spots) {
+                    // At a corner too (ten players put two seats either side of one: their boxes ran together).
+                    for (const b of spots) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(OPENED_GAP - 0.01);
+                    expect(l.hw - Math.abs(a.x)).toBeGreaterThan(SPOT_IN - 1e-9);
+                    expect(l.hd - Math.abs(a.z)).toBeGreaterThan(SPOT_IN - 1e-9);
+                }
+                // Still in front of its holder: no further along than between two seats.
+                for (const s of l.seats) {
+                    const spot = l.spots.get(s.playerId)!;
+                    expect(Math.hypot(spot.x - s.x, spot.z - s.z)).toBeLessThan(0.85 + SPOT_IN + 0.7);
+                }
+            }
+        }
+    });
+
+    it("an opened gift's litter stays on the table: round the gift if there's room, else in under it", () => {
+        const hw = 5, hd = 2.3;
+        const spots = [{ x: 0, z: hd - SPOT_IN }, { x: hw - SPOT_IN, z: hd - SPOT_IN }, { x: -(hw - SPOT_IN), z: 0.4 }, { x: 1, z: -(hd - SPOT_IN) }];
+        for (const at of spots) for (const tuck of [false, true]) for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2, far = 0.5 + (i % 4) * 0.25, r = 0.14 + (i % 3) * 0.06;
+            const off = { x: Math.cos(a) * far, z: Math.sin(a) * far };
+            const to = litterOnTable(at, off, r, hw, hd, tuck);
+            expect(Math.abs(at.x + to.x) + r).toBeLessThan(hw);
+            expect(Math.abs(at.z + to.z) + r).toBeLessThan(hd);
+            const wasOn = Math.abs(at.x + off.x) + r < hw - 0.06 && Math.abs(at.z + off.z) + r < hd - 0.06;
+            if (wasOn) expect(to).toEqual(off);
+            // Moved round the gift, it's as far from it as it was (so not under the box); tucked, no further.
+            else if (!tuck) expect(Math.hypot(to.x, to.z)).toBeCloseTo(far, 6);
+            else expect(Math.hypot(to.x, to.z)).toBeLessThanOrEqual(far);
         }
     });
 

@@ -11,7 +11,7 @@ import { giftEmoji } from './giftLook';
 import { photoSrc } from '../../shared/product';
 import * as sfx from '../audio/sfx';
 import {
-    STEAL_STAGES, robbedLine, stealHeadline, stealRevealMs, stealStageAt, stealStageFor, stealStages, stealsLeftLine,
+    STEAL_STAGES, robbedLine, stealHeadline, swapHeadline, swappedLine, stealRevealMs, stealStageAt, stealStageFor, stealStages, stealsLeftLine,
     type StealStage, type StealWho,
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
@@ -112,10 +112,12 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
+    /** The last word's swap at the end of the game (they give their own gift for it), not a steal. */
+    swap?: boolean;
     /** Steals the gift has left after this one (0: this steal locked it). */
     stealsLeft: number;
     /** The game's steal limit (the ring's arcs). */
@@ -320,8 +322,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     }, [gift.photo]);
 
     const description = displayGiftText(shown.description);
-    const headline = stealHeadline(shown.thief, description);
-    const robbed = robbedLine(shown.victim);
+    const headline = swap ? swapHeadline(shown.thief, description) : stealHeadline(shown.thief, description);
+    const robbed = swap ? swappedLine(shown.victim, shown.thief) : robbedLine(shown.victim);
     // The ring still shows the steal about to be used until the loot lands with the thief.
     const ringLeft = past('count') ? left : left + 1;
     const announced = `${headline} ${robbed} ${locks ? "It's locked now: nobody can steal it again." : `${stealsLeftLine(left)}.`}`;

@@ -38,6 +38,13 @@ const NO_GIFTS: never[] = [];
 /** The longest the board waits for the game's last reveal before showing the end screen anyway. */
 const END_HOLD_MAX_MS = 15000;
 
+/**
+ * The newest event, past a demo's own "The practice game ended." line (no actor), which follows the
+ * move that ended it. (One with an actor is the host pressing "End practice game": that one counts.)
+ */
+const newestGameEvent = <E extends { type: string; actorId: string | null }>(events: E[] | undefined) =>
+    [...(events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel, onPresence, sendPresence } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
@@ -69,7 +76,8 @@ export const GameBoard = () => {
     // The newest steal gets one too (only a real steal in play: see pickStealReveal).
     const stolenMoments: StolenMoment[] = [];
     for (const [giftId, m] of giftMoments) if (m.kind === 'stolen' && m.from && m.to) stolenMoments.push({ giftId, key: m.key, from: m.from, to: m.to });
-    const newestSteal = pickStealReveal(stolenMoments, gameState?.events.at(-1));
+    // (Past a demo's own "The practice game ended." line, which comes after the swap that ended it.)
+    const newestSteal = pickStealReveal(stolenMoments, newestGameEvent(gameState?.events));
     // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
@@ -104,9 +112,7 @@ export const GameBoard = () => {
     // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
     // your gift) isn't one, so those go straight there.
     const ended = gameState?.status === "ENDED";
-    // A demo adds its own "The practice game ended." line (no actor) after the move that ended it: look past it.
-    // (One with an actor is the host pressing "End practice game": that still goes straight to the end screen.)
-    const lastGameEvent = [...(gameState?.events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+    const lastGameEvent = newestGameEvent(gameState?.events);
     const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);
     const gameOver = ended && !finishingLastMove;
     // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.

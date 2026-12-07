@@ -15,7 +15,7 @@ import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { ownGiftNotes } from './ownGift';
 import { SIZE_K, layoutTable } from './table3d/layout';
-import { figureLook, nameTagY } from './table3d/figureLook';
+import { figureLook, nameTagY, PAWN } from './table3d/figureLook';
 import { trashHeaps } from './table3d/trash';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
 import type { GiftPose } from '../../shared/protocol';
@@ -47,7 +47,8 @@ const TABLE_TOP = 0;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 type Overlay = {
-    seats: Array<{ playerId: string; x: number; y: number; behind: boolean }>;
+    /** `head`: the middle of their face on screen and how big it is there (not worked out at a big party). */
+    seats: Array<{ playerId: string; x: number; y: number; behind: boolean; head?: { x: number; y: number; r: number } }>;
     bubbles: Array<{ giftId: string; x: number; y: number; behind: boolean }>;
     /** Where each wrapped gift (and its bow) is on screen: exposed on its button, so tests can tap the 3D gift. */
     piles: Array<{ giftId: string; x: number; y: number; bowX: number; bowY: number }>;
@@ -104,9 +105,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [viewMoved, setViewMoved] = useState(false);
     // The Point button: your pointer points for everyone until you press the table (or for a while).
     const [pointMode, setPointMode] = useState(false);
-    const latest = useRef({ layout, opened, gifts: gameState.gifts });
+    const latest = useRef({ layout, opened, gifts: gameState.gifts, players: gameState.players });
     useEffect(() => {
-        latest.current = { layout, opened, gifts: gameState.gifts };
+        latest.current = { layout, opened, gifts: gameState.gifts, players: gameState.players };
     });
     // The table's WebGL context: lost and not given back (a GPU reset, the browser short of room), it's
     // built again on a fresh canvas (a lost canvas can't get a new one). A few times, then the flat view.
@@ -290,7 +291,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
         const next: Overlay = {
-            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(figureLook(s.playerId)) * s.scale, s.z) })),
+            seats: l.seats.map(s => {
+                const look = figureLook(s.playerId);
+                const tag = { playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(look) * s.scale, s.z) };
+                if (l.dense) return tag;
+                // Their head, for keeping what floats over the table off their face: its middle, and how
+                // big it is on screen (a step of its radius across the view, whichever way the camera's turned).
+                const hy = FLOOR + (PAWN.neckY * look.height + PAWN.headUp) * s.scale, hr = PAWN.headR * s.scale;
+                const mid = scene.project(s.x, hy, s.z);
+                const ex = scene.project(s.x + hr, hy, s.z), ez = scene.project(s.x, hy, s.z + hr);
+                const r = Math.max(Math.hypot(ex.x - mid.x, ex.y - mid.y), Math.hypot(ez.x - mid.x, ez.y - mid.y));
+                return { ...tag, head: { x: Math.round(mid.x), y: Math.round(mid.y), r: Math.round(r) } };
+            }),
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
                 const seat = l.seats.find(s => s.playerId === g.ownerId);
@@ -534,8 +546,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             },
             onPresence: msg => sharePresence(msg),
             onPointMode: on => setPointMode(on),
-            // A cursor that moved in the last few seconds (yours, or one of theirs, or a bot's).
+            // A cursor that moved in the last few seconds (yours, or one of theirs). A thief goes where theirs
+            // is; not a bot's, which heads home once it's tapped (and the thief went with it).
             cursorOf: id => {
+                if (latest.current.players.find(p => p.id === id)?.isBot) return null;
                 const c = id === playerId ? ownCursor.current : cursorWorld.current.get(id);
                 return c && Date.now() - c.at < 3000 ? c.p : null;
             },
@@ -785,17 +799,43 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
     // name tag sits. Nudge the gift just below the tag so both stay readable.
+    // Across the table from you, the holder stands behind their box, so what floats over the box is
+    // over their face: there it comes down, toward the box, till it's clear of their head (its lock
+    // badge and steal ring too).
     const giftSpot = (giftId: string, ownerId: string | null | undefined) => {
         const at = bubblePos.get(giftId);
         const seat = ownerId ? seatPos.get(ownerId) : undefined;
-        if (!at || !seat || !ownerId || !showName(ownerId) || !inView(seat, 60)) return at;
-        const owner = gameState.players.find(p => p.id === ownerId);
-        const label = ownerId === playerId ? "You" : (owner?.name ?? "");
-        const halfTag = Math.min(112, label.length * 7 + 16) / 2;
-        const tagBottom = Math.max(26, seat.y), tagTop = tagBottom - 24;
+        if (!at || !seat || !ownerId || !inView(seat, 60)) return at;
         const r = layout.dense ? 12 : 24;
-        const overlaps = Math.abs(at.x - clampX(seat.x)) < halfTag + r && at.y + r > tagTop && at.y - r < tagBottom;
-        return overlaps ? { ...at, y: tagBottom + r + 2 } : at;
+        let x = at.x, y = at.y;
+        // A seat's name tag: its middle, half its width, and its top and bottom.
+        const tagOf = (id: string) => {
+            const p = seatPos.get(id);
+            if (!p || !showName(id) || !inView(p, 60)) return null;
+            const label = id === playerId ? "You" : (gameState.players.find(q => q.id === id)?.name ?? "");
+            const bottom = Math.max(26, p.y);
+            return { x: clampX(p.x), half: Math.min(112, label.length * 7 + 16) / 2, top: bottom - 24, bottom };
+        };
+        const over = (t: { x: number; half: number; top: number; bottom: number }) => Math.abs(x - t.x) < t.half + r && y + r > t.top && y - r < t.bottom;
+        const own = tagOf(ownerId);
+        if (own && over(own)) y = own.bottom + r + 2;
+        // Not onto anyone else's tag either (at a corner, the next seat's is just below): off it to the side.
+        for (const id of seatPos.keys()) {
+            const t = id === ownerId ? null : tagOf(id);
+            if (t && over(t)) x = x < t.x ? t.x - t.half - r - 2 : t.x + t.half + r + 2;
+        }
+        const head = seat.head;
+        if (head) {
+            // (sm: the bubble is 48px across; the badge and ring stand a few px proud of it.)
+            const clear = head.r + (size.w >= 640 ? 24 : 20) + 8;
+            const dx = x - head.x;
+            if (Math.abs(dx) < clear && Math.hypot(dx, y - head.y) < clear) {
+                // (Down, where the box is; up only if it floats above the head already: the holder's nearer you than the box.)
+                const off = Math.sqrt(clear * clear - dx * dx);
+                y = y < head.y - head.r ? head.y - off : head.y + off;
+            }
+        }
+        return y === at.y && x === at.x ? at : { ...at, x, y };
     };
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 

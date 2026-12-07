@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     STEAL_REVEAL_LOCKED_MS, STEAL_REVEAL_MS, STEAL_REVEAL_REDUCED_MS, STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, endedOnAMove, giftPhrase, pickStealReveal,
-    robbedLine, stealHeadline, stealRevealMs, stealStageFor, stealStages, stealsLeftLine, type StolenMoment,
+    robbedLine, stealHeadline, swapHeadline, swappedLine, stealRevealMs, stealStageFor, stealStages, stealsLeftLine, type StolenMoment,
 } from '../src/components/stealBeats';
 import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { faster, fasterTransition } from '../src/components/revealSpeed';
@@ -11,6 +11,12 @@ import { CUT, cutsceneAt } from '../src/components/cutsceneBeats';
 const m = (giftId: string, key: number, from: string, to: string): StolenMoment => ({ giftId, key, from, to });
 
 describe('steal reveal banner', () => {
+    it("says the last word's swap is a swap, not a steal", () => {
+        expect(swapHeadline({ name: 'Bea' }, 'A yodeling pickle')).toBe('Bea swapped for a yodeling pickle.');
+        expect(swappedLine({ name: 'Ann' }, { name: 'Bea' })).toBe("Ann gets Bea's gift instead.");
+        expect(swappedLine({ name: 'Ann', isMe: true }, { name: 'Bea' })).toBe("You get Bea's gift instead.");
+        expect(swappedLine({ name: 'Ann' }, { name: 'Bea', isMe: true })).toBe('Ann gets your gift instead.');
+    });
     it('names the thief and the gift, then the one robbed', () => {
         expect(stealHeadline({ name: 'Bea' }, 'A yodeling pickle')).toBe('Bea stole a yodeling pickle.');
         expect(stealHeadline({ name: 'Bea' }, 'Lava lamp')).toBe('Bea stole Lava lamp.');
@@ -76,7 +82,7 @@ describe('which steal gets the reveal', () => {
     });
     it('shows the swap that ends the game: the gift the swapper took', () => {
         const swap = [m('g1', 4, 'ann', 'bea'), m('g2', 5, 'bea', 'ann')];
-        expect(pickStealReveal(swap, { type: 'SWAPPED', actorId: 'bea' })).toEqual(m('g1', 4, 'ann', 'bea'));
+        expect(pickStealReveal(swap, { type: 'SWAPPED', actorId: 'bea' })).toEqual({ ...m('g1', 4, 'ann', 'bea'), swap: true });
     });
     it('shows nothing when the game ends another way', () => {
         const swap = [m('g1', 4, 'ann', 'bea')];

@@ -6,6 +6,8 @@ import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
 const PPU = 50;
 /** The feet stand this far up from the stage's bottom edge. */
 const FOOT_PX = 6;
+/** Half the shocked "!" at its biggest (64 px wide, popping to 1.35 times that), and a little more. */
+const MARK_HALF_PX = 48;
 /** How far down the camera looks (a little, to see the figures in the round). */
 const TILT = 0.16;
 
@@ -83,9 +85,16 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             // And tears well up in their eyes and run down their face (on it, in 3D).
             const tears = marks.buildTears(V.f.face);
             const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+            // Where the "!" can go, side to side (px, on the canvas): inside the splash, which clips (on a
+            // phone, the one robbed goes flying off the edge of it).
+            let markMin = -Infinity, markMax = Infinity;
             const fit = () => {
                 const w = canvas.clientWidth, h = canvas.clientHeight;
                 if (!w || !h) return;
+                const clip = canvas.closest<HTMLElement>('[data-testid="steal-reveal"]')?.getBoundingClientRect();
+                const at = canvas.getBoundingClientRect();
+                // (Half the mark at its biggest, and a little more.)
+                if (clip) { markMin = clip.left - at.left + MARK_HALF_PX; markMax = clip.right - at.left - MARK_HALF_PX; }
                 renderer.setSize(w, h, false);
                 const hw = w / 2 / PPU, hh = h / 2 / PPU;
                 camera.left = -hw; camera.right = hw; camera.top = hh; camera.bottom = -hh;
@@ -123,7 +132,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                         V.f.neck.localToWorld(headTop);
                         headTop.y += aboveHead;
                         headTop.project(camera);
-                        const x = ((headTop.x + 1) / 2) * canvas.clientWidth, y = ((1 - headTop.y) / 2) * canvas.clientHeight;
+                        const x = Math.min(markMax, Math.max(markMin, ((headTop.x + 1) / 2) * canvas.clientWidth)), y = ((1 - headTop.y) / 2) * canvas.clientHeight;
                         shockMarkPose(mark, x, y, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
                     } else mark.style.opacity = '0';
                 }

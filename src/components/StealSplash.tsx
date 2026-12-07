@@ -52,6 +52,7 @@ export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDo
             gift={gift}
             thief={stealPersonOf(players, show.to, playerId)}
             victim={stealPersonOf(players, show.from, playerId)}
+            swap={show.swap}
             stealsLeft={gift.stealsLeft}
             stealsPerGift={stealsPerGift}
             onDone={onDone}
