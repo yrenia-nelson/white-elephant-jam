@@ -23,6 +23,13 @@ const offTheBow = async (page: Page, frame: FrameLocator) => {
     await expect(rip).toHaveAttribute('data-phase', 'paper', { timeout: 5_000 });
 };
 
+/**
+ * Where a yank up and away goes: in Firefox, kept on the page (Playwright's Firefox says the button's up
+ * once the pointer's above the top of the page, so the hand lets go), going further sideways instead.
+ */
+const yank = (browserName: string, [x, y]: [number, number], dx: number, dy: number): [number, number] =>
+    browserName === 'firefox' ? [x + Math.max(Math.abs(dx), 12) * Math.sign(dx || 1), Math.max(2, y + dy)] : [x + dx, y + dy];
+
 test('table lab: any size of table, steals every way, and trash heaps that grow at a big one', async ({ page }) => {
     const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
     const lab = frame.getByTestId('table-lab');
@@ -219,7 +226,7 @@ for (const shape of ['bag', 'sack'] as const) {
     });
 }
 
-test('the lid last: once the paper is off it strains, then waits for you; a yank (or a tap) and it flies', async ({ page }) => {
+test('the lid last: once the paper is off it strains, then waits for you; a yank (or a tap) and it flies', async ({ page, browserName }) => {
     test.setTimeout(90_000); // (twice left alone at the paper, a while each)
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain', tear: 'cloth' });
     const reveal = frame.getByTestId('unwrap-reveal');
@@ -248,7 +255,7 @@ test('the lid last: once the paper is off it strains, then waits for you; a yank
     }
     expect(at).not.toBeNull();
     for (let i = 1; i <= 40 && (await rip.count()); i++) {
-        await page.mouse.move(at![0] + i * 3, at![1] - i * 7);
+        await page.mouse.move(...yank(browserName, at!, i * 3, -i * 7));
         await page.waitForTimeout(25);
     }
     await page.mouse.up();
@@ -280,7 +287,7 @@ test('an IOU envelope by hand: peel the seal off (a tap does it), then open the 
     await expect(reveal).toHaveAttribute('data-stage', 'open', { timeout: 3_000 });
 });
 
-test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page }) => {
+test('ripping a box open yourself, live: grab the paper and pull, and it tears there (the page never stalls for it)', async ({ page, browserName }) => {
     test.setTimeout(60_000); // (left alone at the bow at the end: a while)
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const reveal = frame.getByTestId('unwrap-reveal');
@@ -296,8 +303,10 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
     await expect(reveal).toHaveAttribute('data-stage', 'paper');
 
     // On a slow phone's CPU: tearing it is done in its own worker, so the page doesn't stall for it.
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    // (Slowing the CPU, and counting long tasks, is Chrome's alone: elsewhere it's just torn.)
+    const chrome = browserName === 'chromium';
+    const cdp = chrome ? await page.context().newCDPSession(page) : null;
+    await cdp?.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     const scene = page.frames().find(f => f.url().includes('embed'))!;
 
     // Take hold of the paper (pressing where there's no paper takes hold of nothing).
@@ -315,25 +324,26 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
         await page.mouse.up();
     }
     expect(at).not.toBeNull();
-    await scene.evaluate(() => {
+    if (chrome) await scene.evaluate(() => {
         const w = window as unknown as { __longTasks: number[] };
         w.__longTasks = [];
         new PerformanceObserver(list => { for (const e of list.getEntries()) w.__longTasks.push(e.duration); }).observe({ type: 'longtask' });
     });
     // Pull it up and away: it tears, and some of it comes off.
     for (let i = 1; i <= 24; i++) {
-        await page.mouse.move(at![0] + i * 9, at![1] - i * 6);
+        await page.mouse.move(...yank(browserName, at!, i * 9, -i * 6));
         await page.waitForTimeout(30);
     }
     await expect.poll(async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip')), { timeout: 5_000 }).toBeGreaterThan(0.05);
     await page.mouse.up();
-    const longTasks = await scene.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
+    const longTasks = chrome ? await scene.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks) : [];
     // (Torn on the page, it stalled every frame. Slowed down six times on a busy machine, the page
     // itself has the odd task a little over 100 ms: a few of those, and none long.)
     expect(longTasks.filter(d => d > 100).length, `long tasks: ${longTasks.map(Math.round).join(', ')}`).toBeLessThanOrEqual(3);
     expect(longTasks.filter(d => d > 250)).toEqual([]);
-    expect(Number(await canvas.getAttribute('data-live-step-ms'))).toBeGreaterThan(0);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    // (Firefox rounds the worker's clock: a step at full speed reads 0 there.)
+    if (chrome) expect(Number(await canvas.getAttribute('data-live-step-ms'))).toBeGreaterThan(0);
+    await cdp?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     expect(await reveal.getAttribute('data-stage')).toBe('paper');
 
     // "Open it for me" pulls off the rest, and then it goes on as usual.
@@ -364,7 +374,7 @@ test("watching someone rip it open: your reveal holds at the paper with theirs, 
     await expect(frame.getByTestId('unwrap-rip-watch')).toHaveCount(0);
 });
 
-test('pulling the bow off yourself: it waits at the bow, gives as you pull, and pops off', async ({ page }) => {
+test('pulling the bow off yourself: it waits at the bow, gives as you pull, and pops off', async ({ page, browserName }) => {
     const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, rip: true, me: 'opener', speed: 1, backdrop: 'plain' });
     const rip = frame.getByTestId('unwrap-rip');
     const host = frame.getByTestId('unwrap-3d');
@@ -387,7 +397,7 @@ test('pulling the bow off yourself: it waits at the bow, gives as you pull, and 
     }
     expect(at).not.toBeNull();
     for (let i = 1; i <= 40 && Number(await host.getAttribute('data-ms')) === heldAt; i++) {
-        await page.mouse.move(at![0] + i * 5, at![1] - i * 10);
+        await page.mouse.move(...yank(browserName, at!, i * 5, -i * 10));
         await page.waitForTimeout(20);
     }
     await page.mouse.up();
