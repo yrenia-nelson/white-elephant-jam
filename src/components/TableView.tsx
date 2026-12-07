@@ -1128,14 +1128,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
-                <div className="hidden sm:block"><GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" /></div>
+                {wideTable && <GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" />}
             </div>
 
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
                 z-30: under the table's own z-40 layers (a bot's thought, pointers, quick actions), as when it was inside. */}
             {/* Bottom right, on a big screen: along the top are the far seats (their figures, name tags and thoughts). */}
-            <div className="sm:hidden"><GameFeed gameState={gameState} /></div>
+            {!wideTable && <GameFeed gameState={gameState} />}
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
             <div className="min-h-[3.25rem]" aria-live="polite">
