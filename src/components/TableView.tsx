@@ -1389,6 +1389,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 stealable={stealable.length}
                                 anyOpened={opened.some(g => g.ownerId !== playerId)}
                                 pileEmpty={wrapped.length === 0}
+                                dense={layout.dense}
+                                outOfView={noGl ? 0 : stealable.filter(g => { const at = giftSpot(g.id, g.ownerId); return !(at && inView(at, 0)); }).length}
                                 onPick={setPick}
                             />
                         ) : (
@@ -1412,11 +1414,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
  * a gift, Steal a gift; at the final turn, Swap). Pressing one lights up the gifts you can do it to on
  * the table and says to tap one. Tapping a gift on the table works as ever, without them.
  */
-function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, onPick }: {
+function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, dense, outOfView, onPick }: {
     isFinal: boolean; wayBack: boolean; picking: 'open' | 'steal' | null; canOpen: boolean; stealable: number; anyOpened: boolean; pileEmpty: boolean;
+    /** A big table: opened gifts aren't on it, each is a little picture by whoever holds it. */
+    dense: boolean;
+    /** How many of the gifts you could steal are out of view right now (turn the table to see them). */
+    outOfView: number;
     onPick: (p: 'open' | 'steal' | null) => void;
 }) {
     const stealWhy = !anyOpened ? "Nothing's been opened yet" : "Nothing you can steal right now";
+    // Where an opened gift is: in front of its holder, or (a big table) a little picture by them.
+    const opened = dense ? "picture by a player" : "gift";
+    const turnFor = outOfView === 0 ? "" : outOfView === stealable ? " Turn the table to see them." : " Turn the table to see the rest.";
     if (picking) return (
         <motion.div
             initial={{ opacity: 0, y: 6 }}
@@ -1431,8 +1440,8 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                 {picking === 'open'
                     ? "Tap a glowing gift in the pile, then Unwrap."
                     : isFinal
-                        ? `Tap a glowing gift to ${wayBack ? "Swap ⇄ yours for it" : "swap yours for it"}.`
-                        : `Tap a glowing gift to steal it. ${stealable === 1 ? "1 can" : `${stealable} can`} be stolen.`}
+                        ? `Tap a glowing ${opened} to ${wayBack ? "Swap ⇄ yours for it" : "swap yours for it"}.${turnFor}`
+                        : `Tap a glowing ${opened} to steal it. ${stealable === 1 ? "1 can" : `${stealable} can`} be stolen.${turnFor}`}
             </p>
             <button type="button" data-testid="turn-invite-back" onClick={() => onPick(null)} className="py-2 -my-2 text-sm font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red">
                 Back
@@ -1460,7 +1469,7 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                 </button>
             </div>
             <p className="text-sm text-gray-600" data-testid="turn-choices-note">
-                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : "Or tap any gift on the table."}
+                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : dense ? "Or tap a gift in the pile, or the little picture by a player." : "Or tap a gift: one in the pile, or one in front of a player."}
             </p>
         </motion.div>
     );

@@ -864,3 +864,29 @@ test('a reaction pops up over your head on everyone\'s table, and your figure ac
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test('at a big table, Open and Steal say opened gifts are the little pictures by the players, not on the table', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('demo-seats').selectOption('16');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-seat')).toHaveCount(16, { timeout: 30_000 });
+    const tools = page.getByTestId('practice-controls');
+    await expect(tools).toBeVisible({ timeout: 15_000 });
+    if ((await tools.getByTestId('practice-toggle').getAttribute('aria-expanded')) !== 'true') await tools.getByTestId('practice-toggle').click();
+    const meNext = tools.getByTestId('practice-me-next');
+    if (await meNext.isEnabled()) await meNext.click();
+    const choices = page.getByTestId('turn-choices');
+    await expect(choices).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId('turn-choices-note')).not.toContainText('on the table');
+    const steal = page.getByTestId('choose-steal');
+    if (await steal.isEnabled()) {
+        await expect(page.getByTestId('turn-choices-note')).toHaveText('Or tap a gift in the pile, or the little picture by a player.');
+        await steal.click();
+        await expect(page.getByTestId('turn-invite')).toContainText('Tap a glowing picture by a player to steal it');
+        // Each one you could steal is lit, or the line says to turn the table to find it.
+        const lit = await page.locator('[data-testid="table-opened-gift"][data-lit]:not(.offscreen-control)').count();
+        if (lit === 0) await expect(page.getByTestId('turn-invite')).toContainText('Turn the table to see');
+    }
+});
