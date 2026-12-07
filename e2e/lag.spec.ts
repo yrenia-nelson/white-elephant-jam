@@ -268,7 +268,9 @@ test.describe('Under real-network lag', () => {
         }
     });
 
-    test('going fully offline and coming back', async ({ browser }) => {
+    test('going fully offline and coming back', async ({ browser, browserName }) => {
+        // Playwright's WebKit, set offline, keeps an open WebSocket going (the "offline" page still got the move).
+        test.skip(browserName === 'webkit', "Playwright's WebKit doesn't take an open socket offline");
         const t = await openTable(browser, [['Hana', FAST], ['Ivo', MID], ['Jun', FAST], ['Kit', MID]]);
         try {
             let s = await converged(t.pages);
@@ -436,7 +438,8 @@ test.describe('Practice lobby under lag', () => {
  * handshake at most). The bandwidth cap does slow messages, on open sockets too. For a set delay per
  * message, use the __wejNet hook instead. (Noise in "none" is a loaded machine.)
  */
-test('Chrome network throttling: measured on the open socket and on a new one', async ({ browser }) => {
+test('Chrome network throttling: measured on the open socket and on a new one', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'throttles the network through Chrome DevTools');
     test.setTimeout(180_000);
     const t = await openTable(browser, [['Hana', FAST], ['Ivo', FAST]]);
     try {

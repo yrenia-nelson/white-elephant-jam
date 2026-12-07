@@ -468,10 +468,12 @@ test.describe('White Elephant Game Flow', () => {
         }
     });
 
-    test('Copy invite link button gives copied feedback', async ({ browser }) => {
+    test('Copy invite link button gives copied feedback', async ({ browser, browserName }) => {
         const contexts: BrowserContext[] = [];
+        // Chrome asks for clipboard permission; Firefox and Safari let a click write to it (and have
+        // no such permission to grant).
         const context = await browser.newContext({
-            permissions: ['clipboard-read', 'clipboard-write'],
+            permissions: browserName === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
         });
         contexts.push(context);
         const page = await context.newPage();

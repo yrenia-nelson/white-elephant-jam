@@ -290,7 +290,19 @@ test('everyone sees where others point, and a gift someone picks up swings on th
     }
 });
 
-test('a gift can be carried anywhere on the table, not tossed off it, and lands upright', async ({ browser }) => {
+/**
+ * A drag the way a hand makes one: a step a frame. (Playwright's WebKit fires all of a move's steps
+ * within a frame or two, and a carried gift follows the hand physically, so it would be let go long
+ * before it got there.)
+ */
+async function glide(page: Page, [x0, y0]: [number, number], [x1, y1]: [number, number], steps: number) {
+    for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r(null))));
+    }
+}
+
+test('a gift can be carried anywhere on the table, not tossed off it, and lands upright', async ({ browser, browserName }) => {
     const contexts = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
     try {
         const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
@@ -321,8 +333,11 @@ test('a gift can be carried anywhere on the table, not tossed off it, and lands 
             const [gx, gy] = (await target.getAttribute('data-screen'))!.split(',').map(Number);
             await up.mouse.move(box.x + gx, box.y + gy);
             await up.mouse.down();
-            await up.mouse.move(box.x + box.width * ex, box.y + box.height * ey, { steps: 12 });
-            await up.mouse.move(box.x + box.width * (ex * 1.4 - 0.2), box.y + box.height * (ey * 1.4 - 0.2), { steps: 2 });
+            await glide(up, [box.x + gx, box.y + gy], [box.x + box.width * ex, box.y + box.height * ey], 12);
+            // (Playwright's Firefox drops a release off the page, which a real one doesn't: there, just inside it.)
+            const vp = up.viewportSize()!;
+            const keepIn = (v: number, max: number) => browserName === 'firefox' ? Math.min(Math.max(v, 1), max - 1) : v;
+            await up.mouse.move(keepIn(box.x + box.width * (ex * 1.4 - 0.2), vp.width), keepIn(box.y + box.height * (ey * 1.4 - 0.2), vp.height), { steps: 2 });
             await up.mouse.up();
             await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
             await expect(canvas).toHaveAttribute('data-off-table', '0');
@@ -379,8 +394,8 @@ test('everyone sees the same table: whoever moves the gifts runs their physics',
         const [ox, oy] = (await otherGift.getAttribute('data-screen'))!.split(',').map(Number);
         await up.mouse.move(box.x + gx, box.y + gy);
         await up.mouse.down();
-        await up.mouse.move(box.x + ox, box.y + oy, { steps: 12 });
-        await up.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.55, { steps: 12 });
+        await glide(up, [box.x + gx, box.y + gy], [box.x + ox, box.y + oy], 12);
+        await glide(up, [box.x + ox, box.y + oy], [box.x + box.width * 0.75, box.y + box.height * 0.55], 12);
         await up.mouse.up();
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
         await expect.poll(async () => {

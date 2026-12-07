@@ -131,7 +131,8 @@ for (const { width, height, scheme, name } of [
         await expect(page.getByTestId('demo-group')).not.toContainText('Table size');
         const select = page.getByLabel('How many people in the demos, you included');
         await expect(select).toHaveAttribute('data-testid', 'demo-seats');
-        expect(await select.locator('option').allInnerTexts()).toEqual(['5', '10', '16', '24']);
+        // (The options by the select's test id: through its label, reading them crashes Playwright's Firefox.)
+        expect(await page.getByTestId('demo-seats').locator('option').allInnerTexts()).toEqual(['5', '10', '16', '24']);
         // In the page: the film's row, then the table size, then the demos it sets.
         const order = await page.evaluate(() => {
             const at = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;

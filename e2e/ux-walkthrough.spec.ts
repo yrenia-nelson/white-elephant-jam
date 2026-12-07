@@ -44,8 +44,15 @@ const findings: Finding[] = [];
 /** Lets entrances, the 3D table and toasts settle before a picture. */
 const settle = (page: Page, ms = 700) => page.waitForTimeout(ms);
 
+/**
+ * axe runs in Chromium only: the page it checks is the same in every browser, and in Firefox it crashes
+ * the page (Playwright's Firefox, not the app: the page's own code reads the same things fine).
+ */
+let axeHere = true;
+
 /** axe (WCAG 2.1 A/AA) on each page as it is now; serious and critical findings are kept. */
 async function runAxe(step: string, pages: Partial<Record<Role, Page>>, viewport: string, scheme: string) {
+    if (!axeHere) return;
     await Promise.all((Object.entries(pages) as [Role, Page][]).map(async ([role, page]) => {
         const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
         for (const v of results.violations) {
@@ -174,7 +181,8 @@ ${sections}
     fs.writeFileSync(path.join(OUT_DIR, 'axe.json'), JSON.stringify(findings, null, 2));
 }
 
-test('UX walkthrough: one real game with a host, a guest and a watcher', async ({ browser }) => {
+test('UX walkthrough: one real game with a host, a guest and a watcher', async ({ browser, browserName }) => {
+    axeHere = browserName === 'chromium';
     test.setTimeout(15 * 60_000); // ~1.5 min on a quiet machine; far longer under load
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
     fs.mkdirSync(OUT_DIR, { recursive: true });

@@ -3,6 +3,15 @@ import { defineConfig, devices } from '@playwright/test';
 // E2E_PORT runs the tests on their own dev server, beside one you're using (5173 by default).
 const port = Number(process.env.E2E_PORT) || 5173;
 
+const DEVICE = { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' } as const;
+type Browser = keyof typeof DEVICE;
+function browsers(): Browser[] {
+    const want = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
+    if (want === 'all') return Object.keys(DEVICE) as Browser[];
+    if (!(want in DEVICE)) throw new Error(`E2E_BROWSER=${want}: use chromium, firefox, webkit or all`);
+    return [want as Browser];
+}
+
 export default defineConfig({
     testDir: './e2e',
     fullyParallel: true,
@@ -20,12 +29,9 @@ export default defineConfig({
         // The first try's trace: a flaky test that passes on retry still leaves a trace of what went wrong.
         trace: 'retain-on-first-failure',
     },
-    projects: [
-        {
-            name: 'chromium',
-            use: { ...devices['Desktop Chrome'] },
-        },
-    ],
+    // Chromium by default. E2E_BROWSER picks another (firefox, webkit: Safari's engine, and every
+    // browser on an iPhone) or all three; CI runs each in its own job. (--project only picks among these.)
+    projects: browsers().map(name => ({ name, use: { ...devices[DEVICE[name]] } })),
     // One dev server runs both the React app and the Worker (Cloudflare Vite plugin).
     webServer: {
         command: `npm run dev -- --port ${port} --strictPort`,

@@ -52,7 +52,8 @@ test('dev test room plays the 3D unwrap prototype for a box', async ({ page }) =
 
 // A slow device: the CPU slowed six times (roughly a cheap phone). The wrapping is worked out in a
 // worker, so the page never stalls for it; if it's late, the tearing starts later instead.
-test('3D unwrap on a slowed-down CPU: no long stalls, and it still opens', async ({ page }) => {
+test('3D unwrap on a slowed-down CPU: no long stalls, and it still opens', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'slows the CPU through Chrome DevTools');
     await page.goto('/dev');
     await page.evaluate(() => localStorage.setItem('white_elephant_devroom', JSON.stringify({ screen: 'unwrap', shape: 'box', unwrap3d: true, speed: 1, tear: 'cloth', tearSeed: 7, backdrop: 'plain' })));
     await page.reload();

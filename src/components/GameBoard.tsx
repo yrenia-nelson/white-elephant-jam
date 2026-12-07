@@ -77,6 +77,14 @@ export const GameBoard = () => {
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
     // The end screen's undo asks on the page (a browser pop-up can be blocked, which cancels it silently).
     const [confirmEndUndo, setConfirmEndUndo] = useState(false);
+    // Asked with the safe choice focused. Once it's drawn: focused while the click on Undo is still
+    // being handled, Safari can let the focus go again.
+    const undoCancelRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!confirmEndUndo) return;
+        const f = requestAnimationFrame(() => undoCancelRef.current?.focus());
+        return () => cancelAnimationFrame(f);
+    }, [confirmEndUndo]);
     const [revealedKey, setRevealedKey] = useState(0);
     const newestMoment = newestSteal && (!newestUnwrap || newestSteal.key > newestUnwrap.key) ? newestSteal : newestUnwrap;
     if (newestMoment && newestMoment.key > revealedKey) {
@@ -364,7 +372,7 @@ export const GameBoard = () => {
                                     >
                                         Yes, undo
                                     </button>
-                                    <button type="button" data-testid="undo-cancel" autoFocus onClick={() => setConfirmEndUndo(false)} className="font-bold text-gray-700 underline underline-offset-2 px-2 py-1">
+                                    <button type="button" ref={undoCancelRef} data-testid="undo-cancel" onClick={() => setConfirmEndUndo(false)} className="font-bold text-gray-700 underline underline-offset-2 px-2 py-1">
                                         Cancel
                                     </button>
                                 </p>
