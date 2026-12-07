@@ -92,12 +92,12 @@ export const TurnCountdown = ({ gameState, isMine }: { gameState: GameState; isM
 
 /** Hosts pick the per-turn limit (lobby and game). */
 export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => (
-    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+    <label className="flex items-center gap-2 text-sm font-bold text-gray-600">
         <Timer className="w-4 h-4" aria-hidden />
         Turn timer
         <select
             data-testid="turn-timer-select"
-            className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
+            className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-base font-bold text-gray-700"
             value={gameState.turnTimer?.limitMs ?? 0}
             disabled={disabled}
             onChange={e => sendAction({ type: "SET_TURN_TIMER", limitMs: Number(e.target.value) })}
@@ -111,7 +111,7 @@ export const TurnTimerSelect = ({ gameState, disabled, sendAction }: { gameState
 
 /** Hosts choose when players learn who brought each gift: when it's opened, or only at the end. */
 export const GiversOnOpenToggle = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (a: GameAction) => void }) => (
-    <label className="flex items-center gap-2 text-xs font-bold text-gray-600">
+    <label className="flex items-center gap-2 text-sm font-bold text-gray-600">
         <input
             type="checkbox"
             data-testid="givers-on-open"
@@ -125,7 +125,7 @@ export const GiversOnOpenToggle = ({ gameState, disabled, sendAction }: { gameSt
 );
 
 const hostButton = (disabled: boolean) =>
-    `inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border ${disabled
+    `inline-flex items-center gap-1 text-base font-bold px-3 py-1.5 rounded-lg border ${disabled
         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
         : "border-gray-200 text-gray-700 bg-paper hover:bg-gray-50"
     }`;

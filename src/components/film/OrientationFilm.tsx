@@ -415,13 +415,13 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                     <span
                         key={s.id}
                         data-testid={s.id === 'd' && dAway ? 'film-seat-away' : undefined}
-                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${s.id === 'd' && dAway ? 'bg-gray-400 text-gray-800' : s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold transition-colors ${s.id === 'd' && dAway ? 'bg-gray-400 text-gray-800' : s.id === table.activeId ? 'bg-festive-gold text-on-gold' : 'bg-[#3d342c] text-white'}`}
                         style={{ left: s.x, top: s.y }}
                     >
                         <span className="sm:hidden">{s.id.toUpperCase()}</span>
                         <span className="hidden sm:inline">{CAST.find(c => c.id === s.id)!.name}</span>
                         {s.id === 'd' && dAway && (
-                            <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded-full bg-gray-700 px-1.5 text-[9px] leading-4 text-white">{relink !== null || rejoin !== null ? 'Offline' : 'Away'}</span>
+                            <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded-full bg-gray-700 px-1.5 text-xs leading-4 text-white">{relink !== null || rejoin !== null ? 'Offline' : 'Away'}</span>
                         )}
                     </span>
                 ))}
@@ -443,12 +443,12 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             {ringCallout && <span aria-hidden className="absolute -inset-1.5 rounded-full ring-2 ring-festive-gold/70 animate-ping" />}
                             <StealRing left={g.stealsLeft} selected={ringCallout} next={ringCallout} />
                             {ringCallout && g.stealsLeft > 0 && (
-                                <span data-testid="film-ring-left" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-festive-gold px-1.5 text-[9px] font-black leading-4 text-on-gold shadow">
+                                <span data-testid="film-ring-left" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-festive-gold px-1.5 text-xs font-black leading-4 text-on-gold shadow">
                                     {g.stealsLeft} left
                                 </span>
                             )}
                             {givers && (
-                                <span data-testid="film-giver" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#3d342c] px-1.5 text-[9px] font-bold leading-4 text-white shadow">
+                                <span data-testid="film-giver" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#3d342c] px-1.5 text-xs font-bold leading-4 text-white shadow">
                                     from {CAST.find(c => c.id === PROPS.find(p => p.id === it.id)!.from)!.name}
                                 </span>
                             )}
@@ -468,7 +468,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             transition={{ type: 'spring', stiffness: 380, damping: 24 }}
                             className="absolute inset-x-0 top-[14%] z-10 mx-auto w-fit max-w-[85%] pointer-events-none rounded-2xl bg-paper/95 shadow-xl ring-1 ring-black/5 px-5 py-3 text-center"
                         >
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">{CAST.find(c => c.id === feel.who)!.name} shook it</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-500">{CAST.find(c => c.id === feel.who)!.name} shook it</p>
                             <p className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">{feel.line}</p>
                         </motion.div>
                     )}
@@ -538,7 +538,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 >
                     <MousePointer2 className="w-5 h-5 drop-shadow group-data-[holding=true]:hidden group-data-[click=true]:scale-90 transition-transform" style={{ color: 'var(--cursor)', fill: 'var(--cursor)' }} />
                     <Hand className="hidden group-data-[holding=true]:block w-6 h-6 -translate-x-1/2 -translate-y-1/2 drop-shadow" style={{ color: 'var(--cursor)', fill: 'white' }} />
-                    <span data-name className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow" style={{ background: 'var(--cursor)' }} />
+                    <span data-name className="absolute left-4 top-4 whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs font-bold text-white shadow" style={{ background: 'var(--cursor)' }} />
                 </div>
 
                 {/* On the pile, a marker over the viewer's own gift: the one gift each gifter knows. */}
@@ -548,7 +548,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                         className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
                         style={{ left: overlay.mine.x, top: overlay.mine.y }}
                     >
-                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You brought this</span>
+                        <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-xs font-bold text-on-gold">You brought this</span>
                         <ChevronDown className="w-5 h-5 -mt-1 text-festive-gold" strokeWidth={3} aria-hidden />
                     </span>
                 )}
@@ -558,27 +558,27 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                     <div data-testid="film-insert" className="absolute z-30 left-2 bottom-2 sm:left-3 sm:bottom-3 w-48 sm:w-56 rounded-xl border-2 border-outline bg-paper p-2.5 text-left shadow-xl pointer-events-none">
                         {stuck !== null ? (
                             <>
-                                <p className="text-[11px] sm:text-xs font-bold text-amber-900">Gifter D has been up for 2:00. Keep things moving?</p>
+                                <p className="text-xs sm:text-sm font-bold text-amber-900">Gifter D has been up for 2:00. Keep things moving?</p>
                                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                    <span data-testid="film-stuck-last" data-lit={stuck >= STUCK_LAST && stuck < STUCK_AWAY || undefined} className={`rounded-lg border border-amber-400 bg-paper px-2 py-1 text-[11px] font-bold text-amber-900 transition-shadow ${stuck >= STUCK_LAST && stuck < STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Let them go last</span>
-                                    <span data-testid="film-stuck-away" data-lit={stuck >= STUCK_AWAY || undefined} className={`rounded-lg bg-amber-800 px-2 py-1 text-[11px] font-bold text-white transition-shadow ${stuck >= STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Mark Gifter D away</span>
+                                    <span data-testid="film-stuck-last" data-lit={stuck >= STUCK_LAST && stuck < STUCK_AWAY || undefined} className={`rounded-lg border border-amber-400 bg-paper px-2 py-1 text-xs font-bold text-amber-900 transition-shadow ${stuck >= STUCK_LAST && stuck < STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Let them go last</span>
+                                    <span data-testid="film-stuck-away" data-lit={stuck >= STUCK_AWAY || undefined} className={`rounded-lg bg-amber-800 px-2 py-1 text-xs font-bold text-white transition-shadow ${stuck >= STUCK_AWAY ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>Mark Gifter D away</span>
                                 </div>
-                                {stuck >= STUCK_AWAY && <p className="mt-1 text-[10px] text-amber-800">Away players stay in the game. The other players vote on their moves until they come back.</p>}
+                                {stuck >= STUCK_AWAY && <p className="mt-1 text-xs text-amber-800">Away players stay in the game. The other players vote on their moves until they come back.</p>}
                             </>
                         ) : rejoin !== null ? (
                             // The front page's "Back to your game" card, as Gifter D sees it.
                             <>
-                                <p className="text-[11px] sm:text-xs font-bold text-gray-800">Back to your game</p>
-                                <p className="text-[11px] sm:text-xs text-gray-700">Office party, as <span className="font-semibold">Gifter D</span></p>
-                                <div data-testid="film-rejoin" data-lit={rejoin >= REJOIN_TAP || undefined} className={`mt-1.5 flex items-center justify-center gap-1 rounded-lg bg-festive-red px-2 py-1 text-[11px] sm:text-xs font-bold text-white transition-shadow ${rejoin >= REJOIN_TAP ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>
+                                <p className="text-xs sm:text-sm font-bold text-gray-800">Back to your game</p>
+                                <p className="text-xs sm:text-sm text-gray-700">Office party, as <span className="font-semibold">Gifter D</span></p>
+                                <div data-testid="film-rejoin" data-lit={rejoin >= REJOIN_TAP || undefined} className={`mt-1.5 flex items-center justify-center gap-1 rounded-lg bg-festive-red px-2 py-1 text-xs sm:text-sm font-bold text-white transition-shadow ${rejoin >= REJOIN_TAP ? 'ring-2 ring-festive-gold ring-offset-1' : ''}`}>
                                     <RotateCcw className="w-3.5 h-3.5" aria-hidden /> Rejoin
                                 </div>
                             </>
                         ) : (
                             <>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Host tools</p>
-                                <p className="mt-0.5 text-[11px] sm:text-xs font-bold text-gray-800">{relink! < RELINK_BACK ? 'Gifter D lost connection.' : 'Gifter D is back.'}</p>
-                                <div data-testid="film-relink" className={`mt-1.5 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-bold transition-colors ${relink! >= RELINK_COPY ? 'bg-green-700 text-white' : 'bg-festive-red text-white'}`}>
+                                <p className="text-xs font-bold uppercase tracking-wider text-gray-500">Host tools</p>
+                                <p className="mt-0.5 text-xs sm:text-sm font-bold text-gray-800">{relink! < RELINK_BACK ? 'Gifter D lost connection.' : 'Gifter D is back.'}</p>
+                                <div data-testid="film-relink" className={`mt-1.5 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs sm:text-sm font-bold transition-colors ${relink! >= RELINK_COPY ? 'bg-green-700 text-white' : 'bg-festive-red text-white'}`}>
                                     {relink! >= RELINK_COPY ? <><Check className="w-3.5 h-3.5" aria-hidden /> Link copied</> : "Copy Gifter D's link"}
                                 </div>
                             </>
@@ -626,7 +626,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                                     animate={{ opacity: 1, x: 0 }}
                                     exit={{ opacity: 0, transition: { duration: 0.4 } }}
                                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                                    className="flex items-center gap-1.5 text-right text-[10px] sm:text-xs font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]"
+                                    className="flex items-center gap-1.5 text-right text-[11px] sm:text-sm font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]"
                                 >
                                     <span className="truncate">{e.text}</span>
                                     {FEED_ICON[e.kind]({ className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' })}
@@ -639,7 +639,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
 
                 {/* The chapter, like a training film's lower-third. */}
                 {!card && (
-                    <div className="absolute z-10 left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-gray-800">
+                    <div className="absolute z-10 left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-gray-800">
                         Section {chapter} · {CHAPTERS[chapter].title}
                     </div>
                 )}
@@ -650,7 +650,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                             {chapter === 0 && (
                                 <img src="/favicon.svg" alt="" aria-hidden className="mx-auto w-12 h-12 sm:w-16 sm:h-16" style={intro ? { opacity: intro.logo } : undefined} />
                             )}
-                            {card.kicker && <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>}
+                            {card.kicker && <p className="text-xs font-bold uppercase tracking-[0.25em] text-gray-500">{card.kicker}</p>}
                             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{card.title}</p>
                             {card.body && <p className="text-sm text-gray-600" style={intro ? { opacity: intro.body } : undefined}>{card.body}</p>}
                             {ended && (
@@ -733,7 +733,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                         );
                     })}
                 </ol>
-                <span className="shrink-0 text-xs font-medium tabular-nums text-gray-600" data-testid="film-clock" aria-label={`${clock(ms)} of ${clock(FILM_MS)}`}>
+                <span className="shrink-0 text-sm font-medium tabular-nums text-gray-600" data-testid="film-clock" aria-label={`${clock(ms)} of ${clock(FILM_MS)}`}>
                     {clock(ms)} / {clock(FILM_MS)}
                 </span>
                 <SoundToggle />
@@ -747,7 +747,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                                 type="button"
                                 onClick={() => { seek(i); setPlaying(true); }}
                                 aria-current={i === chapter ? 'true' : undefined}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm sm:text-base font-semibold ${i === chapter ? 'border-festive-red bg-festive-red text-white' : 'border-outline bg-paper text-gray-700 hover:bg-gray-50'}`}
                             >
                                 {c.title}
                                 <span className={`tabular-nums font-normal ${i === chapter ? 'text-white/80' : 'text-gray-500'}`}>{clock(CHAPTER_STARTS[i])}</span>

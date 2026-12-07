@@ -55,7 +55,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                     className="max-w-7xl mx-auto mt-3"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">
-                        <p className="text-xs font-bold text-amber-900 flex items-center gap-2">
+                        <p className="text-sm font-bold text-amber-900 flex items-center gap-2">
                             <Hourglass className="w-4 h-4 shrink-0" aria-hidden />
                             <span>
                                 <span className="sr-only" role="status">
@@ -78,7 +78,7 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                                     data-testid="stuck-defer"
                                     disabled={actionsDisabled}
                                     onClick={() => sendAction({ type: "DEFER_TURN", targetPlayerId: active.id })}
-                                    className="text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-400 text-amber-900 bg-paper hover:bg-amber-100 disabled:opacity-50"
+                                    className="text-base font-bold px-3 py-1.5 rounded-lg border border-amber-400 text-amber-900 bg-paper hover:bg-amber-100 disabled:opacity-50"
                                 >
                                     Let them go last
                                 </button>
@@ -88,13 +88,13 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                                 data-testid="stuck-autoplay"
                                 disabled={actionsDisabled}
                                 onClick={() => sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: active.id, enabled: true })}
-                                className="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-800 text-white hover:bg-amber-900 disabled:opacity-50"
+                                className="text-base font-bold px-3 py-1.5 rounded-lg bg-amber-800 text-white hover:bg-amber-900 disabled:opacity-50"
                             >
                                 Mark {active.name} away
                             </button>
                         </div>
                     </div>
-                    <p className="text-[11px] text-amber-800 mt-1 px-1">
+                    <p className="text-xs text-amber-800 mt-1 px-1">
                         Away players stay in the game. The other players vote on their moves until they come back.
                     </p>
                 </motion.div>
@@ -111,12 +111,12 @@ export const AutoPlayNotice = ({ gameState, playerId, actionsDisabled, sendActio
     return (
         <div className="max-w-7xl mx-auto mt-3" data-testid="autoplay-notice">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
-                <p className="text-xs font-bold text-sky-900">You are marked away. The other players vote on your moves until you come back.</p>
+                <p className="text-sm font-bold text-sky-900">You are marked away. The other players vote on your moves until you come back.</p>
                 <button
                     type="button"
                     disabled={actionsDisabled}
                     onClick={() => sendAction({ type: "SET_AUTO_PLAY", targetPlayerId: me.id, enabled: false })}
-                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-800 text-white hover:bg-sky-900 disabled:opacity-50"
+                    className="text-base font-bold px-3 py-1.5 rounded-lg bg-sky-800 text-white hover:bg-sky-900 disabled:opacity-50"
                 >
                     I'm back
                 </button>
@@ -151,7 +151,7 @@ export const AwayVotePanel = ({ gameState, actionsDisabled, sendAction }: Omit<P
             className="max-w-7xl mx-auto mt-3"
         >
             <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 space-y-2">
-                <p className="text-xs font-bold text-sky-900 flex items-center gap-2">
+                <p className="text-sm font-bold text-sky-900 flex items-center gap-2">
                     <Vote className="w-4 h-4 shrink-0" aria-hidden />
                     <span>
                         <span className="sr-only" role="status">
@@ -176,7 +176,7 @@ export const AwayVotePanel = ({ gameState, actionsDisabled, sendAction }: Omit<P
                                 aria-pressed={mine}
                                 disabled={!vote.canVote || actionsDisabled}
                                 onClick={() => sendAction({ type: "VOTE", voteId: vote.id, optionId: option.id })}
-                                className={`text-xs font-bold px-3 py-1.5 rounded-lg border max-w-full text-left break-words ${mine
+                                className={`text-base font-bold px-3 py-1.5 rounded-lg border max-w-full text-left break-words ${mine
                                     ? "bg-sky-800 border-sky-800 text-white"
                                     : "bg-paper border-sky-300 text-sky-900 hover:bg-sky-100"
                                     } disabled:cursor-not-allowed ${!vote.canVote ? "opacity-70" : ""}`}

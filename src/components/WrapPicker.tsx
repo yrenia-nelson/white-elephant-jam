@@ -92,7 +92,7 @@ export const WrapPicker = ({ description, value, onChange, disabled = false, sho
     const shapes: WrapShape[] = (PICK_SHAPES as readonly WrapShape[]).includes(current.shape) ? [...PICK_SHAPES] : [...PICK_SHAPES, current.shape];
 
     return (
-        <div data-testid="wrap-picker" className="text-xs text-gray-500 pl-1">
+        <div data-testid="wrap-picker" className="text-sm text-gray-500 pl-1">
             {current.shape === 'card' && (
                 <p data-testid="wrap-iou" className="mb-1 rounded-md bg-amber-50 px-2 py-1 text-amber-900">
                     🎟️ This looks huge{current.inside ? ` (a ${SIZE_LABELS[current.inside.size].toLowerCase()} ${shapeWord(current.inside.shape)})` : ''}, so it goes on the pile as an <b>IOU card</b>: whoever opens it finds a card, and the real thing comes later.

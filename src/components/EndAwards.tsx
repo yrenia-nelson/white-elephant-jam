@@ -10,9 +10,9 @@ export const EndAwards = ({ gameState, playerId }: { gameState: GameState; playe
                     {awards.map(a => (
                         <li key={a.key} data-testid={`award-${a.key}`} className="rounded-2xl border border-gray-200 bg-paper px-3 py-3 text-center">
                             <div className="text-2xl" aria-hidden>{a.emoji}</div>
-                            <p className="text-[11px] font-bold uppercase tracking-widest text-festive-red-dark mt-1">{a.title}</p>
+                            <p className="text-xs font-bold uppercase tracking-widest text-festive-red-dark mt-1">{a.title}</p>
                             <p className="font-display font-black text-gray-900 leading-tight mt-0.5 [overflow-wrap:anywhere]">{a.who}</p>
-                            <p className="text-xs text-gray-600 mt-0.5">{a.detail}</p>
+                            <p className="text-sm text-gray-600 mt-0.5">{a.detail}</p>
                         </li>
                     ))}
                 </ul>

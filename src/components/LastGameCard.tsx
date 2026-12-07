@@ -22,10 +22,10 @@ export const LastGameCard = ({ onRejoin, disabled }: { onRejoin: (game: LastGame
     if (card.kind === "ended") {
         // Over, but the results are still there: what you brought and where it goes, what you got.
         return (
-            <div data-testid="last-game-ended" className="flex items-center gap-2 text-xs text-gray-500 border border-gray-200 rounded-xl px-3 py-2">
+            <div data-testid="last-game-ended" className="flex items-center gap-2 text-sm text-gray-500 border border-gray-200 rounded-xl px-3 py-2">
                 <p className="flex-1 min-w-0">Your last game, <span className="font-semibold text-gray-700 break-words">{lastGameLabel(game)}</span>, has ended.</p>
                 {card.canOpen && (
-                    <button type="button" data-testid="last-game-results" onClick={() => onRejoin(game)} disabled={disabled} className="btn-secondary shrink-0 !py-1.5 !px-3 text-xs">
+                    <button type="button" data-testid="last-game-results" onClick={() => onRejoin(game)} disabled={disabled} className="btn-secondary shrink-0 !py-1.5 !px-3 text-base">
                         See results
                     </button>
                 )}
@@ -48,7 +48,7 @@ export const LastGameCard = ({ onRejoin, disabled }: { onRejoin: (game: LastGame
                     Rejoin
                 </button>
                 {/* It's gone for good (the card doesn't come back), so the words say so. */}
-                <button type="button" data-testid="last-game-not-now" onClick={dismiss} className="py-2 -my-2 text-sm font-semibold text-gray-600 underline underline-offset-2 hover:text-festive-red">
+                <button type="button" data-testid="last-game-not-now" onClick={dismiss} className="py-2 -my-2 text-base font-semibold text-gray-600 underline underline-offset-2 hover:text-festive-red">
                     Forget this game
                 </button>
             </footer>

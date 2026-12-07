@@ -20,11 +20,11 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
     const value = stealsPerGiftOf(gameState);
     const locked = gameState.status !== "LOBBY";
     return (
-        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-gray-600">
+        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-gray-600">
             Gifts lock after
             <select
                 data-testid="steals-per-gift"
-                className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-xs font-bold text-gray-700"
+                className="rounded-lg border border-gray-200 bg-paper px-2 py-1 text-base font-bold text-gray-700"
                 value={value}
                 disabled={disabled || locked}
                 onChange={e => sendAction({ type: "SET_STEALS_PER_GIFT", steals: Number(e.target.value) })}
@@ -125,10 +125,10 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
         <div className="section-flat space-y-3" data-testid="gift-details">
             <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
-                <span data-testid="details-status" className="text-[11px] font-semibold text-gray-500">{pending ? "Saving…" : "Saved"}</span>
+                <span data-testid="details-status" className="text-xs font-semibold text-gray-500">{pending ? "Saving…" : "Saved"}</span>
             </div>
-            <p className="text-xs text-gray-500">Everyone sees these in the lobby, under "How it works" and on the results screen.</p>
-            <label className="block text-xs font-bold text-gray-600">
+            <p className="text-sm text-gray-500">Everyone sees these in the lobby, under "How it works" and on the results screen.</p>
+            <label className="block text-sm font-bold text-gray-600">
                 {FIELD_LABELS.budget}{editingNote("budget")}
                 <input
                     className="input-field mt-1"
@@ -142,7 +142,7 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
                     data-testid="details-budget"
                 />
             </label>
-            <label className="block text-xs font-bold text-gray-600">
+            <label className="block text-sm font-bold text-gray-600">
                 {FIELD_LABELS.notes}{editingNote("notes")}
                 <textarea
                     className="input-field mt-1 min-h-[72px] resize-y"
@@ -201,7 +201,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
                 onClick={() => setOpen(true)}
                 autoFocus={closedByCancel}
                 data-testid="add-seat-open"
-                className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-gray-600 hover:text-festive-green py-2"
+                className="mt-3 w-full flex items-center justify-center gap-1.5 text-base font-bold text-gray-600 hover:text-festive-green py-2"
             >
                 {late ? "Add a late arrival" : "Add someone yourself"}
             </button>
@@ -209,7 +209,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
     }
     return (
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-2" data-testid="add-seat" onKeyDown={escToCancel}>
-            <p className="text-xs text-gray-500">
+            <p className="text-sm text-gray-500">
                 {late
                     ? "Did someone arrive late? Add them with the gift that they brought. They play after everyone already in line. Then send them their personal link."
                     : "Add a player yourself, then send them their personal link. When they open it, they join without typing a name."}
@@ -253,7 +253,7 @@ export const AddSeatForm = ({ disabled, sendAction, late = false }: { disabled: 
             </IconPicker>
             {gift.trim() && <WrapPicker description={gift} value={wrap} onChange={setWrap} disabled={disabled} />}
             <div className="flex justify-end">
-                <button type="button" onClick={cancel} data-testid="add-seat-cancel" className="text-xs font-bold text-gray-500 hover:text-gray-700 px-3 py-2">
+                <button type="button" onClick={cancel} data-testid="add-seat-cancel" className="text-base font-bold text-gray-500 hover:text-gray-700 px-3 py-2">
                     Cancel
                 </button>
             </div>

@@ -34,7 +34,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
     disabled: boolean;
 }) => (
     <div className="space-y-2">
-        <label htmlFor="gift-link" className="flex items-center gap-1.5 text-xs font-bold text-gray-600">
+        <label htmlFor="gift-link" className="flex items-center gap-1.5 text-sm font-bold text-gray-600">
             <Link2 className="w-3.5 h-3.5" aria-hidden /> Paste a shop link
         </label>
         <div className="relative">
@@ -43,7 +43,7 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
                 data-testid="gift-link"
                 type="url"
                 inputMode="url"
-                className="input-field pr-9 text-sm disabled:bg-gray-100 disabled:text-gray-500"
+                className="input-field pr-9 disabled:bg-gray-100 disabled:text-gray-500"
                 placeholder="https://www.amazon.com/…"
                 value={link}
                 maxLength={600}
@@ -57,17 +57,17 @@ export const ProductLinkField = ({ link, onChange, photo, status, disabled }: {
                 </button>
             )}
         </div>
-        {status === 'none' && <p id="gift-link-why" className="text-xs text-gray-500">We fill in the name and photo, and the winner sees exactly what it is.</p>}
-        {status === 'looking' && <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">Looking up the product on {hostOf(link)}…</p>}
+        {status === 'none' && <p id="gift-link-why" className="text-sm text-gray-500">We fill in the name and photo, and the winner sees exactly what it is.</p>}
+        {status === 'looking' && <p data-testid="gift-link-status" role="status" className="text-sm text-gray-600">Looking up the product on {hostOf(link)}…</p>}
         {status === 'nothing' && (
-            <p data-testid="gift-link-status" role="status" className="text-xs text-gray-600">
+            <p data-testid="gift-link-status" role="status" className="text-sm text-gray-600">
                 {hostOf(link)} didn't share a photo with us. The link is still saved, so the winner can see the product.
             </p>
         )}
         {status === 'found' && photo && (
             <div data-testid="gift-link-preview" className="flex items-center gap-3">
                 <ProductPhoto photo={photo} alt="" className="w-14 h-14 rounded-lg object-contain bg-white border border-gray-200" />
-                <p className="text-xs text-gray-600">Photo from {hostOf(link)}. Everyone sees it once your gift is opened.</p>
+                <p className="text-sm text-gray-600">Photo from {hostOf(link)}. Everyone sees it once your gift is opened.</p>
             </div>
         )}
     </div>

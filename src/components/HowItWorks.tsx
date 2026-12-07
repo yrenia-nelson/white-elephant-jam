@@ -23,7 +23,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                 title="How it works"
                 className={quiet
                     ? "inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 hover:bg-gray-100"
-                    : "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-paper hover:bg-gray-50"}
+                    : "inline-flex items-center gap-1.5 whitespace-nowrap text-base font-bold px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-paper hover:bg-gray-50"}
             >
                 {quiet ? <HelpCircle className="w-[18px] h-[18px]" /> : <>
                     {/* Only where the words are hidden (compact, on phones). */}
@@ -56,7 +56,7 @@ export const HowItWorksButton = ({ details, turnLimitMs, stealsPerGift, demo = f
                             <ol className="space-y-3">
                                 {rulesFor(stealsPerGift).map(([title, body], i) => (
                                     <li key={title} className="flex gap-3">
-                                        <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                                        <span className="w-6 h-6 shrink-0 rounded-full bg-festive-red text-white text-sm font-bold flex items-center justify-center">{i + 1}</span>
                                         <p className="text-sm text-gray-700"><span className="font-bold text-gray-900">{title}.</span> {body}</p>
                                     </li>
                                 ))}

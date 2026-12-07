@@ -261,7 +261,7 @@ export const Landing = () => {
                         White Elephant <span className="text-shimmer">Jam</span>
                     </motion.h1>
                     <div className="flex items-center justify-center mt-4">
-                        <nav className="flex items-center gap-4 text-sm font-semibold" aria-label="Info">
+                        <nav className="flex items-center gap-4 text-base font-semibold" aria-label="Info">
                             <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
                             <a href={INFO_PATHS.about} data-testid="link-about" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
                             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
@@ -280,7 +280,7 @@ export const Landing = () => {
                     {/* Keyed by the error, so a refusal (the game is gone) reads the record again and drops the card. */}
                     {!inviteDetected && <LastGameCard key={connectionError ?? ""} onRejoin={handleRejoinLast} disabled={isConnecting} />}
                     <div>
-                        <label htmlFor="player-name" className="block text-sm font-semibold text-gray-700 mb-2">Your Name</label>
+                        <label htmlFor="player-name" className="block text-base font-semibold text-gray-700 mb-2">Your Name</label>
                         <input
                             id="player-name"
                             name="player-name"
@@ -306,13 +306,13 @@ export const Landing = () => {
                             placeholder="e.g. Jolly Nick"
                         />
                         {inviteLooksValid && (
-                            <p data-testid="invite-detected" className="text-xs text-gray-500 mt-2">
+                            <p data-testid="invite-detected" className="text-sm text-gray-500 mt-2">
                                 Invite detected. Enter your name and press Enter to join.
                             </p>
                         )}
                         {/* Why Create and Join are greyed out (they need a name; the demos don't). */}
                         {!inviteLooksValid && !hasSafeName && (
-                            <p id="name-needed" data-testid="name-needed" className="text-xs text-gray-500 mt-2">
+                            <p id="name-needed" data-testid="name-needed" className="text-sm text-gray-500 mt-2">
                                 Type your name to create or join a game. The demos below don't need one.
                             </p>
                         )}
@@ -352,7 +352,7 @@ export const Landing = () => {
                                 Just watch
                             </button>
                         )}
-                        <p data-testid="primary-help-copy" className="text-xs text-gray-500 leading-relaxed">
+                        <p data-testid="primary-help-copy" className="text-sm text-gray-500 leading-relaxed">
                             {inviteDetected
                                 ? "Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing."
                                 : "Create a game and send the invite link. Once everyone adds a gift and says they're ready, it starts. You need 2 or more players. Just running it? You can switch to just hosting in the lobby."}
@@ -371,7 +371,7 @@ export const Landing = () => {
                         )}
                         {inviteDetected ? (
                             // Invited: only a practice round, in a new tab, so this invite stays open.
-                            <p className="text-xs text-gray-500 text-center px-1">
+                            <p className="text-sm text-gray-500 text-center px-1">
                                 <a
                                     data-testid="practice-round"
                                     href="/?practice=guest"
@@ -396,19 +396,19 @@ export const Landing = () => {
                                         <Clapperboard className="w-5 h-5 mt-0.5 text-festive-red shrink-0" aria-hidden />
                                         <span className="flex-1 min-w-0">
                                             <span className="block font-bold text-gray-800 group-hover:text-festive-red">Watch how it works</span>
-                                            <span className="block text-xs text-gray-500 leading-snug mt-0.5">A narrated tour of a whole game. The first 30 seconds give you the gist.</span>
+                                            <span className="block text-sm text-gray-500 leading-snug mt-0.5">A narrated tour of a whole game. The first 30 seconds give you the gist.</span>
                                         </span>
                                         <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                     </WatchFilmButton>
                                     {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
                                     <div role="group" aria-label="Practice demos" data-testid="demo-group">
                                     {/* Practice with a crowd the size of a real game: one line, centered, read as a sentence. */}
-                                    <p className="pt-3 pb-1 text-center text-xs text-gray-500">
+                                    <p className="pt-3 pb-1 text-center text-sm text-gray-500">
                                         Play these demos with{" "}
                                         <select
                                             data-testid="demo-seats"
                                             aria-label="How many people in the demos, you included"
-                                            className="mx-0.5 rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-0.5 text-xs font-bold text-gray-700"
+                                            className="mx-0.5 rounded-lg border border-gray-200 bg-paper pl-2 pr-1 py-0.5 text-base font-bold text-gray-700"
                                             value={demoSeats}
                                             disabled={isConnecting}
                                             onChange={e => pickDemoSeats(Number(e.target.value))}
@@ -440,7 +440,7 @@ export const Landing = () => {
                                             <d.icon className="w-5 h-5 mt-0.5 text-festive-red shrink-0" aria-hidden />
                                             <span className="flex-1 min-w-0">
                                                 <span className="block font-bold text-gray-800 group-hover:text-festive-red">{d.title}</span>
-                                                <span className="block text-xs text-gray-500 leading-snug mt-0.5">{d.text}</span>
+                                                <span className="block text-sm text-gray-500 leading-snug mt-0.5">{d.text}</span>
                                             </span>
                                             <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                         </button>
@@ -452,7 +452,7 @@ export const Landing = () => {
                         )}
 
                         {!inviteDetected && (
-                            <p className="text-xs text-gray-500 text-center px-1">
+                            <p className="text-sm text-gray-500 text-center px-1">
                                 <button
                                     type="button"
                                     data-testid="landing-restore-backup"
@@ -467,7 +467,7 @@ export const Landing = () => {
                             </p>
                         )}
 
-                        <h3 className="pt-4 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        <h3 className="pt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
                             {inviteDetected ? "Or join a different game" : "Or join a game"}
                         </h3>
 

@@ -38,7 +38,7 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
 
     return (
         <nav aria-label="Turn order" data-testid="turn-order" className="flex items-start gap-2 text-sm">
-            <span className="shrink-0 pt-1 text-[11px] font-bold uppercase tracking-wider text-gray-500">{final ? "Last word" : "Turn order"}</span>
+            <span className="shrink-0 pt-1 text-xs font-bold uppercase tracking-wider text-gray-500">{final ? "Last word" : "Turn order"}</span>
             <ol className="flex flex-wrap items-center gap-1.5 min-w-0">
                 {compact && doneCount > 0 && (
                     <li><button type="button" data-testid="turn-order-done" onClick={() => setExpanded(true)} className={pill}><Check className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden />{doneCount} done</button></li>
@@ -56,12 +56,12 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
                                 ? "bg-festive-gold/20 border-festive-gold font-bold text-gray-900"
                                 : next ? "bg-paper border-gray-400 text-gray-900" : done ? "bg-gray-50 border-gray-200 text-gray-500" : "bg-paper border-gray-200 text-gray-700"}`}
                         >
-                            <span className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${now ? "bg-festive-gold text-gray-900" : "bg-gray-100 text-gray-500"}`} aria-hidden>
+                            <span className={`w-5 h-5 rounded-full text-xs font-bold flex items-center justify-center ${now ? "bg-festive-gold text-gray-900" : "bg-gray-100 text-gray-500"}`} aria-hidden>
                                 {done ? <Check className="w-3 h-3" /> : i + 1}
                             </span>
                             <span aria-hidden>{nameOf(id)}</span>
-                            {now && <span className="text-[10px] uppercase tracking-wide text-festive-red-dark" aria-hidden>{playingAgain ? "again" : "now"}</span>}
-                            {next && <span className="text-[10px] uppercase tracking-wide text-gray-500" aria-hidden>next</span>}
+                            {now && <span className="text-xs uppercase tracking-wide text-festive-red-dark" aria-hidden>{playingAgain ? "again" : "now"}</span>}
+                            {next && <span className="text-xs uppercase tracking-wide text-gray-500" aria-hidden>next</span>}
                         </li>
                     );
                 })}

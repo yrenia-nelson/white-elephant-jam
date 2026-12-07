@@ -44,12 +44,12 @@ export const BackupTools = ({ gameState, disabled, compact = false }: { gameStat
         }
     };
 
-    const button = `inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border ${disabled
+    const button = `inline-flex items-center gap-1 text-base font-bold px-3 py-1.5 rounded-lg border ${disabled
         ? "border-gray-200 text-gray-400 bg-gray-100 cursor-not-allowed"
         : "border-gray-200 text-gray-700 bg-paper hover:bg-gray-50"}`;
     return (
         <div data-testid="backup-tools" className={`w-full text-left ${compact ? "" : "rounded-xl border border-gray-200 bg-paper px-3 py-2"}`}>
-            <p className="text-xs font-bold text-gray-600 mb-1">Backup</p>
+            <p className="text-sm font-bold text-gray-600 mb-1">Backup</p>
             <div className="flex flex-wrap gap-2">
                 <button type="button" data-testid="backup-download" className={button} disabled={disabled}
                     onClick={() => { setError(null); setAskedAt(Date.now()); requestBackup(); }}>
@@ -69,8 +69,8 @@ export const BackupTools = ({ gameState, disabled, compact = false }: { gameStat
             </div>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" data-testid="backup-file"
                 onChange={e => void onFile(e.target.files?.[0])} />
-            <p data-testid="backup-privacy" className="mt-1.5 text-[11px] leading-snug text-gray-500">{BACKUP_PRIVACY_NOTE}</p>
-            {error && <p role="alert" data-testid="backup-error" className="mt-1 text-xs font-semibold text-red-700">{error}</p>}
+            <p data-testid="backup-privacy" className="mt-1.5 text-sm leading-snug text-gray-600">{BACKUP_PRIVACY_NOTE}</p>
+            {error && <p role="alert" data-testid="backup-error" className="mt-1 text-sm font-semibold text-red-700">{error}</p>}
         </div>
     );
 };

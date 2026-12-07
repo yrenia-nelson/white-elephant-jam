@@ -65,7 +65,7 @@ export const WatchFilmButton = ({ className, testId, children }: { className?: s
                     <Suspense fallback={<p className="py-24 text-center text-sm text-gray-500">Loading the film…</p>}>
                         <OrientationFilm autoplay startChapter={START_CHAPTER} />
                     </Suspense>
-                    <p className="mt-3 text-xs text-gray-500">
+                    <p className="mt-3 text-sm text-gray-500">
                         Want to try it with bots first? Practice{' '}
                         <a href="/?practice=guest" className="font-bold text-festive-red underline underline-offset-2">in a lobby</a> or{' '}
                         <a href="/?practice=play" className="font-bold text-festive-red underline underline-offset-2">in a round</a>. The{' '}

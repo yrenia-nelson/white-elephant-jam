@@ -120,7 +120,7 @@ export const PlayerMenu = ({ name, items, disabled = false }: { name: string; it
                                 buttonRef.current?.focus({ preventScroll: true });
                                 item.onSelect();
                             }}
-                            className={`block w-full text-left px-3 py-2 text-sm font-semibold hover:bg-gray-50 focus:bg-gray-50 ${item.danger ? "text-festive-red" : "text-gray-700"}`}
+                            className={`block w-full text-left px-3 py-2 text-base font-semibold hover:bg-gray-50 focus:bg-gray-50 ${item.danger ? "text-festive-red" : "text-gray-700"}`}
                         >
                             {item.label}
                         </button>

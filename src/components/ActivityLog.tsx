@@ -53,9 +53,9 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
         <div className={fill ? "flex flex-col h-full min-h-0" : ""}>
             {(!hideTitle || showFilter) && (
                 <div className="flex items-center justify-between gap-2 mb-2">
-                    {!hideTitle ? <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">{title}</h4> : <span />}
+                    {!hideTitle ? <h4 className="text-xs font-bold uppercase tracking-wider text-gray-600">{title}</h4> : <span />}
                     {showFilter && (
-                        <label className="flex items-center gap-1.5 py-2 -my-2 text-[11px] font-semibold text-gray-500 hover:text-gray-600 cursor-pointer select-none">
+                        <label className="flex items-center gap-1.5 py-2 -my-2 text-sm font-semibold text-gray-600 hover:text-gray-800 cursor-pointer select-none">
                             <input
                                 type="checkbox"
                                 data-testid="log-moves-only"
@@ -81,7 +81,7 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                                 initial={{ opacity: 0, y: -8 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -8 }}
-                                className="absolute top-1 left-1/2 -translate-x-1/2 z-10 rounded-full bg-festive-red text-white text-xs font-bold px-3 py-1 shadow-lg"
+                                className="absolute top-1 left-1/2 -translate-x-1/2 z-10 rounded-full bg-festive-red text-white text-sm font-bold px-3 py-1 shadow-lg"
                             >
                                 {newCount} new ↑
                             </motion.button>
@@ -116,7 +116,7 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({
                                             <span className={`flex-1 min-w-0 text-sm leading-snug ${kind.move ? "text-gray-800 font-medium" : "text-gray-500"}`}>
                                                 {event.message}
                                             </span>
-                                            <time dateTime={new Date(event.timestamp).toISOString()} className="shrink-0 text-[11px] text-gray-500 tabular-nums mt-0.5">
+                                            <time dateTime={new Date(event.timestamp).toISOString()} className="shrink-0 text-xs text-gray-600 tabular-nums mt-0.5">
                                                 {new Date(event.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
                                             </time>
                                         </motion.li>

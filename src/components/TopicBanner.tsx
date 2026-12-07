@@ -163,7 +163,7 @@ export const TopicEditor = ({ gameState, playerId, disabled, sendAction }: {
         ? gameState.players.find(p => p.id === e.playerId)?.name ?? "Another host"
         : null;
     return (
-        <label className="block w-full text-xs font-bold text-gray-600" data-testid="topic-editor">
+        <label className="block w-full text-sm font-bold text-gray-600" data-testid="topic-editor">
             <span className="flex items-center justify-between gap-2">
                 <span>
                     Topic
@@ -174,7 +174,7 @@ export const TopicEditor = ({ gameState, playerId, disabled, sendAction }: {
                         </span>
                     )}
                 </span>
-                {pending && <span className="text-[11px] font-semibold text-gray-500">Saving…</span>}
+                {pending && <span className="text-xs font-semibold text-gray-500">Saving…</span>}
             </span>
             <input
                 className="input-field mt-1"

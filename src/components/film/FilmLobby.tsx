@@ -214,12 +214,12 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                         <div className={fit.narrow ? 'contents' : 'col-start-1 space-y-6 min-w-0 border-r border-gray-200 pr-7'}>
                             <section className="space-y-4 order-1">
                                 <div>
-                                    <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
+                                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                     <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
                                         {/* As the game shows it: the full link, and the game's ID (7 letters and digits) under it. */}
                                         <span className="flex-1 min-w-0">
                                             <span className="block truncate font-mono text-sm text-gray-800" data-testid="film-lobby-invite">https://whiteelephantjam.com/?game={GAME_ID}</span>
-                                            <span className="block text-[10px] font-bold text-gray-500 uppercase mt-0.5">Game ID: <span className="font-mono normal-case">{GAME_ID}</span></span>
+                                            <span className="block text-xs font-bold text-gray-500 uppercase mt-0.5">Game ID: <span className="font-mono normal-case">{GAME_ID}</span></span>
                                         </span>
                                         <span className={`shrink-0 text-xs font-bold ${copied ? 'text-green-600' : 'text-amber-700'}`} ref={el => { spots.current.copy = el; }}>{copied ? 'Copied' : 'Copy'}</span>
                                     </div>
@@ -346,7 +346,7 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                                     <span className={`truncate font-semibold ${c.id === HOST ? 'text-festive-red-dark' : 'text-gray-700'}`}>
                                                         {c.name} {c.id === HOST && '(You)'}
                                                     </span>
-                                                    {c.id === HOST && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
+                                                    {c.id === HOST && <span className="text-xs px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}
                                                     <AnimatePresence>
                                                         {isReady(c.id) && (
                                                             <motion.span
@@ -354,7 +354,7 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                                                 initial={{ scale: 0.4, opacity: 0 }}
                                                                 animate={{ scale: 1, opacity: 1 }}
                                                                 transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-                                                                className="text-[10px] px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase"
+                                                                className="text-xs px-1.5 py-0.5 rounded-full bg-festive-green/10 text-festive-green font-bold uppercase"
                                                             >
                                                                 Ready
                                                             </motion.span>
