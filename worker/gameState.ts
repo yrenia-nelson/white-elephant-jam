@@ -2151,6 +2151,9 @@ export class GameState extends DurableObject<Env> {
                     if (playerId) {
                         if (!this.demoMode || playerId !== this.game.adminId) throw new Error("Only the host of a practice game can do that.");
                         this.game.moveUpNext(playerId);
+                        // An undo puts back the turn order from before the last move: make the same
+                        // jump there, so undoing that move doesn't also undo this.
+                        if (this.undo) this.game.moveUpNextInSnapshot(this.undo.snapshot, playerId);
                     }
                     break;
                 case "DEMO_READY":

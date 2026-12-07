@@ -84,6 +84,27 @@ describe('GameLogic', () => {
         game.unwrapGift('p1', game.gifts.find(g => !g.isUnwrapped)!.id);
         expect(game.activePlayerId).toBe('p4');
         expect(() => game.moveUpNext('p1')).toThrow(/had your turn/);
+        expect(() => game.moveUpNext('nobody-in-line')).toThrow(/just hosting/);
+    });
+
+    it('jumping the line survives an undo of the move before it (the same jump is made in the undo snapshot)', () => {
+        for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) {
+            game.addPlayer(id, id);
+            game.addGift(`Gift ${id}`, id);
+        }
+        game.startGame(['p1', 'p2', 'p3', 'p4', 'p5']);
+        const snapshot = game.moveState(); // before p1's move
+        game.unwrapGift('p1', game.gifts.find(g => !g.isUnwrapped)!.id);
+        game.moveUpNext('p5');
+        expect(game.turnOrder).toEqual(['p1', 'p2', 'p5', 'p3', 'p4']);
+        game.moveUpNextInSnapshot(snapshot, 'p5');
+        game.restoreMoveState(snapshot);
+        expect(game.activePlayerId).toBe('p1');
+        expect(game.turnOrder).toEqual(['p1', 'p5', 'p2', 'p3', 'p4']);
+        // Left alone: the player whose turn the snapshot holds, one who is next already, one not in line.
+        const again = game.moveState();
+        for (const id of ['p1', 'p5', 'nobody-in-line']) game.moveUpNextInSnapshot(again, id);
+        expect(again.turnOrder).toEqual(['p1', 'p5', 'p2', 'p3', 'p4']);
     });
 
     it('should start game and shuffle players', () => {

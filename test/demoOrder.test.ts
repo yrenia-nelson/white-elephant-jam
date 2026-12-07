@@ -57,4 +57,38 @@ describe('the host demo turn order', () => {
         expect(msgs.slice(n).some(m => m.type === 'ERROR')).toBe(false);
         ws.close();
     });
+
+    it('"Me next" survives an undo of the move before it', async () => {
+        // A bot moves (the host can undo it), the host jumps the line, then undoes the bot's move:
+        // the undo puts the turn order back, and the host must still be next in it.
+        let ran = 0;
+        for (let i = 0; i < 20 && ran === 0; i++) {
+            const { ws, msgs, me } = await startDemo(`undo-me-next-${i}`);
+            try {
+                if (latest(msgs).turnOrder.indexOf(me) < 3) continue;
+                await until(() => latest(msgs)?.undoLabel, 20000);
+                const before = latest(msgs);
+                if (!before?.undoLabel || before.status !== 'PLAYING') continue;
+                if (before.turnOrder.indexOf(me) <= before.currentPlayerIndex + 1) continue;
+                const n = msgs.length;
+                ws.send(JSON.stringify({ type: 'DEMO_ME_NEXT' }));
+                await until(() => { const t = latest(msgs); return t.turnOrder.indexOf(me) === t.currentPlayerIndex + 1; });
+                ws.send(JSON.stringify({ type: 'UNDO', expectLabel: latest(msgs).undoLabel }));
+                const undone = () => msgs.slice(n).find(m => m.type === 'STATE_UPDATE' && m.state.events.at(-1)?.type === 'UNDONE')?.state;
+                await until(() => undone() || msgs.slice(n).some(m => m.type === 'ERROR'));
+                // A bot moved in between (the undo was for another move by then): try a fresh game.
+                const s = undone();
+                if (!s) continue;
+                ran++;
+                // The state straight after the undo: the turn it went back to, then the host.
+                expect(s.currentPlayerIndex).toBeLessThanOrEqual(before.currentPlayerIndex);
+                expect(s.turnOrder.indexOf(me)).toBe(s.currentPlayerIndex + 1);
+                expect(new Set(s.turnOrder).size).toBe(s.turnOrder.length);
+                expect([...s.turnOrder].sort()).toEqual([...before.turnOrder].sort());
+            } finally {
+                ws.close();
+            }
+        }
+        expect(ran).toBe(1);
+    }, 120000);
 });
