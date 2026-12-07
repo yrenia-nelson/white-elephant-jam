@@ -568,3 +568,58 @@ test("the table gets its 3D back if the browser loses it (given back, or built a
     await page.getByTestId('dev-lab-steal-others').click();
     await expect(frame.getByTestId('steal-reveal')).toBeVisible();
 });
+
+// A frame that throws (a bug, a driver hiccup) mustn't stop the 3D for good, or leave something stuck over the page.
+/** Makes a canvas's WebGL draw calls throw the first `fails` times (then they work, and are counted in data-draws). */
+const breakDraws = (canvas: ReturnType<FrameLocator['getByTestId']>, fails: number) => canvas.evaluate((c, fails) => {
+    const el = c as HTMLCanvasElement;
+    const gl = (el.getContext('webgl2') ?? el.getContext('webgl'))! as WebGL2RenderingContext;
+    let left = fails, draws = 0;
+    for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const) {
+        const real = (gl[name] as (...a: unknown[]) => void).bind(gl);
+        (gl as unknown as Record<string, unknown>)[name] = (...a: unknown[]) => {
+            if (left > 0) { left--; throw new Error('test: a draw call failed'); }
+            el.dataset.draws = String(++draws);
+            real(...a);
+        };
+    }
+}, fails);
+
+test('a table frame that throws: the table carries on drawing', async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const table = frame.getByTestId('table-canvas');
+    await expect(table).toHaveAttribute('data-trash', /\d/);
+    await breakDraws(table, 3);
+    // Something to draw: the window changes size.
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await expect(table).toHaveAttribute('data-draws', /\d/, { timeout: 5_000 });
+    // And it keeps going: another change is drawn too.
+    const before = Number(await table.getAttribute('data-draws'));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(async () => Number(await table.getAttribute('data-draws')), { timeout: 5_000 }).toBeGreaterThan(before);
+});
+
+test("a steal splash frame that throws: the splash ends (it isn't left up, waiting for ever)", async ({ page }) => {
+    // The snatch by hand runs on its own frames (it waits for the thief); played on a loop, so its end shows as the next one.
+    const frame = await open(page, { screen: 'steal', stealMe: 'thief', stealTug: true, stealsLeft: 1, speed: 1, startAt: 0, loop: true });
+    const splash = frame.getByTestId('steal-reveal');
+    await expect(splash).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
+    // Its next frame throws (writing how far it's pulled).
+    await splash.evaluate(el => {
+        el.setAttribute('data-marked', 'old');
+        Object.defineProperty(el, 'dataset', { get: () => new Proxy({}, { set: () => { throw new Error('test: a splash frame failed'); } }) });
+    });
+    // It ended (and the loop played the next): it didn't sit there waiting on a dead clock.
+    await expect(splash).not.toHaveAttribute('data-marked', 'old', { timeout: 3_000 });
+});
+
+test('a 3D unwrap frame that throws: the 2D reveal takes over, and it still opens', async ({ page }) => {
+    const frame = await open(page, { screen: 'unwrap', shape: 'box', unwrap3d: true, speed: 1, tear: 'cloth', tearSeed: 4, backdrop: 'plain', loop: false });
+    const canvas = frame.getByTestId('unwrap3d-canvas');
+    await expect(canvas).toBeVisible();
+    await breakDraws(canvas, 1_000_000);
+    await expect(canvas).toHaveCount(0, { timeout: 5_000 });
+    await expect(frame.getByTestId('reveal-box')).toBeVisible();
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
+});
