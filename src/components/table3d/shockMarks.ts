@@ -19,7 +19,10 @@ const flat = (color: string) => {
 const geos = new Map<string, THREE.BufferGeometry>();
 const geo = <T extends THREE.BufferGeometry>(key: string, make: () => T): T => {
     let g = geos.get(key) as T | undefined;
-    if (!g) geos.set(key, (g = make()));
+    if (!g) {
+        geos.set(key, (g = make()));
+        g.userData.shared = true;
+    }
     return g;
 };
 const INK = '#1f1813', GOLD = '#ffd23f', SWEAT = '#8fd3ff';

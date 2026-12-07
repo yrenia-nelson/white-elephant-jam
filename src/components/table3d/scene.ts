@@ -21,6 +21,7 @@ import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3
 import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
+import { antialias, pixelRatio } from '../gpuBudget';
 
 export type SceneGift = {
     id: string;
@@ -168,8 +169,8 @@ const LUMP_LEAN = 1.66;
 const SOFT_RIGHTING = 120;
 
 export function createTableScene(canvas: HTMLCanvasElement): TableScene {
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: antialias(), alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(pixelRatio());
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
     // Bright and airy: a light, cool fill from below (no muddy brown sides), and a strong sun.
@@ -203,6 +204,31 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false });
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const circle = new THREE.CircleGeometry(1, 16);
+    circle.userData.shared = true;
+    /**
+     * Frees the GPU side of something taken off the table for good: its own geometry (not what's
+     * shared, marked `shared`), and any material made just for it (marked `own`; the rest are shared
+     * and cached). Without this, every gift opened, figure rebuilt or heap moved left buffers behind.
+     */
+    const disposeTree = (root: THREE.Object3D) => {
+        root.traverse(o => {
+            const m = o as THREE.Mesh;
+            if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+            for (const mt of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+                if (!mt.userData.own) continue;
+                (mt as THREE.MeshBasicMaterial).map?.dispose();
+                mt.dispose();
+            }
+            if (o instanceof THREE.InstancedMesh) o.dispose();
+        });
+    };
+    /** Takes it off the table and frees it. */
+    const drop = (...objs: THREE.Object3D[]) => {
+        for (const o of objs) {
+            o.removeFromParent();
+            disposeTree(o);
+        }
+    };
 
     /**
      * A shape with its outline: a slightly bigger copy drawn inside out behind it. `grounded`: the shape
@@ -262,6 +288,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     };
     const footprintMats = { round: softShadowMat(true), square: softShadowMat(false) };
     const plane = new THREE.PlaneGeometry(1, 1);
+    plane.userData.shared = true;
     /** A soft shadow the shape of `shape`'s footprint, 1.4x its size (the blur eats the edge). */
     const footprintShadow = (shape: WrapShape, y = 0.012) => {
         const f = FOOTPRINT(shape);
@@ -296,7 +323,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const key = `${hw.toFixed(3)}|${hd.toFixed(3)}|${dark}`;
         if (key === builtTable) return;
         builtTable = key;
-        scene.remove(staticGroup);
+        drop(staticGroup);
         staticGroup = new THREE.Group();
         const flat = (w: number, d: number, color: string | THREE.Material, y: number) => {
             const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), typeof color === 'string' ? mat(color) : color);
@@ -328,7 +355,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         top.position.y = TABLE_TOP - BEVEL;
         // The speckle moulded into the plastic (one draw call for all of it).
         const dots = Math.round(hw * hd * 16);
-        const speckle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), new THREE.MeshBasicMaterial({ color: '#c8c4b8' }), dots);
+        const speckleMat = new THREE.MeshBasicMaterial({ color: '#c8c4b8' });
+        speckleMat.userData.own = true;
+        const speckle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), speckleMat, dots);
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), v = new THREE.Vector3(), sc = new THREE.Vector3();
         let seed = 7;
         const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -1119,7 +1148,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         remoteOwned.delete(id);
         bodyIds.delete(w.body);
         world.removeBody(w.body);
-        scene.remove(w.outer, w.shadow);
+        drop(w.outer, w.shadow);
         wrapped.delete(id);
         return w;
     };
@@ -1279,7 +1308,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const key = `${g.paper}|${g.pattern?.kind ?? ''}|${g.ribbon}|${g.shape}|${g.k}|${b.scale}`;
             const to = new THREE.Vector3(b.x, b.y, b.z);
             let was = trash.get(b.giftId);
-            if (was && was.key !== key) { scene.remove(was.group); was = undefined; }
+            if (was && was.key !== key) { drop(was.group); was = undefined; }
             if (was && was.to.equals(to)) return;
             const from = was ? was.group.position.clone()
                 : animate && !reducedMotion && b.fromX !== undefined ? new THREE.Vector3(b.fromX, FLOOR + 1.4, b.fromZ) : to.clone();
@@ -1294,7 +1323,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             trash.set(b.giftId, { group, key, from, to, rot: new THREE.Euler(b.tiltX, b.rotY, b.tiltZ), t0: now + (was ? 0 : (n % 6) * 70), arc: was ? 0.2 : 1.8 });
         });
-        for (const [id, t] of [...trash]) if (!seen.has(id)) { scene.remove(t.group); trash.delete(id); }
+        for (const [id, t] of [...trash]) if (!seen.has(id)) { drop(t.group); trash.delete(id); }
         trashMoving = true;
     };
     /** Places the boxes (some on their way, tumbling); true while any is still moving. */
@@ -1322,7 +1351,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const strain = (playerId: string) => {
         const p = pawns.get(playerId);
         if (!p) return;
-        strains.get(playerId)?.group.removeFromParent();
+        const was = strains.get(playerId);
+        if (was) drop(was.group);
         const group = new THREE.Group();
         group.position.y = figureTop(p.figure) - 0.25;
         group.scale.setScalar(1.6);
@@ -1383,7 +1413,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const drawStrains = (t: number) => {
         for (const [id, st] of strains) {
             const k = (t - st.t0) / STRAIN_MS;
-            if (k >= 1 || !st.group.parent) { st.group.removeFromParent(); strains.delete(id); continue; }
+            if (k >= 1 || !st.group.parent) { drop(st.group); strains.delete(id); continue; }
             // Facing the camera, whichever way they're turned.
             st.group.parent.getWorldQuaternion(strainQ).invert();
             st.group.quaternion.copy(strainQ.multiply(camera.quaternion));
@@ -1414,7 +1444,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (g.state === 'wrapped') {
                 if (opened.has(g.id)) {
                     // Undone: back to the pile.
-                    scene.remove(opened.get(g.id)!.group);
+                    drop(opened.get(g.id)!.group);
                     opened.delete(g.id);
                 }
                 const w = wrapped.get(g.id);
@@ -1434,7 +1464,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 const from = wrapped.get(g.id)?.body.position ?? o?.group.position ?? target;
                 const start = new THREE.Vector3(from.x, from.y, from.z);
                 removeWrapped(g.id);
-                if (o) scene.remove(o.group);
+                if (o) drop(o.group);
                 const group = buildOpened(g);
                 tagHits(group, g.id);
                 group.rotation.y = g.rotY;
@@ -1453,7 +1483,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             o.group.rotation.y = g.rotY;
         }
         for (const id of [...wrapped.keys()]) if (!seen.has(id)) removeWrapped(id);
-        for (const [id, o] of opened) if (!seen.has(id)) { scene.remove(o.group); opened.delete(id); }
+        for (const [id, o] of opened) if (!seen.has(id)) { drop(o.group); opened.delete(id); }
 
         const seatSeen = new Set<string>();
         for (const s of model.seats) {
@@ -1462,11 +1492,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const key = `${s.color}|${s.scale}`;
             let p = pawns.get(s.playerId);
             if (!p || p.key !== key) {
-                if (p) scene.remove(p.group);
+                if (p) drop(p.group);
                 const group = new THREE.Group();
                 // Their own figure (figureLook.ts: build, hat, scarf and the rest), the same on every screen.
                 const { facing, rig, neck, eyes } = buildFigure(kit, s.color, look, faces);
-                const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 16), new THREE.MeshBasicMaterial({ color: SELECTED }));
+                const ringMat = new THREE.MeshBasicMaterial({ color: SELECTED });
+                ringMat.userData.own = true;
+                const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 16), ringMat);
                 ring.rotation.x = -Math.PI / 2;
                 ring.position.y = 0.015;
                 const shadow = blob(0.6 * look.width, 0.01);
@@ -1495,7 +1527,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (s.active && !p.active && !first) startEmote(s.playerId, 'turn');
             p.active = s.active;
         }
-        for (const [id, p] of pawns) if (!seatSeen.has(id)) { scene.remove(p.group); pawns.delete(id); }
+        for (const [id, p] of pawns) if (!seatSeen.has(id)) { drop(p.group); pawns.delete(id); }
         // Everyone glances at whoever's up (who looks at the pile); a turn changing turns heads.
         const up = model.seats.find(s => s.active);
         for (const s of model.seats) {
@@ -1867,7 +1899,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let pointMode = false;
     let pointing = false;
     let longPress = 0;
-    let hoverAt: THREE.Vector3 | null = null;
+    /** Where the mouse is over the table (screen px): what it's on is worked out when needed (P pressed). */
+    let hoverAt: { x: number; y: number } | null = null;
+    /** The latest pointer move to share, handled once a frame (a mouse can send several a frame, each a raycast). */
+    let pendingMove: { x: number; y: number; pointer: 'mouse' | 'touch' } | null = null;
+    let moveFrame = 0;
+    const shareMove = () => {
+        moveFrame = 0;
+        const m = pendingMove;
+        pendingMove = null;
+        if (!m) return;
+        // What's under it: a gift or someone if it's on one (where on it), else the table or the floor.
+        const p = aimAt(m.x, m.y);
+        if (pointing || ((pointKey || pointMode) && !press)) point(p, m.pointer);
+        else if (p) handlers.onPresence?.({ kind: 'move', pointer: m.pointer, p: v3(p) });
+    };
     const point = (p: THREE.Vector3 | null, pointer: 'mouse' | 'touch') => {
         if (p) handlers.onPresence?.({ kind: 'point', pointer, p: v3(p) });
     };
@@ -1880,7 +1926,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if ((e.key !== 'p' && e.key !== 'P') || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
         pointKey = true;
         setPointing(true);
-        point(hoverAt, 'mouse');
+        point(hoverAt && aimAt(hoverAt.x, hoverAt.y), 'mouse');
     };
     const onKeyUp = (e: KeyboardEvent) => {
         if (e.key !== 'p' && e.key !== 'P') return;
@@ -1926,15 +1972,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!press && e.pointerType !== 'mouse') return;
             const { x, y } = local(e);
             if (press && !pointing && Math.hypot(x - press.x, y - press.y) >= 8) window.clearTimeout(longPress);
-            // What's under it: a gift or someone if it's on one (where on it), else the table or the floor.
-            const p = aimAt(x, y);
-            const pointer = e.pointerType === 'mouse' ? 'mouse' : 'touch';
-            if (e.target === canvas) hoverAt = p;
+            if (e.target === canvas) hoverAt = { x, y };
             // Turning the view (a drag on the table): whatever you were pointing at stays put, in the
             // room, while it turns; it doesn't slide off after the spot under your pointer.
             if (press && !pointing && steering) return;
-            if (pointing || ((pointKey || pointMode) && !press)) point(p, pointer);
-            else if (p) handlers.onPresence?.({ kind: 'move', pointer, p: v3(p) });
+            pendingMove = { x, y, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
+            moveFrame ||= requestAnimationFrame(shareMove);
             return;
         }
         const { x, y } = local(e);
@@ -1984,7 +2027,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         press = null;
         controls.enabled = true;
     };
-    const onLeave = () => { hoverAt = null; if (!press) handlers.onPresence?.({ kind: 'leave', pointer: 'mouse' }); };
+    const onLeave = () => {
+        hoverAt = null;
+        pendingMove = null;
+        if (!press) handlers.onPresence?.({ kind: 'leave', pointer: 'mouse' });
+    };
     canvas.addEventListener('pointerdown', onDown, { capture: true });
     canvas.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onMove);
@@ -2450,6 +2497,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             window.removeEventListener('keyup', onKeyUp);
             window.removeEventListener('blur', onBlur);
             window.clearTimeout(longPress);
+            cancelAnimationFrame(moveFrame);
             scene.traverse(o => {
                 const m = o as THREE.Mesh;
                 if (m.geometry) m.geometry.dispose();

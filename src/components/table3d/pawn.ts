@@ -102,7 +102,12 @@ function makeShared() {
         dome: (deep: number) => new THREE.SphereGeometry(HEAD_R * 1.07, 12, 6, 0, Math.PI * 2, 0, deep),
     };
 }
-const geo = () => (shared ??= makeShared());
+const geo = () => (shared ??= markShared(makeShared()));
+/** Shared by every figure: never freed with one (see disposeTree in scene.ts). */
+function markShared<T extends object>(kit: T): T {
+    for (const v of Object.values(kit)) if (v instanceof THREE.BufferGeometry) v.userData.shared = true;
+    return kit;
+}
 
 export type Figure = {
     facing: THREE.Group; rig: THREE.Group; neck: THREE.Group; eyes: THREE.Group[];

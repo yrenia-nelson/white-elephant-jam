@@ -35,16 +35,16 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
         if (!canvas) return;
         let alive = true;
         let stop = () => undefined as void;
-        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks')]).then(([THREE, pawn, looks, marks]) => {
+        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks'), import('./gpuBudget')]).then(([THREE, pawn, looks, marks, gpu]) => {
             if (!alive) return;
             let renderer: InstanceType<typeof THREE.WebGLRenderer>;
             try {
-                renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+                renderer = new THREE.WebGLRenderer({ canvas, antialias: gpu.antialias(), alpha: true, powerPreference: 'low-power' });
             } catch {
                 cb.current.onFail();
                 return;
             }
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setPixelRatio(gpu.pixelRatio());
             const scene = new THREE.Scene();
             scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
             const sun = new THREE.DirectionalLight('#ffffff', 1.9);

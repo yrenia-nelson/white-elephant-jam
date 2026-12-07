@@ -1,5 +1,6 @@
 import type { WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, dimsOf, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
+import { weakDevice } from '../gpuBudget';
 import {
     PAPER_WINDOW, RIBBON_WINDOW, buildBoxWrap, buildLumpySheets, buildPosterRibbon, buildPosterSheets, buildRibbons, buildTissue, buildTubeRibbon, buildTubeSheets, vary,
     type ClothBox, type ClothWindow, type Sheet,
@@ -105,8 +106,5 @@ export function plansFor(spec: UnwrapSpec): ClothPlan[] {
 
 /** Whether this device looks slow (few cores, or little memory): then the paper is coarser. */
 export function guessQuality(): ClothQuality {
-    if (typeof navigator === 'undefined') return 'high';
-    const cores = navigator.hardwareConcurrency ?? 8;
-    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-    return cores <= 4 || memory <= 4 ? 'low' : 'high';
+    return weakDevice() ? 'low' : 'high';
 }

@@ -11,6 +11,7 @@ import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
 import { OPEN, UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { antialias, pixelRatio } from '../gpuBudget';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -158,8 +159,8 @@ function sharedRenderer() {
         shared = null;
     }
     if (shared) return shared;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: antialias(), alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(pixelRatio());
     renderer.domElement.dataset.testid = 'unwrap3d-canvas';
     renderer.domElement.className = 'w-full h-full';
     const keeper = new THREE.Scene();
