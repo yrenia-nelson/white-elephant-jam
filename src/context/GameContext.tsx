@@ -13,10 +13,10 @@ import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
 import { forgetLastGame, rememberLastGame, updateLastGame } from './lastGame';
-import type { BotAct, GiftPose, PresenceKind } from '../../shared/protocol';
+import type { BotAct, GiftPose, PresenceKind, RipShare, TugShare } from '../../shared/protocol';
 const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
 /** A demo bot's thought on its turn (see BOT_THINKING): what it looks at and says, and what comes next. */
-export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; act?: BotAct };
+export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; heavy?: true; act?: BotAct };
 import { requestAppUpdate } from '../appUpdate';
 import { openTestSocket } from './testNet';
 import { backupFileName } from '../../shared/backup';
@@ -69,7 +69,7 @@ export interface GameContextType {
     /** Shake a wrapped gift on the pile. */
     shakeGift: (giftId: string) => void;
     /** The latest shake of each gift, by anyone (for the wobble). */
-    shakes: Record<string, { at: number; mine: boolean }>;
+    shakes: Record<string, { at: number; mine: boolean; by?: string; heavy?: boolean }>;
     restPoses: GiftPose[];
     botThought: BotThought | null;
     /** What I felt when I last shook a gift. */
@@ -88,7 +88,7 @@ export interface GameContextType {
     restoreIntoNewGame: (name: string, backup: unknown) => Promise<void>;
 }
 
-export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] };
+export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare };
 export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -191,7 +191,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [linkPreviews, setLinkPreviews] = useState<Record<string, LinkPreviewInfo>>({});
     const linkAskedRef = useRef(new Set<string>());
     // Each gift's latest shake; `mine` when it was this player's (only the shaker's screen moves it).
-    const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean }>>({});
+    const [shakes, setShakes] = useState<Record<string, { at: number; mine: boolean; by?: string; heavy?: boolean }>>({});
     // A demo bot thinking out loud on its turn (shown for a moment).
     const [botThought, setBotThought] = useState<BotThought | null>(null);
     // Where wrapped gifts came to rest on the table (sent when joining).
@@ -445,6 +445,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         playerId: data.playerId, giftId: typeof data.giftId === "string" ? data.giftId : null, line: String(data.line ?? ""), key,
                         ...(typeof data.nextMs === "number" && Number.isFinite(data.nextMs) ? { nextMs: Math.max(0, Math.min(10_000, data.nextMs)) } : {}),
                         ...(data.shake === true ? { shake: true } : {}),
+                        ...(data.heavy === true ? { heavy: true } : {}),
                         ...(BOT_ACTS.includes(data.act) ? { act: data.act as BotAct } : {}),
                     });
                     window.setTimeout(() => setBotThought(t => (t?.key === key ? null : t)), 2600);
@@ -470,7 +471,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 } else if (data.type === "WRAP_SUGGESTION") {
                     setAiWraps(prev => ({ ...prev, [aiIconKey(data.description || "")]: sanitizeWrap(data.wrap) ?? null }));
                 } else if (data.type === "GIFT_SHAKEN" && typeof data.giftId === "string") {
-                    setShakes(prev => ({ ...prev, [data.giftId]: { at: Date.now(), mine: false } }));
+                    setShakes(prev => ({ ...prev, [data.giftId]: { at: Date.now(), mine: false, ...(typeof data.playerId === "string" ? { by: data.playerId } : {}), heavy: data.heavy === true } }));
                 } else if (data.type === "SHAKE_RESULT" && typeof data.giftId === "string") {
                     const key = Date.now();
                     setShakes(prev => ({ ...prev, [data.giftId]: { at: key, mine: true } }));

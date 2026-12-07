@@ -116,3 +116,18 @@ describe('demo table size', () => {
         ws.close();
     });
 });
+
+describe('a token bucket (the point budget, on the server and each screen)', () => {
+    it('allows a burst, then refills at its rate, never past the burst', async () => {
+        const { takeToken, POINT_BURST, POINT_PER_SECOND } = await import('../shared/protocol');
+        const b = { tokens: POINT_BURST, updatedAt: 0 };
+        let ok = 0;
+        for (let i = 0; i < 40; i++) if (takeToken(b, 0, POINT_BURST, POINT_PER_SECOND)) ok++;
+        expect(ok).toBe(POINT_BURST);
+        expect(takeToken(b, 100, POINT_BURST, POINT_PER_SECOND)).toBe(false);
+        expect(takeToken(b, 1000 / POINT_PER_SECOND, POINT_BURST, POINT_PER_SECOND)).toBe(true);
+        // A long rest refills it only to the burst.
+        takeToken(b, 60_000, POINT_BURST, POINT_PER_SECOND);
+        expect(b.tokens).toBeCloseTo(POINT_BURST - 1, 5);
+    });
+});

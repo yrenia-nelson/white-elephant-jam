@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
+import { CLOTH_TO, clothAt, clothFadeAt, ribbonFadeAt, type Sheet } from './cloth';
 import { requestCloth } from './clothRunner';
+import type { LiveIn, LiveOut } from './liveCloth.worker';
+import { LIVE_MAKES, type LiveMake, type LiveRecipe } from './liveCloth';
 import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, innerBox, plansFor, type ClothPlan, type ClothQuality } from './recipe';
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
@@ -8,7 +10,8 @@ import { curlGeometries } from '../ribbonCurls';
 import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
-import { UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { OPEN, UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
+import { antialias, pixelRatio } from '../gpuBudget';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -40,7 +43,27 @@ export type Unwrap3DOptions = {
     quality?: ClothQuality;
     /** Testing: the worker answers this much later, like a slow device. */
     workerDelayMs?: number;
+    /**
+     * Ripping it open yourself, for real (a box's paper): the paper is simulated as you pull at it and
+     * tears where you pull (liveCloth.ts, in a worker of its own), instead of played back. Hold the
+     * reveal at the paper beat while it's torn (scene.live).
+     */
+    live?: boolean;
 };
+/** What the paper's doing, ripped live: how much is off, how many tears so far, how much still shows. */
+export type LiveInfo = { ready: boolean; failed: boolean; progress: number; torn: number; fade: number; done: boolean; stepMs: number };
+/** Ripping it live: take hold of the paper at a screen point (false: that's not the paper), pull it to another, let go; or have it finished for you. */
+export interface LiveControl {
+    grab(x: number, y: number): boolean;
+    drag(x: number, y: number): void;
+    release(): void;
+    finish(): void;
+    /** What you're holding, to share: the bit of paper (where it started, in the gift's own space) and where you're pulling it. */
+    held(): { at: [number, number, number]; to: [number, number, number] } | null;
+    /** Someone else ripping it: pull the paper nearest `at` toward `to` as they do (none: they've let go). */
+    follow(at?: [number, number, number], to?: [number, number, number]): void;
+    readonly info: LiveInfo;
+}
 /** Where things are on the canvas, in CSS pixels: where it starts (on the table) and where it ends up. */
 /** `size`: for where it ends up, how big the reveal's spot is (px): the gift is drawn about that big. */
 export type ScreenPoint = { x: number; y: number; size?: number };
@@ -51,6 +74,34 @@ export interface Unwrap3DScene {
     resize(width: number, height: number): void;
     renderAt(ms: number, from: ScreenPoint, to: ScreenPoint): void;
     dispose(): void;
+    /** Ripping it live (opts.live, paper to tear: not a bag, sack or envelope): null otherwise. */
+    live: LiveControl | null;
+    /** Pulling the bow off yourself (or watching someone do it): see BowControl. */
+    bow: BowControl;
+    /** Pulling the lid off yourself (or watching someone do it): as the bow (it pops off at the open beat regardless). */
+    lid: LidControl;
+    /** A bag or sack being tipped out: which way it's turned over (1: to the left, as it always was; -1: to the right). */
+    tipSide(side: 1 | -1): void;
+}
+/**
+ * The bow, pulled off by hand: take hold of it at a screen point (false: that's not the bow), pull it
+ * (it stretches a little way, then pops off: `popped`), let go (not popped: it springs back). Or
+ * someone else's pull: `follow` with how far they have it. Once the reveal's clock goes past the untie
+ * beat, it's off whatever happened (flying the way it was pulled).
+ */
+export interface BowControl {
+    grab(x: number, y: number): boolean;
+    drag(x: number, y: number): void;
+    release(): void;
+    follow(to?: [number, number, number]): void;
+    /** How far it's pulled (the bow's offset, in the gift's own space), to share; null when not. */
+    pulled(): [number, number, number] | null;
+    readonly popped: boolean;
+}
+
+/** The lid: as the bow, and it strains at being held shut while it waits for you (`strain`). */
+export interface LidControl extends BowControl {
+    strain(on: boolean): void;
 }
 
 const OUTLINE = '#2b2118';
@@ -72,7 +123,8 @@ const iouFace = (color: string) => {
         ctx.fillText('IOU', 64, 46);
         ctx.fillRect(16, 78, 96, 5);
     }
-    return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+    const map = new THREE.CanvasTexture(c);
+    return { material: new THREE.MeshLambertMaterial({ map }), map };
 };
 const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h;
 /** How tall the gift stands on screen once it's arrived, as a share of the canvas height. */
@@ -87,8 +139,8 @@ const SPOT_SHARE = 0.62, SCREEN_SHARE = 0.26;
 const rand = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 const addLights = (scene: THREE.Scene) => {
-    scene.add(new THREE.HemisphereLight('#fffaf0', '#b9a98a', 1.6));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+    scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+    const sun = new THREE.DirectionalLight('#ffffff', 1.9);
     sun.position.set(-4, 10, 6);
     scene.add(sun);
 };
@@ -101,10 +153,21 @@ const addLights = (scene: THREE.Scene) => {
  * compiled in the background, using the browser's parallel compiling where it has it.
  */
 let shared: { renderer: THREE.WebGLRenderer; warm: Promise<void> } | null = null;
+/**
+ * Whose renderer it is just now: the unwrap made last. The one before may still be on the page for a
+ * moment (fading out as the next starts), and mustn't draw over the new one, size the canvas, or
+ * shrink it to nothing as it goes.
+ */
+let owner: object | null = null;
 function sharedRenderer() {
+    // Its context was lost (a GPU reset, the browser short of room): a new one, or every unwrap after would draw nothing.
+    if (shared?.renderer.getContext().isContextLost()) {
+        shared.renderer.dispose();
+        shared = null;
+    }
     if (shared) return shared;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: antialias(), alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(pixelRatio());
     renderer.domElement.dataset.testid = 'unwrap3d-canvas';
     renderer.domElement.className = 'w-full h-full';
     const keeper = new THREE.Scene();
@@ -125,7 +188,11 @@ function sharedRenderer() {
 export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     const { renderer, warm } = sharedRenderer();
     const canvas = renderer.domElement;
+    const me = {};
+    owner = me;
     delete canvas.dataset.cloth;
+    delete canvas.dataset.live;
+    delete canvas.dataset.liveStepMs;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     camera.position.set(0, 0, 8);
@@ -310,7 +377,11 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(CARD.w * 0.9, CARD.d * 0.9)), glowMat);
         glow.rotation.x = -Math.PI / 2;
         glow.position.y = 0.056;
-        const card = new THREE.Mesh(keep(new THREE.BoxGeometry(CARD.w * 0.8, CARD.d * 0.75, 0.02)), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), keep(iouFace(opts.ribbon)), mat('#fffdf5')]);
+        // (Its texture is thrown away with it too: throwing a material away leaves its texture.)
+        const face = iouFace(opts.ribbon);
+        keep(face.map);
+        const iou = keep(face.material);
+        const card = new THREE.Mesh(keep(new THREE.BoxGeometry(CARD.w * 0.8, CARD.d * 0.75, 0.02)), [mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), mat('#fffdf5'), iou, mat('#fffdf5')]);
         card.rotation.x = -Math.PI / 2;
         card.position.y = 0.04;
         iouCard = card;
@@ -371,6 +442,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // A bag or sack turns over about its middle (see flipAt); everything else stays put.
     const bagH = shape === 'bag' ? h : SACK_H;
     const tip = new THREE.Group();
+    let tipSide: 1 | -1 = 1;
     if (flips) {
         tip.position.y = bagH / 2;
         box.position.y = -bagH / 2;
@@ -542,8 +614,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     };
     /** Until a box's wrap is back from the worker, a plain box of its paper stands in for it. */
     const standIn = new THREE.Group();
+    /** Draws a part's sheets (wrapped); returns the meshes with the paper's outside. */
     const attach = (part: Part, sheets: Sheet[]) => {
-        if (part.tracks.length) return;
+        const fronts: THREE.Mesh[] = [];
+        if (part.tracks.length) return fronts;
         sheets.forEach((sh, n) => {
             const geo = keep(new THREE.BufferGeometry());
             const pos = new THREE.BufferAttribute(Float32Array.from(sh.rest), 3);
@@ -554,14 +628,97 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             else if (shape === 'bag') body.add(new THREE.Mesh(geo, n === 1 ? tissuePink : tissueMat));
             else {
                 if (paperMap) geo.setAttribute('uv', new THREE.BufferAttribute(restUVs(sh.rest, wrapCenter, wrapHalf), 2));
-                body.add(new THREE.Mesh(geo, clothFront), new THREE.Mesh(geo, clothBack));
+                const front = new THREE.Mesh(geo, clothFront);
+                fronts.push(front);
+                body.add(front, new THREE.Mesh(geo, clothBack));
             }
             const track: Track = { pos, frames: null, buf: new Float32Array(sh.rest.length) };
             part.tracks.push(track);
             (part.plan.part === 'ribbon' ? ribbonCloth : cloth).push(track);
         });
         if (part.plan.part === 'paper') standIn.visible = false;
+        return fronts;
     };
+    // Ripping it live: the paper (a box's, or round a tube, hatbox, lump or poster tube) is torn as it's pulled at, in a worker of its own (so nothing
+    // else the shared one is working out can hold it up). It sends each frame's paper back; the next
+    // frame isn't sent until it's back.
+    type Live = {
+        worker: Worker; part: Part; front: THREE.Mesh | null; pending: boolean; lastStep: number; finish: boolean;
+        grab: { idx: number; plane: THREE.Plane; from: THREE.Vector3; out: THREE.Vector3; target: [number, number, number] } | null;
+        /** Following someone else's rip: the point they hold, where it's headed (eased toward), and where it is. */
+        follow: { at: [number, number, number]; idx: number; goal: [number, number, number]; target: [number, number, number] } | null;
+        /** Where every point started (from the worker), and what to follow once it's here. */
+        rest: Float32Array | null;
+        pendingFollow: { at?: [number, number, number]; to?: [number, number, number] } | null;
+        info: LiveInfo;
+    };
+    let live: Live | null = null;
+    const liveWanted = !!opts.live && tear === 'cloth' && typeof Worker !== 'undefined';
+    const livePaper = (plan: ClothPlan) => plan.part === 'paper' && (LIVE_MAKES as readonly string[]).includes(plan.recipe.make);
+    /** Which way is out from a point on the paper (pulled that way, it peels off instead of sliding over what's inside). */
+    const outFrom = (p: THREE.Vector3) => {
+        const core = shape === 'poster' ? np.set(Math.max(-POSTER.len / 2, Math.min(POSTER.len / 2, p.x)), POSTER.r, 0)
+            : shape === 'tube' || shape === 'round' ? np.set(0, Math.min(p.y, (shape === 'tube' ? TUBE.top : ROUND.h) * 0.8), 0)
+            : shape === 'lumpy' ? np.set(0, LUMP.cy, 0) : np.set(0, h * 0.5, 0);
+        return p.clone().sub(core).normalize();
+    };
+    /** Pull the paper as someone else does (see LiveControl.follow). */
+    function followLive(l: Live, at?: [number, number, number], to?: [number, number, number]) {
+        if (!l.rest) { l.pendingFollow = { at, to }; return; }
+        if (!at || !to || l.finish) { l.follow = null; return; }
+        if (l.follow && l.follow.at.every((v, i) => v === at[i])) { l.follow.goal = to; return; }
+        let idx = 0, best = Infinity;
+        for (let i = 0; i < l.rest.length / 3; i++) {
+            const dd = (l.rest[i * 3] - at[0]) ** 2 + (l.rest[i * 3 + 1] - at[1]) ** 2 + (l.rest[i * 3 + 2] - at[2]) ** 2;
+            if (dd < best) { best = dd; idx = i; }
+        }
+        const pos = l.part.tracks[0]?.pos.array as Float32Array | undefined;
+        const from: [number, number, number] = pos ? [pos[idx * 3], pos[idx * 3 + 1], pos[idx * 3 + 2]] : [...at];
+        l.follow = { at, idx, goal: to, target: from };
+    }
+    function startLive(plan: ClothPlan): Live | null {
+        if (!livePaper(plan)) return null;
+        let worker: Worker;
+        try {
+            worker = new Worker(new URL('./liveCloth.worker.ts', import.meta.url), { type: 'module' });
+        } catch {
+            return null;
+        }
+        const l: Live = {
+            worker, part: { plan, tracks: [], offset: 0, ready: false }, front: null, pending: false, lastStep: 0, finish: false, grab: null,
+            follow: null, rest: null, pendingFollow: null,
+            info: { ready: false, failed: false, progress: 0, torn: 0, fade: 1, done: false, stepMs: 0 },
+        };
+        const r = plan.recipe;
+        const recipe: LiveRecipe = r.make === 'boxWrap' ? { make: 'boxWrap', w: r.w, h: r.h, d: r.d, seed: r.seed } : { make: r.make as Exclude<LiveMake, 'boxWrap'>, seed: r.seed };
+        // The squares: as a box's paper (finer for a fast device); round shapes the same.
+        const spacing = r.make === 'boxWrap' ? r.spacing : (opts.quality ?? 'high') === 'low' ? 0.13 : 0.09;
+        worker.onmessage = (e: MessageEvent<LiveOut>) => {
+            const m = e.data;
+            if (m.type === 'ready') {
+                l.front = attach(l.part, [m.sheet])[0] ?? null;
+                l.rest = m.sheet.rest;
+                l.part.ready = true;
+                if (l.pendingFollow) followLive(l, l.pendingFollow.at, l.pendingFollow.to);
+                l.info.ready = true;
+                canvas.dataset.live = 'ready';
+                return;
+            }
+            const track = l.part.tracks[0];
+            if (track) { (track.pos.array as Float32Array).set(m.pos); track.pos.needsUpdate = true; }
+            l.pending = false;
+            l.info.progress = m.progress;
+            l.info.torn += m.torn;
+            l.info.fade = m.fade;
+            l.info.done = m.done;
+            l.info.stepMs = m.stepMs;
+            canvas.dataset.liveStepMs = m.stepMs.toFixed(2);
+        };
+        worker.onerror = () => { l.info.failed = true; canvas.dataset.live = 'failed'; };
+        worker.postMessage({ type: 'init', recipe, spacing, solid: plan.solid } satisfies LiveIn);
+        canvas.dataset.live = 'pending';
+        return l;
+    }
     if (tear === 'cloth') {
         if (boxy) {
             standIn.add(new THREE.Mesh(keep(paperMap ? boxProjectUVs(new THREE.BoxGeometry(w, h, d)) : new THREE.BoxGeometry(w, h, d)), paperMap ? keep(new THREE.MeshLambertMaterial({ map: paperMap, flatShading: true })) : mat(opts.paper)));
@@ -569,6 +726,10 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             body.add(standIn);
         }
         for (const plan of plansFor({ shape, seed: opts.seed ?? 0, quality: opts.quality ?? 'high', tie: opts.tie })) {
+            if (liveWanted && !live && livePaper(plan)) {
+                live = startLive(plan);
+                if (live) continue;
+            }
             const part: Part = { plan, tracks: [], offset: 0, ready: false };
             parts.push(part);
             // Everything but a box's wrap is quick to build: draw it now, wrapped (the worker builds the same).
@@ -684,12 +845,30 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     }
     bow.position.y = bowY;
     if (shape !== 'bag') body.add(bow);
+    const bowBase = bow.position.clone();
+    /** The bow pulled by hand: how far (gift space), where to (following someone), and which way it flew. */
+    const bowPull = {
+        offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3; x: number; y: number } | null,
+    };
+    /**
+     * How far a pull shows (gift space: it gives a little, then less), and how far (of the smaller
+     * side of the screen) pops it off: on the screen, so a small gift's bow is as easy as a big one's.
+     */
+    const BOW_GIVE = 0.45, BOW_POP = 0.24;
+    const pullOf = (px: number, give: number, pop: number) => give * (1 - Math.exp(-px / (pop * Math.min(width, height) * 0.55)));
+    /** The lid pulled by hand, as the bow (a lid gives less, and comes off sooner); and straining while it waits. */
+    const lidPull = {
+        offset: new THREE.Vector3(), goal: null as THREE.Vector3 | null, dir: new THREE.Vector3(0, 1, 0), popped: false, lastMs: 0,
+        grab: null as { plane: THREE.Plane; from: THREE.Vector3; x: number; y: number } | null, straining: false,
+    };
+    const LID_GIVE = 0.3, LID_POP = 0.2;
 
     // Off to the worker. How it went is noted on the canvas (for tests): 'ready' (back before it was
     // needed), 'late' (back after: the tearing started later), or 'pending'.
     let lastMs = 0, disposed = false;
     const note = () => {
-        if (!parts.length) return;
+        if (!parts.length || owner !== me) return;
         canvas.dataset.cloth = parts.some(p => p.offset > 0) ? 'late' : parts.every(p => p.ready) ? 'ready' : 'pending';
     };
     note();
@@ -723,6 +902,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         return out.copy(camera.position).addScaledVector(dir, -camera.position.z / dir.z);
     };
     const fromW = new THREE.Vector3(), toW = new THREE.Vector3(), dir = new THREE.Vector3();
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     // How big a unit is on screen at the middle of the scene, to size the gift to the canvas.
     const visibleHeight = () => 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 
@@ -731,11 +911,14 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         resize(wPx, hPx) {
             width = Math.max(1, wPx);
             height = Math.max(1, hPx);
-            renderer.setSize(width, height, false);
+            // (A newer unwrap has the canvas: it sizes it.)
+            if (owner === me) renderer.setSize(width, height, false);
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
         },
         renderAt(ms, from, to) {
+            // A newer unwrap has the renderer (this one's on its way out): nothing more of this one is drawn.
+            if (owner !== me) return;
             const fly = flyAt(ms);
             toWorld(from, fromW);
             toWorld(to, toW);
@@ -748,7 +931,18 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             gift.rotation.set(0.38, -Math.PI / 4 + fly.spin, 0);
 
             const bw = bowAt(ms);
-            bow.position.y = bowY + bw.lift;
+            // Pulled by hand: stretched toward the hand, sprung back, or popped off and flying that way.
+            if (ms > UNTIE + 1 && !bowPull.popped) {
+                bowPull.popped = true;
+                // (Never pulled: it pops off as it always has, and doesn't fly.)
+                if (bowPull.offset.lengthSq() > 1e-6) bowPull.dir.copy(bowPull.offset).normalize();
+                else bowPull.dir.set(0, 0, 0);
+            }
+            if (bowPull.popped) bowPull.offset.addScaledVector(bowPull.dir, Math.max(0, ms - bowPull.lastMs) / 1000 * 1.6);
+            else if (bowPull.goal) bowPull.offset.lerp(bowPull.goal, 0.35);
+            else bowPull.offset.multiplyScalar(0.8);
+            bowPull.lastMs = ms;
+            bow.position.set(bowBase.x + bowPull.offset.x, bowY + bw.lift + bowPull.offset.y, bowBase.z + bowPull.offset.z);
             bow.rotation.y = bw.spin;
             bow.scale.setScalar(Math.max(0.0001, bw.scale));
             bow.visible = bw.scale > 0.001;
@@ -781,9 +975,12 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                     (c.pos.array as Float32Array).set(clothAt(c.frames, partMs(c, ms), c.buf));
                     c.pos.needsUpdate = true;
                 }
-                const fade = clothFadeAt(ms);
+                const fade = live ? Math.min(clothFadeAt(ms), live.info.fade) : clothFadeAt(ms);
                 clothFront.opacity = clothBack.opacity = tissueMat.opacity = tissuePink.opacity = fade;
-                anyLoose ||= ms >= PAPER_AT;
+                // Live: never got going (no worker after all) — the stand-in goes when the lid comes off.
+                if (live?.info.failed) standIn.visible = ms < CLOTH_TO;
+                // (Torn by hand, or finished for you, it comes off before the paper beat: its outline goes with the first tear.)
+                anyLoose ||= ms >= PAPER_AT || (!!live && (live.finish || live.info.torn > 0 || live.info.progress > 0));
             }
             paperOutline.visible = !anyLoose;
 
@@ -828,17 +1025,38 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 lid.position.set(l.off * 0.6, lidY + l.lift, 0);
                 lid.rotation.set(0, l.off * 1.5, l.tilt);
             }
+            // Pulled by hand: as the bow (stretched toward the hand, sprung back, or popped off and flying that way).
+            if (ms > OPEN + 1 && !lidPull.popped) {
+                lidPull.popped = true;
+                if (lidPull.offset.lengthSq() > 1e-6) lidPull.dir.copy(lidPull.offset).normalize();
+                else lidPull.dir.set(0, 0, 0);
+            }
+            if (lidPull.popped) lidPull.offset.addScaledVector(lidPull.dir, Math.max(0, ms - lidPull.lastMs) / 1000 * 1.6);
+            else if (lidPull.goal) lidPull.offset.lerp(lidPull.goal, 0.35);
+            else if (!lidPull.grab) lidPull.offset.multiplyScalar(0.8);
+            lidPull.lastMs = ms;
+            if (!flips) {
+                const k = 1 / Math.max(0.0001, box.scale.x);
+                lid.position.addScaledVector(lidPull.offset, k);
+                // Waiting for you: it keeps pushing at the lid (a jiggle, now and then a big one).
+                if (lidPull.straining && !lidPull.popped && !lidPull.grab) {
+                    const t = performance.now() / 1000;
+                    const push = Math.max(0, Math.sin(t * 7)) * 0.035 + Math.max(0, Math.sin(t * 2.1) - 0.85) * 0.5;
+                    lid.position.y += push;
+                    lid.rotation.z += push * 1.2;
+                }
+            }
             glowMat.opacity = l.glow;
             const gone = boxGoneAt(ms);
             if (flips) {
                 // Lifted up over the middle and turned right over; then it floats off upward, empty.
-                tip.rotation.z = fl.tip;
+                tip.rotation.z = fl.tip * tipSide;
                 tip.position.set(0, bagH / 2 + fl.lift + gone * 0.8, 0);
                 tip.scale.setScalar(Math.max(0.0001, 1 - gone));
                 tip.visible = gone < 0.999;
                 for (const p of puffs) p.visible = fl.toss <= 0;
                 // The mouth, wherever the turn has it: everything tumbles out from there.
-                const mx = -Math.sin(fl.tip) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
+                const mx = -Math.sin(fl.tip * tipSide) * bagH / 2, my = bagH / 2 + fl.lift + Math.cos(fl.tip) * bagH / 2;
                 for (const t of tossed) {
                     const s = Math.max(0, (ms - FLIP.tossFrom - t.delay) / 1000);
                     t.obj.visible = fl.toss > 0 && s > 0 && s < 1.3;
@@ -854,11 +1072,157 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
 
             if (compiled) renderer.render(scene, camera);
             else renderer.clear();
+            // Live: the next frame of the paper, once the last is back.
+            if (live?.info.ready && !live.pending && !live.info.done) {
+                const now = performance.now();
+                // (Being finished: all of a slow frame, so it's off as soon on a slow device, and the opener's 'done' isn't seconds late.)
+                const dtMs = live.lastStep ? Math.min(live.finish ? 250 : 50, now - live.lastStep) : 1000 / 60;
+                live.lastStep = now;
+                live.pending = true;
+                // Following someone: their pull arrives a few times a second; it's eased toward, so it moves smoothly.
+                const f = live.follow;
+                if (f) for (let c = 0; c < 3; c++) f.target[c] += (f.goal[c] - f.target[c]) * 0.35;
+                const held = live.grab ?? f;
+                live.worker.postMessage({ type: 'step', dtMs, grab: held?.idx ?? null, target: held ? [...held.target] : undefined, finish: live.finish } satisfies LiveIn);
+            }
+        },
+        tipSide(side) { tipSide = side; },
+        lid: {
+            get popped() { return lidPull.popped; },
+            strain(on) { lidPull.straining = on; },
+            grab(x, y) {
+                if (lidPull.popped || flips || !lid.visible) return false;
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                // Anywhere will do (it's what there is to pull at, and a small one's hard to hit): pulled
+                // from wherever you pressed, by as much as you drag.
+                const hit = ray.intersectObject(lid, true)[0];
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit ? hit.point : lid.getWorldPosition(p3));
+                const at = hit ? hit.point : ray.ray.intersectPlane(plane, new THREE.Vector3());
+                if (!at) return false;
+                lidPull.grab = { plane, from: body.worldToLocal(at.clone()).sub(lidPull.offset), x, y };
+                lidPull.goal = null;
+                return true;
+            },
+            drag(x, y) {
+                const g = lidPull.grab;
+                if (!g || lidPull.popped) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const pull = body.worldToLocal(vp).sub(g.from);
+                const px = Math.hypot(x - g.x, y - g.y);
+                if (px > LID_POP * Math.min(width, height)) {
+                    lidPull.popped = true;
+                    lidPull.dir.copy(pull).normalize();
+                    lidPull.grab = null;
+                    return;
+                }
+                if (pull.lengthSq() > 1e-12) lidPull.offset.copy(pull).setLength(pullOf(px, LID_GIVE, LID_POP));
+            },
+            release() { lidPull.grab = null; },
+            follow(to) { lidPull.goal = to ? new THREE.Vector3(...to) : null; },
+            pulled() {
+                if (lidPull.popped || lidPull.offset.lengthSq() < 1e-6) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return [r(lidPull.offset.x), r(lidPull.offset.y), r(lidPull.offset.z)];
+            },
+        },
+        bow: {
+            get popped() { return bowPull.popped; },
+            grab(x, y) {
+                if (bowPull.popped || !bow.visible || !bow.parent) return false;
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                // Anywhere will do (it's what there is to pull at, and a small one's hard to hit): pulled
+                // from wherever you pressed, by as much as you drag.
+                const hit = ray.intersectObject(bow, true)[0];
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit ? hit.point : bow.getWorldPosition(p3));
+                const at = hit ? hit.point : ray.ray.intersectPlane(plane, new THREE.Vector3());
+                if (!at) return false;
+                bowPull.grab = { plane, from: body.worldToLocal(at.clone()), x, y };
+                bowPull.goal = null;
+                return true;
+            },
+            drag(x, y) {
+                const g = bowPull.grab;
+                if (!g || bowPull.popped) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const pull = body.worldToLocal(vp).sub(g.from);
+                const px = Math.hypot(x - g.x, y - g.y);
+                if (px > BOW_POP * Math.min(width, height)) {
+                    bowPull.popped = true;
+                    bowPull.dir.copy(pull).normalize();
+                    bowPull.grab = null;
+                    return;
+                }
+                // It gives: further and further for less and less, like a ribbon pulled tight.
+                if (pull.lengthSq() > 1e-12) bowPull.offset.copy(pull).setLength(pullOf(px, BOW_GIVE, BOW_POP));
+            },
+            release() { bowPull.grab = null; },
+            follow(to) { bowPull.goal = to ? new THREE.Vector3(...to) : null; },
+            pulled() {
+                if (bowPull.popped || bowPull.offset.lengthSq() < 1e-6) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return [r(bowPull.offset.x), r(bowPull.offset.y), r(bowPull.offset.z)];
+            },
+        },
+        live: live && {
+            get info() { return live!.info; },
+            grab(x, y) {
+                const l = live!;
+                if (!l.front || l.finish) return false;
+                const geo = l.front.geometry;
+                geo.computeBoundingSphere();
+                gift.updateMatrixWorld(true);
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                const hit = ray.intersectObject(l.front, false)[0];
+                if (!hit?.face) return false;
+                // The nearest corner of the bit of paper it hit.
+                const local = l.front.worldToLocal(hit.point.clone());
+                const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+                let idx = hit.face.a, best = Infinity;
+                for (const v of [hit.face.a, hit.face.b, hit.face.c]) {
+                    const dd = p3.fromBufferAttribute(pos, v).distanceToSquared(local);
+                    if (dd < best) { best = dd; idx = v; }
+                }
+                const from = p3.fromBufferAttribute(pos, idx).clone();
+                // Pulled away from the box as it's dragged, so it peels off instead of sliding over it.
+                const out = outFrom(from);
+                const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
+                l.grab = { idx, plane, from, out, target: [from.x, from.y, from.z] };
+                return true;
+            },
+            drag(x, y) {
+                const g = live!.grab;
+                if (!g || !live!.front) return;
+                ray.setFromCamera(ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1), camera);
+                if (!ray.ray.intersectPlane(g.plane, vp)) return;
+                const local = live!.front.worldToLocal(vp);
+                const pulled = local.distanceTo(g.from);
+                local.addScaledVector(g.out, pulled * 0.6);
+                g.target = [local.x, local.y, local.z];
+            },
+            release() { live!.grab = null; },
+            finish() { live!.finish = true; live!.grab = null; live!.follow = null; },
+            held() {
+                const l = live!, g = l.grab;
+                if (!g || !l.rest) return null;
+                const r = (v: number) => Math.round(v * 1000) / 1000;
+                return { at: [r(l.rest[g.idx * 3]), r(l.rest[g.idx * 3 + 1]), r(l.rest[g.idx * 3 + 2])], to: [r(g.target[0]), r(g.target[1]), r(g.target[2])] };
+            },
+            follow(at, to) { followLive(live!, at, to); },
         },
         dispose() {
             disposed = true;
+            live?.worker.terminate();
             for (const x of disposables) x.dispose();
-            // The renderer (and its canvas) is kept for the next unwrap.
+            // The renderer (and its canvas) is kept for the next unwrap, but not its full-screen buffers
+            // (with antialiasing, a lot of GPU memory to hold all game long): the next unwrap sizes it again.
+            // Unless the next is already using it: then it's left as that one has it.
+            if (owner !== me) return;
+            owner = null;
+            renderer.setSize(1, 1, false);
         },
     };
 }

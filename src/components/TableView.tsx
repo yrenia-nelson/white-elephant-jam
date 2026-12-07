@@ -3,7 +3,7 @@ import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, MousePointer2, Vibrate } from 'lucide-react';
-import { hoverShared, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
+import { hoverShared, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, takeToken, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
@@ -15,7 +15,10 @@ import { ProductPhoto } from './ProductLink';
 import { giftEmoji, type GiftLook } from './giftLook';
 import { ownGiftNotes } from './ownGift';
 import { SIZE_K, layoutTable } from './table3d/layout';
+import { figureLook, nameTagY, PAWN } from './table3d/figureLook';
+import { trashHeaps } from './table3d/trash';
 import type { PresenceMsg, SceneModel, TableScene } from './table3d/scene';
+import type { GiftPose } from '../../shared/protocol';
 import type { EmoteKind } from './table3d/emotes';
 import { useGame } from '../context/GameContext';
 import { useBotCursor } from './table3d/useBotCursor';
@@ -33,7 +36,7 @@ type Props = {
     onUnwrap: (giftId: string) => void;
     onSteal: (giftId: string) => void;
     onShake: (giftId: string) => void;
-    shakes: Record<string, { at: number; mine: boolean }>;
+    shakes: Record<string, { at: number; mine: boolean; by?: string; heavy?: boolean }>;
     shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** The big unwrap reveal is covering the table: the players' reactions wait until it's gone. */
     revealing?: boolean;
@@ -44,7 +47,8 @@ const TABLE_TOP = 0;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 type Overlay = {
-    seats: Array<{ playerId: string; x: number; y: number; behind: boolean }>;
+    /** `head`: the middle of their face on screen and how big it is there (not worked out at a big party). */
+    seats: Array<{ playerId: string; x: number; y: number; behind: boolean; head?: { x: number; y: number; r: number } }>;
     bubbles: Array<{ giftId: string; x: number; y: number; behind: boolean }>;
     /** Where each wrapped gift (and its bow) is on screen: exposed on its button, so tests can tap the 3D gift. */
     piles: Array<{ giftId: string; x: number; y: number; bowX: number; bowY: number }>;
@@ -98,20 +102,131 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const sceneRef = useRef<TableScene | null>(null);
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
+    const [viewMoved, setViewMoved] = useState(false);
+    // The Point button: your pointer points for everyone until you press the table (or for a while).
+    const [pointMode, setPointMode] = useState(false);
+    const latest = useRef({ layout, opened, gifts: gameState.gifts, players: gameState.players });
+    useEffect(() => {
+        latest.current = { layout, opened, gifts: gameState.gifts, players: gameState.players };
+    });
+    // The table's WebGL context: lost and not given back (a GPU reset, the browser short of room), it's
+    // built again on a fresh canvas (a lost canvas can't get a new one). A few times, then the flat view.
+    const [glEpoch, setGlEpoch] = useState(0);
+    /** Rebuilds for a lost context lately (not a hot reload's): past a few close together, the flat view. */
+    const lostRebuilds = useRef(0);
+    /** Where the wrapped gifts were on the table that just went (a lost context), for the one built next. */
+    const keptPoses = useRef<GiftPose[]>([]);
+    /** The scene and the server's rest poses last given to it: given again only when either is new. */
+    const posesGiven = useRef<{ scene: TableScene | null; poses: GiftPose[] | null }>({ scene: null, poses: null });
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], bubbles: [], piles: [] });
     const { onPresence, sendPresence, restPoses, botThought } = useGame();
 
     // Other players' pointers: where they are in the room (world), and where that is on your screen.
-    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number };
+    /** `pointAt`: when they last pointed on purpose (hold P, long-press): shown big for POINT_SHOW_MS. */
+    type Cursor = { p: [number, number, number]; pointer: 'mouse' | 'touch'; holding: boolean; at: number; pointAt?: number; self?: true };
+    /**
+     * Where each cursor is drawn, in the room: it eases toward its latest spot (updates come ~12 a
+     * second), so it glides; and it's put on screen fresh every frame, so turning the view never makes
+     * it trail behind what it's on (no CSS transition on its screen position).
+     */
+    const cursorShown = useRef(new Map<string, { p: [number, number, number]; t: number }>());
+    const cursorFrame = useRef(0);
     const cursorWorld = useRef(new Map<string, Cursor>());
-    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }>>([]);
+    // Your own pointer on the table, lately (your figure runs over toward it when you steal).
+    const ownCursor = useRef<{ p: [number, number, number]; at: number } | null>(null);
+    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }>>([]);
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
+        let waitRestore = 0, settled = 0;
+        // Whether the context is lost right now (given back, there's nothing to build again).
+        let lost = false;
+        const canvas = canvasRef.current;
+        const unlisten = () => {
+            window.clearTimeout(waitRestore);
+            window.clearTimeout(settled);
+            document.removeEventListener('visibilitychange', lostRebuild);
+            canvas?.removeEventListener('webglcontextlost', onLost);
+            canvas?.removeEventListener('webglcontextrestored', onRestored);
+        };
+        // The scene goes (its listeners first: letting its context go counts as losing it).
+        const drop = () => {
+            unlisten();
+            const scene = sceneRef.current;
+            if (!scene) return;
+            // Where the wrapped gifts are now, for the table built next (else they'd be back where they
+            // were when you joined).
+            const poses: GiftPose[] = [];
+            for (const g of latest.current.gifts) {
+                const pose = g.isUnwrapped || g.ownerId ? null : scene.restingPoseOf(g.id);
+                if (pose) poses.push(pose);
+            }
+            keptPoses.current = poses;
+            if (canvas) canvas.dataset.gl = 'done';
+            sceneRef.current = null;
+            scene.dispose();
+        };
+        const rebuild = () => {
+            setReady(false);
+            setGlEpoch(e => e + 1);
+        };
+        // Lost and not given back: built again, once you're looking at it (a hidden tab's can wait).
+        // A few times close together means it won't hold here: the flat view.
+        const lostRebuild = () => {
+            if (document.visibilityState !== 'visible') {
+                document.addEventListener('visibilitychange', lostRebuild, { once: true });
+                return;
+            }
+            // (Given back while the tab was hidden: it's drawing again.)
+            if (!alive || !lost) return;
+            if (++lostRebuilds.current > 3) {
+                // The flat view, and nothing of the 3D table left over it: the scene stops (its loop, its
+                // listeners), and so do the things placed by it (name tags, pointers, Reset view, Point).
+                drop();
+                cancelAnimationFrame(cursorFrame.current);
+                cursorWorld.current.clear();
+                cursorShown.current.clear();
+                setReady(false);
+                setNoGl(true);
+                setOverlay({ seats: [], bubbles: [], piles: [] });
+                setCursors([]);
+                setRipples([]);
+                setViewMoved(false);
+                setPointMode(false);
+                setHover(null);
+                return;
+            }
+            rebuild();
+        };
+        // Lost: the browser may give it back (the scene then redraws); if not soon, build it again.
+        // (It hasn't held, either: the count of rebuilds doesn't start again while it's lost.)
+        const onLost = () => {
+            lost = true;
+            window.clearTimeout(settled);
+            window.clearTimeout(waitRestore);
+            waitRestore = window.setTimeout(lostRebuild, 2500);
+        };
+        // Given back: nothing to build again (nor once the tab is looked at again, if it was waiting for that).
+        const onRestored = () => {
+            lost = false;
+            window.clearTimeout(waitRestore);
+            document.removeEventListener('visibilitychange', lostRebuild);
+            holdOn();
+        };
+        // Held a minute without trouble: the count of rebuilds starts again.
+        const holdOn = () => {
+            window.clearTimeout(settled);
+            settled = window.setTimeout(() => { lostRebuilds.current = 0; }, 60_000);
+        };
         import('./table3d/scene').then(({ createTableScene }) => {
-            if (!alive || !canvasRef.current) return;
+            if (!alive || !canvas) return;
+            // This canvas already had a table that let its context go (hot reload in development): a fresh one.
+            if (canvas.dataset.gl === 'done') { rebuild(); return; }
             try {
-                sceneRef.current = createTableScene(canvasRef.current);
+                sceneRef.current = createTableScene(canvas);
+                canvas.addEventListener('webglcontextlost', onLost);
+                canvas.addEventListener('webglcontextrestored', onRestored);
+                holdOn();
                 setReady(true);
             } catch {
                 setNoGl(true);
@@ -119,11 +234,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }).catch(() => alive && setNoGl(true));
         return () => {
             alive = false;
-            sceneRef.current?.dispose();
-            sceneRef.current = null;
+            drop();
         };
-    }, []);
+    }, [glEpoch]);
 
+    // A wide table (its box is 4:3 from the sm breakpoint) or a phone's square one: they frame the floor differently.
+    const [wideTable, setWideTable] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(min-width: 640px)');
+        const on = () => setWideTable(mq.matches);
+        mq.addEventListener('change', on);
+        return () => mq.removeEventListener('change', on);
+    }, []);
     const model: SceneModel = useMemo(() => {
         const pileById = new Map(layout.pile.map(p => [p.giftId, p]));
         const gifts: SceneModel["gifts"] = [];
@@ -142,12 +264,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
         }));
-        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId };
-    }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId]);
+        // A big party's opened gifts leave the table: their emptied boxes go on heaps out past the crowd
+        // (where this screen's camera sees them: see heapSpots).
+        let trash: SceneModel["trash"];
+        if (layout.dense) {
+            const seatAt = new Map(layout.seats.map(s => [s.playerId, s]));
+            const out = Math.max(0, ...layout.seats.map(s => Math.max(Math.abs(s.x) - layout.hw, Math.abs(s.z) - layout.hd)));
+            const open = gameState.gifts.filter(g => g.isUnwrapped);
+            const holder = new Map(open.map(g => [g.id, g.ownerId ? seatAt.get(g.ownerId) : undefined]));
+            trash = trashHeaps(open.map(g => ({ id: g.id, size: g.wrap?.size ?? 'shoebox' })), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
+        }
+        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
+    }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });
-    const [viewMoved, setViewMoved] = useState(false);
     useEffect(() => {
         const el = boxRef.current;
         if (!el) return;
@@ -155,16 +286,23 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
-    const latest = useRef({ layout, opened, gifts: gameState.gifts });
-    useEffect(() => {
-        latest.current = { layout, opened, gifts: gameState.gifts };
-    });
     const reproject = useCallback(() => {
         const scene = sceneRef.current;
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
         const next: Overlay = {
-            seats: l.seats.map(s => ({ playerId: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
+            seats: l.seats.map(s => {
+                const look = figureLook(s.playerId);
+                const tag = { playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(look) * s.scale, s.z) };
+                if (l.dense) return tag;
+                // Their head, for keeping what floats over the table off their face: its middle, and how
+                // big it is on screen (a step of its radius across the view, whichever way the camera's turned).
+                const hy = FLOOR + (PAWN.neckY * look.height + PAWN.headUp) * s.scale, hr = PAWN.headR * s.scale;
+                const mid = scene.project(s.x, hy, s.z);
+                const ex = scene.project(s.x + hr, hy, s.z), ez = scene.project(s.x, hy, s.z + hr);
+                const r = Math.max(Math.hypot(ex.x - mid.x, ex.y - mid.y), Math.hypot(ez.x - mid.x, ez.y - mid.y));
+                return { ...tag, head: { x: Math.round(mid.x), y: Math.round(mid.y), r: Math.round(r) } };
+            }),
             bubbles: o.map(g => {
                 const spot = l.spots.get(g.ownerId!)!;
                 const seat = l.seats.find(s => s.playerId === g.ownerId);
@@ -189,22 +327,55 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         if (!scene) return;
         const now = Date.now();
-        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean }> = [];
+        const t = performance.now();
+        let gliding = false;
+        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }> = [];
+        for (const id of cursorShown.current.keys()) if (!cursorWorld.current.has(id)) cursorShown.current.delete(id);
         for (const [playerId, c] of cursorWorld.current) {
-            if (now - c.at > 4000) { cursorWorld.current.delete(playerId); continue; }
-            const at = scene.project(...c.p);
-            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding });
+            if (now - c.at > 4000) { cursorWorld.current.delete(playerId); cursorShown.current.delete(playerId); continue; }
+            // Glide toward where it is now (in the room), about 100 ms behind (a new one starts where it is).
+            let shown = cursorShown.current.get(playerId);
+            if (!shown) shown = { p: [...c.p], t };
+            else {
+                // (As if a frame or two went by at most: a cursor that sat still a while was last put on
+                // screen long ago, and would jump straight to its new spot.)
+                const k = 1 - Math.exp(-Math.min(t - shown.t, 34) / 60);
+                shown = { p: [0, 1, 2].map(i => shown!.p[i] + (c.p[i] - shown!.p[i]) * k) as [number, number, number], t };
+                if (Math.hypot(c.p[0] - shown.p[0], c.p[1] - shown.p[1], c.p[2] - shown.p[2]) > 0.005) gliding = true;
+                else shown.p = [...c.p];
+            }
+            cursorShown.current.set(playerId, shown);
+            const at = scene.project(...shown.p);
+            const pointing = c.pointAt !== undefined && now - c.pointAt < POINT_SHOW_MS;
+            // Your own point, as everyone sees it (only while it's up).
+            if (c.self && !pointing) { cursorWorld.current.delete(playerId); continue; }
+            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding, pointing });
         }
         setCursors(prev => (sameJson(prev, list) ? prev : list));
+        // Still gliding: again next frame (the camera moving redraws them anyway).
+        cancelAnimationFrame(cursorFrame.current);
+        if (gliding) cursorFrame.current = requestAnimationFrame(() => projectCursorsRef.current());
     }, []);
+    const projectCursorsRef = useRef(projectCursors);
+    useEffect(() => () => cancelAnimationFrame(cursorFrame.current), []);
     useEffect(() => {
         const scene = sceneRef.current;
         if (!ready || !scene || !size.w) return;
         scene.resize(size.w, size.h);
-        scene.setRestPoses(restPoses);
+        // Where gifts came to rest, once per table and per set from the server (it puts them there, so
+        // given again on every update it would put back whatever has moved since). A table built again
+        // after a lost context also gets where its gifts were on the old one, over the server's.
+        const given = posesGiven.current;
+        if (given.scene !== scene) scene.setRestPoses([...restPoses, ...keptPoses.current]);
+        else if (given.poses !== restPoses) {
+            keptPoses.current = [];
+            scene.setRestPoses(restPoses);
+        }
+        posesGiven.current = { scene, poses: restPoses };
         // Before the update, so the next player's hop (started by it) waits for the reveal too.
         scene.holdReactions(revealing);
-        scene.update(model);
+        // A table that can't take this update shouldn't take the whole page down with it.
+        try { scene.update(model); } catch (e) { console.error('table update', e); }
         const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
     }, [ready, model, size, reproject, restPoses, revealing]);
@@ -260,13 +431,79 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         w.__emote = (kind, who, toward) => scene.emote(id(who) ?? playerId ?? '', kind as EmoteKind, id(toward));
         // How someone's head is turned and leaning to look at a gift right now (tests read it).
         w.__lookOf = who => scene.lookOf(id(who) ?? '');
-        return () => { delete w.__emote; delete w.__lookOf; };
+        // Tip a wrapped gift over and see how it leans (soft ones rock back up; tests and the dev room).
+        const t = window as unknown as { __tip?: (giftId: string, rad: number) => void; __tiltOf?: (giftId: string) => number | null };
+        t.__tip = (giftId, rad) => scene.tip(giftId, rad);
+        t.__tiltOf = giftId => scene.tiltOf(giftId);
+        // Strain at a heavy gift (sweat and strain marks), as when you shake one.
+        const st = window as unknown as { __strain?: (who?: string | number) => void };
+        st.__strain = who => scene.strain(id(who) ?? playerId ?? '');
+        // Put someone's cursor on the table (as if they'd moved it there), and see where their figure stands.
+        const c = window as unknown as { __cursorAt?: (who: string | number, p: [number, number, number]) => void; __pawnAt?: (who: string | number) => unknown };
+        c.__cursorAt = (who, p) => {
+            const pid = id(who);
+            if (!pid) return;
+            if (pid === playerId) ownCursor.current = { p, at: Date.now() };
+            else cursorWorld.current.set(pid, { p, pointer: 'mouse', holding: false, at: Date.now() });
+        };
+        c.__pawnAt = who => scene.pawnAt(id(who) ?? '');
+        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; delete c.__cursorAt; delete c.__pawnAt; };
     }, [ready, playerId, layout]);
 
+    const [coarse] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
     // Your pointer, shared: hovering and carrying at ~12 updates a second, taps and pick-ups right away.
     const lastSent = useRef(0);
     const pendingMove = useRef<number | null>(null);
+    // Pointing on purpose: at most every POINT_SEND_MS, within the budget the server keeps (never past it).
+    const lastPoint = useRef(0);
+    const pointBucket = useRef({ tokens: POINT_BURST, updatedAt: 0 });
+    // A point held back by that limit: the latest goes out as soon as it may (else where you last
+    // pointed might never be seen, by you or anyone).
+    const latePoint = useRef<{ msg: PresenceMsg; timer: number } | null>(null);
+    const sharePresenceRef = useRef<(msg: PresenceMsg) => void>(() => undefined);
+    // Whether your pointer has been shared from this table (so leaving it says so).
+    const shared = useRef(false);
+    const sendPresenceRef = useRef(sendPresence);
+    useEffect(() => {
+        sendPresenceRef.current = sendPresence;
+    });
+    // The table goes away (another view, another page): a held-back move isn't sent after it, and
+    // your pointer leaves everyone's table now rather than fading out.
+    useEffect(() => () => {
+        if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+        if (latePoint.current) { window.clearTimeout(latePoint.current.timer); latePoint.current = null; }
+        if (shared.current) sendPresenceRef.current({ kind: 'leave', pointer: 'mouse' });
+    }, []);
     const sharePresence = (msg: PresenceMsg) => {
+        if (msg.p) ownCursor.current = { p: msg.p, at: Date.now() };
+        shared.current = msg.kind !== 'leave';
+        if (msg.kind === 'point') {
+            const now = performance.now();
+            const wait = POINT_SEND_MS - (now - lastPoint.current);
+            if (wait > 0 || !takeToken(pointBucket.current, now, POINT_BURST, POINT_PER_SECOND)) {
+                const late = latePoint.current;
+                if (late) late.msg = msg;
+                else {
+                    const timer = window.setTimeout(() => {
+                        const m = latePoint.current?.msg;
+                        latePoint.current = null;
+                        if (m) sharePresenceRef.current(m);
+                    }, Math.max(wait, 1000 / POINT_PER_SECOND));
+                    latePoint.current = { msg, timer };
+                }
+                return;
+            }
+            if (latePoint.current) { window.clearTimeout(latePoint.current.timer); latePoint.current = null; }
+            lastPoint.current = now;
+            if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
+            sendPresence(msg);
+            // Your own point, drawn as everyone sees it: only one that went out.
+            if (msg.p && playerId) {
+                cursorWorld.current.set(playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now(), pointAt: Date.now(), self: true });
+                projectCursors();
+            }
+            return;
+        }
         // Where gifts are goes out on its own beat (the scene sends it ~12 a second), and a gift's
         // final resting place always goes out: never held back or replaced by a hover.
         if (msg.poses) { sendPresence(msg); return; }
@@ -274,7 +511,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const now = performance.now();
             if (now - lastSent.current < 80) {
                 if (pendingMove.current) window.clearTimeout(pendingMove.current);
-                pendingMove.current = window.setTimeout(() => { lastSent.current = performance.now(); sendPresence(msg); }, 80);
+                pendingMove.current = window.setTimeout(() => { pendingMove.current = null; lastSent.current = performance.now(); sendPresence(msg); }, 80);
                 return;
             }
             lastSent.current = now;
@@ -282,6 +519,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (pendingMove.current) { window.clearTimeout(pendingMove.current); pendingMove.current = null; }
         sendPresence(msg);
     };
+    useEffect(() => { sharePresenceRef.current = sharePresence; });
     // Taps pick gifts (or a seat's gift); grabbing a wrapped gift and wiggling it shakes it.
     useEffect(() => {
         sceneRef.current?.setHandlers({
@@ -307,12 +545,28 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 projectCursors();
             },
             onPresence: msg => sharePresence(msg),
+            onPointMode: on => setPointMode(on),
+            // A cursor that moved in the last few seconds (yours, or one of theirs). A thief goes where theirs
+            // is; not a bot's, which heads home once it's tapped (and the thief went with it).
+            cursorOf: id => {
+                if (latest.current.players.find(p => p.id === id)?.isBot) return null;
+                const c = id === playerId ? ownCursor.current : cursorWorld.current.get(id);
+                return c && Date.now() - c.at < 3000 ? c.p : null;
+            },
         });
     });
 
     useEffect(() => {
         if (ready) sceneRef.current?.setCanHandle(canHandle);
     }, [ready, canHandle]);
+    // The Point button's mode (declared above), on the scene, and off by itself after a while.
+    useEffect(() => {
+        if (!ready) return;
+        sceneRef.current?.setPointMode(pointMode);
+        if (!pointMode) return;
+        const t = window.setTimeout(() => setPointMode(false), 8000);
+        return () => window.clearTimeout(t);
+    }, [ready, pointMode]);
     // Escape puts a chosen gift back (and the view with it), as tapping the table does: when focus is on
     // the table, or on nothing (after a tap on the 3D table), not in a dialog or menu that has its own Escape.
     const tableRef = useRef<HTMLDivElement>(null);
@@ -348,14 +602,17 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     }, []);
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
-        if (!scene || msg.playerId === playerId) return;
+        // (Someone ripping their gift open is for the reveal, not the table.)
+        if (!scene || msg.playerId === playerId || msg.kind === 'rip') return;
         scene.remote(msg.playerId, msg);
         if (msg.kind === 'grab' && msg.giftId) sfx.pickUp(shapeOf.current(msg.giftId));
         if (msg.kind === 'leave' || msg.kind === 'drop') {
             if (msg.kind === 'leave') cursorWorld.current.delete(msg.playerId);
             else if (msg.p) cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: false, at: Date.now() });
         } else if (msg.p) {
-            cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: Date.now() });
+            const was = cursorWorld.current.get(msg.playerId);
+            const now = Date.now();
+            cursorWorld.current.set(msg.playerId, { p: msg.p, pointer: msg.pointer, holding: msg.kind === 'grab' || msg.kind === 'hold', at: now, pointAt: msg.kind === 'point' ? now : was?.pointAt });
             if (msg.kind === 'tap') ripple(msg.playerId, msg.p);
         }
         projectCursors();
@@ -492,7 +749,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     }, [shakeKey]);
     useEffect(() => {
         if (!shakeFeel) return;
-        sfx.shakeInside(shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line), knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
+        const weight = shakeFeel.weight ?? weightOfShakeLine(shakeFeel.line);
+        sfx.shakeInside(weight, knownShape(gameState.gifts.find(g => g.id === shakeFeel.giftId)?.wrap?.shape), shakeFeel.sound);
+        // Heavy: you strain at it (sweat and strain marks on your figure; everyone else sees it too).
+        if (weight === 'heavy' && playerId) sceneRef.current?.strain(playerId);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per shake
     }, [shakeKey]);
 
@@ -500,13 +760,20 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // shaker's screen runs it), so it looks the same for all.
     const seenShakes = useRef<Record<string, number>>({});
     useEffect(() => {
+        // No table just now (still loading, or being built again): they wait for it, not marked seen.
+        const scene = sceneRef.current;
+        if (!ready || !scene) return;
         for (const [id, s] of Object.entries(shakes)) {
             if (seenShakes.current[id] !== s.at) {
                 seenShakes.current[id] = s.at;
-                if (s.mine) sceneRef.current?.shake(id);
+                // (One from a while ago, from before the table was there, isn't acted out late.)
+                if (Date.now() - s.at > 3000) continue;
+                if (s.mine) scene.shake(id);
+                // Someone else shook a heavy one: they strain at it.
+                else if (s.heavy && s.by && s.by !== playerId) scene.strain(s.by);
             }
         }
-    }, [shakes]);
+    }, [shakes, playerId, ready]);
 
     // Pinned inside the frame when just off it (you still see the name); hidden when well out of view.
     const inView = (at: { x: number; y: number; behind: boolean } | undefined, margin: number) =>
@@ -526,22 +793,49 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const thoughtStyle = !thoughtAt ? undefined
         : thoughtPinned ? { left: Math.max(8, Math.min(size.w - 8, thoughtAt.x)), top: Math.max(40, Math.min(size.h - 24, thoughtAt.y)) }
         : thoughtBeside ? { left: thoughtAt.x + (thoughtLeft ? -52 : 52), top: thoughtAt.y }
-        : { left: clampX(thoughtAt.x), top: thoughtAt.y - 28 };
+        // (Centred over the tag: the whole bubble, up to 12rem across, kept on the canvas, not just its middle.)
+        : { left: Math.max(Math.min(100, size.w / 2), Math.min(size.w - Math.min(100, size.w / 2), thoughtAt.x)), top: thoughtAt.y - 28 };
     const thoughtBy = botThought && thoughtPinned ? gameState.players.find(p => p.id === botThought.playerId)?.name : undefined;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
     // name tag sits. Nudge the gift just below the tag so both stay readable.
+    // Across the table from you, the holder stands behind their box, so what floats over the box is
+    // over their face: there it comes down, toward the box, till it's clear of their head (its lock
+    // badge and steal ring too).
     const giftSpot = (giftId: string, ownerId: string | null | undefined) => {
         const at = bubblePos.get(giftId);
         const seat = ownerId ? seatPos.get(ownerId) : undefined;
-        if (!at || !seat || !ownerId || !showName(ownerId) || !inView(seat, 60)) return at;
-        const owner = gameState.players.find(p => p.id === ownerId);
-        const label = ownerId === playerId ? "You" : (owner?.name ?? "");
-        const halfTag = Math.min(112, label.length * 7 + 16) / 2;
-        const tagBottom = Math.max(26, seat.y), tagTop = tagBottom - 24;
+        if (!at || !seat || !ownerId || !inView(seat, 60)) return at;
         const r = layout.dense ? 12 : 24;
-        const overlaps = Math.abs(at.x - clampX(seat.x)) < halfTag + r && at.y + r > tagTop && at.y - r < tagBottom;
-        return overlaps ? { ...at, y: tagBottom + r + 2 } : at;
+        let x = at.x, y = at.y;
+        // A seat's name tag: its middle, half its width, and its top and bottom.
+        const tagOf = (id: string) => {
+            const p = seatPos.get(id);
+            if (!p || !showName(id) || !inView(p, 60)) return null;
+            const label = id === playerId ? "You" : (gameState.players.find(q => q.id === id)?.name ?? "");
+            const bottom = Math.max(26, p.y);
+            return { x: clampX(p.x), half: Math.min(112, label.length * 7 + 16) / 2, top: bottom - 24, bottom };
+        };
+        const over = (t: { x: number; half: number; top: number; bottom: number }) => Math.abs(x - t.x) < t.half + r && y + r > t.top && y - r < t.bottom;
+        const own = tagOf(ownerId);
+        if (own && over(own)) y = own.bottom + r + 2;
+        // Not onto anyone else's tag either (at a corner, the next seat's is just below): off it to the side.
+        for (const id of seatPos.keys()) {
+            const t = id === ownerId ? null : tagOf(id);
+            if (t && over(t)) x = x < t.x ? t.x - t.half - r - 2 : t.x + t.half + r + 2;
+        }
+        const head = seat.head;
+        if (head) {
+            // (sm: the bubble is 48px across; the badge and ring stand a few px proud of it.)
+            const clear = head.r + (size.w >= 640 ? 24 : 20) + 8;
+            const dx = x - head.x;
+            if (Math.abs(dx) < clear && Math.hypot(dx, y - head.y) < clear) {
+                // (Down, where the box is; up only if it floats above the head already: the holder's nearer you than the box.)
+                const off = Math.sqrt(clear * clear - dx * dx);
+                y = y < head.y - head.r ? head.y - off : head.y + off;
+            }
+        }
+        return y === at.y && x === at.x ? at : { ...at, x, y };
     };
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
@@ -566,9 +860,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[max(18rem,calc(100svh-var(--header-h,0px)-9rem))] select-none rounded-3xl overflow-hidden bg-room`}
             >
                 <canvas
+                    key={glEpoch}
                     ref={canvasRef}
                     data-testid="table-canvas"
-                    className={`absolute inset-0 w-full h-full ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
+                    className={`absolute inset-0 w-full h-full ${noGl ? "hidden" : ""} ${canHandle ? "cursor-grab active:cursor-grabbing" : "cursor-default"}`}
                     aria-hidden
                 />
                 <AnimatePresence>
@@ -598,7 +893,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
-                {viewMoved && (
+                {viewMoved && ready && !noGl && (
                     <button
                         type="button"
                         data-testid="reset-view"
@@ -623,7 +918,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             transition={{ type: "spring", stiffness: 420, damping: 26 }}
                             // Above the name tag; beside it when the tag is near the top edge (no room above), or
                             // pinned to the edge, pointing out toward the seat, when the seat is out of frame.
-                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none max-w-[12rem] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
+                            // (w-max: a box placed near the right edge would otherwise shrink to the room left
+                            // there, a word a line, tall enough to cover the figures.)
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none w-max max-w-[min(12rem,calc(100%-16px))] rounded-2xl bg-paper px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-lg ring-1 ring-black/5 italic`}
                             style={thoughtStyle}
                         >
                             {thoughtBy && <span className="not-italic font-bold text-gray-900">{thoughtBy}: </span>}
@@ -659,6 +956,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Opened gifts: what's inside, floating over the box in front of its holder */}
                 {opened.map(g => {
+                    // The flat view lists them itself (below): nothing is projected to place a bubble by.
+                    if (noGl) return null;
                     const at = giftSpot(g.id, g.ownerId);
                     const shown = !!(at && inView(at, 0));
                     const locked = g.stealsLeft <= 0;
@@ -723,13 +1022,55 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} avoid={feelBox} actions={actions} />;
                 })()}
 
+                {/* Point for everyone: one button, its keyboard shortcut on it (a phone's is a long-press). Players only.
+                    Its own colors: it sits on the table's floor in either theme. */}
+                {playerId && inPlay && ready && !noGl && (
+                    <button
+                        type="button"
+                        data-testid="point-button"
+                        aria-pressed={pointMode}
+                        aria-keyshortcuts={coarse ? undefined : "P"}
+                        title={coarse ? "Or long-press the table" : "Or hold P"}
+                        onClick={() => setPointMode(m => !m)}
+                        className={`absolute left-2 bottom-2 z-30 inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 ${coarse || pointMode ? "pr-3" : "pr-1.5"} text-xs font-bold shadow-md ring-1 ring-black/10 ${pointMode ? "motion-safe:animate-pulse" : ""}`}
+                        style={pointMode ? { background: "#fbbf24", color: "#1f2937" } : { background: "rgba(255,253,247,0.92)", color: "#1f2937" }}
+                    >
+                        <span aria-hidden>👉</span>
+                        {pointMode ? (coarse ? "Tap where to point" : "Click where to point") : "Point"}
+                        {!coarse && !pointMode && (
+                            <kbd data-testid="point-shortcut" className="ml-0.5 rounded border border-black/20 border-b-2 px-1 font-mono text-[10px] leading-4" style={{ background: "#fff", color: "#374151" }}>P</kbd>
+                        )}
+                    </button>
+                )}
                 {/* Other players' pointers. The picker's is the one to follow: full size, with their name.
                     Everyone else's (people click about while they wait) is a small faint dot. */}
                 {cursors.map(c => {
                     const idx = gameState.players.findIndex(p => p.id === c.playerId);
                     const name = gameState.players[idx]?.name ?? "";
                     const color = playerColor(idx);
-                    const faint = c.playerId !== gameState.activePlayerId;
+                    // Pointing on purpose (hold P, long-press): big, pulsing, named, whoever's turn it is.
+                    const faint = c.playerId !== gameState.activePlayerId && !c.pointing;
+                    if (c.pointing && !c.holding) return (
+                        <div
+                            key={c.playerId}
+                            data-testid="remote-cursor"
+                            data-player-id={c.playerId}
+                            data-player-name={name}
+                            data-holding="false"
+                            data-faint="false"
+                            data-pointing="true"
+                            data-self={c.playerId === playerId ? "true" : undefined}
+                            className="absolute pointer-events-none z-40"
+                            style={{ left: c.x, top: c.y }}
+                            aria-hidden
+                        >
+                            <span className="absolute -left-5 -top-5 w-10 h-10 rounded-full border-4 motion-safe:animate-ping" style={{ borderColor: color }} />
+                            <span className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full border-[3px] border-white shadow-lg" style={{ background: color }} />
+                            <span className="absolute left-4 -top-9 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold text-white shadow-lg" style={{ background: color }}>
+                                👉 {c.playerId === playerId ? "You" : name}
+                            </span>
+                        </div>
+                    );
                     return (
                         <div
                             key={c.playerId}
@@ -738,7 +1079,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             data-faint={faint ? "true" : "false"}
-                            className={`absolute pointer-events-none transition-[left,top] duration-100 ease-linear ${faint ? "z-30 opacity-45" : "z-40"}`}
+                            className={`absolute pointer-events-none ${faint ? "z-30 opacity-45" : "z-40"}`}
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >
@@ -795,7 +1136,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Wrapped gifts, for keyboards and screen readers (the 3D pile is what you tap) */}
                 {wrapped.length > 0 && (
-                    <div className={noGl ? "absolute inset-0 overflow-y-auto p-3 flex flex-wrap content-start gap-2" : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
+                    <div className={noGl ? `absolute inset-x-0 top-0 ${opened.length > 0 ? "h-1/2" : "h-full"} overflow-y-auto p-3 flex flex-wrap content-start gap-2` : "absolute inset-0 pointer-events-none"} role="group" aria-label="Wrapped gifts">
                         {wrapped.map(g => {
                             const at = pilePos.get(g.id);
                             // Only over a gift that's in view; one off the edge stays a screen-reader-only button.
@@ -824,16 +1165,42 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </div>
                 )}
 
-                {/* At the bottom: the top corners hold Reset view and the latest moves, and on a phone they leave no room. */}
-                {wrapped.length === 0 && (
-                    <p role="status" className="absolute left-1/2 bottom-3 z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow">The pile is empty.</p>
+                {/* The flat view (no WebGL): opened gifts as a list too, so they can be seen, tapped and stolen. */}
+                {noGl && opened.length > 0 && (
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 overflow-y-auto border-t border-black/10 p-3 flex flex-wrap content-start gap-2" role="group" aria-label="Opened gifts">
+                        {opened.map(g => {
+                            const locked = g.stealsLeft <= 0;
+                            const label = `${ownerName(g)} gift: ${displayGiftText(g.description)}, ${locked ? "locked" : `${g.stealsLeft} ${g.stealsLeft === 1 ? "steal" : "steals"} left`}`;
+                            return (
+                                <button
+                                    key={`${g.id}:${g.ownerId}`}
+                                    type="button"
+                                    data-testid="table-opened-gift"
+                                    data-gift-id={g.id}
+                                    aria-pressed={selectedId === g.id}
+                                    onClick={() => select(g.id)}
+                                    className={`rounded-xl border-2 bg-paper px-3 py-2 text-left text-xs font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}`}
+                                >
+                                    <span aria-hidden>{giftEmoji(g)} </span>{label}
+                                </button>
+                            );
+                        })}
+                    </div>
                 )}
+
+                {/* At the bottom, in the middle: Point is at the left, the latest moves at the right (a big screen). */}
+                {wrapped.length === 0 && (
+                    <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-3"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-xs font-bold text-gray-800 shadow`}>The pile is empty.</p>
+                )}
+                {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
+                {wideTable && <GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" />}
             </div>
 
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
                 z-30: under the table's own z-40 layers (a bot's thought, pointers, quick actions), as when it was inside. */}
-            <GameFeed gameState={gameState} className="sm:absolute sm:right-3 sm:top-3 sm:!mt-0 z-30" />
+            {/* Bottom right, on a big screen: along the top are the far seats (their figures, name tags and thoughts). */}
+            {!wideTable && <GameFeed gameState={gameState} />}
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
             <div className="min-h-[3.25rem]" aria-live="polite">
@@ -865,7 +1232,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                             {selected.wrap ? `${sizeLabel(selected.wrap.size)} · ${shapeLabel(selected.wrap.shape)}` : "Wrapped gift"}
                                         </p>
                                         <p className="text-xs text-gray-500" data-testid="table-feel">
-                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? "On your turn, you can pick it up and shake it." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
+                                            {felt[selected.id] ?? (!iPlay ? "Only the player whose turn it is can pick it up and shake it." : !isMyTurn ? (noGl ? "On your turn, you can shake it." : "On your turn, you can pick it up and shake it.") : noGl ? "Press Shake to feel how heavy it is." : touch ? (motionOn ? "Pick it up and shake it, shake your phone, or tap Shake." : "Pick it up and shake it, or tap Shake.") : "Pick it up (drag it) and shake it, or press Shake, to feel how heavy it is.")}
                                         </p>
                                     </div>
                                     )}
@@ -887,7 +1254,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             )}
                         </motion.div>
                     ) : (
-                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3">
+                        // (On a phone, clear of the Activity button in the corner, which would cover its end.)
+                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-gray-500 py-3 pr-36 sm:pr-0">
                             {isMyTurn
                                 ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                 : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}

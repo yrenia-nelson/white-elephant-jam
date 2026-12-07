@@ -18,7 +18,7 @@
     "test:worker": "vitest run",
     "test:e2e": "playwright test",
     "cf-typegen": "wrangler types",
-    "spec": "npx -y @informalsystems/quint@0.35.0 run spec/seats.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/turns.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust"
+    "spec": "npx -y @informalsystems/quint@0.35.0 run spec/seats.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/turns.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/stealTug.qnt --invariant inv --max-samples 50000 --max-steps 40 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/tableGl.qnt --invariant inv --max-samples 50000 --max-steps 40 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/demo.qnt --invariant inv --max-samples 50000 --max-steps 30 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/giftLooks.qnt --invariant inv --max-samples 50000 --max-steps 20 --backend rust && npx -y @informalsystems/quint@0.35.0 run spec/ripFollow.qnt --invariant inv --max-samples 50000 --max-steps 60 --backend rust"
   },
   "dependencies": {
     "cannon-es": "^0.20.0",

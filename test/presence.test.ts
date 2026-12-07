@@ -1,4 +1,6 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
+import type { GameState } from '../worker/gameState';
+import { REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_KEEP_MS, STEAL_AFTER_YANK_MS, STEAL_MOMENT_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { PROTOCOL } from '../shared/version';
 import { describe, it, expect } from 'vitest';
 
@@ -58,6 +60,33 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(latest(bob.msgs).gifts.some((g: any) => g.isUnwrapped)).toBe(true);
     });
 
+    it('at a big table plain hovering stays home, but pointing on purpose is shared (on its own, tighter budget)', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-point'));
+        const people = [];
+        for (let i = 0; i < 17; i++) people.push(await open(stub, `P${i}`));
+        for (const p of people) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        const [host, bob, cat] = people;
+        await until(() => latest(host.msgs)?.gifts.length === 17);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: people.map(p => p.id) }));
+        await until(() => latest(cat.msgs)?.status === 'PLAYING');
+        const send = (m: object) => bob.ws.send(JSON.stringify({ type: 'PRESENCE', ...m }));
+        // Bob is waiting his turn: his hovering isn't shared at 17, his point is.
+        send({ kind: 'move', pointer: 'mouse', p: [1, 0, 1] });
+        send({ kind: 'point', pointer: 'touch', p: [2, 0, -1] });
+        send({ kind: 'point', pointer: 'touch' }); // no place: dropped
+        await until(() => presence(cat.msgs).length >= 1);
+        await wait(100);
+        expect(presence(cat.msgs)).toEqual([{ type: 'PRESENCE', playerId: bob.id, kind: 'point', pointer: 'touch', p: [2, 0, -1] }]);
+        // A flood of points: a burst of 16 (two spent above, the dropped one too), then 4 a second.
+        for (let i = 0; i < 40; i++) send({ kind: 'point', pointer: 'mouse', p: [i / 20, 0, 0] });
+        await until(() => presence(cat.msgs).length >= 15);
+        await wait(150);
+        const n = presence(cat.msgs).length;
+        expect(n).toBeGreaterThanOrEqual(15);
+        expect(n).toBeLessThan(20);
+        for (const p of people) p.ws.close();
+    });
+
     it('a flood is capped', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-flood'));
         const host = await open(stub, 'Host');
@@ -108,5 +137,125 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(back.id).toBe(bob.id);
         await until(() => back.msgs.some(m => m.type === 'POSES'));
         expect(back.msgs.find(m => m.type === 'POSES').poses).toEqual([{ id: g1, p: [0.5, 0.4, 0.5], q }]);
+    });
+
+    it("the opener ripping their gift open is passed on (only theirs, about that gift), and the unwrap's moment waits for them", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-rip'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        await until(() => latest(host.msgs)?.gifts.length === 2);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const [giftId, other] = latest(bob.msgs).gifts.map((g: any) => g.id);
+        const rip = (who: typeof host, m: object) => who.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'rip', pointer: 'touch', ...m }));
+        // Nothing opened yet: nothing to rip.
+        rip(host, { giftId, rip: { s: 'hold', pr: 0 } });
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await until(() => latest(bob.msgs)?.gifts.some((g: any) => g.isUnwrapped));
+        const revealEnd = () => runInDurableObject(stub, async (instance: GameState) => (instance as any).revealEndsAt() as number);
+        const usual = await revealEnd();
+
+        rip(host, { giftId, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId, rip: { s: 'tear', pr: 0.456, at: [0.1, 0.76, 99], to: [0.5, 1, 0.2] } });
+        rip(host, { giftId, rip: { s: 'tear', pr: 2 } }); // clamped
+        // Dropped: not the opener, another gift, a made-up state.
+        rip(bob, { giftId, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId: other, rip: { s: 'hold', pr: 0 } });
+        rip(host, { giftId, rip: { s: 'yank', pr: 0 } });
+        await until(() => presence(bob.msgs).length >= 3);
+        await wait(100);
+        expect(presence(bob.msgs)).toEqual([
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'hold', pr: 0 } },
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'tear', pr: 0.46, at: [0.1, 0.76, 5], to: [0.5, 1, 0.2] } },
+            { type: 'PRESENCE', playerId: host.id, kind: 'rip', pointer: 'touch', giftId, rip: { s: 'tear', pr: 1 } },
+        ]);
+        expect(presence(host.msgs)).toHaveLength(0);
+        // While they're at it, the moment (which bots and auto-play wait out) runs on past the usual.
+        const ripping = await revealEnd();
+        expect(ripping).toBeGreaterThan(usual + 1000);
+        expect(ripping).toBeGreaterThanOrEqual(Date.now() + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS - 500);
+        // Done: the lid and the rest from now, no longer.
+        rip(host, { giftId, rip: { s: 'done', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 4);
+        const done = await revealEnd();
+        expect(done).toBeLessThan(ripping);
+        expect(done).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + REVEAL_AFTER_RIP_MS - 500));
+        // And a late word about the paper changes nothing.
+        rip(host, { giftId, rip: { s: 'tear', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 5);
+        expect(await revealEnd()).toBe(done);
+        // At the lid: it waits for them again; and once it's off, just what's inside, from now.
+        rip(host, { giftId, rip: { s: 'lid', pr: 1, to: [0, 0.2, 0] } });
+        await until(() => presence(bob.msgs).length >= 6);
+        expect(presence(bob.msgs)[5].rip).toEqual({ s: 'lid', pr: 1, to: [0, 0.2, 0] });
+        const atLid = await revealEnd();
+        expect(atLid).toBeGreaterThanOrEqual(Date.now() + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS - 500);
+        rip(host, { giftId, rip: { s: 'open', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 7);
+        const opened = await revealEnd();
+        expect(opened).toBeLessThan(atLid);
+        expect(opened).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + REVEAL_AFTER_LID_MS - 500));
+        rip(host, { giftId, rip: { s: 'lid', pr: 1 } });
+        await until(() => presence(bob.msgs).length >= 8);
+        expect(await revealEnd()).toBe(opened);
+        expect(UNWRAP_REVEAL_MS).toBeGreaterThan(REVEAL_AFTER_RIP_MS);
+    });
+
+    it("a steal's snatch by hand is passed on (only the thief's, about that gift), and the steal's moment waits for it", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-tug'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        const cat = await open(stub, 'Cat');
+        for (const p of [host, bob, cat]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        await until(() => latest(host.msgs)?.gifts.length === 3);
+        host.ws.send(JSON.stringify({ type: 'SET_TURN_TIMER', limitMs: 60_000 }));
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id, cat.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const [giftId, other] = latest(bob.msgs).gifts.map((g: any) => g.id);
+        const tug = (who: typeof host, m: object) => who.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'tug', pointer: 'mouse', ...m }));
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await until(() => latest(bob.msgs)?.gifts.some((g: any) => g.isUnwrapped));
+        // Not a steal yet: nothing to snatch.
+        tug(host, { giftId, tug: { s: 'tug', x: 0 } });
+        bob.ws.send(JSON.stringify({ type: 'STEAL', giftId }));
+        await until(() => latest(cat.msgs)?.gifts.find((g: any) => g.id === giftId)?.ownerId === bob.id);
+        const revealEnd = () => runInDurableObject(stub, async (instance: GameState) => (instance as any).revealEndsAt() as number);
+        const usual = await revealEnd();
+        expect(usual).toBeLessThanOrEqual(Date.now() + STEAL_MOMENT_MS + 100);
+
+        tug(bob, { giftId, tug: { s: 'tug', n: 3, x: 0.456 } });
+        tug(bob, { giftId, tug: { s: 'tug', x: 7, at: [0.123, -9] } }); // clamped, and where their hand is
+        // Dropped: the one robbed (no say in it), anyone else, another gift, a made-up state.
+        tug(host, { giftId, tug: { s: 'tug', x: 0 } });
+        tug(cat, { giftId, tug: { s: 'tug', x: 0 } });
+        tug(bob, { giftId: other, tug: { s: 'tug', x: 0 } });
+        tug(bob, { giftId, tug: { s: 'shove', x: 0 } });
+        await until(() => presence(cat.msgs).length >= 2);
+        await wait(100);
+        expect(presence(cat.msgs)).toEqual([
+            { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', x: 0.46 } },
+            { type: 'PRESENCE', playerId: bob.id, kind: 'tug', pointer: 'mouse', giftId, tug: { s: 'tug', x: 1, at: [0.12, -2] } },
+        ]);
+        // The one robbed sees it too; the thief hears nothing back.
+        expect(presence(host.msgs)).toHaveLength(2);
+        expect(presence(bob.msgs)).toHaveLength(0);
+        // While the thief's at it, the moment runs on; once it's snatched, just the rest from now.
+        const tugging = await revealEnd();
+        expect(tugging).toBeGreaterThanOrEqual(Date.now() + TUG_KEEP_MS + STEAL_AFTER_YANK_MS - 500);
+        // The one robbed is up next: their turn's clock starts once the tug's over, and they're told (to the second).
+        await until(() => latest(host.msgs)?.turnTimer?.current?.deadline >= tugging + 59_000);
+        expect(latest(host.msgs).turnTimer.current.deadline).toBeGreaterThanOrEqual(tugging + 59_000);
+        expect(await runInDurableObject(stub, async (instance: GameState) => (instance as any).timer.deadline)).toBe(tugging + 60_000);
+        tug(bob, { giftId, tug: { s: 'yank', x: 1 } });
+        await until(() => presence(cat.msgs).length >= 3);
+        const yanked = await revealEnd();
+        expect(yanked).toBeLessThan(tugging);
+        expect(yanked).toBeGreaterThanOrEqual(Math.max(usual, Date.now() + STEAL_AFTER_YANK_MS - 500));
+        // A late word changes nothing, and however long it goes it never runs past the cap.
+        tug(bob, { giftId, tug: { s: 'tug', x: 0.5 } });
+        await until(() => presence(cat.msgs).length >= 4);
+        expect(await revealEnd()).toBe(yanked);
+        expect(yanked).toBeLessThanOrEqual(usual + TUG_EXTRA_MAX_MS);
     });
 });

@@ -18,16 +18,16 @@ export const REVEAL_TOTAL_MS = UNWRAP_REVEAL_MS;
 
 /** Wrapping papers: background, pattern and ribbon colors. */
 const PAPERS = [
-    { bg: '#d42426', fg: '#f6c4c5', ribbon: '#f8b229' },
-    { bg: '#165b33', fg: '#8fd1a8', ribbon: '#d42426' },
-    { bg: '#1d4e89', fg: '#9cc3f5', ribbon: '#f8f1e5' },
-    { bg: '#f8b229', fg: '#fff1c9', ribbon: '#b3141b' },
-    { bg: '#6b2d8f', fg: '#d8b6f0', ribbon: '#f8b229' },
-    { bg: '#0f7c80', fg: '#a6e6e3', ribbon: '#ff7aa2' },
-    { bg: '#f4f1ea', fg: '#d42426', ribbon: '#165b33' },
-    { bg: '#ff7aa2', fg: '#ffe0ea', ribbon: '#1d4e89' },
-    { bg: '#2b2b2b', fg: '#f8b229', ribbon: '#f8b229' },
-    { bg: '#c25e1c', fg: '#ffd7b0', ribbon: '#165b33' },
+    { bg: '#ef3348', fg: '#ffc9d0', ribbon: '#ffd23f' },
+    { bg: '#2fb35a', fg: '#b8f0c8', ribbon: '#ef3348' },
+    { bg: '#2f86e0', fg: '#b9dcff', ribbon: '#fff6e8' },
+    { bg: '#ffc233', fg: '#fff1c9', ribbon: '#e0263a' },
+    { bg: '#9b5de5', fg: '#e4ccff', ribbon: '#ffd23f' },
+    { bg: '#16b5b0', fg: '#b8f3ef', ribbon: '#ff7aa2' },
+    { bg: '#f4f1ea', fg: '#ef3348', ribbon: '#2fb35a' },
+    { bg: '#ff7aa2', fg: '#ffe0ea', ribbon: '#2f86e0' },
+    { bg: '#2b2b2b', fg: '#ffc233', ribbon: '#ffc233' },
+    { bg: '#ff7a2f', fg: '#ffd7b0', ribbon: '#2fb35a' },
 ] as const;
 
 export type PatternKind = 'stripes' | 'dots' | 'stars' | 'zigzag' | 'plaid' | 'confetti';
@@ -80,11 +80,14 @@ export function giftLookAt(index: number): GiftLook {
 }
 
 /**
- * Each gift's position for `giftLookAt`, from its random ID (sorted), so the look stays put all game
- * and says nothing about who brought it.
+ * Each gift's position for `giftLookAt`, so the look says nothing about who brought it and stays put.
+ * In the lobby, from its random ID (sorted): gifts come and go in the order people join. Once play
+ * starts, its place in the pile: the server shuffles the pile then, and a late arrival's gift only
+ * ever goes on the end, so nobody else's gift changes its paper (sorted IDs would shift every gift
+ * after the newcomer's) and every gift still gets a different paper up to 10.
  */
-export function giftLookIndex(giftIds: string[]): Map<string, number> {
-    return new Map([...giftIds].sort().map((id, i) => [id, i]));
+export function giftLookIndex(giftIds: string[], inPlay = false): Map<string, number> {
+    return new Map((inPlay ? giftIds : [...giftIds].sort()).map((id, i) => [id, i]));
 }
 
 /** The icon to show for an opened gift: the giver's pick, or our guess from the description. */

@@ -203,16 +203,28 @@ export async function renderCeremonyWav(plan: UnwrapCue[], seconds = 8): Promise
     return new Uint8Array(out.buffer);
 }
 
-/** Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". `at`: seconds from now to the snatch. */
-export function steal(at = 0.28, out?: AudioNode) {
+/**
+ * Tiptoe, tiptoe, a quick snatch, and a cheeky "hee-hee". `at`: seconds from now to the snatch.
+ * `yanked`: just the snatch and the hee-hee (the tiptoeing was a while ago: a tug of war came between).
+ */
+export function steal(at = 0.28, out?: AudioNode, yanked = false) {
     const ac = audio();
     if (!ac) return;
     played('steal');
-    const t = Math.max(0, at - 0.28);
-    [0, 0.13].forEach((start, i) => tone(ac, { freq: i ? 247 : 220, start: t + start, duration: 0.09, type: 'triangle', volume: 0.35, out })); // pizzicato steps
+    const t = yanked ? at - 0.28 : Math.max(0, at - 0.28);
+    if (!yanked) [0, 0.13].forEach((start, i) => tone(ac, { freq: i ? 247 : 220, start: t + start, duration: 0.09, type: 'triangle', volume: 0.35, out })); // pizzicato steps
     noise(ac, { start: t + 0.28, duration: 0.2, from: 400, to: 5000, volume: 0.5, q: 1.2, out }); // swipe
     tone(ac, { freq: 900, endFreq: 1500, start: t + 0.3, duration: 0.12, type: 'square', volume: 0.08, out });
     [E5, C5].forEach((f, i) => tone(ac, { freq: f, endFreq: f * 0.97, start: t + 0.52 + i * 0.14, duration: 0.13, type: 'square', volume: 0.13, out })); // hee-hee
+}
+
+/** A haul in a steal's tug of war: the rope creaks (`mine`: your own haul, a little louder). */
+export function tugHaul(mine = true) {
+    const ac = audio();
+    if (!ac) return;
+    const f = 150 + Math.random() * 60;
+    noise(ac, { duration: 0.07, from: 900, to: 400, volume: mine ? 0.22 : 0.1, q: 3 });
+    tone(ac, { freq: f, endFreq: f * 0.8, duration: 0.09, type: 'triangle', volume: mine ? 0.12 : 0.05 });
 }
 
 /** Your gift was just stolen: a sad little "wah-wah-waaah". */
@@ -222,6 +234,16 @@ export function robbed(at = 0.75, out?: AudioNode) {
     played('robbed');
     [[392, 370], [370, 349], [349, 262]].forEach(([f, to], i) =>
         tone(ac, { freq: f, endFreq: to, start: at + i * 0.32, duration: i === 2 ? 0.7 : 0.3, type: 'sawtooth', volume: 0.12, out }));
+}
+
+/** Did it yourself (pulled the bow off, popped the lid, snatched it): a quick bright "ta-da!". */
+export function sting() {
+    const ac = audio();
+    if (!ac) return;
+    played('sting');
+    tone(ac, { freq: G5, duration: 0.09, type: 'square', volume: 0.1 });
+    tone(ac, { freq: C6, start: 0.08, duration: 0.28, type: 'square', volume: 0.12 });
+    tone(ac, { freq: C6 * 2, start: 0.08, duration: 0.2, type: 'sine', volume: 0.06 });
 }
 
 /** You stole one: a sly triumphant flourish after the snatch. */
@@ -247,20 +269,22 @@ export function locked(at = 0, out?: AudioNode) {
  * for the thief or a sad horn for the one robbed, and a padlock if it locks. Returns a stop that fades
  * it out, for Skip or a newer reveal. `short`: reduced motion, no creep, just the outcome.
  */
-export function stealCeremony({ role, locks, short = false, snatchMs, lockMs }: {
+export function stealCeremony({ role, locks, short = false, snatchMs, lockMs, yanked = false }: {
     /** Whose screen: the thief's, the victim's, or anyone else's (a watcher). */
     role: 'thief' | 'victim' | 'other';
     locks: boolean;
     short?: boolean;
     snatchMs: number;
     lockMs: number;
+    /** From the yank, after a tug of war (no tiptoeing first). */
+    yanked?: boolean;
 }): () => void {
     const ac = audio();
     if (!ac || !master) return () => undefined;
     const bus = ac.createGain();
     bus.connect(master);
     const snatch = short ? 0.28 : snatchMs / 1000;
-    steal(snatch, bus);
+    steal(snatch, bus, yanked);
     if (role === 'victim') robbed(snatch + 0.45, bus);
     else if (role === 'thief') gotIt(snatch + 0.5, bus);
     if (locks) locked(short ? 0.9 : lockMs / 1000, bus);

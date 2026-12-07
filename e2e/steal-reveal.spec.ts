@@ -97,10 +97,79 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         // still, by which time on a slow machine the reveal has ended on its own and the button is gone.)
         await thief.getByTestId('steal-reveal-skip').evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
         await expect(thief.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 1500 });
-        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 5000 });
+        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 8000 });
         // And it plays once: it doesn't come back.
         await opener.waitForTimeout(1000);
         for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+// The snatch, by hand, in a game: the thief pulls it their way (the one robbed and a watcher see it
+// strain), then rips it away; everyone's splash goes on from there together.
+test("a steal's snatch by hand: the thief rips it away, and everyone sees it", async ({ browser }) => {
+    test.setTimeout(90000);
+    const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext({ viewport: { width: 1100, height: 900 } })));
+    try {
+        const [a, b, watcher] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        await watcher.goto(a.url());
+        await watcher.getByTestId('watch-game').click();
+        await expect(watcher.getByTestId('watching-banner')).toBeVisible();
+        for (const p of [a, b]) {
+            await p.fill(GIFT_INPUT, 'A yodeling pickle');
+            await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
+        }
+        await startGame(a);
+        await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
+        const [opener, thief] = (await myTurn(a)) ? [a, b] : [b, a];
+        await unwrapFromTable(opener);
+        await expect.poll(() => myTurn(thief), { timeout: 10000 }).toBe(true);
+        await expect.poll(() => tryStealFromTable(thief), { timeout: 10000 }).toBe(true);
+
+        // The thief takes hold and pulls (left alone, it's taken for them in a few seconds).
+        const splash = (p: Page) => p.getByTestId('steal-reveal');
+        const pad = thief.getByTestId('steal-tug-pad');
+        await expect(pad).toBeVisible({ timeout: 15000 });
+        const box = (await pad.boundingBox())!;
+        const x0 = box.x + box.width * 0.4, y0 = box.y + box.height * 0.3;
+        await thief.mouse.move(x0, y0);
+        await thief.mouse.down();
+        await thief.mouse.move(x0 + 110, y0, { steps: 5 });
+        for (const p of [thief, opener, watcher]) await expect(splash(p)).toHaveAttribute('data-tug', 'on', { timeout: 5000 });
+        await expect(opener.getByTestId('steal-tug')).toHaveAttribute('data-me', 'victim');
+        await expect(watcher.getByTestId('steal-tug')).toHaveAttribute('data-me', 'other');
+        // Only the thief has anything to do.
+        for (const p of [opener, watcher]) {
+            await expect(p.getByTestId('steal-tug-pad')).toHaveCount(0);
+            await expect(p.getByTestId('steal-tug-take')).toHaveCount(0);
+        }
+        // It strains the thief's way on everyone's screen.
+        const x = async (p: Page) => Number(await splash(p).getAttribute('data-tug-x').catch(() => '0'));
+        for (const p of [opener, watcher]) await expect.poll(() => x(p), { timeout: 3000 }).toBeGreaterThan(0.3);
+        // And the thief's hand on it, yanking.
+        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-tug-hand')).toHaveCSS('opacity', '1', { timeout: 3000 });
+        await expect(thief.getByTestId('steal-tug-hand')).toHaveCount(0);
+        await opener.screenshot({ path: test.info().outputPath('steal-snatch-robbed.png') });
+
+        // Ripped away: everyone goes on from the snatch.
+        await thief.mouse.move(x0 + 240, y0 - 30, { steps: 6 });
+        await thief.mouse.up();
+        for (const p of [thief, opener, watcher]) {
+            await expect(splash(p)).toHaveAttribute('data-tug', 'off', { timeout: 5000 });
+            await expect(p.getByTestId('steal-reveal-banner')).toBeVisible({ timeout: 5000 });
+        }
+        await expect(opener.getByTestId('steal-reveal-robbed')).toHaveText("You've been robbed!");
+        for (const p of [thief, opener, watcher]) await expect(splash(p)).toHaveCount(0, { timeout: 12000 });
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

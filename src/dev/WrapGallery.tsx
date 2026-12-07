@@ -118,24 +118,39 @@ const cellWidth = (s: GallerySpec | null) => {
     const d = dimsOf(s.wrap.shape), k = SIZE_K[s.wrap.size];
     return Math.max(d.w, d.d) * k * 1.08 * (s.opened ? 1.6 : 1) + GAP;
 };
-/** Depth on the table, plus some for its height (seen from above at an angle, a tall gift covers the row behind it). */
+/** Depth on the table (what it stands on, flaps and all). */
 const cellDepth = (s: GallerySpec | null) => {
     if (!s) return 1;
     const d = dimsOf(s.wrap.shape), k = SIZE_K[s.wrap.size];
-    return Math.max(d.d * k * (s.opened ? 1.7 : 1.1), 0.9) + d.bodyH * k * 0.45 + GAP;
+    return Math.max(d.d * k * (s.opened ? 1.7 : 1.1), 0.9);
 };
+/**
+ * Room behind it for its height: seen from above at an angle (55 degrees), a gift covers the table behind
+ * it for about 0.7 of how tall it stands (its bow or curls, or what floats over an opened one, included).
+ * All of it goes behind: split either side, a tall gift stood on the labels of the row behind it.
+ */
+const cellBehind = (s: GallerySpec | null) => {
+    if (!s) return 0;
+    const d = dimsOf(s.wrap.shape), k = SIZE_K[s.wrap.size];
+    return (d.bodyH * k + (s.opened ? 0.75 : 0.35 * k + 0.1)) * 0.7;
+};
+/** Room in front of a row for its labels. */
+const LABEL_ROOM = 0.5;
 
 type Placed = { spec: GallerySpec; x: number; z: number };
 function layout(section: Section) {
     const cols = Math.max(...section.rows.map(r => r.cells.length));
     const colW = Array.from({ length: cols }, (_, c) => Math.max(...section.rows.map(r => cellWidth(r.cells[c] ?? null))));
-    const rowD = section.rows.map(r => Math.max(...r.cells.map(cellDepth)) + 0.35);
+    // Each row, back to front: room for its gifts' height, the gifts, their labels.
+    const rowBehind = section.rows.map(r => Math.max(...r.cells.map(cellBehind)));
+    const rowFoot = section.rows.map(r => Math.max(...r.cells.map(cellDepth)));
+    const rowD = section.rows.map((_, r) => rowBehind[r] + rowFoot[r] + LABEL_ROOM);
     const totalW = colW.reduce((a, b) => a + b, 0), totalD = rowD.reduce((a, b) => a + b, 0);
     const placed: Placed[] = [];
     const rowLabels: { label: string; z: number }[] = [];
     let z = -totalD / 2;
     section.rows.forEach((row, r) => {
-        const cz = z + rowD[r] / 2;
+        const cz = z + rowBehind[r] + rowFoot[r] / 2;
         rowLabels.push({ label: row.label, z: cz });
         let x = -totalW / 2;
         row.cells.forEach((cell, c) => {
@@ -146,6 +161,15 @@ function layout(section: Section) {
     });
     return { placed, rowLabels, hw: totalW / 2 + MARGIN, hd: totalD / 2 + MARGIN };
 }
+
+/** A canvas key for each layout a gallery table is built from (it's built again when that changes). */
+const canvasKeys = new WeakMap<object, number>();
+let canvasSeq = 0;
+const canvasKey = (lay: object) => {
+    let k = canvasKeys.get(lay);
+    if (k === undefined) canvasKeys.set(lay, (k = ++canvasSeq));
+    return k;
+};
 
 function GalleryTable({ section, onPick }: { section: Section; onPick: (s: GallerySpec) => void }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,7 +195,8 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
             const label = () => {
                 setLabels([
                     ...lay.placed.map(({ spec, x, z }) => {
-                        const p = scene.project(x, 0, z + cellDepth(spec) / 2 - 0.25);
+                        // Just in front of it (the label hangs down from here, into the row's own room).
+                        const p = scene.project(x, 0, z + cellDepth(spec) / 2 + 0.05);
                         return { key: spec.id, x: p.x, y: p.y, text: spec.label };
                     }),
                     ...lay.rowLabels.map(r => {
@@ -214,7 +239,8 @@ function GalleryTable({ section, onPick }: { section: Section; onPick: (s: Galle
             <h2 className="font-bold text-gray-800">{section.title}</h2>
             <p className="text-xs text-gray-500 mb-1">{section.note}</p>
             <div ref={boxRef} className="relative w-full rounded-lg overflow-hidden bg-film-room" style={{ aspectRatio: `${Math.min(2.6, Math.max(0.7, aspect * 0.95)).toFixed(2)}` }}>
-                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+                {/* A fresh canvas each time it's built again: a table gives its WebGL context back when it goes, and that canvas can't have another. */}
+                <canvas key={canvasKey(lay)} ref={canvasRef} className="absolute inset-0 w-full h-full" />
                 {labels.map(l => (
                     <span key={l.key} className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap rounded bg-paper/85 px-1 text-[10px] text-gray-700 ${l.key.startsWith('row-') ? 'translate-x-0 font-bold' : ''}`} style={{ left: l.x, top: l.y }}>
                         {l.text}
@@ -352,7 +378,7 @@ export function WrapGallery({ onPick }: { onPick: (s: GallerySpec) => void }) {
             </div>
             {inspect && <Inspect spec={inspect} onClose={() => setInspect(null)} onUnwrap={onPick} />}
             {/* The tables take the mouse wheel (to zoom), so jump between them from here. */}
-            <nav className="sticky top-0 z-10 -mx-4 mb-3 flex flex-wrap gap-1 bg-gray-50/95 px-4 py-1">
+            <nav className="sticky top-0 z-10 -mx-4 mb-3 flex flex-nowrap sm:flex-wrap overflow-x-auto gap-1 [&>button]:shrink-0 bg-gray-50/95 px-4 py-1">
                 <button type="button" className={chip(false)} onClick={() => document.getElementById('gallery-top')?.scrollIntoView({ behavior: 'smooth' })}>Browse</button>
                 {all.map(s => (
                     <button key={s.title} type="button" className={chip(false)}

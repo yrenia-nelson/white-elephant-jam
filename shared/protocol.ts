@@ -265,15 +265,15 @@ export type ServerMessage =
     | { type: "SEAT_LINK"; playerId: string; token: string }
     /** A model's icon suggestion for a gift description (null: no idea). Sent only to whoever asked. */
     | { type: "ICON_SUGGESTION"; description: string; /** Best first; empty when there's nothing to suggest. */ icons: string[] }
-    /** Someone shook a wrapped gift: everyone sees it wobble. */
-    | { type: "GIFT_SHAKEN"; giftId: string; playerId: string }
+    /** Someone shook a wrapped gift: everyone sees it wobble (and, a heavy one, the shaker strain at it). */
+    | { type: "GIFT_SHAKEN"; giftId: string; playerId: string; heavy?: true }
     /** What the shaker felt. Sent only to them. */
     | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; sound?: WrapSound; line: string }
     /**
-     * Another player's pointer: hovering (`move`), a `tap`, or handling a wrapped gift (`grab`, `hold`,
-     * `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
+     * Another player's pointer: hovering (`move`), a `tap`, pointing on purpose (`point`), or handling a
+     * wrapped gift (`grab`, `hold`, `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
-    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[] }
+    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
     /**
@@ -282,7 +282,7 @@ export type ServerMessage =
      * first, and, on its last thought, the move that follows (`act`): everyone's screen walks its
      * pointer there in time, the way a person's would.
      */
-    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string; nextMs?: number; shake?: true; act?: BotAct }
+    | { type: "BOT_THINKING"; playerId: string; giftId: string | null; line: string; nextMs?: number; shake?: true; heavy?: true; act?: BotAct }
     /** The model's guess at a gift's wrapping. Sent only to whoever asked. */
     | { type: "WRAP_SUGGESTION"; description: string; wrap: Wrap | null }
     /** Answers PREVIEW_LINK: the product's name and photo from the shop's page (null when it wouldn't say). */
@@ -302,13 +302,52 @@ export const UNWRAP_REVEAL_MS = 7_800;
  * then the banner held long enough to read, a little longer when the gift locks). Bots and auto-play wait
  * it out, as they do an unwrap. The client's steal beats (src/components/stealBeats.ts) fit inside it.
  */
-export const STEAL_MOMENT_MS = 5_600;
+export const STEAL_MOMENT_MS = 7_600;
 /** With nobody around to vote, how long an away player's turn waits before a gift is opened for them. */
 export const AUTO_PLAY_DELAY_MS = 2_000;
 
 /** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
 export type BotAct = "unwrap" | "steal" | "keep";
-export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses";
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug";
+/**
+ * The thief snatching the gift by hand (a `tug` presence, with the gift's id), from the thief only:
+ * `tug` while they're at it, with `x`, how far they've pulled it (0 to 1), and `at`, where their hand
+ * is while they hold it (for everyone to see it yanked); `yank` once it's ripped
+ * free. Everyone else's splash follows. The one robbed has no say: it's a show of the steal that's
+ * already happened, not a second chance.
+ */
+export type TugShare = { s: "tug" | "yank"; x?: number; /** Where their hand is, from where they took hold (in full pulls), while they hold it. */ at?: [number, number] };
+/** However long the thief takes over it, a steal's moment runs at most this much past STEAL_MOMENT_MS. */
+export const TUG_EXTRA_MAX_MS = 12_000;
+/** While the thief's at it, the moment runs on at least this long past their last word (in case they go quiet). */
+export const TUG_KEEP_MS = 3_000;
+/** From the yank to the end of the steal's moment (STEAL_MOMENT_MS less the snatch beat). */
+export const STEAL_AFTER_YANK_MS = 6_600;
+/**
+ * The opener ripping their gift open themselves (a `rip` presence, with the gift's id), for everyone
+ * else's reveal to follow: `bow` (at the bow, pulling it as far as `to`, the bow's offset), `hold` (they've got to the paper and are at it), `tear` (how much is off,
+ * `pr`, 0 to 1; and, on a box torn live, the bit of paper they're holding, `at`, and where they're
+ * pulling it, `to`, in the gift's own space) and `done` (it's all off: the lid comes next).
+ *
+ * Then the lid: `lid` (at it, pulling it as far as `to`, its offset) and `open` (it's off).
+ *
+ * A gift bag or sack is tipped out instead: `pr` is how far over it is (to where it spills; it can go
+ * back), and `side` which way it's turned.
+ */
+export type RipShare = { s: "bow" | "hold" | "tear" | "done" | "lid" | "open"; pr: number; at?: [number, number, number]; to?: [number, number, number]; side?: 1 | -1 };
+/** The opener shares their rip at most this often while they're at it (and once a second regardless). */
+export const RIP_SEND_MS = 100;
+/** Each opener's budget for rip messages (the server's and their own screen's). */
+export const RIP_BURST = 12;
+export const RIP_PER_SECOND = 12;
+/** However long the opener rips, the unwrap's moment runs at most this much past UNWRAP_REVEAL_MS. */
+export const RIP_EXTRA_MAX_MS = 75_000;
+/** While they're ripping, the moment runs on at least this long past their last word (in case they go quiet). */
+export const RIP_KEEP_MS = 5_000;
+/** From the paper all off to the end of the reveal: the lid and what's inside (UNWRAP_REVEAL_MS less the lid's beat). */
+export const REVEAL_AFTER_RIP_MS = 4_800;
+/** From the lid off to the end of the reveal: what's inside (UNWRAP_REVEAL_MS less the open beat). */
+export const REVEAL_AFTER_LID_MS = 3_500;
 /**
  * A wrapped gift's place on the table: position and rotation (a quaternion). Whoever moves gifts runs
  * their physics and sends these; everyone else shows exactly that. `rest` marks its final place.
@@ -321,6 +360,28 @@ export const MAX_POSES_PER_MESSAGE = 16;
 export const PRESENCE_HOVER_MAX_PLAYERS = 16;
 /** Whether a table this size shares plain pointer hovering (see PRESENCE_HOVER_MAX_PLAYERS). */
 export const hoverShared = (players: number) => players <= PRESENCE_HOVER_MAX_PLAYERS;
+/**
+ * Pointing on purpose (hold P, or long-press): a `point` is shared at any table size (a big table's
+ * plain hovering isn't), shown big with the pointer's name, for this long after its last update.
+ */
+export const POINT_SHOW_MS = 3_000;
+/** A point is re-sent at most this often while it's held (it moves with the pointer). */
+export const POINT_SEND_MS = 250;
+/** Each player's budget for points (the server's and their own screen's): a burst, then this many a second. */
+export const POINT_BURST = 16;
+export const POINT_PER_SECOND = 4;
+export type TokenBucket = { tokens: number; updatedAt: number };
+/**
+ * A token bucket: refills at `perSecond` up to `burst`; true (and one token spent) when there's one to
+ * spend at `now` (ms). Mutates the bucket. Shared by the server's limits and a screen's own.
+ */
+export function takeToken(bucket: TokenBucket, now: number, burst: number, perSecond: number): boolean {
+    bucket.tokens = Math.min(burst, bucket.tokens + (Math.max(0, now - bucket.updatedAt) / 1000) * perSecond);
+    bucket.updatedAt = now;
+    if (bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
+}
 
 /** A demo's table sizes to choose from: the people at the table, you included. */
 export const DEMO_SEAT_OPTIONS = [5, 10, 16, 24] as const;

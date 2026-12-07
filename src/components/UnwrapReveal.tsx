@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion, type Variant, type Variants } from 'framer-motion';
 import type { Gift } from '../../shared/protocol';
 import { WrappedGiftArt } from './GiftArt';
@@ -72,7 +72,7 @@ const GLOW: Variants = {
  * opens in a burst of light. Picture and sound run off the same stage times (REVEAL_STAGES). It clears
  * itself afterwards, or on Skip, and clicks pass through it, so it never holds up the next turn.
  */
-export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true }: {
+export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, art = true, holdForRip = false, ripDoneAt = null, holdForBow = false, bowOffAt = null, holdAt, holdForLid = false, lidOffAt = null }: {
     gift: Gift;
     look: GiftLook;
     ownerName: string;
@@ -90,6 +90,24 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
     startAtMs?: number;
     /** false: leave out the flat gift art (the 3D unwrap prototype draws the gift over this instead). */
     art?: boolean;
+    /**
+     * You're ripping the paper off yourself (the 3D unwrap, unwrap3d/rip.ts): it holds at the paper
+     * beat (and so does its sound) until `ripDoneAt` (performance.now() when the paper was all off),
+     * then goes on from the lid. The paper's own sounds are the ripper's to play, as they tear.
+     */
+    /** Held from here (ms), not the paper beat: a gift bag or sack held as it's about to be turned over. */
+    holdAt?: number;
+    /** And the lid, off by hand: once the paper's off, held at the lid's beat (its sounds too) until `lidOffAt`. */
+    holdForLid?: boolean;
+    lidOffAt?: number | null;
+    holdForRip?: boolean;
+    ripDoneAt?: number | null;
+    /**
+     * And the bow first: it holds at the untie beat too (and its sounds), until `bowOffAt`
+     * (performance.now() when the bow came off), then the ribbon comes off as usual up to the paper.
+     */
+    holdForBow?: boolean;
+    bowOffAt?: number | null;
 }) => {
     const reduced = !!useReducedMotion();
     const [timed, setStage] = useState<Stage>(() => {
@@ -115,18 +133,70 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         [gift.id, art, reduced],
     );
 
+    // Held for ripping: only what comes before the paper, until it's off (below).
+    const hold = holdForRip && !reduced;
+    const holdBow = hold && holdForBow;
+    const holdLid = hold && holdForLid;
+    // Held up to here at first: the bow's beat, or the paper's.
+    const heldTo = holdBow ? REVEAL_STAGES.untie : holdAt ?? REVEAL_STAGES.paper;
     useEffect(() => {
         const timers: number[] = [];
-        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(soundPlan, speed);
+        const plan = hold ? soundPlan.filter(c => c.at * 1000 < heldTo) : soundPlan;
+        const stop = !sound || startAtMs > 0 ? () => undefined : sfx.unwrapCeremony(plan, speed);
         const after = (ms: number) => Math.max(0, ms / speed - startAtMs);
-        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
-        timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
+        if (!reduced) for (const s of ORDER.slice(1)) if (at(s) / speed > startAtMs && !(hold && at(s) > heldTo) && !(holdBow && at(s) >= heldTo)) timers.push(window.setTimeout(() => setStage(s), after(at(s))));
+        if (!hold) timers.push(window.setTimeout(onDone, after(reduced ? 2400 : REVEAL_TOTAL_MS)));
         return () => {
             timers.forEach(t => window.clearTimeout(t));
             stop();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (the caller keys it)
     }, [gift.id, reduced, onDone, sound, speed]);
+
+    // The bow's off: the ribbon (and its sounds) as usual, up to the paper.
+    useEffect(() => {
+        if (!holdBow || bowOffAt === null) return;
+        const { untie, paper } = REVEAL_STAGES;
+        const plan = soundPlan.filter(c => c.at * 1000 >= untie && c.at * 1000 < paper).map(c => ({ ...c, at: c.at - untie / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const since = performance.now() - bowOffAt;
+        const after = (ms: number) => Math.max(0, (ms - untie) / speed - since);
+        const timers = [window.setTimeout(() => setStage('untie'), after(untie)), window.setTimeout(() => setStage('paper'), after(paper))];
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the bow's off
+    }, [bowOffAt]);
+
+    // The paper's all off: on from the lid (its strain, what's inside, the fanfare), as usual.
+    useEffect(() => {
+        if (!hold || ripDoneAt === null) return;
+        const lid = REVEAL_STAGES.lid;
+        // From where it is now (the lid's beat was a moment ago, for a bag that's just spilled).
+        const since = performance.now() - ripDoneAt;
+        const from = lid + Math.max(0, since * speed - 20);
+        // (Held at the lid: only what comes before it flies; the rest once it's off, below.)
+        const until = holdLid ? REVEAL_STAGES.open : Infinity;
+        const plan = soundPlan.filter(c => c.at * 1000 >= from && c.at * 1000 < until).map(c => ({ ...c, at: c.at - from / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const after = (ms: number) => Math.max(0, (ms - lid) / speed - since);
+        const timers = [window.setTimeout(() => setStage('lid'), after(lid))];
+        if (!holdLid) timers.push(window.setTimeout(() => setStage('open'), after(REVEAL_STAGES.open)), window.setTimeout(onDone, after(REVEAL_TOTAL_MS)));
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the paper's off
+    }, [ripDoneAt]);
+
+    // The lid's off: what's inside, the fanfare, and done.
+    useEffect(() => {
+        if (!holdLid || lidOffAt === null) return;
+        const open = REVEAL_STAGES.open;
+        const since = performance.now() - lidOffAt;
+        const from = open + Math.max(0, since * speed - 20);
+        const plan = soundPlan.filter(c => c.at * 1000 >= from).map(c => ({ ...c, at: c.at - from / 1000 }));
+        const stop = sound ? sfx.unwrapCeremony(plan, speed) : () => undefined;
+        const after = (ms: number) => Math.max(0, (ms - open) / speed - since);
+        const timers = [window.setTimeout(() => setStage('open'), after(open)), window.setTimeout(onDone, after(REVEAL_TOTAL_MS))];
+        return () => { timers.forEach(t => window.clearTimeout(t)); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the lid's off
+    }, [lidOffAt]);
 
     // Fetch the shop's photo while the paper comes off, so it's there the moment the lid flies.
     useEffect(() => {
@@ -139,14 +209,44 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
         ? `${who.isMine ? "You got" : `${who.ownerName} got`} ${displayGiftText(gift.description)}${who.giverLine ? `. ${who.giverLine}` : ""}.`
         : who.isMine ? "You are opening a gift." : `${who.ownerName} is opening a gift.`;
 
+    const skipRef = useRef<HTMLButtonElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    // While you rip it, "Open it for me" stands in for Skip (hidden, so it can't hold focus).
+    const skipHidden = hold && (ripDoneAt === null || (holdLid && lidOffAt === null));
+    // Keyboard users: the Unwrap/Steal button they pressed is gone, so focus would fall to <body>.
+    // Put it on Skip (without scrolling), or on the reveal itself while Skip's hidden (till "Open it
+    // for me" takes it), and hand it back to the table when the reveal ends.
+    useEffect(() => {
+        const before = document.activeElement as HTMLElement | null;
+        const skip = skipRef.current, root = rootRef.current;
+        skip?.focus({ preventScroll: true });
+        if (document.activeElement !== skip) root?.focus({ preventScroll: true });
+        return () => {
+            // (Only if it's still here, or nowhere: someone who's gone on to type in the chat keeps their place.)
+            const now = document.activeElement;
+            if (now && now !== document.body && now !== skip && now !== root) return;
+            const back = before?.isConnected ? before : document.querySelector<HTMLElement>('[data-testid="table-view"] button');
+            back?.focus({ preventScroll: true });
+        };
+    }, []);
+    // Skip's back (the paper's off, and "Open it for me" with it): focus left with nowhere to be goes to it.
+    useEffect(() => {
+        if (skipHidden) return;
+        const now = document.activeElement;
+        if (!now || now === document.body || now === rootRef.current) skipRef.current?.focus({ preventScroll: true });
+    }, [skipHidden]);
+
     return (
         <motion.div
+            ref={rootRef}
+            tabIndex={-1}
             data-testid="unwrap-reveal"
             data-stage={stage}
             data-sound-plan={soundPlan.map(c => c.cue).join(' ')}
             // Clicks pass through: the reveal is a show, never a wall in front of the next turn.
-            // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it.
-            className={`pointer-events-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-black/55 backdrop-blur-[3px]' : 'bg-black/70 backdrop-blur-md'}`}
+            // Until it opens, the blur keeps the table (where the gift is already open) from spoiling it. A
+            // bright grape frost (the steal's pop-up colours), not a dark one: the room stays lit.
+            className={`pointer-events-none outline-none ${contained ? 'absolute' : 'fixed'} inset-0 z-[90] flex items-center justify-center p-6 transition-[backdrop-filter,background-color] duration-700 ${opened ? 'bg-[#4a22b8]/40 backdrop-blur-[3px]' : 'bg-[#4a22b8]/55 backdrop-blur-md'}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.4 } }}
@@ -161,7 +261,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 <p className="text-white/80 font-bold text-sm uppercase tracking-[0.2em] min-h-5 max-w-xs [overflow-wrap:anywhere]">
                     {opened ? '' : who.isMine ? 'You are opening a gift' : `${who.ownerName} is opening a gift`}
                 </p>
-                <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
+                <motion.div data-testid="unwrap-reveal-spot" className="relative w-72 h-72 max-h-[40svh] max-w-[40svh] flex items-center justify-center" variants={v(STAGE)} initial="still" animate={opened ? 'open' : stage === 'lid' ? 'strain' : 'still'}>
                     {/* The spotlight from above. */}
                     <motion.div
                         aria-hidden
@@ -277,7 +377,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     {opened && !reduced && <Sparkles speed={speed} />}
                 </motion.div>
                 <motion.p
-                    className="mt-1 text-white/90 font-bold text-lg min-h-7 max-w-md [overflow-wrap:anywhere]"
+                    className="mt-1 text-white font-bold text-lg min-h-7 max-w-md [overflow-wrap:anywhere] [text-shadow:0_1px_3px_rgb(30_10_80/0.85)]"
                     animate={{ opacity: opened ? 1 : 0 }}
                     transition={tr({ delay: opened ? 0.3 : 0, duration: 0.5 })}
                 >
@@ -295,7 +395,7 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                 {who.giverLine && (
                     <motion.p
                         data-testid="unwrap-reveal-giver"
-                        className="mt-2 max-w-md text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
+                        className="mt-2 max-w-md rounded-full bg-ink/70 px-3 text-festive-gold font-bold text-lg [overflow-wrap:anywhere]"
                         initial={{ opacity: 0, y: 6 }}
                         animate={opened ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
                         transition={tr({ duration: 0.5, delay: opened ? 1.3 : 0, ease: 'easeOut' })}
@@ -304,10 +404,12 @@ export const UnwrapReveal = ({ gift, look, ownerName, isMine, giverLine = null, 
                     </motion.p>
                 )}
                 <button
+                    ref={skipRef}
                     type="button"
                     data-testid="unwrap-reveal-skip"
                     onClick={onDone}
-                    className="pointer-events-auto mt-6 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70"
+                    // While you rip it, "Open it for me" stands in for it.
+                    className={`pointer-events-auto mt-6 [@media(max-height:480px)]:mt-2 text-xs font-bold text-white hover:text-white px-3 py-1 rounded-full border border-white/70 ${skipHidden ? 'invisible' : ''}`}
                 >
                     Skip
                 </button>

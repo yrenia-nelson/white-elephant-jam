@@ -530,7 +530,7 @@ export function linksOf(s: Sheet): Link[] {
 }
 
 /** What's inside, which the paper can't pass through: a box (half its width and depth, its height), or round (a can: `hx` is its radius). */
-export type ClothBox = { hx: number; hz: number; top: number; round?: boolean; /** Where it starts (default: the floor of the gift, 0). */ bottom?: number };
+export type ClothBox = { hx: number; hz: number; top: number; round?: boolean; /** Where it starts (default: the floor of the gift, 0). */ bottom?: number; /** Torn live only: an egg (its radii and middle's height) instead; or a rod lying along x (its radius, its middle's height, half its length). */ egg?: [number, number, number, number]; rod?: [number, number, number] };
 
 /**
  * Runs it: every sheet's points at every step, from CLOTH_FROM to CLOTH_TO. `box`: the plain box

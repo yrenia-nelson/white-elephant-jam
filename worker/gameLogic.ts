@@ -381,6 +381,37 @@ export class GameLogic {
     }
 
     /**
+     * Practice tool: `playerId` jumps the line to go next (straight after the turn being played now).
+     * Only someone still waiting for a turn can.
+     */
+    moveUpNext(playerId: string) {
+        if (this.status !== "PLAYING") throw new Error("You can only go next while the game is on.");
+        if (this.activePlayerId === playerId) throw new Error("It's your turn already.");
+        if (this.gifts.some(g => g.ownerId === playerId)) throw new Error("You've had your turn.");
+        const index = this.turnOrder.indexOf(playerId);
+        if (index < 0) throw new Error("You're just hosting.");
+        if (index <= this.currentPlayerIndex) throw new Error("You've had your turn.");
+        if (index === this.currentPlayerIndex + 1) return; // next already
+        this.turnOrder.splice(index, 1);
+        this.turnOrder.splice(this.currentPlayerIndex + 1, 0, playerId);
+    }
+
+    /**
+     * The same jump (`moveUpNext`), made in a `moveState()` kept for undo: an undo puts that whole
+     * turn order back, so without this it would quietly send the player back to their old spot.
+     * They land straight after the turn the undo goes back to. A snapshot where they aren't
+     * waiting further back than that (their own turn, next already, played, not in line) is left alone.
+     */
+    moveUpNextInSnapshot(snapshot: ReturnType<GameLogic["moveState"]>, playerId: string) {
+        if (snapshot.status !== "PLAYING" || snapshot.activePlayerId === playerId) return;
+        if (snapshot.gifts.some(g => g.ownerId === playerId)) return;
+        const index = snapshot.turnOrder.indexOf(playerId);
+        if (index <= snapshot.currentPlayerIndex + 1) return;
+        snapshot.turnOrder.splice(index, 1);
+        snapshot.turnOrder.splice(snapshot.currentPlayerIndex + 1, 0, playerId);
+    }
+
+    /**
      * Host tool for a stuck turn: the active player goes to the back of the line and plays later.
      * `override` lets a non-host do it once a turn has been stuck long enough (an away host).
      */

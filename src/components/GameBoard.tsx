@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { siteAddress } from '../context/lastGame';
 import { useGame } from '../context/GameContext';
 import { TableView, type StealCheck } from './TableView';
 import { TurnOrder } from './TurnOrder';
-import { stealsPerGiftOf, type Gift } from '../../shared/protocol';
+import { stealsPerGiftOf, type Gift, type RipShare, type TugShare } from '../../shared/protocol';
 import { ActivityLog } from './ActivityLog';
 import { ActivityDrawer } from './ActivityDrawer';
 import { Unwrap3DReveal } from './Unwrap3DReveal';
 import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
-import { StealReveal } from './StealReveal';
-import { playerColor } from './playerColor';
-import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
-import * as sfx from '../audio/sfx';
+import { StealSplash } from './StealSplash';
+import type { StealTug } from './StealReveal';
+import { endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
@@ -33,15 +32,21 @@ import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } 
 import { BackupTools } from './BackupTools';
 import { askConfirm } from './confirm';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Trophy } from 'lucide-react';
 import { ElephantMascot } from './ElephantMascot';
 
 const NO_GIFTS: never[] = [];
 /** The longest the board waits for the game's last reveal before showing the end screen anyway. */
 const END_HOLD_MAX_MS = 15000;
 
+/**
+ * The newest event, past a demo's own "The practice game ended." line (no actor), which follows the
+ * move that ended it. (One with an actor is the host pressing "End practice game": that one counts.)
+ */
+const newestGameEvent = <E extends { type: string; actorId: string | null }>(events: E[] | undefined) =>
+    [...(events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+
 export const GameBoard = () => {
-    const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel } = useGame();
+    const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel, onPresence, sendPresence } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
     const hostToolsRef = useRef<HTMLDivElement | null>(null);
     const hostToolsButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -71,7 +76,8 @@ export const GameBoard = () => {
     // The newest steal gets one too (only a real steal in play: see pickStealReveal).
     const stolenMoments: StolenMoment[] = [];
     for (const [giftId, m] of giftMoments) if (m.kind === 'stolen' && m.from && m.to) stolenMoments.push({ giftId, key: m.key, from: m.from, to: m.to });
-    const newestSteal = pickStealReveal(stolenMoments, gameState?.events.at(-1));
+    // (Past a demo's own "The practice game ended." line, which comes after the swap that ended it.)
+    const newestSteal = pickStealReveal(stolenMoments, newestGameEvent(gameState?.events));
     // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
@@ -92,10 +98,12 @@ export const GameBoard = () => {
         setReveal(newestMoment === newestSteal ? null : newestMoment);
         setStealShow(newestMoment === newestSteal ? newestSteal : null);
     }
-    const closeReveal = useCallback(() => setReveal(null), []);
-    const closeSteal = useCallback(() => setStealShow(null), []);
-    // The splash plays whole, from the burglar's creep, and the sound follows it (the snatch, then the
-    // lock). With reduced motion the splash skips the flight and plays its own sound.
+    // Each closes only its own: one fading out (still mounted for its exit, its timers live) mustn't
+    // close a newer one that's just come up. (One per key, so it's the same function while it plays.)
+    const revealKey = reveal?.key, stealKey = stealShow?.key;
+    const closeReveal = useMemo(() => () => setReveal(r => r?.key === revealKey ? null : r), [revealKey]);
+    const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey]);
+    // A steal's splash and its sound: StealSplash (shared with the dev room's table).
     const reducedMotion = !!useReducedMotion();
     // The 3D unwrap: fetch its scene now, and work out each still-wrapped gift's paper ahead of time
     // (in a worker, one gift after another), so whichever is opened is ready to tear.
@@ -108,25 +116,12 @@ export const GameBoard = () => {
             return { id, wrap: { shape: shape as NonNullable<Gift['wrap']>['shape'], size: 'shoebox' as const } };
         }));
     }, [reducedMotion, wrappedKey]);
-    const [splashKey, setSplashKey] = useState(0);
-    const stealLocks = !!stealShow && (gameState?.gifts.find(g => g.id === stealShow.giftId)?.stealsLeft ?? 1) <= 0;
-    useEffect(() => {
-        if (!stealShow) return;
-        const t = window.setTimeout(() => setSplashKey(stealShow.key), reducedMotion ? 0 : STEAL_SPLASH_DELAY_MS);
-        const stop = reducedMotion ? () => undefined : sfx.stealCeremony({
-            role: stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other',
-            locks: stealLocks,
-            snatchMs: STEAL_STAGES.snatch,
-            lockMs: STEAL_SPLASH_DELAY_MS + STEAL_STAGES.lock - STEAL_SPLASH_FROM_MS,
-        });
-        return () => { window.clearTimeout(t); stop(); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal
-    }, [stealShow, reducedMotion]);
     // The move that ends the game (the last word's swap, say) plays out on the board before the end
     // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
     // your gift) isn't one, so those go straight there.
     const ended = gameState?.status === "ENDED";
-    const finishingLastMove = ended && endedOnAMove(gameState?.events.at(-1)) && (!!stealShow || !!reveal);
+    const lastGameEvent = newestGameEvent(gameState?.events);
+    const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);
     const gameOver = ended && !finishingLastMove;
     // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.
     useEffect(() => {
@@ -258,12 +253,33 @@ export const GameBoard = () => {
     };
 
     const revealGift = reveal ? gameState.gifts.find(g => g.id === reveal.giftId && g.isUnwrapped) : undefined;
-    const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
-    const stealPerson = (id: string) => {
-        const i = gameState.players.findIndex(p => p.id === id);
-        return { name: gameState.players[i]?.name ?? "Someone", isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
+    // Ripping it open: the opener shares it, and everyone else's reveal follows theirs.
+    const revealId = revealGift?.id, revealOwner = revealGift?.ownerId;
+    const shareRip = (rip: RipShare) => {
+        if (revealId) sendPresence({ kind: 'rip', pointer: 'mouse', giftId: revealId, rip });
     };
-    const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id));
+    const ripFeed = (listener: (r: RipShare) => void) => onPresence(msg => {
+        if (msg.kind === 'rip' && msg.rip && msg.playerId === revealOwner && msg.giftId === revealId) listener(msg.rip);
+    });
+    const stealGift = stealShow ? gameState.gifts.find(g => g.id === stealShow.giftId && g.isUnwrapped) : undefined;
+    // A steal's snatch by hand: the thief grabs the gift and rips it away (the one robbed just watches: it's
+    // gone). Only with the thief here (not a bot or away); not for a swap, or once the game's over.
+    const stealTug = ((): StealTug | undefined => {
+        if (!stealShow || gameState.status === 'ENDED' || gameState.events.at(-1)?.type !== 'STOLEN') return undefined;
+        const thief = gameState.players.find(p => p.id === stealShow.to);
+        if (!thief || thief.isBot || thief.autoPlay) return undefined;
+        const me = stealShow.to === playerId ? 'thief' : stealShow.from === playerId ? 'victim' : 'other';
+        const giftId = stealShow.giftId, thiefId = stealShow.to;
+        return {
+            me,
+            keeper: me === 'thief',
+            send: me === 'thief' ? (tug: TugShare) => sendPresence({ kind: 'tug', pointer: 'mouse', giftId, tug }) : undefined,
+            feed: listener => onPresence(msg => {
+                if (msg.kind === 'tug' && msg.tug && msg.giftId === giftId && msg.playerId === thiefId) listener(msg.tug);
+            }),
+        };
+    })();
+    const lookIndex = giftLookIndex(gameState.gifts.map(g => g.id), gameState.status !== "LOBBY");
     const lookOf = (giftId: string) => giftLookAt(lookIndex.get(giftId) ?? 0);
     // Who brought a gift, once the server says (at the end, or on opening when the host turns that on).
     const giverName = (id: string | null) => !id ? null : id === playerId ? "you" : gameState.players.find(p => p.id === id)?.name ?? null;
@@ -298,7 +314,8 @@ export const GameBoard = () => {
                             y: { duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: 1 },
                         }}
                     >
-                        <Trophy className="w-20 h-20 text-festive-gold drop-shadow-lg" aria-hidden />
+                        {/* The game's own elephant, not a trophy: nobody wins a gift swap. */}
+                        <span data-testid="end-mascot" aria-hidden className="inline-flex"><ElephantMascot className="w-28 h-auto drop-shadow-lg" /></span>
                     </motion.div>
                     {/* Room below the line: the shimmer paints the letters with a background clipped to the
                         line box, which cut off the g's tail. */}
@@ -671,21 +688,24 @@ export const GameBoard = () => {
                         look={lookOf(revealGift.id)}
                         ownerName={gameState.players.find(p => p.id === revealGift.ownerId)?.name ?? "Someone"}
                         isMine={revealGift.ownerId === playerId}
+                        rip={revealGift.ownerId === playerId}
+                        onRipShare={revealGift.ownerId === playerId ? shareRip : undefined}
+                        // (Not a bot's: they never rip theirs, so there's nothing to wait for.)
+                        ripFeed={revealGift.ownerId !== playerId && !gameState.players.find(p => p.id === revealGift.ownerId)?.isBot ? ripFeed : undefined}
                         giverLine={gameState.giversOnOpen ? giverLine(revealGift) : null}
                         onDone={closeReveal}
                     />
                 )}
-                {stealGift && stealShow && splashKey === stealShow.key && (
-                    <StealReveal
+                {stealGift && stealShow && (
+                    <StealSplash
                         key={stealShow.key}
-                        startAtMs={reducedMotion ? 0 : STEAL_SPLASH_FROM_MS}
-                        sound={reducedMotion}
+                        show={stealShow}
                         gift={stealGift}
-                        thief={stealPerson(stealShow.to)}
-                        victim={stealPerson(stealShow.from)}
-                        stealsLeft={stealGift.stealsLeft}
+                        players={gameState.players}
+                        playerId={playerId}
                         stealsPerGift={stealsPerGiftOf(gameState)}
                         onDone={closeSteal}
+                        tug={stealTug}
                     />
                 )}
             </AnimatePresence>

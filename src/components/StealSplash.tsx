@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import type { Gift, Player } from '../../shared/protocol';
+import { StealReveal, type StealPerson, type StealTug } from './StealReveal';
+import { playerColor } from './playerColor';
+import { STEAL_SPLASH_DELAY_MS, STEAL_SPLASH_FROM_MS, STEAL_STAGES, type StolenMoment } from './stealBeats';
+import * as sfx from '../audio/sfx';
+
+/** A player as the steal splash shows them: name, colour, and their id (their figure's look). */
+function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playerId: string | null): StealPerson {
+    const i = players.findIndex(p => p.id === id);
+    return { id, name: players[i]?.name ?? 'Someone', isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
+}
+
+/**
+ * A steal in a game, as everyone sees it: the splash (StealReveal) and its sound, which the board plays
+ * from the moment of the steal. Shared by the game board and the dev room's table, so what's tried in the
+ * dev room is what a game does. Put it in an AnimatePresence, keyed by the steal.
+ */
+export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDone, tug }: {
+    show: StolenMoment;
+    gift: Gift;
+    players: Pick<Player, 'id' | 'name'>[];
+    playerId: string | null;
+    stealsPerGift: number;
+    onDone: () => void;
+    /** A tug of war by hand (see StealReveal): then the splash plays its own sound, from the yank. */
+    tug?: StealTug;
+}) {
+    const reducedMotion = !!useReducedMotion();
+    const [tugOn] = useState(!!tug && !reducedMotion);
+    const [on, setOn] = useState(false);
+    const locks = gift.stealsLeft <= 0;
+    useEffect(() => {
+        const t = window.setTimeout(() => setOn(true), reducedMotion ? 0 : STEAL_SPLASH_DELAY_MS);
+        // With reduced motion the splash plays its own (short) sound; otherwise the board's runs from the steal.
+        const stop = reducedMotion || tugOn ? () => undefined : sfx.stealCeremony({
+            role: show.to === playerId ? 'thief' : show.from === playerId ? 'victim' : 'other',
+            locks,
+            snatchMs: STEAL_STAGES.snatch,
+            lockMs: STEAL_SPLASH_DELAY_MS + STEAL_STAGES.lock - STEAL_SPLASH_FROM_MS,
+        });
+        return () => { window.clearTimeout(t); stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per steal (the caller keys it)
+    }, [show.key, reducedMotion]);
+    if (!on) return null;
+    return (
+        <StealReveal
+            startAtMs={reducedMotion ? 0 : STEAL_SPLASH_FROM_MS}
+            sound={reducedMotion || tugOn}
+            tug={tug}
+            gift={gift}
+            thief={stealPersonOf(players, show.to, playerId)}
+            victim={stealPersonOf(players, show.from, playerId)}
+            swap={show.swap}
+            stealsLeft={gift.stealsLeft}
+            stealsPerGift={stealsPerGift}
+            onDone={onDone}
+        />
+    );
+}

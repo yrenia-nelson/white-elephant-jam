@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -142,7 +142,7 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 // After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
@@ -230,6 +230,8 @@ type VoteState = {
 type UndoState = {
     snapshot: ReturnType<GameLogic["moveState"]>;
     label: string;
+    /** The practice game this move ended (it stops itself then): an undo starts it again. */
+    demo?: { withFriends: boolean; hosting: boolean; ownerId: string | null; afk: string[] };
 };
 
 type PersistedMeta = {
@@ -279,6 +281,10 @@ export class GameState extends DurableObject<Env> {
     detailsEditors: Partial<Record<DetailsField, DetailsEditor & { startValue: string }>> = {};
     rateBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number; lastErrorAt: number }> = new WeakMap();
     presenceBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number }> = new WeakMap();
+    /** Pointing on purpose has its own, tighter budget (it's shared at any table size). */
+    pointBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    ripBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    tugBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
     lastActivePlayerId: string | null = null;
     initialized: boolean = false;
@@ -529,6 +535,25 @@ export class GameState extends DurableObject<Env> {
         const kind = m.kind;
         if (typeof kind !== "string" || !PRESENCE_KINDS.has(kind)) return;
         if (kind === "move" && !hoverShared(this.game.players.size)) return;
+        if (kind === "point") {
+            const pb = this.pointBuckets.get(ws) ?? { tokens: POINT_BURST, updatedAt: now };
+            this.pointBuckets.set(ws, pb);
+            if (!takeToken(pb, now, POINT_BURST, POINT_PER_SECOND)) return;
+        }
+        if (kind === "rip") {
+            const rb = this.ripBuckets.get(ws) ?? { tokens: RIP_BURST, updatedAt: now };
+            this.ripBuckets.set(ws, rb);
+            if (!takeToken(rb, now, RIP_BURST, RIP_PER_SECOND)) return;
+            this.relayRip(playerId, m);
+            return;
+        }
+        if (kind === "tug") {
+            const tb = this.tugBuckets.get(ws) ?? { tokens: RIP_BURST, updatedAt: now };
+            this.tugBuckets.set(ws, tb);
+            if (!takeToken(tb, now, RIP_BURST, RIP_PER_SECOND)) return;
+            this.relayTug(playerId, m);
+            return;
+        }
         if (HANDLING_KINDS.has(kind) && playerId !== this.game.activePlayerId) {
             // Not your turn: you can't pick a gift up. Only a gift already in the air from your turn may land.
             const ended = this.game.turnEnded;
@@ -582,6 +607,111 @@ export class GameState extends DurableObject<Env> {
             }
         }
         const msg = JSON.stringify(out);
+        this.sendToWatchers(msg);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
+    }
+
+    /**
+     * The thief snatching the gift by hand: from the thief, about the gift just stolen, passed on for
+     * everyone's splash to follow; the steal's moment (which bots and auto-play wait out) runs on while
+     * they're at it, up to a cap. It changes nothing in the game: the gift's already stolen.
+     */
+    relayTug(playerId: string, m: Record<string, unknown>) {
+        let last: (typeof this.game.events)[number] | undefined;
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
+            const type = this.game.events[i].type;
+            if (type === "UNWRAPPED" || type === "STOLEN" || type === "SWAPPED") last = this.game.events[i];
+        }
+        const steal = this.game.lastSteal;
+        if (!last || last.type !== "STOLEN" || this.game.status === "ENDED" || !steal || m.giftId !== steal.giftId) return;
+        if (playerId !== last.actorId) return;
+        const since = Date.now() - last.timestamp;
+        if (since > STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS) return;
+        const t = m.tug as Record<string, unknown> | undefined;
+        const s = t?.s;
+        if (s !== "tug" && s !== "yank") return;
+        const tug: TugShare = { s };
+        if (typeof t!.x === "number" && Number.isFinite(t!.x)) tug.x = Math.round(Math.max(0, Math.min(1, t!.x)) * 100) / 100;
+        const at = t!.at;
+        if (s === "tug" && Array.isArray(at) && at.length === 2 && at.every(n => typeof n === "number" && Number.isFinite(n))) {
+            tug.at = (at as number[]).map(n => Math.round(Math.max(-2, Math.min(2, n)) * 100) / 100) as [number, number];
+        }
+        const now = this.now();
+        const end = this.revealEndsAt();
+        const usual = now + Math.max(0, STEAL_MOMENT_MS - since);
+        const cap = now + Math.max(0, STEAL_MOMENT_MS + TUG_EXTRA_MAX_MS - since);
+        if (s === "yank") {
+            this.tugDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + STEAL_AFTER_YANK_MS));
+        } else if (this.tugDoneFor !== last.id) this.revealUntil = Math.max(end, Math.min(cap, now + TUG_KEEP_MS + STEAL_AFTER_YANK_MS));
+        this.holdTurnClock();
+        const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "tug", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: steal.giftId, tug });
+        this.sendToWatchers(msg);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
+    }
+
+    /**
+     * The opener ripping their gift open themselves: passed on for everyone else's reveal to follow, and
+     * the unwrap's moment (which bots and auto-play wait out) runs on while they're at it, up to a cap.
+     * Only from whoever opened the newest gift, about that gift, while its moment can still run.
+     */
+    relayRip(playerId: string, m: Record<string, unknown>) {
+        let last: (typeof this.game.events)[number] | undefined;
+        for (let i = this.game.events.length - 1; i >= 0 && !last; i--) {
+            const type = this.game.events[i].type;
+            if (type === "UNWRAPPED" || type === "STOLEN" || type === "SWAPPED") last = this.game.events[i];
+        }
+        if (!last || last.type !== "UNWRAPPED" || last.actorId !== playerId) return;
+        const gift = typeof m.giftId === "string" ? this.game.gifts.find(g => g.id === m.giftId) : undefined;
+        if (!gift || !gift.isUnwrapped || gift.ownerId !== playerId) return;
+        const since = Date.now() - last.timestamp;
+        if (since > UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS) return;
+        const r = m.rip as Record<string, unknown> | undefined;
+        const s = r?.s;
+        if (s !== "bow" && s !== "hold" && s !== "tear" && s !== "done" && s !== "lid" && s !== "open") return;
+        const pr = typeof r!.pr === "number" && Number.isFinite(r!.pr) ? Math.round(Math.max(0, Math.min(1, r!.pr)) * 100) / 100 : 0;
+        const vec = (v: unknown): [number, number, number] | undefined => {
+            if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === "number" && Number.isFinite(n))) return undefined;
+            return v.map(n => Math.round(Math.max(-5, Math.min(5, n as number)) * 1000) / 1000) as [number, number, number];
+        };
+        const rip: RipShare = { s, pr };
+        const at = vec(r!.at), to = vec(r!.to);
+        if (s === "tear" && at && to) { rip.at = at; rip.to = to; }
+        if ((s === "bow" || s === "lid") && to) rip.to = to;
+        if (s === "tear" && (r!.side === 1 || r!.side === -1)) rip.side = r!.side;
+        // Its moment: on while they rip (a little past their last word), and the lid and the rest after.
+        const now = this.now();
+        const end = this.revealEndsAt();
+        const usual = now + Math.max(0, UNWRAP_REVEAL_MS - since);
+        const cap = now + Math.max(0, UNWRAP_REVEAL_MS + RIP_EXTRA_MAX_MS - since);
+        if (s === "open") {
+            // The lid's off: what's inside, and done.
+            this.ripDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + REVEAL_AFTER_LID_MS));
+        } else if (this.ripDoneFor === last.id) {
+            // (Already open: nothing more holds it.)
+        } else if (s === "done") {
+            this.ripPaperDoneFor = last.id;
+            this.revealUntil = Math.max(usual, Math.min(cap, now + REVEAL_AFTER_RIP_MS));
+        }
+        // Still at it (the bow, the paper; once the paper's off, only the lid): on a while past their last word.
+        else if (this.ripPaperDoneFor !== last.id || s === "lid") this.revealUntil = Math.max(end, Math.min(cap, now + RIP_KEEP_MS + REVEAL_AFTER_RIP_MS));
+        this.holdTurnClock();
+        const msg = JSON.stringify({ type: "PRESENCE", playerId, kind: "rip", pointer: m.pointer === "touch" ? "touch" : "mouse", giftId: gift.id, rip });
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
             if (pid === playerId) continue;
@@ -745,6 +875,24 @@ export class GameState extends DurableObject<Env> {
         await this.syncDemoDriver();
     }
 
+    /**
+     * The last move's moment ran on (someone ripping their gift open, a steal's tug of war): the turn's
+     * clock, which starts once it's over, starts no sooner (it only ever moves later). Everyone's told
+     * when it's moved a second or more.
+     */
+    private holdTurnClock() {
+        const t = this.timer;
+        if (!t || t.pausedRemaining !== null || !this.turnTimerMs) return;
+        const due = this.revealUntil + this.turnTimerMs;
+        if (due <= t.deadline) return;
+        t.deadline = due;
+        if (due - this.turnClockSent >= 1000) {
+            this.turnClockSent = due;
+            this.broadcastState();
+        }
+    }
+    private turnClockSent = 0;
+
     /** Starts the clock when a timed turn begins; drops it when there's nothing to time. */
     private syncTimer() {
         const active = this.game.activePlayerId ? this.game.players.get(this.game.activePlayerId) : undefined;
@@ -803,6 +951,12 @@ export class GameState extends DurableObject<Env> {
     /** The newest unwrap or steal we've seen, and when its moment ends on everyone's screen. */
     private seenUnwrapId: string | null = null;
     private revealUntil = 0;
+    /** The unwrap whose opener has said the paper's all off (its moment no longer runs on for the rip). */
+    private ripDoneFor: string | null = null;
+    /** The unwrap whose paper is all off (from then on, only the lid holds its moment). */
+    private ripPaperDoneFor: string | null = null;
+    /** The steal whose tug of war is over (its yank's been heard): nothing more holds it. */
+    private tugDoneFor: string | null = null;
     /** When the newest unwrap's or steal's moment is over: bots and auto-play wait for it, so nobody's moment is cut off. */
     private revealEndsAt(): number {
         let last: (typeof this.game.events)[number] | undefined;
@@ -1420,7 +1574,14 @@ export class GameState extends DurableObject<Env> {
         const humanIds = Array.from(this.game.players.values())
             .filter((player) => !player.isBot)
             .map((player) => player.id);
-        this.game.startGame([...botIds, ...humanIds], requesterId, true);
+        // A random spot in line, but never first: at least one bot goes before you, so you see a turn played.
+        const order = [...botIds];
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        for (const id of humanIds) order.splice(1 + Math.floor(Math.random() * order.length), 0, id);
+        this.game.startGame(order, requesterId, true);
 
         const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
         this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
@@ -1429,6 +1590,10 @@ export class GameState extends DurableObject<Env> {
     private async stopDemoInternal(reason: string, actorId: string | null = null) {
         if (!this.demoMode) return;
 
+        // Ended by a move the host can still undo: keep what the undo needs to bring the practice game back.
+        if (this.undo && !actorId) {
+            this.undo.demo = { withFriends: this.demoWithFriends, hosting: this.demoHosting, ownerId: this.demoOwnerId, afk: [...this.demoAfk] };
+        }
         this.demoMode = false;
         this.demoWithFriends = false;
         this.demoHosting = false;
@@ -1567,10 +1732,13 @@ export class GameState extends DurableObject<Env> {
                 const wrappedGift = this.game.gifts.some(g => g.id === thought.giftId && !g.isUnwrapped && !g.ownerId);
                 const shake = wrappedGift && !last && Math.random() < BOT_SHAKE_CHANCE;
                 if (shake) plan.at += BOT_SHAKE_MS;
+                // A heavy one: it strains at it, for everyone to see (as a person shaking it does).
+                const heavy = shake && thought.giftId ? (() => { try { return this.game.shakeGift(activePlayerId, thought.giftId).weight === "heavy"; } catch { return false; } })() : false;
                 const msg = JSON.stringify({
                     type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line,
                     nextMs: Math.round(plan.at - this.now()),
                     ...(shake ? { shake: true as const } : {}),
+                    ...(heavy ? { heavy: true as const } : {}),
                     ...(last ? { act: plan.decision.kind } : {}),
                 } satisfies ServerMessage);
                 this.sendToWatchers(msg);
@@ -1624,6 +1792,7 @@ export class GameState extends DurableObject<Env> {
                 "SET_HOST_PLAYS",
                 "STOP_DEMO",
                 "DEMO_BOT_AFK",
+                "DEMO_ME_NEXT",
                 "DEMO_READY",
                 "DEMO_START_NOW",
                 "SET_CO_ADMIN",
@@ -1993,12 +2162,14 @@ export class GameState extends DurableObject<Env> {
                         const { weight, sound } = this.game.shakeGift(playerId, giftId);
                         const shape = this.game.gifts.find(g => g.id === giftId)?.wrap?.shape;
                         this.send(ws, { type: "SHAKE_RESULT", giftId, weight, sound, line: shakeLine(weight, giftId, shape, sound) });
-                        // Everyone sees it wobble (like across the room), but only the shaker feels it.
-                        this.sendToWatchers(JSON.stringify({ type: "GIFT_SHAKEN", giftId, playerId } satisfies ServerMessage));
+                        // Everyone sees it wobble (like across the room), and a heavy one, the shaker strain
+                        // at it; but only the shaker feels it (and hears what's inside).
+                        const shaken = { type: "GIFT_SHAKEN", giftId, playerId, ...(weight === "heavy" ? { heavy: true as const } : {}) } satisfies ServerMessage;
+                        this.sendToWatchers(JSON.stringify(shaken));
                         for (const session of this.sessions.values()) {
                             if (session.ws === ws) continue;
                             try {
-                                this.send(session.ws, { type: "GIFT_SHAKEN", giftId, playerId });
+                                this.send(session.ws, shaken);
                             } catch {
                                 // A socket that's closing: it'll get the next state when it's back.
                             }
@@ -2022,6 +2193,16 @@ export class GameState extends DurableObject<Env> {
                     break;
                 case "DEMO_BOT_AFK":
                     if (playerId) this.setBotAfk(playerId, typeof action.targetPlayerId === "string" ? action.targetPlayerId : "", action.afk !== false);
+                    break;
+                case "DEMO_ME_NEXT":
+                    // Practice: the host jumps the line, to play next (quietly: nobody else is told).
+                    if (playerId) {
+                        if (!this.demoMode || playerId !== this.game.adminId) throw new Error("Only the host of a practice game can do that.");
+                        this.game.moveUpNext(playerId);
+                        // An undo puts back the turn order from before the last move: make the same
+                        // jump there, so undoing that move doesn't also undo this.
+                        if (this.undo) this.game.moveUpNextInSnapshot(this.undo.snapshot, playerId);
+                    }
                     break;
                 case "DEMO_READY":
                     if (playerId) {
@@ -2314,10 +2495,19 @@ export class GameState extends DurableObject<Env> {
                         if (typeof action.expectLabel === "string" && action.expectLabel !== this.undo.label) {
                             throw new Error("The last move changed, so the undo did not happen. Check the new last move, then try again.");
                         }
-                        const { snapshot, label } = this.undo;
+                        const { snapshot, label, demo } = this.undo;
                         this.undo = null;
                         this.vote = null;
                         this.game.restoreMoveState(snapshot);
+                        // The move ended a practice game: it's one again (or its bots would never move).
+                        if (demo && !this.demoMode) {
+                            this.demoMode = true;
+                            this.demoWithFriends = demo.withFriends;
+                            this.demoHosting = demo.hosting;
+                            this.demoOwnerId = demo.ownerId;
+                            this.demoAfk = new Set(demo.afk.filter(id => this.game.players.has(id)));
+                            this.demoStopReason = null;
+                        }
                         const actorName = this.game.players.get(playerId)?.name ?? "A host";
                         this.game.recordEvent("UNDONE", `${actorName} undid: ${label}`, playerId);
                     }

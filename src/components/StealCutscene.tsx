@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react';
+import { CUT, cutsceneAt, type CutTug } from './cutsceneBeats';
+import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
+
+/** Pixels per world unit: a figure stands ~90 to 120 px, under the gift's bubble (at the top of the stage). */
+const PPU = 50;
+/** The feet stand this far up from the stage's bottom edge. */
+const FOOT_PX = 6;
+/** Half the shocked "!" at its biggest (64 px wide, popping to 1.35 times that), and a little more. */
+const MARK_HALF_PX = 48;
+/** How far down the camera looks (a little, to see the figures in the round). */
+const TILT = 0.16;
+
+export type CutPerson = { id?: string; color?: string };
+
+/**
+ * The steal splash's two figures, in 3D (cutsceneBeats.ts says what they do when): drawn over the
+ * splash's stage, the one robbed under the gift's bubble on the left, the thief on the right. `reachPx`
+ * is how far either side of the middle the bubble sits (the splash's REACH). Seekable: `fromMs` is
+ * where (in the splash's own time, at speed 1) it starts, and `speed` how fast it plays.
+ * three.js loads on demand; `onFail` says when it can't be drawn (no WebGL), for a flat stand-in.
+ * `clock`: a tug of war by hand, which holds it: where it's up to (the splash's ms), and the tug.
+ */
+export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, onReady, onFail, clock }: {
+    thief: CutPerson; victim: CutPerson; reachPx: number; fromMs: number; speed: number; reduced: boolean;
+    onReady: () => void; onFail: () => void;
+    clock?: { current: (() => { ms: number; tug?: CutTug }) | null };
+}) {
+    const ref = useRef<HTMLCanvasElement>(null);
+    const markRef = useRef<HTMLDivElement>(null);
+    // Its clock starts with the splash (not once three.js has loaded), so it keeps step with the gift and the sounds.
+    const [t0] = useState(() => performance.now());
+    const cb = useRef({ onReady, onFail });
+    useEffect(() => { cb.current = { onReady, onFail }; });
+    useEffect(() => {
+        const canvas = ref.current;
+        if (!canvas) return;
+        let alive = true;
+        let stop = () => undefined as void;
+        void Promise.all([import('three'), import('./table3d/pawn'), import('./table3d/figureLook'), import('./table3d/shockMarks'), import('./gpuBudget')]).then(([THREE, pawn, looks, marks, gpu]) => {
+            if (!alive) return;
+            let renderer: InstanceType<typeof THREE.WebGLRenderer>;
+            try {
+                renderer = new THREE.WebGLRenderer({ canvas, antialias: gpu.antialias(), alpha: true, powerPreference: 'low-power' });
+            } catch {
+                cb.current.onFail();
+                return;
+            }
+            // Let the browser have its WebGL context back when it goes (dispose() alone keeps it till it's
+            // collected: a few steals' worth pile up, and past the browser's limit it drops the oldest, the
+            // table's). Set now, so it's given back even if building the figures below throws.
+            let ro: ResizeObserver | null = null;
+            stop = () => {
+                renderer.setAnimationLoop(null);
+                ro?.disconnect();
+                renderer.dispose();
+                renderer.forceContextLoss();
+            };
+            renderer.setPixelRatio(gpu.pixelRatio());
+            const scene = new THREE.Scene();
+            scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
+            const sun = new THREE.DirectionalLight('#ffffff', 1.9);
+            sun.position.set(-3, 8, 7);
+            scene.add(sun);
+            const kit = pawn.simpleKit();
+            const build = (p: CutPerson, fallbackId: string) => {
+                const f = pawn.buildFigure(kit, p.color ?? '#4b5563', looks.figureLook(p.id ?? fallbackId), true, true);
+                scene.add(f.facing);
+                // A soft shadow on the floor under each.
+                const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }));
+                shadow.rotation.x = -Math.PI / 2;
+                shadow.position.y = 0.005;
+                scene.add(shadow);
+                return { f, shadow };
+            };
+            const T = build(thief, 'thief'), V = build(victim, 'victim');
+            // The one robbed, shocked: a "!" pops out of the top of their head as they notice, and stays
+            // (quivering) until it's gone. Drawn over the page (ShockMark), not in 3D: the gift's bubble is
+            // right over their head, and it goes in front of that.
+            const headTop = new THREE.Vector3();
+            // A little clear of the head (about 16 px), as if it sprang out of it: straight up from the
+            // middle of their head, wherever that is (standing, or flat on the floor once they're bowled over).
+            const aboveHead = looks.figureTop(V.f.look) + 0.32 - (looks.PAWN.neckY * V.f.look.height + looks.PAWN.headUp);
+            let shockAt: number | null = null;
+            // And tears well up in their eyes and run down their face (on it, in 3D).
+            const tears = marks.buildTears(V.f.face);
+            const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+            // Where the "!" can go, side to side (px, on the canvas): inside the splash, which clips (on a
+            // phone, the one robbed goes flying off the edge of it).
+            let markMin = -Infinity, markMax = Infinity;
+            const fit = () => {
+                const w = canvas.clientWidth, h = canvas.clientHeight;
+                if (!w || !h) return;
+                const clip = canvas.closest<HTMLElement>('[data-testid="steal-reveal"]')?.getBoundingClientRect();
+                const at = canvas.getBoundingClientRect();
+                // (Half the mark at its biggest, and a little more.)
+                if (clip) { markMin = clip.left - at.left + MARK_HALF_PX; markMax = clip.right - at.left - MARK_HALF_PX; }
+                renderer.setSize(w, h, false);
+                const hw = w / 2 / PPU, hh = h / 2 / PPU;
+                camera.left = -hw; camera.right = hw; camera.top = hh; camera.bottom = -hh;
+                camera.updateProjectionMatrix();
+                // The middle of the picture, so the feet stand just above its bottom edge.
+                const y0 = (h / 2 - FOOT_PX) / (PPU * Math.cos(TILT));
+                camera.position.set(0, y0 + 20 * Math.sin(TILT), 20 * Math.cos(TILT));
+                camera.lookAt(0, y0, 0);
+            };
+            fit();
+            ro = new ResizeObserver(fit);
+            ro.observe(canvas);
+            const reach = reachPx / PPU;
+            const draw = () => {
+                // (In development, window.__cutsceneAt holds it at that moment, for screenshots.)
+                const frozen = import.meta.env.DEV ? (window as { __cutsceneAt?: number }).__cutsceneAt : undefined;
+                const held = clock?.current?.();
+                const ms = reduced ? 0 : frozen ?? held?.ms ?? fromMs + (performance.now() - t0) * speed;
+                const frame = cutsceneAt(ms, reach, 1.0, reduced, frozen === undefined ? held?.tug : undefined);
+                for (const [who, at] of [[T, frame.thief], [V, frame.victim]] as const) {
+                    who.f.facing.position.x = at.x;
+                    pawn.poseFigure(who.f, at.pose, at.yaw);
+                    pawn.placeHands(who.f, at.hands, at.reach);
+                    who.shadow.position.x = at.x;
+                    who.shadow.scale.setScalar(1 / (1 + Math.max(0, at.pose.y) * 0.8));
+                }
+                const mark = markRef.current;
+                const shown = !reduced && ms >= CUT.notice && ms < CUT.yank + 1100;
+                if (mark) {
+                    if (shown) {
+                        shockAt ??= performance.now();
+                        // Where the top of their head is on the page (it follows them as they go flying).
+                        V.f.neck.updateWorldMatrix(true, false);
+                        headTop.set(0, looks.PAWN.headUp, 0);
+                        V.f.neck.localToWorld(headTop);
+                        headTop.y += aboveHead;
+                        headTop.project(camera);
+                        const x = Math.min(markMax, Math.max(markMin, ((headTop.x + 1) / 2) * canvas.clientWidth)), y = ((1 - headTop.y) / 2) * canvas.clientHeight;
+                        shockMarkPose(mark, x, y, performance.now() - shockAt, Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)));
+                    } else mark.style.opacity = '0';
+                }
+                marks.tearsPose(tears, shown && shockAt !== null ? performance.now() - shockAt : 0, shown ? Math.min(1, Math.max(0, 1 - (ms - CUT.yank - 700) / 400)) : 0);
+                renderer.render(scene, camera);
+                // Where it's up to, for tests and the dev room (only in development: a write a frame).
+                if (import.meta.env.DEV) canvas.dataset.ms = String(Math.round(ms));
+                return ms;
+            };
+            draw();
+            canvas.dataset.ready = 'true';
+            cb.current.onReady();
+            // A still for reduced motion; otherwise it plays to the end of the splash, then holds. (Stopped
+            // after the frame: three.js asks for the next one once the callback returns, so stopping it from
+            // inside would leave it running.) A frame that throws: the flat figures instead.
+            let held = false;
+            const hold = () => { held = true; queueMicrotask(() => renderer.setAnimationLoop(null)); };
+            if (!reduced) renderer.setAnimationLoop(() => {
+                if (held) return;
+                try {
+                    if (draw() > STEAL_REVEAL_LOCKED_MS) hold();
+                } catch (e) {
+                    console.error('steal cutscene frame', e);
+                    hold();
+                    if (alive) cb.current.onFail();
+                }
+            });
+        }).catch(() => alive && cb.current.onFail());
+        return () => { alive = false; stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per splash (the caller keys it)
+    }, []);
+    return (
+        <>
+            <canvas ref={ref} data-testid="steal-cutscene" aria-hidden className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[min(100vw,56rem)] h-full pointer-events-none" />
+            {/* Over the canvas exactly (and over the gift's bubble): the shocked "!". */}
+            <div aria-hidden className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[min(100vw,56rem)] h-full pointer-events-none z-20">
+                <ShockMark ref={markRef} />
+            </div>
+        </>
+    );
+}
+
+/**
+ * The shocked mark: a big gold "!" with a dark edge and a burst of spiky lines round it, standing on
+ * the top of someone's head (its foot at the point `shockMarkPose` puts it). (Their tears are in 3D, on their face.)
+ */
+function ShockMark({ ref }: { ref: React.Ref<HTMLDivElement> }) {
+    return (
+        <div ref={ref} data-testid="steal-shock" className="absolute left-0 top-0 w-16 h-[4.5rem] origin-bottom" style={{ opacity: 0 }}>
+            <svg viewBox="0 0 64 72" className="w-full h-full overflow-visible">
+                {/* The burst: spiky lines fanned out over the top. */}
+                <g data-burst stroke="#1f1813" strokeWidth="4" strokeLinecap="round">
+                    {[-70, -42, -14, 14, 42, 70].map(a => {
+                        const r = (a * Math.PI) / 180;
+                        const sx = 32 + Math.sin(r) * 26, sy = 34 - Math.cos(r) * 30;
+                        return <line key={a} x1={sx} y1={sy} x2={32 + Math.sin(r) * 36} y2={34 - Math.cos(r) * 40} />;
+                    })}
+                </g>
+                {/* The "!": gold over a dark edge. */}
+                <g stroke="#1f1813" strokeWidth="4" strokeLinejoin="round" fill="#ffd23f">
+                    <path d="M25 8 H39 L36 46 H28 Z" />
+                    <circle cx="32" cy="59" r="7" />
+                </g>
+            </svg>
+        </div>
+    );
+}
+
+/** Puts it (`x`, `y`: the top of the head, in px), `ms` after it popped (`fade` 1 to 0 takes it away). */
+function shockMarkPose(el: HTMLElement, x: number, y: number, ms: number, fade: number) {
+    // Pops up out of the head, overshoots, settles; then quivers.
+    const k = Math.min(1, ms / 220);
+    const pop = k < 1 ? 1.35 * Math.sin((k * Math.PI) / 2) : 1 + 0.1 * Math.max(0, 1 - (ms - 220) / 300);
+    const rise = (1 - Math.min(1, ms / 220)) * 10;
+    const quiver = Math.sin(ms / 45) * 5 * Math.min(1, ms / 300);
+    el.style.opacity = String(fade);
+    el.style.transform = `translate(${x}px, ${y + rise}px) translate(-50%, -100%) scale(${Math.max(0.01, pop * (0.6 + 0.4 * fade))}) rotate(${quiver}deg)`;
+    const burst = el.querySelector<SVGGElement>('[data-burst]');
+    if (burst) burst.style.opacity = String(0.55 + 0.45 * Math.abs(Math.sin(ms / 95)));
+}

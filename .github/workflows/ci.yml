@@ -21,6 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Quint specs (the models of turns, seats, the steal tug, the table's 3D, demos, gift looks, live rips)
+        run: npm run spec
       - name: Worker tests (Vitest in workerd)
         run: npm run test:worker
       - name: Build + deploy dry run

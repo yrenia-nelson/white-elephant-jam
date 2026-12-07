@@ -3,12 +3,13 @@ import type { GameEventType } from '../../shared/protocol';
 /**
  * The steal reveal's beats, in ms from when it starts: the burglar creeps up to the gift, snatches it,
  * and carries it across to the thief; then the gift's steal ring loses an arc, and if that was its
- * last, it locks. Short on purpose: a steal is a turn's whole move, and the next player is waiting.
+ * last, it locks. The theft itself is quick; the banner then stays up a good while, to take in who
+ * took what from whom (Skip clears it sooner).
  */
 export const STEAL_STAGES = { creep: 350, snatch: 1000, land: 1550, count: 1750, lock: 2250 } as const;
 /** How long it stays up after the ring counts down (longer when it locks, for the stamp to land). */
-export const STEAL_REVEAL_MS = 5000;
-export const STEAL_REVEAL_LOCKED_MS = 5500;
+export const STEAL_REVEAL_MS = 7000;
+export const STEAL_REVEAL_LOCKED_MS = 7500;
 /**
  * In a game the splash plays whole, from the burglar's creep, as soon as the steal happens (the table acts
  * the theft out underneath it). These stay as names so the film and the sounds can line up with it.
@@ -52,6 +53,17 @@ export function stealHeadline(thief: StealWho, description: string): string {
     return stop(`${thief.isMe ? 'You' : thief.name} stole ${giftPhrase(description)}`);
 }
 
+/** The final swap's banner: "Bea swapped for a yodeling pickle." (not a steal: they give theirs for it). */
+export function swapHeadline(thief: StealWho, description: string): string {
+    return stop(`${thief.isMe ? 'You' : thief.name} swapped for ${giftPhrase(description)}`);
+}
+
+/** The final swap's second line, about the other side of it: "Ann gets Bea's gift instead." */
+export function swappedLine(victim: StealWho, thief: StealWho): string {
+    const theirs = thief.isMe ? 'your' : `${thief.name}'s`;
+    return victim.isMe ? `You get ${theirs} gift instead.` : `${victim.name} gets ${theirs} gift instead.`;
+}
+
 /** The banner's second line, about the one robbed: "Ann has been robbed." (or "You've been robbed!"). */
 export function robbedLine(victim: StealWho): string {
     return victim.isMe ? "You've been robbed!" : `${victim.name} has been robbed.`;
@@ -64,7 +76,7 @@ export function stealsLeftLine(stealsLeft: number): string {
 }
 
 /** A gift that just changed hands, as useGiftMoments reports it. */
-export type StolenMoment = { giftId: string; key: number; from: string; to: string };
+export type StolenMoment = { giftId: string; key: number; from: string; to: string; /** The last word's swap, not a steal. */ swap?: boolean };
 
 /**
  * Which steal (if any) gets the big reveal: the newest one, and only for a real steal. The last word's
@@ -83,7 +95,7 @@ export function pickStealReveal(
         if (newestEvent.actorId && m.to !== newestEvent.actorId) continue;
         if (!best || m.key > best.key) best = m;
     }
-    return best;
+    return best && newestEvent.type === 'SWAPPED' ? { ...best, swap: true } : best;
 }
 
 /**

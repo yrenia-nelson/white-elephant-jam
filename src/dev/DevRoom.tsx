@@ -6,6 +6,9 @@ import { STEAL_STAGES } from '../components/stealBeats';
 import { playerColor } from '../components/playerColor';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TableBackdrop } from './TableBackdrop';
+import { TableLab, type LabCommand } from './TableLab';
+import { FigureGallery, type GallerySettings } from './FigureGallery';
+import { DEMO_SEAT_OPTIONS } from '../../shared/protocol';
 import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
 import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
@@ -13,6 +16,7 @@ import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare
 void loadUnwrapScene();
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
 import { UNWRAP_REVEAL_MS, type Gift } from '../../shared/protocol';
+import { scriptedRip } from './scriptedRip';
 
 /**
  * Dev test room (dev server only, at /dev): plays the gift-opening and steal screens on their own,
@@ -44,7 +48,11 @@ const MONO = { fontFamily: '"SF Mono", "Cascadia Mono", Menlo, Consolas, ui-mono
 const KEY = 'white_elephant_devroom';
 
 type Settings = {
-    screen: 'unwrap' | 'steal' | 'gallery';
+    /**
+     * What's on the stage. To add a scene: a key here and in SCREENS, its controls in the panel, and
+     * what the frame plays for it in Embedded (a scene that needs a game uses TableLab's sandbox game).
+     */
+    screen: 'unwrap' | 'steal' | 'gallery' | 'table' | 'figures';
     gift: number;
     customDescription: string;
     customPhoto: string;
@@ -61,6 +69,8 @@ type Settings = {
     me: 'opener' | 'watcher';
     giver: 'none' | 'someone' | 'me';
     stealMe: 'thief' | 'victim' | 'watcher';
+    /** The snatch by hand: as the thief you rip it away; otherwise it holds a moment, then goes on. */
+    stealTug: boolean;
     stealsLeft: number;
     stealsPerGift: number;
     speed: number;
@@ -72,6 +82,10 @@ type Settings = {
     backdrop: 'table' | 'plain';
     /** The 3D unwrap prototype (boxes and flat boxes so far). */
     unwrap3d: boolean;
+    /** The opener rips the paper off themselves (3D only): the reveal holds at the paper beat for it. */
+    rip: boolean;
+    /** Watching someone else rip it open (a scripted opener: scriptedRip). */
+    ripWatch: boolean;
     tear: 'peel' | 'shatter' | 'cloth';
     /** Which way the wrapping comes apart (0: the plain way). */
     tearSeed: number;
@@ -79,12 +93,30 @@ type Settings = {
     quality: 'auto' | 'high' | 'low';
     /** Pretend to be a slow device: the worker answers this much later (ms). */
     workerDelay: number;
+    /** The table lab: how many people, how many gifts opened already, and whether you sit at it. */
+    labPlayers: number;
+    labOpened: number;
+    labSeat: 'player' | 'watcher';
+    /** The figure gallery: how many, whose (an id prefix), and what they act out. */
+    figCount: number;
+    figPrefix: string;
+    figEmote: GallerySettings['emote'];
 };
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
-    me: 'watcher', giver: 'none', stealMe: 'watcher', stealsLeft: 2, stealsPerGift: 3,
-    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
+    me: 'watcher', giver: 'none', stealMe: 'watcher', stealTug: false, stealsLeft: 2, stealsPerGift: 3,
+    speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, ripWatch: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
+    labPlayers: 16, labOpened: 6, labSeat: 'player',
+    figCount: 24, figPrefix: 'p', figEmote: 'none',
 };
+/** The stage's scenes, in the order of the panel's tabs. */
+const SCREENS: Array<{ key: Settings['screen']; label: string }> = [
+    { key: 'unwrap', label: 'Gift opens' },
+    { key: 'steal', label: 'Steal' },
+    { key: 'gallery', label: 'Wrappings' },
+    { key: 'table', label: 'Table' },
+    { key: 'figures', label: 'Figures' },
+];
 function loadSettings(): Settings {
     try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULTS; }
 }
@@ -113,7 +145,7 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
     return s.screen === 'unwrap' ? (
         <Unwrap
             key={run}
-            {...(s.unwrap3d ? { tear: s.tear, tearSeed: s.tearSeed, quality: s.quality === 'auto' ? undefined : s.quality, workerDelayMs: s.workerDelay } : {})}
+            {...(s.unwrap3d ? { tear: s.tear, tearSeed: s.tearSeed, quality: s.quality === 'auto' ? undefined : s.quality, workerDelayMs: s.workerDelay, rip: s.rip, ...(s.ripWatch && !s.rip ? { ripFeed: scriptedRip(s.speed) } : {}) } : {})}
             contained={false}
             gift={gift}
             look={giftLookAt(s.look)}
@@ -130,14 +162,16 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             key={run}
             contained={false}
             gift={gift}
-            thief={{ name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
-            victim={{ name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
+            thief={{ id: 'p1', name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
+            victim={{ id: 'p3', name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
             stealsLeft={s.stealsLeft}
             stealsPerGift={s.stealsPerGift}
             onDone={done}
             speed={s.speed}
             sound={s.sound}
             startAtMs={s.startAt}
+            // As the thief, you snatch it; otherwise there's no thief to follow, and it goes on by itself.
+            tug={s.stealTug ? { me: s.stealMe === 'watcher' ? 'other' : s.stealMe, keeper: s.stealMe === 'thief' } : undefined}
         />
     );
 }
@@ -145,9 +179,11 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
 /** Inside a frame's iframe: plays what the room's panel sends. */
 function Embedded() {
     const [msg, setMsg] = useState<{ s: Settings; run: number } | null>(null);
+    const [command, setCommand] = useState<{ c: LabCommand; n: number } | null>(null);
     const [loops, setLoops] = useState(0);
     useEffect(() => {
         const onMessage = (e: MessageEvent) => {
+            if (e.origin === window.location.origin && e.data?.type === 'devroom-cmd') { setCommand({ c: e.data.c, n: e.data.n }); return; }
             if (e.origin !== window.location.origin || e.data?.type !== 'devroom') return;
             const st: Settings = e.data.s;
             // Work the unwrap out ahead (as a game would when the turn comes), so a replay is ready at once.
@@ -156,11 +192,22 @@ function Embedded() {
             }
             setMsg({ s: e.data.s, run: e.data.run });
         };
+        // The room's shortcuts (R, H, Esc) listen on the parent page: pass them up when the frame has focus.
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+            if (e.key === 'r' || e.key === 'h' || e.key === 'Escape') window.parent.postMessage({ type: 'devroom-key', key: e.key }, window.location.origin);
+        };
         window.addEventListener('message', onMessage);
+        window.addEventListener('keydown', onKey);
         window.parent.postMessage({ type: 'devroom-ready' }, window.location.origin);
-        return () => window.removeEventListener('message', onMessage);
+        return () => { window.removeEventListener('message', onMessage); window.removeEventListener('keydown', onKey); };
     }, []);
     if (!msg) return null;
+    if (msg.s.screen === 'figures') return <FigureGallery key={msg.run} s={{ count: msg.s.figCount, prefix: msg.s.figPrefix, emote: msg.s.figEmote }} />;
+    if (msg.s.screen === 'table') {
+        return <TableLab key={`${msg.s.labPlayers}|${msg.s.labOpened}|${msg.s.labSeat}|${msg.run}`} s={{ players: msg.s.labPlayers, opened: msg.s.labOpened, seat: msg.s.labSeat }} command={command} />;
+    }
     return (
         <div className="min-h-screen bg-gray-50">
             {msg.s.backdrop !== 'plain' && <TableBackdrop />}
@@ -186,6 +233,9 @@ function Room() {
         frameRef.current?.contentWindow?.postMessage({ type: 'devroom', s, run }, window.location.origin);
     }, [s, run]);
     useEffect(() => { send(); }, [send]);
+    // A move for the table lab (it isn't a setting: the table carries on from where it is).
+    const commands = useRef(0);
+    const cmd = (c: LabCommand) => frameRef.current?.contentWindow?.postMessage({ type: 'devroom-cmd', c, n: ++commands.current }, window.location.origin);
     useEffect(() => {
         const onReady = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'devroom-ready') send(); };
         window.addEventListener('message', onReady);
@@ -203,15 +253,21 @@ function Room() {
 
     // R replays; H hides the panel; Escape goes back to the gallery, if that's where it came from.
     useEffect(() => {
+        const act = (key: string) => {
+            if (key === 'r') setRun(r => r + 1);
+            if (key === 'h') setPanelOpen(v => !v);
+            if (key === 'Escape') setS(p => (p.fromGallery && p.screen !== 'gallery' ? { ...p, screen: 'gallery', fromGallery: false } : p));
+        };
         const onKey = (e: KeyboardEvent) => {
             const t = e.target as HTMLElement | null;
             if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-            if (e.key === 'r') setRun(r => r + 1);
-            if (e.key === 'h') setPanelOpen(v => !v);
-            if (e.key === 'Escape') setS(p => (p.fromGallery && p.screen !== 'gallery' ? { ...p, screen: 'gallery', fromGallery: false } : p));
+            act(e.key);
         };
+        // The same keys, pressed while the frame has focus (it passes them up).
+        const onFrameKey = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'devroom-key') act(e.data.key); };
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        window.addEventListener('message', onFrameKey);
+        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('message', onFrameKey); };
     }, []);
 
     // A gift tapped in the gallery: watch it unwrap.
@@ -270,12 +326,12 @@ function Room() {
                 </div>
                 {panelOpen && <div className="p-2 grid gap-x-4 gap-y-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-start">
                     <div className="space-y-1.5">
-                    <div className="flex gap-1">
-                        {(['unwrap', 'steal', 'gallery'] as const).map(k => (
+                    <div className="flex flex-wrap gap-1">
+                        {SCREENS.map(({ key: k, label }) => (
                             <button key={k} type="button" data-testid={`dev-screen-${k}`} aria-pressed={s.screen === k}
                                 onClick={() => update(p => ({ ...p, screen: k, startAt: 0, fromGallery: false }))}
-                                className={`flex-1 px-2 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
-                                {k === 'unwrap' ? 'Gift opens' : k === 'steal' ? 'Steal' : 'Wrappings'}
+                                className={`flex-1 px-1 py-0.5 ${s.screen === k ? 'bg-[#4296fa]' : 'bg-[#294a7a] hover:bg-[#3a6aa8]'}`}>
+                                {label}
                             </button>
                         ))}
                     </div>
@@ -283,18 +339,68 @@ function Room() {
                         ⟲ Replay (R)
                     </button>
 
+                    {(s.screen === 'unwrap' || s.screen === 'steal') && <>
                     <p className="bg-[#26324a] px-1.5">▼ Gift</p>
                     <select data-testid="dev-gift" className={`${input} w-full`} value={s.gift} onChange={e => set('gift', Number(e.target.value))}>
                         {GIFTS.map((g, i) => <option key={g.label} value={i}>{g.label}</option>)}
                     </select>
                     <input className={`${input} w-full`} placeholder="Name (overrides the preset)" value={s.customDescription} onChange={e => set('customDescription', e.target.value)} />
                     <input className={`${input} w-full`} placeholder="Photo link, https://… (overrides)" value={s.customPhoto} onChange={e => set('customPhoto', e.target.value)} />
+                    </>}
                     </div>
 
                     <div className="space-y-1.5">
-                    {s.screen !== 'steal' ? <>
+                    {s.screen === 'table' ? <>
+                        <p className="bg-[#26324a] px-1.5">▼ Table</p>
+                        <label className={row}>People
+                            <select data-testid="dev-lab-players" className={input} value={s.labPlayers} onChange={e => update(p => ({ ...p, labPlayers: Number(e.target.value), labOpened: Math.min(p.labOpened, Number(e.target.value)) }))}>
+                                {DEMO_SEAT_OPTIONS.map(n => <option key={n} value={n}>{n}{n > 16 ? ' (no shared hover)' : n > 12 ? ' (big table)' : ''}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Opened at the start: {s.labOpened}
+                            <input data-testid="dev-lab-opened" type="range" min={0} max={s.labPlayers} value={s.labOpened} onChange={e => set('labOpened', Number(e.target.value))} />
+                        </label>
+                        <label className={row}>You
+                            <select data-testid="dev-lab-seat" className={input} value={s.labSeat} onChange={e => set('labSeat', e.target.value as Settings['labSeat'])}>
+                                <option value="player">Sit at the table</option>
+                                <option value="watcher">Watch</option>
+                            </select>
+                        </label>
+                        <p className="bg-[#26324a] px-1.5">▼ Moves</p>
+                        <div className="grid grid-cols-3 gap-1">
+                            <button type="button" data-testid="dev-lab-steal-from-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'fromMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">Steal from me</button>
+                            <button type="button" data-testid="dev-lab-steal-to-me" disabled={s.labSeat !== 'player'} onClick={() => cmd({ kind: 'steal', who: 'toMe' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a] disabled:opacity-40">I steal</button>
+                            <button type="button" data-testid="dev-lab-steal-others" onClick={() => cmd({ kind: 'steal', who: 'others' })} className="px-1 bg-[#5a2a2a] hover:bg-[#8a3a3a]">Others steal</button>
+                            <button type="button" data-testid="dev-lab-open-1" onClick={() => cmd({ kind: 'open', count: 1 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 1</button>
+                            <button type="button" data-testid="dev-lab-open-5" onClick={() => cmd({ kind: 'open', count: 5 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 5</button>
+                            <button type="button" data-testid="dev-lab-turn" onClick={() => cmd({ kind: 'turn' })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Next turn</button>
+                            <button type="button" data-testid="dev-lab-point" onClick={() => cmd({ kind: 'point' })} className="col-span-3 px-1 bg-[#26324a] hover:bg-[#4296fa]">Someone points at a gift</button>
+                        </div>
+                        <p className="text-[#a0a0b0]">// Replay (R) sets the table up again. Hold P (or long-press) on the table to point yourself.</p>
+                    </> : s.screen === 'figures' ? <>
+                        <p className="bg-[#26324a] px-1.5">▼ Figures</p>
+                        <label className={row}>How many
+                            <select data-testid="dev-fig-count" className={input} value={s.figCount} onChange={e => set('figCount', Number(e.target.value))}>
+                                {[6, 12, 24, 48].map(n => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                        </label>
+                        <label className={row}>Whose
+                            <span className="flex gap-1">
+                                <input data-testid="dev-fig-prefix" className={`${input} w-20`} value={s.figPrefix} onChange={e => set('figPrefix', e.target.value)} />
+                                <button type="button" data-testid="dev-fig-shuffle" onClick={() => set('figPrefix', Math.random().toString(36).slice(2, 7))} className="px-1.5 bg-[#26324a] hover:bg-[#4296fa]">Shuffle</button>
+                            </span>
+                        </label>
+                        <label className={row}>Acting out
+                            <select data-testid="dev-fig-emote" className={input} value={s.figEmote} onChange={e => set('figEmote', e.target.value as Settings['figEmote'])}>
+                                {(['none', 'cheer', 'robbed', 'gasp', 'turn', 'sneak'] as const).map(k => <option key={k} value={k}>{k === 'none' ? 'Standing still' : k}</option>)}
+                            </select>
+                        </label>
+                        <p className="text-[#a0a0b0]">// 'p' gives the table lab's people (p0 is you). Ids pick the look (figureLook.ts), so a player looks the same on every screen.</p>
+                    </> : s.screen !== 'steal' ? <>
                         <p className="bg-[#26324a] px-1.5">▼ Wrapping</p>
                         <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-3d" checked={s.unwrap3d} onChange={e => set('unwrap3d', e.target.checked)} /> 3D unwrap (prototype)</label>
+                        {s.unwrap3d && <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-rip" checked={s.rip} onChange={e => set('rip', e.target.checked)} /> Rip it yourself (as the opener)</label>}
+                        {s.unwrap3d && <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-unwrap-rip-watch" checked={s.ripWatch} onChange={e => set('ripWatch', e.target.checked)} /> Watch someone rip it (scripted)</label>}
                         {s.unwrap3d && <label className={row}>Paper comes off
                             <select data-testid="dev-tear" className={input} value={s.tear} onChange={e => set('tear', e.target.value as Settings['tear'])}>
                                 <option value="cloth">Rips like cloth (simulated)</option>
@@ -344,7 +450,7 @@ function Room() {
                         </label>
                         <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.nested} onChange={e => set('nested', e.target.checked)} /> Box in a box</label>
                         <label className={row}>Paper #{s.look}
-                            <input type="range" min={0} max={23} value={s.look} onChange={e => set('look', Number(e.target.value))} />
+                            <input type="range" min={0} max={Math.max(47, s.look)} value={s.look} onChange={e => set('look', Number(e.target.value))} />
                         </label>
                         <p className="bg-[#26324a] px-1.5">▼ People</p>
                         <label className={row}>Opened by
@@ -369,6 +475,7 @@ function Room() {
                                 <option value="victim">Robbed (Ann)</option>
                             </select>
                         </label>
+                        <label className="flex items-center gap-1.5"><input type="checkbox" data-testid="dev-steal-tug" checked={s.stealTug} onChange={e => set('stealTug', e.target.checked)} /> Snatch it by hand</label>
                         <label className={row}>Steals left after
                             <input type="number" className={`${input} w-14`} min={0} max={s.stealsPerGift} value={s.stealsLeft} onChange={e => set('stealsLeft', Number(e.target.value))} />
                         </label>
@@ -378,7 +485,7 @@ function Room() {
                     </>}
                     </div>
 
-                    <div className="space-y-1.5">
+                    {(s.screen === 'unwrap' || s.screen === 'steal') && <div className="space-y-1.5">
                     <p className="bg-[#26324a] px-1.5">▼ Playback</p>
                     <label className={row}>Speed
                         <select className={input} value={s.speed} onChange={e => set('speed', Number(e.target.value))}>
@@ -398,7 +505,7 @@ function Room() {
                     </div>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.sound} onChange={e => set('sound', e.target.checked)} /> Sound (from the start only)</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={s.loop} onChange={e => set('loop', e.target.checked)} /> Loop</label>
-                    </div>
+                    </div>}
 
                     <div className="space-y-1.5">
                     <p className="bg-[#26324a] px-1.5">▼ Screen</p>

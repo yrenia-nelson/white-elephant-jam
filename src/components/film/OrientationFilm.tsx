@@ -24,6 +24,7 @@ import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, clock, tableAt } from './script';
+import { figureLook, nameTagY } from '../table3d/figureLook';
 
 const FLOOR = -0.9;
 const ORDER = CAST.map(c => c.id);
@@ -59,7 +60,7 @@ const RELINK_COPY = 6400;
 const RELINK_BACK = 9200;
 /** Into the "closed the tab" line: the front page's Rejoin is tapped, and D is back. */
 const REJOIN_TAP = 5400;
-const person = (id: string) => ({ name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
+const person = (id: string) => ({ id, name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
 
 /**
  * The orientation film: the real table and players acting out a whole game, narrated by a friendly
@@ -194,7 +195,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
         const scene = sceneRef.current;
         if (!scene) return;
         setOverlay({
-            seats: layout.seats.map(s => ({ id: s.playerId, ...scene.project(s.x, FLOOR + 2.15 * s.scale, s.z) })),
+            seats: layout.seats.map(s => ({ id: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(figureLook(s.playerId)) * s.scale, s.z) })),
             items: table.gifts.filter(g => g.isUnwrapped && g.ownerId).flatMap(g => {
                 const at = scene.worldOf(g.id);
                 return at ? [{ id: g.id, ...scene.project(at[0], at[1] + 1.1, at[2]) }] : [];
@@ -407,7 +408,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0 }: { autopl
                 onClick={toggle}
             >
                 {/* Not draggable: the film is for watching, and swipes over it scroll the page. */}
-                <canvas ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
+                <canvas key={started ? 'on' : 'off'} ref={canvasRef} data-testid="film-table" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
                 {noGl && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">This film needs 3D graphics, which this browser has turned off.</p>}
 
                 {!card && !lobby && overlay.seats.map(s => (

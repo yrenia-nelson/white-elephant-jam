@@ -107,6 +107,8 @@ test('play a round from the table: unwrap from the pile, then steal across the t
 
         // The other player skips the big reveal.
         await second.getByRole('button', { name: 'Skip' }).click({ timeout: 3000 }).catch(() => undefined);
+        // The one opening it has it opened for them, rather than ripping the paper off (3D only).
+        await first.getByTestId('unwrap-rip-auto').click({ timeout: 6000 }).catch(() => undefined);
         // Everyone sees it acted out once the reveal is gone (not under it): the one who opened it
         // cheers and the other looks over and claps.
         for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:cheer\b.*:clap\b/, { timeout: 10_000 });
@@ -142,7 +144,7 @@ test('the demo needs no name, and dragging the table looks around without select
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 10 });
     await page.mouse.up();
     await expect(page.getByTestId('reset-view')).toBeVisible();
-    // Top left, out of the way of the moves feed in the top right.
+    // Top left, out of the way of the moves feed.
     const reset = (await page.getByTestId('reset-view').boundingBox())!;
     const view = (await page.getByTestId('table-view').boundingBox())!;
     expect(reset.x - view.x).toBeLessThan(view.width / 4);

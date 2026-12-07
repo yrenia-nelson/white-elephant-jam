@@ -157,3 +157,41 @@ test('every unwrap score renders (offline), and a bag makes no ripping noise', a
     expect(result.bag.paper).toBeLessThan(result.box.paper / 4);
     expect(result.card.paper).toBeLessThan(result.box.paper / 4);
 });
+
+// The cloth worker can't load (or falls over): the unwrap doesn't wait for it for ever; the cloth is
+// worked out on the page instead, and the gift still opens.
+test('3D unwrap when the cloth worker fails: worked out on the page, and it still opens', async ({ page }) => {
+    const warnings: string[] = [];
+    page.on('console', m => { if (m.text().includes('cloth worker failed')) warnings.push(m.text()); });
+    await page.context().route(/cloth\.worker/, route => route.abort());
+    await page.goto('/dev');
+    await page.evaluate(() => localStorage.setItem('white_elephant_devroom', JSON.stringify({ screen: 'unwrap', shape: 'box', unwrap3d: true, speed: 1, tear: 'cloth', tearSeed: 5, backdrop: 'plain' })));
+    await page.reload();
+    const frame = page.frameLocator('[data-testid="dev-frame"]');
+    await expect(frame.getByTestId('unwrap3d-canvas')).toBeVisible();
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 15_000 });
+    expect(['ready', 'late']).toContain(await frame.getByTestId('unwrap3d-canvas').getAttribute('data-cloth'));
+    expect(warnings.length).toBeGreaterThan(0);
+});
+
+// The unwraps' shared renderer loses its WebGL context (a GPU reset, the browser short of room): the
+// next unwrap makes a new one (it would draw nothing on the lost one).
+test('3D unwrap after its renderer lost its context: the next one draws on a fresh one', async ({ page }) => {
+    await page.goto('/dev');
+    await page.evaluate(() => localStorage.setItem('white_elephant_devroom', JSON.stringify({ screen: 'unwrap', shape: 'box', unwrap3d: true, speed: 1, tear: 'cloth', tearSeed: 2, backdrop: 'plain' })));
+    await page.reload();
+    const frame = page.frameLocator('[data-testid="dev-frame"]');
+    const canvas = frame.getByTestId('unwrap3d-canvas');
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 8000 });
+    await canvas.evaluate(c => {
+        const gl = (c as HTMLCanvasElement).getContext('webgl2')!;
+        gl.getExtension('WEBGL_lose_context')!.loseContext();
+        c.dataset.lostOne = 'true';
+    });
+    // Another unwrap (a fresh tear plays it again).
+    await page.getByTestId('dev-tear-seed').fill('9');
+    await expect(canvas).toBeVisible();
+    await expect(canvas).not.toHaveAttribute('data-lost-one', 'true');
+    expect(await canvas.evaluate(c => (c as HTMLCanvasElement).getContext('webgl2')!.isContextLost())).toBe(false);
+    await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 8000 });
+});

@@ -14,6 +14,8 @@ type Run = {
     tapped: boolean;
     /** The gift it has picked up to shake, and where it was resting (it goes back exactly there). */
     held: { giftId: string; base: GiftPose } | null;
+    /** The gift it's going to shake is heavy: it strains at it as it picks it up. */
+    heavy?: boolean;
     /** Its turn is over: the pointer heads home and is gone at this time. */
     goneAt: number | null;
 };
@@ -122,6 +124,7 @@ export function useBotCursor(opts: {
             windowMs: thought.nextMs, shake, act: thought.act, random: Math.random,
         });
         r.tapped = false;
+        r.heavy = shake && !!thought.heavy;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thought
     }, [opts.botThought?.key]);
 
@@ -191,6 +194,7 @@ export function useBotCursor(opts: {
                     if (base) {
                         r.held = { giftId: w.giftId, base };
                         scene.remote(r.playerId, { kind: 'grab', pointer: 'mouse', p: s.p, giftId: w.giftId });
+                        if (r.heavy) scene.strain(r.playerId);
                     }
                 }
                 if (r.held) {
