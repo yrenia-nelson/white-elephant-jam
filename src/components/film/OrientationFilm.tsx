@@ -25,7 +25,7 @@ import { canFilm3D } from './film3d';
 import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
-import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, chapterSlug, clock, tableAt } from './script';
+import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, chapterSlug, clock, filmFlair, tableAt } from './script';
 import { INFO_PATHS } from '../infoPaths';
 import { figureLook, nameTagY } from '../table3d/figureLook';
 
@@ -297,7 +297,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
             // A swap on the way back too: they run over for it (their own gift goes the other way).
             if (m?.kind === 'steal' || m?.kind === 'swap') {
                 const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
-                if (from) scene.steal(m.gift, from, m.who);
+                if (from) scene.steal(m.gift, from, m.who, filmFlair(m));
             }
             // Boomerang mode: play turns round, and the boomerang flies round the table.
             if (b.fling) {

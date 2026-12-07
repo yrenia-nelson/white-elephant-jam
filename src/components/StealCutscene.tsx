@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CUT, cutsceneAt, type CutTug } from './cutsceneBeats';
 import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
+import type { StealFlair } from '../../shared/stealFlair';
 
 /** Pixels per world unit: a figure stands ~90 to 120 px, under the gift's bubble (at the top of the stage). */
 const PPU = 50;
@@ -21,10 +22,12 @@ export type CutPerson = { id?: string; color?: string };
  * three.js loads on demand; `onFail` says when it can't be drawn (no WebGL), for a flat stand-in.
  * `clock`: a tug of war by hand, which holds it: where it's up to (the splash's ms), and the tug.
  */
-export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, onReady, onFail, clock }: {
+export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, onReady, onFail, clock, flair }: {
     thief: CutPerson; victim: CutPerson; reachPx: number; fromMs: number; speed: number; reduced: boolean;
     onReady: () => void; onFail: () => void;
     clock?: { current: (() => { ms: number; tug?: CutTug }) | null };
+    /** How this steal goes (stealFlair.ts). */
+    flair?: StealFlair;
 }) {
     const ref = useRef<HTMLCanvasElement>(null);
     const markRef = useRef<HTMLDivElement>(null);
@@ -113,7 +116,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
                 const frozen = import.meta.env.DEV ? (window as { __cutsceneAt?: number }).__cutsceneAt : undefined;
                 const held = clock?.current?.();
                 const ms = reduced ? 0 : frozen ?? held?.ms ?? fromMs + (performance.now() - t0) * speed;
-                const frame = cutsceneAt(ms, reach, 1.0, reduced, frozen === undefined ? held?.tug : undefined);
+                const frame = cutsceneAt(ms, reach, 1.0, reduced, frozen === undefined ? held?.tug : undefined, flair);
                 for (const [who, at] of [[T, frame.thief], [V, frame.victim]] as const) {
                     who.f.facing.position.x = at.x;
                     pawn.poseFigure(who.f, at.pose, at.yaw);

@@ -11,7 +11,8 @@ import type { WrapSize } from "./wrap";
  */
 
 /** How the thief gets back home with it. */
-export const GETAWAYS = ["tiptoe", "sprint", "skid", "moonwalk", "stagger"] as const;
+/** `bowl`: the thief bowls a ball at the one robbed (STRIKE!), then strolls over and takes it. */
+export const GETAWAYS = ["tiptoe", "sprint", "skid", "moonwalk", "stagger", "bowl"] as const;
 export type Getaway = (typeof GETAWAYS)[number];
 /** How the one robbed takes it. */
 export const REACTIONS = ["bowled", "faint", "fist", "chase", "knees", "cling"] as const;
@@ -138,11 +139,13 @@ export function stealFlair(f: StealFacts): StealFlair {
     if (f.host) kickers.push("host");
     if (f.heat >= 3) kickers.push("hot");
     if (f.locks) kickers.push("locks");
+    // Bowled at: they go down like a pin, and it's a STRIKE!
+    const bowl = getaway === "bowl";
     const flair: StealFlair = {
         getaway,
-        reaction: dealt(REACTIONS, f.seed, "reaction", f.n),
+        reaction: bowl ? "bowled" : dealt(REACTIONS, f.seed, "reaction", f.n),
         crowd: dealt(CROWDS, f.seed, "crowd", f.n),
-        show: dealt(SHOWS, f.seed, "show", f.n),
+        show: bowl ? "strike" : dealt(SHOWS, f.seed, "show", f.n),
         kickers,
         heat: heatLevel(f.heat),
         dance: !!f.locks && !f.swap,

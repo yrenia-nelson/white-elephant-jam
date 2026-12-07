@@ -23,6 +23,8 @@ import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { antialias, pixelRatio } from '../gpuBudget';
+import { makeStealFx } from './stealFx';
+import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 
 export type SceneGift = {
     id: string;
@@ -124,8 +126,10 @@ export interface TableScene {
      * A steal, acted out (see theft.ts): the thief scurries over to the one robbed, grabs the opened gift
      * and dashes back with it overhead; the one robbed is bowled over, everyone else gasps. Call it after
      * the update that moved the gift. It plays even while reactions are held (it is the moment itself).
+     * `flair` (stealFlair.ts): how this one goes (the getaway, how the one robbed and the others take it,
+     * a hot gift's smoke, the victory dance); without it, the tiptoe and the topple.
      */
-    steal(giftId: string, fromId: string, toId: string): void;
+    steal(giftId: string, fromId: string, toId: string, flair?: StealFlair): void;
     /**
      * Where a player is looking (see gaze.ts): a gift they're eyeing, or a point; null looks away.
      * Presence (hovers, taps, pick-ups) feeds it; anything else (a bot thinking) can too.
@@ -1255,6 +1259,42 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         r: number;
         /** The last frame's time. */
         at: number;
+        /** How this one goes, and its own seeded randomness (dust, smoke: the same each time it's played). */
+        flair: StealFlair; rnd: () => number;
+        /** When it last kicked up dust or smoke. */
+        puffAt: number; smokeAt: number;
+        /** A hot gift's glow, round it while it's carried. */
+        glow: THREE.Mesh | null;
+        /** A bowling ball (the `bowl` getaway), while it's out. */
+        ball: THREE.Mesh | null;
+    };
+    /** Takes a theft's extras (a hot gift's glow, a bowling ball) off the table. */
+    const theftGone = (th: Theft) => {
+        for (const m of [th.glow, th.ball]) {
+            if (!m) continue;
+            m.removeFromParent();
+            m.geometry.dispose();
+            (m.material as THREE.Material).dispose();
+        }
+        th.glow = th.ball = null;
+    };
+    const fx = makeStealFx(scene);
+    /** Who reacts how to a steal (stealFlair.ts's names, as emotes). */
+    const REACT: Record<StealFlair['reaction'], EmoteKind> = { bowled: 'robbed', faint: 'faint', fist: 'fist', chase: 'chase', knees: 'knees', cling: 'cling' };
+    const CROWD: Record<StealFlair['crowd'], EmoteKind> = { gasp: 'gasp', popcorn: 'popcorn', photo: 'photo', slowclap: 'slowclap' };
+    /** The one robbed and everyone else, as the thief grabs it. */
+    const reactToSteal = (thiefId: string, victimId: string, flair: StealFlair) => {
+        startEmote(victimId, REACT[flair.reaction], thiefId);
+        shock(victimId);
+        let i = 0;
+        for (const id of pawns.keys()) {
+            if (id === thiefId || id === victimId) continue;
+            // Most do the crowd's thing; every third one just gasps, so it's a crowd, not a chorus line.
+            const kind = i++ % 3 === 2 ? 'gasp' : CROWD[flair.crowd];
+            startEmote(id, kind, thiefId);
+            const p = pawns.get(id);
+            if (p && !reducedMotion && (kind === 'popcorn' || kind === 'photo')) fx.prop(kind === 'photo' ? 'phone' : 'popcorn', p.rig, figureTop(p.figure), performance.now(), EMOTES[kind].ms);
+        }
     };
     /** How far out from the table's edge the seats are (layout.ts's SEAT_OUT). */
     const SEAT_OUT = 0.85;
@@ -1325,6 +1365,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         p.facing.rotation.y = yaw;
         p.rig.position.y = pose.y;
+        p.rig.position.z = pose.step;
         const w = 1 / Math.sqrt(pose.squash);
         p.rig.scale.set(w, pose.squash, w);
         // Eyeing a gift wins over the usual glance (gaze.ts eases it away during a reaction).
@@ -2322,7 +2363,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
-        const animating = acting || !!fling || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
+        const fxOn = fx.step(t);
+        const animating = acting || fxOn || !!fling || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
         const writeRest = () => {
             canvas.dataset.settled = 'true';
             canvas.dataset.offTable = String([...wrapped.values()].filter(w => w.body.position.y < TABLE_TOP - 0.3).length);
@@ -2414,9 +2456,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         for (const [thiefId, th] of thefts) {
             const p = pawns.get(thiefId);
             const o = opened.get(th.giftId);
-            if (!p) { thefts.delete(thiefId); continue; }
+            if (!p) {
+                thefts.delete(thiefId);
+                theftGone(th);
+                continue;
+            }
             const u = (t - th.t0) / THEFT_MS;
-            const f = theftAt(u);
+            const f = theftAt(u, th.flair);
             if (u < THEFT_GRAB) steerTheft(thiefId, th, 1.15 * p.group.scale.x, t);
             else placeReach(th); // their seat may have moved
             th.at = t;
@@ -2432,30 +2478,81 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const spin = f.facing === 'table' ? 0 : turnTo(p.yaw, Math.atan2(d.x, d.z));
             applyPose(p, { ...f.pose, spin });
             if (!th.reacted && u >= THEFT_GRAB) {
-                // The grab: bowled over, and gasps all round (now, even while reactions are held).
+                // The grab: the one robbed takes it (bowled over, fainting…), and the others react (now, even while reactions are held).
                 th.reacted = true;
                 const waiting = held;
                 held = null;
-                startEmote(th.victimId, 'robbed', thiefId);
-                shock(th.victimId);
-                for (const id of pawns.keys()) if (id !== thiefId && id !== th.victimId) startEmote(id, 'gasp', thiefId);
+                reactToSteal(thiefId, th.victimId, th.flair);
                 held = waiting;
+            }
+            // A bowling ball: in their hand, then rolling round to the one robbed (it bowls them over on the grab).
+            if (f.ball) {
+                const R = 0.24 * p.group.scale.x;
+                th.ball ??= (() => {
+                    const b = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ color: '#1d2a6b', roughness: 0.25, metalness: 0.1 }));
+                    // Finger holes, so it reads as a bowling ball (and shows it rolling).
+                    for (const [x, y] of [[0.25, 0.55], [-0.2, 0.6], [0, 0.32]]) {
+                        const hole = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: '#0a0f26' }));
+                        hole.position.set(x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y)) + 0.01);
+                        hole.lookAt(hole.position.clone().multiplyScalar(2));
+                        b.add(hole);
+                    }
+                    b.scale.setScalar(R);
+                    scene.add(b);
+                    return b;
+                })();
+                if (f.ball.held) th.ball.position.copy(p.group.position).add(new THREE.Vector3(0, figureTop(p.figure) * 0.45 * p.group.scale.y, 0));
+                else {
+                    const was = th.ball.position.clone();
+                    const b = at(Math.min(1.15, f.ball.travel));
+                    th.ball.position.set(b.x, th.seat.y + R, b.z);
+                    // Rolling: about the axis across the way it's going.
+                    const d = th.ball.position.clone().sub(was);
+                    const len = d.length();
+                    if (len > 1e-4) th.ball.rotateOnWorldAxis(new THREE.Vector3(d.z, 0, -d.x).normalize(), len / R);
+                }
+            } else if (th.ball) theftGone(th);
+            // Dust behind a sprint, skid marks on the rug, at their feet.
+            if ((f.dust || f.skid) && t - th.puffAt > (f.skid ? 35 : 70)) {
+                th.puffAt = t;
+                fx.puff(f.skid ? 'skid' : 'dust', p.group.position, th.rnd, t);
             }
             if (o) {
                 o.anim = null;
                 if (f.carrying) {
-                    o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (figureTop(p.figure) + 0.3 + f.pose.y) * p.group.scale.y, 0));
+                    o.group.position.copy(p.group.position).add(new THREE.Vector3(0, (figureTop(p.figure) + 0.3 + f.pose.y + f.giftLift) * p.group.scale.y, 0));
+                    o.group.rotation.x = f.giftSpin;
                     // Snatched from a way off: it flies over into their hands (a quick arc).
                     th.grabbedAt ??= t;
                     const k = Math.min(1, (t - th.grabbedAt) / 240);
                     if (k < 1) o.group.position.lerpVectors(th.giftFrom, o.group.position, k * (2 - k)).y += Math.sin(Math.PI * k) * 0.4;
                 } else o.group.position.copy(th.giftFrom);
                 viewChanged = true; // the item over it follows (TableView re-projects)
+                // A gift stolen over and over: smoke off it, then a glow, then sparks.
+                const heat = th.flair.heat;
+                if (heat > 0 && t - th.smokeAt > (heat >= 2 ? 90 : 160)) {
+                    th.smokeAt = t;
+                    fx.puff('smoke', o.group.position, th.rnd, t);
+                    if (heat >= 3) fx.puff('spark', o.group.position, th.rnd, t);
+                }
+                if (heat >= 2) {
+                    th.glow ??= (() => {
+                        const g = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.25, depthWrite: false }));
+                        scene.add(g);
+                        return g;
+                    })();
+                    th.glow.position.copy(o.group.position);
+                    (th.glow.material as THREE.MeshBasicMaterial).opacity = (heat >= 3 ? 0.32 : 0.22) + Math.sin(t / 70) * 0.06;
+                }
             }
             if (u >= 1) {
                 thefts.delete(thiefId);
                 p.group.position.copy(th.seat);
                 p.live = true;
+                if (o) o.group.rotation.x = 0;
+                theftGone(th);
+                // The steal that locks it: a victory dance, back home.
+                if (th.flair.dance) startEmote(thiefId, 'dance');
                 // Set down in front of them.
                 if (o) o.anim = { from: o.group.position.clone(), to: o.target.clone(), t0: t, dur: 420, arc: 0.3 };
                 viewChanged = true;
@@ -2513,14 +2610,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 for (const [id, kind, toward] of waiting) startEmote(id, kind, toward);
             }
         },
-        steal(giftId, fromId, toId) {
+        steal(giftId, fromId, toId, flair) {
+            const look = flair ?? PLAIN_FLAIR;
             const thief = pawns.get(toId), victim = pawns.get(fromId), o = opened.get(giftId);
             if (!thief || !victim || !o || reducedMotion) {
-                // No room to run (or reduced motion): the old reactions, in place.
-                startEmote(fromId, 'robbed', toId);
-                shock(fromId);
+                // No room to run (or reduced motion): the reactions, in place.
+                reactToSteal(toId, fromId, look);
                 startEmote(toId, 'sneak');
-                for (const id of pawns.keys()) if (id !== toId && id !== fromId) startEmote(id, 'gasp', toId);
                 return;
             }
             const seat = thief.group.position.clone();
@@ -2537,9 +2633,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             thefts.set(toId, {
                 giftId, victimId: fromId, t0: now, seat, reach: goal.clone(), giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false,
                 byCursor: !!byCursor, goal, goalTurn: turn, turn, r: Math.hypot(goal.x, goal.z), at: now,
+                flair: look, rnd: seededRandom(hashString(`${giftId}:${fromId}:${toId}`)), puffAt: 0, smokeAt: 0, glow: null, ball: null,
             });
             reactions = [...reactions, `${toId}:steal`].slice(-12);
             canvas.dataset.reactions = reactions.join(' ');
+            // How this one goes, for tests to read.
+            canvas.dataset.stealFlair = `${look.getaway} ${look.reaction} ${look.crowd} heat${look.heat}${look.dance ? ' dance' : ''}${look.gag ? ` ${look.gag}` : ''}`;
             dirty = true;
         },
         setLookTarget(playerId, target) {
@@ -2781,6 +2880,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         dispose() {
             renderer.setAnimationLoop(null);
+            fx.clear();
             canvas.removeEventListener('webglcontextrestored', onRestored);
             stopThemeWatch();
             controls.dispose();

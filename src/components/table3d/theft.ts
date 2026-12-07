@@ -1,5 +1,6 @@
 import { REST, type Pose } from './emotes';
 import { STEAL_STAGES } from '../stealBeats';
+import type { Getaway, StealFlair } from '../../../shared/stealFlair';
 
 /**
  * A steal, acted out at the table: the thief scurries round the table to the one being robbed (never over
@@ -101,18 +102,111 @@ export type TheftFrame = {
     carrying: boolean;
     /** The thief's body: hops, squash and lean, as an emote pose. */
     pose: Pose;
+    /** The gift, carried: how far above (or below) where it usually rides, and a spin (a juggle). */
+    giftLift: number;
+    giftSpin: number;
+    /** Kicking up dust (a sprint) or skidding (marks on the rug) this frame. */
+    dust: boolean;
+    skid: boolean;
+    /**
+     * A bowling ball (the `bowl` getaway): how far along the way to the one robbed it's rolled (0..1, like
+     * `travel`), and whether it's still in the thief's hand; null when there's none.
+     */
+    ball: { travel: number; held: boolean } | null;
 };
+/** Bowled: the ball leaves the thief's hand, and gets there on the grab (it bowls them over). */
+const BOWL_SWING = 0.07, BOWL_RELEASE = 0.17;
 
-/** The theft at time u (0..1). */
-export function theftAt(u: number): TheftFrame {
+/** The getaway's own way home: the travel back (1 at the victim, 0 home) and pose, `k` (0..1) of the way through the dash. */
+function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel: number; facing: TheftFrame['facing']; dust: boolean; skid: boolean } {
+    switch (getaway) {
+        case 'sprint': {
+            // Flat out: home in the first three quarters of the dash, quick low strides, leaning hard, dust behind.
+            const g = clamp01(k / 0.78);
+            pose.y = hops(k, 0, 0.78, 8, 0.18);
+            pose.squash = 0.9 + pose.y * 0.6;
+            pose.lean = 0.75;
+            pose.eyes = 1.5;
+            if (k >= 0.78) { pose.lean = 0.75 * (1 - smooth((k - 0.78) / 0.22)); pose.y = 0; }
+            return { travel: 1 - (1 - (1 - g) * (1 - g)), facing: 'seat', dust: k < 0.8, skid: false };
+        }
+        case 'skid': {
+            // Runs, then slides the last stretch on their heels, leaning back, wobbling to a stop.
+            const travel = 1 - (k < 0.55 ? 0.62 * (k / 0.55) : 0.62 + 0.38 * (1 - (1 - (k - 0.55) / 0.45) ** 2));
+            if (k < 0.55) {
+                pose.y = hops(k, 0, 0.55, 3, 0.4);
+                pose.squash = 0.85 + pose.y * 0.6;
+                pose.lean = 0.5;
+            } else {
+                const g = (k - 0.55) / 0.45;
+                pose.lean = -0.4 * (1 - g * g);
+                pose.squash = 0.88;
+                pose.tilt = g > 0.7 ? Math.sin((g - 0.7) / 0.3 * Math.PI * 3) * 0.18 * (1 - g) * 3 : 0;
+            }
+            pose.eyes = 1.6;
+            return { travel, facing: 'seat', dust: false, skid: k >= 0.55 && k < 0.98 };
+        }
+        case 'moonwalk': {
+            // Backwards, smooth as anything: a glide, a bob in the shoulders, a smug look.
+            pose.squash = 1 + Math.sin(k * Math.PI * 8) * 0.05;
+            pose.headTilt = Math.sin(k * Math.PI * 4) * 0.2;
+            pose.lean = -0.12;
+            pose.eyes = 0.3;
+            return { travel: 1 - k, facing: 'victim', dust: false, skid: false };
+        }
+        case 'stagger': {
+            // Weighed down: lurching steps, sagging under it, tottering side to side.
+            const lurch = k + Math.sin(k * Math.PI * 6) * 0.035 * Math.sin(k * Math.PI);
+            pose.squash = 0.8 + Math.abs(Math.sin(k * Math.PI * 6)) * 0.06;
+            pose.tilt = Math.sin(k * Math.PI * 3) * 0.28;
+            pose.lean = 0.15;
+            pose.eyes = 1.3;
+            pose.y = hops(k, 0, 1, 6, 0.06);
+            return { travel: 1 - clamp01(smooth(lurch)), facing: 'seat', dust: false, skid: false };
+        }
+        default: {
+            // The dash back: bigger, faster bounds, leaning hard, eyes wide with glee.
+            pose.y = hops(u, BACK_START, BACK_END, 4, 0.45);
+            pose.squash = 0.85 + pose.y * 0.6;
+            pose.lean = 0.5;
+            pose.eyes = 1.3;
+            return { travel: 1 - smooth(k), facing: 'seat', dust: false, skid: false };
+        }
+    }
+}
+
+/**
+ * The theft at time u (0..1). `flair` (stealFlair.ts) says how the thief gets home and what happens to the
+ * gift on the way (juggled, pocketed); without it, it's the tiptoe over and the bounding dash back.
+ */
+export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>): TheftFrame {
     u = clamp01(u);
     const pose: Pose = { ...REST };
     let travel = 0;
     let facing: TheftFrame['facing'] = 'table';
+    let dust = false, skid = false, giftLift = 0, giftSpin = 0;
+    let ball: TheftFrame['ball'] = null;
+    const bowl = flair?.getaway === 'bowl';
     if (u < 0.06) {
         // A crouch to spring from.
         pose.squash = 1 - 0.3 * smooth(u / 0.06);
         pose.eyes = 0.45;
+    } else if (bowl && u < BOWL_RELEASE) {
+        // Lining up the shot: a step back, a long swing, and it's away.
+        const g = (u - BOWL_SWING + 0.01) / (BOWL_RELEASE - BOWL_SWING + 0.01);
+        facing = 'victim';
+        pose.lean = g < 0.5 ? -0.25 * smooth(g / 0.5) : -0.25 + 0.85 * smooth((g - 0.5) / 0.5);
+        pose.squash = 1 - 0.25 * Math.sin(Math.PI * clamp01(g));
+        pose.eyes = 0.45;
+        ball = { travel: 0, held: true };
+    } else if (bowl && u < OUT_END) {
+        // A casual stroll over behind the ball, smug, while it does the work.
+        travel = smooth((u - BOWL_RELEASE) / (OUT_END - BOWL_RELEASE)) * 0.92;
+        facing = 'victim';
+        pose.squash = 1 + Math.sin(u * Math.PI * 22) * 0.04;
+        pose.lean = -0.08;
+        pose.eyes = 0.35;
+        pose.headTilt = 0.2;
     } else if (u < OUT_END) {
         // Scurrying over on tiptoe: quick little hops, leaning in, shifty eyes.
         travel = smooth((u - 0.06) / (OUT_END - 0.06));
@@ -131,18 +225,25 @@ export function theftAt(u: number): TheftFrame {
         pose.y = g > 0.5 ? 0.35 * Math.sin(Math.PI * (g - 0.5) * 2) : 0;
         pose.eyes = 1.5;
     } else if (u < BACK_END) {
-        // The dash back: bigger, faster bounds, leaning hard, eyes wide with glee.
-        travel = 1 - smooth((u - BACK_START) / (BACK_END - BACK_START));
-        facing = 'seat';
-        pose.y = hops(u, BACK_START, BACK_END, 4, 0.45);
-        pose.squash = 0.85 + pose.y * 0.6;
-        pose.lean = 0.5;
-        pose.eyes = 1.3;
+        const k = (u - BACK_START) / (BACK_END - BACK_START);
+        ({ travel, facing, dust, skid } = dashBack(flair?.getaway ?? 'tiptoe', u, k, pose));
+        if (flair?.gag === 'juggle') {
+            // Tossed up and caught, over and over, spinning.
+            giftLift = Math.abs(Math.sin(k * Math.PI * 4)) * 0.7;
+            giftSpin = k * Math.PI * 4;
+        }
     } else {
         // Home: a landing squash that springs back.
         const g = (u - BACK_END) / (1 - BACK_END);
         pose.squash = 1 - 0.3 * Math.sin(Math.PI * g) * (1 - g);
         pose.eyes = 0.35; // smug
     }
-    return { travel, facing, carrying: u >= THEFT_GRAB, pose };
+    if (bowl && u >= BOWL_RELEASE && u < THEFT_GRAB + 0.06) {
+        // Rolling over, faster as it goes, to land on the grab; then on past them a little.
+        const k = (u - BOWL_RELEASE) / (THEFT_GRAB - BOWL_RELEASE);
+        ball = { travel: k <= 1 ? k * (0.6 + 0.4 * k) : 1 + (k - 1) * 0.6, held: false };
+    }
+    // A tiny one is tucked away at the hip, not held up high.
+    if (flair?.gag === 'pocket' && u >= THEFT_GRAB) giftLift = -0.9;
+    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin, dust, skid, ball };
 }

@@ -1,6 +1,7 @@
 import type { Gift } from '../../../shared/protocol';
 import { STEALS_PER_GIFT } from '../../../shared/protocol';
 import type { EmoteKind } from '../table3d/emotes';
+import { PLAIN_FLAIR, type StealFlair } from '../../../shared/stealFlair';
 
 /**
  * "White Elephant Jam Gifter Orientation": a short, deadpan instructional film that teaches the rules
@@ -41,10 +42,14 @@ export type Move =
     | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
-    | { kind: 'steal'; who: CastId; gift: string }
+    // `look`: how it plays (stealFlair.ts), set by hand here so the film shows a few of them, the same each time.
+    | { kind: 'steal'; who: CastId; gift: string; look?: Partial<StealFlair> }
     // Boomerang mode's way back: a one-for-one trade (they give their own gift for it). No chains, no
     // locked gifts either way, and never a gift swapped away from them on the way back.
-    | { kind: 'swap'; who: CastId; gift: string };
+    | { kind: 'swap'; who: CastId; gift: string; look?: Partial<StealFlair> };
+
+/** A film steal's look: its own (`look`), on today's plain one. */
+export const filmFlair = (m: { look?: Partial<StealFlair> }): StealFlair => ({ ...PLAIN_FLAIR, ...m.look });
 
 export type Beat = {
     at: number;
@@ -111,7 +116,7 @@ export const CHAPTERS: Chapter[] = [
             { at: 12519, emote: { who: 'a', kind: 'cheer' } },
             { at: 12519, emote: { who: 'others', kind: 'clap', toward: 'a', except: ['a'] } },
             { at: 14902, move: { kind: 'turn', who: 'b' } },
-            { at: 15302, move: { kind: 'steal', who: 'b', gift: 'g2' } },
+            { at: 15302, move: { kind: 'steal', who: 'b', gift: 'g2', look: { getaway: 'sprint', show: 'yoink' } } },
             { at: 21198, move: { kind: 'turn', who: 'a' } },
             { at: 21498, move: { kind: 'open', who: 'a', gift: 'g4' } },
             { at: 24098, emote: { who: 'a', kind: 'cheer' } },
@@ -209,7 +214,7 @@ export const CHAPTERS: Chapter[] = [
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'b' } },
-            { at: 8350, move: { kind: 'steal', who: 'b', gift: 'g1' } },
+            { at: 8350, move: { kind: 'steal', who: 'b', gift: 'g1', look: { getaway: 'moonwalk', reaction: 'fist', crowd: 'popcorn', show: 'nature' } } },
         ],
         ms: 18836,
     },
@@ -239,12 +244,12 @@ export const CHAPTERS: Chapter[] = [
         ],
         beats: [
             { at: 0, move: { kind: 'turn', who: 'c' } },
-            { at: 700, move: { kind: 'steal', who: 'c', gift: 'g1' } },
+            { at: 700, move: { kind: 'steal', who: 'c', gift: 'g1', look: { getaway: 'skid', reaction: 'chase', crowd: 'photo', show: 'replay', heat: 1 } } },
             { at: 21901, move: { kind: 'turn', who: 'b' } },
             { at: 22401, move: { kind: 'open', who: 'b', gift: 'g3' } },
             { at: 28551, emote: { who: 'b', kind: 'cheer' } },
             { at: 34451, move: { kind: 'turn', who: 'd' } },
-            { at: 35051, move: { kind: 'steal', who: 'd', gift: 'g1' } },
+            { at: 35051, move: { kind: 'steal', who: 'd', gift: 'g1', look: { reaction: 'knees', crowd: 'slowclap', show: 'strike', heat: 2, dance: true, kickers: ['hot', 'locks'] } } },
             { at: 46701, move: { kind: 'turn', who: 'c' } },
             { at: 47201, move: { kind: 'open', who: 'c', gift: 'g4' } },
             { at: 53351, emote: { who: 'c', kind: 'cheer' } },
@@ -284,11 +289,11 @@ export const CHAPTERS: Chapter[] = [
             { at: 17000, move: { kind: 'turn', who: 'd' } },
             { at: 19500, emote: { who: 'd', kind: 'think' } },
             { at: 26000, move: { kind: 'turn', who: 'c' } },
-            { at: 28000, move: { kind: 'swap', who: 'c', gift: 'g2' } },
+            { at: 28000, move: { kind: 'swap', who: 'c', gift: 'g2', look: { getaway: 'sprint', reaction: 'faint', show: 'news', arcs: true } } },
             { at: 38000, move: { kind: 'turn', who: 'b' } },
             { at: 44300, move: { kind: 'turn', who: 'a' } },
             { at: 45800, emote: { who: 'a', kind: 'think' } },
-            { at: 52500, move: { kind: 'swap', who: 'a', gift: 'g3' } },
+            { at: 52500, move: { kind: 'swap', who: 'a', gift: 'g3', look: { getaway: 'skid', reaction: 'cling', crowd: 'popcorn', show: 'wanted', arcs: true } } },
             { at: 60000, emote: { who: 'others', kind: 'cheer' } },
         ],
         ms: 61500,

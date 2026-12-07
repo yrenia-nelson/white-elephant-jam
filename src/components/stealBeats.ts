@@ -1,3 +1,4 @@
+import type { Kicker } from '../../shared/stealFlair';
 import type { GameEventType } from '../../shared/protocol';
 
 /**
@@ -105,4 +106,19 @@ export function pickStealReveal(
  */
 export function endedOnAMove(newestEvent: { type: GameEventType } | undefined): boolean {
     return newestEvent?.type === 'UNWRAPPED' || newestEvent?.type === 'STOLEN' || newestEvent?.type === 'SWAPPED';
+}
+
+/**
+ * The line under the banner for what makes this steal special (stealFlair.ts's kickers, the most telling
+ * one): a revenge steal, one straight after it was opened, robbing the host, a gift stolen over and over,
+ * the steal that locks it. `steals`: how many times it's been stolen now.
+ */
+export function kickerLine(kicker: Kicker, thief: StealWho, victim: StealWho, steals: number): string {
+    switch (kicker) {
+        case 'revenge': return "It's personal.";
+        case 'fresh': return victim.isMe ? 'Snatched before you could even hold it!' : `Snatched before ${victim.name} could even hold it!`;
+        case 'host': return victim.isMe ? 'Robbing the host!' : `Robbing the host! Bold move, ${thief.isMe ? 'you' : thief.name}.`;
+        case 'hot': return `Hot potato! Stolen ${steals} times.`;
+        case 'locks': return thief.isMe ? "It's yours for keeps. Victory dance!" : `${thief.name}'s for keeps. Victory dance!`;
+    }
 }
