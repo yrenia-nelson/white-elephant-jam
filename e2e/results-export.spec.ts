@@ -4,9 +4,7 @@ import { unwrapFromTable } from './tableActions';
 import { readyUp } from './lobby';
 
 // The end screen's "Download results": every player gets a spreadsheet of who took home what, with
-// only what their own screen shows, and no delivery addresses at all (not even their own).
-
-const ADDRESS: Record<string, string> = { Maker: 'Maker Person\n9 Pine Rd', Guest: 'Guest Person\n1 Elm St' };
+// only what their own screen shows.
 
 async function player(browser: Browser, name: string, gameId?: string, opts: Parameters<Browser['newContext']>[0] = {}): Promise<{ context: BrowserContext; page: Page }> {
     const context = await browser.newContext(opts);
@@ -18,7 +16,7 @@ async function player(browser: Browser, name: string, gameId?: string, opts: Par
     return { context, page };
 }
 
-test('every player can download the results, with no addresses in it; it fits a phone in dark mode', async ({ browser }) => {
+test('every player can download the results; it fits a phone in dark mode', async ({ browser }) => {
     test.setTimeout(90_000);
     const maker = await player(browser, 'Maker');
     const gameId = new URL(maker.page.url()).searchParams.get('game')!;
@@ -29,10 +27,6 @@ test('every player can download the results, with no addresses in it; it fits a 
         for (const p of people) {
             await p.page.fill('#gift-description', p.name === 'Maker' ? 'Lava lamp' : 'Wool socks');
             await p.page.click('button:has-text("Add to Pile")');
-            await p.page.getByTestId('lobby-delivery').locator('summary').click();
-            await p.page.getByTestId('delivery-input').fill(ADDRESS[p.name]);
-            await p.page.getByTestId('delivery-save').click();
-            await expect(p.page.getByTestId('delivery-save')).toHaveText('Saved');
         }
         // Once everyone is ready, the game starts by itself.
         for (const p of people) await readyUp(p.page);
@@ -64,9 +58,6 @@ test('every player can download the results, with no addresses in it; it fits a 
             expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Sent');
             expect(csv).toContain('Lava lamp');
             expect(csv).toContain('Wool socks');
-            // No addresses at all, even when their screen shows the one for the gift they're sending.
-            for (const address of Object.values(ADDRESS)) for (const line of address.split('\n')) expect(csv).not.toContain(line);
-            await expect(p.page.getByTestId('results-export-note')).toContainText('No addresses');
             await expect(button).toHaveText('Downloaded');
         }
 

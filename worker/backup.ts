@@ -30,7 +30,7 @@ export type BackupSource = {
 /**
  * The whole game as a backup. Built field by field, so nothing new added to the game (a secret, say)
  * ends up in the file without someone choosing to put it there. Stand-in hosts aren't kept (the
- * host never chose them), and neither are delivery addresses: players enter those again.
+ * host never chose them).
  */
 export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
     const g = src.game;
@@ -247,7 +247,6 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     }
 
     const settings = isObj(file.settings) ? file.settings : {};
-    // Addresses are never read from a file, even one that has them: players enter them again.
     const delivery = isObj(file.delivery) ? file.delivery : {};
     const sentGiftIds = [...new Set((Array.isArray(delivery.sentGiftIds) ? delivery.sentGiftIds : []).map(gid).filter((id): id is string => !!id))];
 

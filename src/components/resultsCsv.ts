@@ -5,8 +5,8 @@ import { displayGiftText } from '../../shared/text';
 /**
  * The end-of-game results as a spreadsheet (CSV), for any player: who took home what, who brought
  * it, how often it was stolen, and its shop link. Built only from this viewer's own game state, so
- * it holds nothing the server didn't already show them. Delivery addresses are never in it, not even
- * the viewer's own: "Sent" only says whether a gift they brought is on its way.
+ * it holds nothing the server didn't already show them. "Sent" says whether a gift they
+ * brought is on its way.
  */
 export function resultsCsv(state: GameState, viewerId: string | null): string {
     const nameOf = (id: string | null) => (id ? state.players.find(p => p.id === id)?.name ?? '' : '');

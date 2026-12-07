@@ -34,7 +34,7 @@ export const BackupTools = ({ gameState, disabled, compact = false }: { gameStat
         }
         const about = describeBackup(checked.summary);
         if (target === "this") {
-            const ok = await askConfirm({ title: "Replace this whole game with the backup?", danger: true, confirmLabel: "Replace this game", message: `${about}\n\nEverything in this game now is lost: players, gifts and moves. Everyone else is signed out and every personal link stops working. Players join again with their name, or with a new personal link from you. Co-hosts have to be chosen again, and players enter their delivery addresses again (backups never hold them).` });
+            const ok = await askConfirm({ title: "Replace this whole game with the backup?", danger: true, confirmLabel: "Replace this game", message: `${about}\n\nEverything in this game now is lost: players, gifts and moves. Everyone else is signed out and every personal link stops working. Players join again with their name, or with a new personal link from you. Co-hosts have to be chosen again.` });
             if (ok) restoreBackup(checked.backup);
         } else {
             const ok = await askConfirm({ title: "Start a new game from the backup?", message: `${about}\n\nYou are its host. This game stays as it is; you can come back to it with its invite link.`, confirmLabel: "Start it" });

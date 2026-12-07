@@ -60,6 +60,49 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(latest(bob.msgs).gifts.some((g: any) => g.isUnwrapped)).toBe(true);
     });
 
+    it('a reaction (😭 😡 …) goes to everyone else at the table, watchers too, on its own small budget', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-reaction'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        for (const p of [host, bob]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
+        await until(() => latest(host.msgs)?.gifts.length === 2);
+        const send = (m: object) => bob.ws.send(JSON.stringify({ type: 'PRESENCE', pointer: 'mouse', ...m }));
+        // Not in the lobby.
+        send({ kind: 'emote', emote: 'cry' });
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        const watcher = await (async () => {
+            const resp = await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } });
+            const ws = resp.webSocket!;
+            ws.accept();
+            const msgs: any[] = [];
+            ws.addEventListener('message', (e: any) => { msgs.push(JSON.parse(e.data as string)); });
+            ws.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
+            await until(() => msgs.some(m => m.type === 'WATCHING'));
+            return { ws, msgs };
+        })();
+
+        send({ kind: 'emote', emote: 'mad', pointer: 'touch', p: [1, 2, 3], extra: 'x' });
+        send({ kind: 'emote', emote: 'dance' }); // not one of ours: dropped
+        send({ kind: 'emote' }); // none: dropped
+        await until(() => presence(host.msgs).length >= 1 && presence(watcher.msgs).length >= 1);
+        await wait(100);
+        // Only what it needs: who, and which reaction.
+        const mad = { type: 'PRESENCE', playerId: bob.id, kind: 'emote', pointer: 'touch', emote: 'mad' };
+        expect(presence(host.msgs)).toEqual([mad]);
+        expect(presence(watcher.msgs)).toEqual([mad]);
+        expect(presence(bob.msgs)).toHaveLength(0); // never echoed back
+        // A watcher can't send one.
+        watcher.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'emote', pointer: 'mouse', emote: 'clap' }));
+        // A flood: a burst of 3 (one spent above), then one every two seconds.
+        for (let i = 0; i < 10; i++) send({ kind: 'emote', emote: 'laugh' });
+        await wait(300);
+        expect(presence(host.msgs).filter(m => m.emote === 'laugh')).toHaveLength(2);
+        expect(presence(host.msgs).some(m => m.emote === 'clap')).toBe(false);
+        for (const p of [host, bob]) p.ws.close();
+        watcher.ws.close();
+    });
+
     it('at a big table plain hovering stays home, but pointing on purpose is shared (on its own, tighter budget)', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-point'));
         const people = [];

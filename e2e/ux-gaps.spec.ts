@@ -74,13 +74,6 @@ test('lobby: the pickers, dialogs and the gift form all have a way back', async 
         await page.click('button:has-text("Add to Pile")');
         await expect(page.getByTestId('retract-gift')).toBeVisible();
         expect((await page.getByTestId('retract-gift').boundingBox())!.height).toBeGreaterThanOrEqual(32);
-        // So can an address you started typing.
-        await page.getByTestId('lobby-delivery').locator('summary').click();
-        await expect(page.getByTestId('delivery-undo')).toHaveCount(0);
-        await page.getByTestId('delivery-input').fill('12 Oak St');
-        await page.getByTestId('delivery-undo').click();
-        await expect(page.getByTestId('delivery-input')).toHaveValue('');
-        await expect(page.getByTestId('delivery-undo')).toHaveCount(0);
         await expect(page.getByTestId('discard-gift-changes')).toHaveCount(0);
         await page.fill(GIFT_INPUT, 'fuzzy wool socks');
         await page.getByTestId('discard-gift-changes').click();

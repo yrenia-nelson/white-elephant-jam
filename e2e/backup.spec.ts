@@ -7,7 +7,6 @@ import { readyUp, answerOnPage } from './lobby';
 // else is signed out and joins again by name), and starts a brand-new game from it.
 
 const GIFT_INPUT = '#gift-description';
-const ADDRESS = 'Guest Person\n1 Elm St\nSpringfield';
 
 async function player(browser: Browser, name: string, gameId?: string): Promise<{ context: BrowserContext; page: Page }> {
     const context = await browser.newContext();
@@ -34,15 +33,11 @@ test('a host downloads a backup, restores it over the game and into a new game',
         await host.page.click('button:has-text("Add to Pile")');
         await guest.page.fill(GIFT_INPUT, 'Wool socks');
         await guest.page.click('button:has-text("Add to Pile")');
-        await guest.page.getByTestId('lobby-delivery').locator('summary').click();
-        await guest.page.getByTestId('delivery-input').fill(ADDRESS);
-        await guest.page.getByTestId('delivery-save').click();
-        await expect(guest.page.getByTestId('delivery-save')).toHaveText('Saved');
 
         // Only hosts see the backup tools, and they say what the file holds.
         await expect(guest.page.getByTestId('backup-tools')).toHaveCount(0);
         await openHostTools(host.page);
-        await expect(host.page.getByTestId('backup-privacy')).toContainText('no delivery addresses');
+        await expect(host.page.getByTestId('backup-privacy')).toContainText('no personal links');
 
         const [download] = await Promise.all([host.page.waitForEvent('download'), host.page.getByTestId('backup-download').click()]);
         expect(download.suggestedFilename()).toMatch(new RegExp(`^white-elephant-${gameId}-\\d{4}-\\d{2}-\\d{2}\\.json$`));
@@ -51,9 +46,7 @@ test('a host downloads a backup, restores it over the game and into a new game',
         const backup = JSON.parse(text);
         expect(backup).toMatchObject({ format: 'white-elephant-jam-backup', version: 1, game: { status: 'LOBBY' } });
         expect(backup.game.gifts.map((g: { description: string }) => g.description).sort()).toEqual(['Lava lamp', 'Wool socks']);
-        // The guest's address stays out of it.
         expect(backup.delivery).toEqual({ sentGiftIds: [] });
-        expect(text).not.toContain('Elm St');
         // No personal-link secret from either browser is in it.
         for (const p of [host.page, guest.page]) {
             const token = await p.evaluate(id => localStorage.getItem(`white_elephant_token_${id}`), gameId);
@@ -69,14 +62,12 @@ test('a host downloads a backup, restores it over the game and into a new game',
         expect(warning).toContain('Replace this whole game');
         expect(warning).toContain('Everyone else is signed out');
 
-        // The guest is signed out, told why, and gets their seat back by typing their name (their address they enter again).
+        // The guest is signed out, told why, and gets their seat back by typing their name .
         await expect(guest.page.getByText(/restored this game from a backup/)).toBeVisible();
         await guest.page.fill('input[placeholder="e.g. Jolly Nick"]', 'Guest');
         await guest.page.click('button:has-text("Join Game")');
         await expect(guest.page.locator('h2:has-text("Game Lobby")')).toBeVisible();
         await expect(guest.page.locator(GIFT_INPUT)).toHaveValue('Wool socks'); // their gift is back
-        await guest.page.getByTestId('lobby-delivery').locator('summary').click();
-        await expect(guest.page.getByTestId('delivery-input')).toHaveValue('');
         await expect(host.page.getByText(/Maker restored the game from a backup/).first()).toBeAttached();
 
         // Anyone can start a new game from the file on the front page, as its host.

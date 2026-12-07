@@ -17,6 +17,9 @@ export type EmoteKind =
     | 'gasp' // someone else's gift was stolen: jump back, stare at the thief
     | 'clap' // someone opened a gift: bounce and look over
     | 'think' // idle, on your turn: lean in, head to one side
+    | 'sob' // a reaction someone sent (😭): slumps, shoulders shaking, head hung, eyes shut
+    | 'fume' // a reaction (😡): stamps up and down, leaning in, eyes narrowed
+    | 'laugh' // a reaction (😂): rocks back, bouncing, eyes squeezed shut
     | 'lookAround' // idle fidgets from here down
     | 'bounce'
     | 'stretch'
@@ -99,6 +102,40 @@ export const EMOTES: Record<EmoteKind, { ms: number; tracks: Partial<Record<Chan
             look: [[0, 0], [0.12, 1], [0.8, 1], [1, 0]],
             headTilt: [[0.1, 0], [0.25, 0.2], [0.8, 0.2], [1, 0]],
             eyes: [[0, 1], [0.1, 0.35], [0.85, 0.35], [1, 1]],
+        },
+    },
+    sob: {
+        ms: 2000,
+        tracks: {
+            squash: [[0, 1], [0.12, 0.82], [0.85, 0.82], [1, 1]],
+            lean: [[0, 0], [0.12, 0.22], [0.85, 0.22], [1, 0]],
+            nod: [[0, 0], [0.12, 0.45], [0.85, 0.45], [1, 0]],
+            // Shaking with sobs: quick small rocks side to side.
+            tilt: [[0.15, 0], [0.2, 0.08], [0.25, -0.08], [0.3, 0.08], [0.35, -0.08], [0.45, 0.08], [0.5, -0.08], [0.55, 0.08], [0.6, -0.08], [0.7, 0.06], [0.75, -0.06], [0.82, 0]],
+            y: [[0.18, 0], [0.22, 0.05], [0.26, 0], [0.42, 0], [0.46, 0.05], [0.5, 0], [0.66, 0], [0.7, 0.05], [0.74, 0]],
+            eyes: [[0, 1], [0.1, 0.05], [0.88, 0.05], [1, 1]],
+        },
+    },
+    fume: {
+        ms: 1600,
+        tracks: {
+            // Stamping: short sharp hops, landing hard.
+            y: [[0, 0], [0.08, 0.3], [0.16, 0], [0.26, 0.3], [0.34, 0], [0.44, 0.3], [0.52, 0]],
+            squash: [[0, 1], [0.08, 1.15], [0.16, 0.7], [0.22, 1], [0.26, 1.15], [0.34, 0.7], [0.4, 1], [0.44, 1.15], [0.52, 0.7], [0.62, 1]],
+            lean: [[0, 0], [0.1, 0.3], [0.85, 0.3], [1, 0]],
+            headTurn: [[0.6, 0], [0.66, 0.35], [0.72, -0.35], [0.78, 0.3], [0.84, 0]],
+            eyes: [[0, 1], [0.06, 0.35], [0.9, 0.35], [1, 1]],
+        },
+    },
+    laugh: {
+        ms: 1800,
+        tracks: {
+            lean: [[0, 0], [0.12, -0.35], [0.8, -0.35], [1, 0]],
+            nod: [[0, 0], [0.12, -0.3], [0.8, -0.3], [1, 0]],
+            y: [[0.12, 0], [0.2, 0.15], [0.28, 0], [0.36, 0.15], [0.44, 0], [0.52, 0.15], [0.6, 0], [0.68, 0.12], [0.76, 0]],
+            squash: [[0.12, 1], [0.2, 1.1], [0.28, 0.9], [0.36, 1.1], [0.44, 0.9], [0.52, 1.1], [0.6, 0.9], [0.68, 1.06], [0.76, 1]],
+            tilt: [[0.1, 0], [0.3, 0.12], [0.55, -0.12], [0.8, 0]],
+            eyes: [[0, 1], [0.08, 0.05], [0.88, 0.05], [1, 1]],
         },
     },
     think: {

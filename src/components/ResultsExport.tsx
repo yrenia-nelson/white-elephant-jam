@@ -25,7 +25,7 @@ export const ResultsExport = ({ gameState, playerId }: { gameState: GameState; p
                 {saved ? 'Downloaded' : 'Download results'}
             </button>
             <p data-testid="results-export-note" className="text-sm text-gray-600 leading-snug">
-                A spreadsheet (CSV) of who took home what, who brought it, how often it was stolen, and its shop link. No addresses.
+                A spreadsheet (CSV) of who took home what, who brought it, how often it was stolen, and its shop link.
             </p>
         </div>
     );

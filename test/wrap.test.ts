@@ -123,8 +123,8 @@ describe('gift wrapping (server)', () => {
         // Shaking as fast as you can click counts once a second or so. A later action proves the
         // second shake was handled (and ignored), not merely that we looked too soon.
         bob.ws.send(JSON.stringify({ type: 'SHAKE', giftId: skillet.id }));
-        bob.ws.send(JSON.stringify({ type: 'SET_DELIVERY', text: 'shake-limit' }));
-        await until(() => latest(bob.msgs)?.delivery?.mine === 'shake-limit');
+        bob.ws.send(JSON.stringify({ type: 'RENAME', name: 'Bob shake-limit' }));
+        await until(() => latest(bob.msgs)?.players?.some((p: any) => p.name === 'Bob shake-limit'));
         expect(bob.msgs.filter(m => m.type === 'SHAKE_RESULT')).toHaveLength(1);
     });
 

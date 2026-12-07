@@ -27,7 +27,6 @@ import { useLobbySounds } from '../audio/useGameSounds';
 import { displayGiftText, giftNameFromLink, sanitizeGiftDescription } from '../../shared/text';
 import { findLink, productKey, sanitizeProductLink } from '../../shared/product';
 import { ProductLinkField } from './ProductLink';
-import { DeliveryEditor } from './EndDelivery';
 import { askConfirm } from './confirm';
 
 export const Lobby = () => {
@@ -708,20 +707,6 @@ export const Lobby = () => {
                                         Undo changes
                                     </button>
                                 </p>
-                            )}
-                            {myHasSubmittedGift && gameState.delivery && (
-                                <details data-testid="lobby-delivery" className="rounded-xl border border-gray-200 bg-paper px-3 py-2" open={!!gameState.delivery.mine || undefined}>
-                                    <summary className="cursor-pointer text-sm font-bold text-gray-700">Where should the gift you win be sent? <span className="font-normal text-gray-500">(optional)</span></summary>
-                                    <div className="pt-2">
-                                        <DeliveryEditor
-                                            saved={gameState.delivery.mine}
-                                            label="Your address, or how you'd like to get it"
-                                            hint="Only the person who brought the gift you win sees it, after the game."
-                                            sendAction={sendAction}
-                                            disabled={actionsDisabled}
-                                        />
-                                    </div>
-                                </details>
                             )}
                             {isAdmin && !gameState.demoMode && (
                                 <p className="text-sm text-center text-gray-500">

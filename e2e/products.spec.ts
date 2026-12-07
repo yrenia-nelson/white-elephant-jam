@@ -59,11 +59,8 @@ test('a pasted shop link brings the product name and photo, and the end screen s
 
         await guest.page.fill(GIFT_INPUT, 'Wool socks');
         await guest.page.click('button:has-text("Add to Pile")');
-        // Guest says where their winnings should go, ahead of time.
-        await guest.page.getByTestId('lobby-delivery').locator('summary').click();
-        await guest.page.getByTestId('delivery-input').fill('Guest Person\n1 Elm St\nSpringfield');
-        await guest.page.getByTestId('delivery-save').click();
-        await expect(guest.page.getByTestId('delivery-save')).toHaveText('Saved');
+        // No address is asked for: after the game, the two of them let each other know.
+        await expect(guest.page.getByTestId('lobby-delivery')).toHaveCount(0);
         await readyUp(guest.page); // the last one ready: the game starts a few seconds later
 
         await startGame(maker.page);
@@ -105,17 +102,23 @@ test('a pasted shop link brings the product name and photo, and the end screen s
         await expect(maker.page.getByTestId('shop-link').first()).toHaveAttribute('href', LINK);
         const guestGotLamp = (await guest.page.getByTestId('my-end-gift').textContent())?.includes('Lava');
         if (guestGotLamp) {
-            // Maker brought the lamp, so Maker sees where Guest wants it sent, and marks it sent.
-            await expect(maker.page.getByTestId('end-send-to')).toHaveText('Guest Person\n1 Elm St\nSpringfield', { useInnerText: true });
+            // Maker brought the lamp: Maker lets Guest know they'll be in touch, Guest lets Maker know back.
             await expect(guest.page.getByTestId('end-receive-status')).toContainText('Maker brought it');
+            await expect(guest.page.getByTestId('let-know-heard')).toHaveCount(0);
+            await maker.page.getByTestId('end-send').getByTestId('let-know-button').click();
+            await expect(maker.page.getByTestId('end-send').getByTestId('let-know-button')).toContainText('Guest knows you\'ll be in touch');
+            await expect(guest.page.getByTestId('let-know-heard')).toContainText('Maker let you know: they have your gift and will get in touch');
+            await guest.page.getByTestId('my-end-gift').getByTestId('let-know-button').click();
+            await expect(maker.page.getByTestId('let-know-heard')).toContainText("Guest let you know: they can't wait for it");
+            await expect(guest.page.getByTestId('my-end-gift').getByTestId('let-know-button')).toBeDisabled();
             await maker.page.getByTestId('mark-sent').click();
             await expect(guest.page.getByTestId('end-receive-status')).toContainText('Maker has sent it');
         } else {
-            // Each kept the gift they brought: nothing to send, and nobody's address shown.
+            // Each kept the gift they brought: nothing to send, nobody to let know.
             await expect(maker.page.getByTestId('end-send')).toHaveCount(0);
             await expect(guest.page.getByTestId('end-receive-status')).toContainText('already yours');
+            await expect(guest.page.getByTestId('let-know')).toHaveCount(0);
         }
-        await expect(maker.page.getByText('1 Elm St')).toHaveCount(guestGotLamp ? 1 : 0);
     } finally {
         await maker.context.close();
         await guest.context.close();

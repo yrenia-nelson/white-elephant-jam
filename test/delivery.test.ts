@@ -58,27 +58,27 @@ describe('gifts as real products', () => {
 describe('getting the gifts delivered', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it("shows a player's delivery details only to whoever brought the gift they took home, and only after the game", async () => {
+    it("lets the giver and the winner of a gift let each other know, privately, after the game, and keeps no addresses", async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('delivery-privacy'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
         const cat = await open(stub, 'Cat');
         const players = [host, bob, cat];
-        const addr = (p: typeof host) => `${p.id.slice(0, 4)} Street\nTown ${p === host ? 'H' : p === bob ? 'B' : 'C'}`;
         for (const p of players) { send(p, { type: 'ADD_GIFT', description: `from ${p.id}`, product: LAMP }); send(p, { type: 'SET_READY' }); }
-        for (const p of players) send(p, { type: 'SET_DELIVERY', text: addr(p) });
-        await until(() => players.every(p => latest(p.msgs)?.delivery?.mine === addr(p)) && players.every(p => latest(p.msgs)?.gifts?.some((g: any) => g.submittedById === p.id)));
+        await until(() => players.every(p => latest(p.msgs)?.gifts?.some((g: any) => g.submittedById === p.id)));
         // Real ids, while still in the lobby (once the game starts, other players' gifts hide who brought them).
         const brought = new Map(players.map(p => [p.id, latest(p.msgs).gifts.find((g: any) => g.submittedById === p.id).id as string]));
-        // In the lobby each player sees only their own.
-        for (const p of players) {
-            const mine = latest(p.msgs).delivery;
-            expect(mine).toEqual({ mine: addr(p), send: [], receive: null });
-            for (const other of players.filter(o => o !== p)) expect(JSON.stringify(p.msgs)).not.toContain(addr(other));
-        }
+        // Nothing to deliver in the lobby; and an address can't be saved any more (an older page's action is refused).
+        for (const p of players) expect(latest(p.msgs).delivery).toEqual({ send: [], receive: null });
+        send(bob, { type: 'SET_DELIVERY', text: '12 Oak St' });
+        await until(() => bob.msgs.some(m => m.type === 'ERROR'));
 
         send(host, { type: 'START_GAME', turnOrder: [bob.id, cat.id, host.id] });
         await until(() => latest(bob.msgs)?.status === 'PLAYING');
+        // Not before the game is over.
+        send(bob, { type: 'LET_KNOW', giftId: brought.get(bob.id) });
+        await until(() => bob.msgs.filter(m => m.type === 'ERROR').length > 1);
+        expect(bob.msgs.filter(m => m.type === 'ERROR').at(-1).message).toMatch(/once the game is over/);
         // Cross them, so a gift always goes to someone else (add order is not the turn order).
         const cross = new Map<string, string>([
             [bob.id, brought.get(host.id)!],
@@ -97,41 +97,70 @@ describe('getting the gifts delivered', () => {
         await until(() => players.every(p => latest(p.msgs)?.status === 'ENDED'));
 
         const end = latest(host.msgs);
-        const giverOf = (giftOwner: string) => end.gifts.find((x: any) => x.ownerId === giftOwner).submittedById;
         for (const p of players) {
             const d = latest(p.msgs).delivery;
             const won = end.gifts.find((x: any) => x.ownerId === p.id);
-            expect(d.receive).toEqual({ giftId: won.id, sent: false });
-            // Each gift they brought that went to someone else comes with that person's details.
-            const brought = end.gifts.find((x: any) => x.submittedById === p.id);
-            const to = players.find(o => o.id === brought.ownerId)!;
-            expect(d.send).toEqual(to === p ? [] : [{ giftId: brought.id, toPlayerId: to.id, to: addr(to), sent: false }]);
-            // And nobody else's, anywhere in anything they were sent.
-            for (const other of players.filter(o => o !== p && giverOf(o.id) !== p.id)) {
-                expect(JSON.stringify(p.msgs)).not.toContain(addr(other));
-            }
+            expect(d).toEqual({
+                send: [{ giftId: brought.get(p.id), toPlayerId: end.gifts.find((x: any) => x.id === brought.get(p.id)).ownerId, sent: false, told: false, heard: false }],
+                receive: { giftId: won.id, sent: false, told: false, heard: false },
+            });
         }
 
-        // Only the giver can mark a gift sent; the winner then sees it.
-        const someone = players.find(p => latest(p.msgs).delivery.send.length > 0)!;
-        const { giftId, toPlayerId } = latest(someone.msgs).delivery.send[0];
-        const winner = players.find(p => p.id === toPlayerId)!;
-        const bystander = players.find(p => p !== someone && p !== winner) ?? winner;
-        send(bystander, { type: 'MARK_SENT', giftId, sent: true });
-        await until(() => bystander.msgs.some(m => m.type === 'ERROR'));
-        expect(bystander.msgs.filter(m => m.type === 'ERROR').at(-1).message).toMatch(/only mark a gift you brought/);
-        send(someone, { type: 'MARK_SENT', giftId, sent: true });
-        await until(() => latest(winner.msgs)?.delivery?.receive?.sent === true);
-        expect(latest(someone.msgs).delivery.send[0].sent).toBe(true);
+        // Bob brought the gift Cat took home. Bob lets Cat know; only Cat hears it.
+        const bobsGift = brought.get(bob.id)!;
+        send(bob, { type: 'LET_KNOW', giftId: bobsGift });
+        await until(() => latest(cat.msgs)?.delivery?.receive?.heard === true);
+        expect(latest(bob.msgs).delivery.send[0]).toMatchObject({ giftId: bobsGift, told: true, heard: false });
+        expect(latest(cat.msgs).delivery.receive).toMatchObject({ giftId: bobsGift, told: false, heard: true });
+        // Host neither brought nor took it home: they can't, and hear nothing of it.
+        expect(latest(host.msgs).delivery.send[0].heard).toBe(false);
+        expect(latest(host.msgs).delivery.receive.heard).toBe(false);
+        const errors = host.msgs.filter(m => m.type === 'ERROR').length;
+        send(host, { type: 'LET_KNOW', giftId: bobsGift });
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > errors);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1).message).toMatch(/Only whoever brought that gift/);
+        // Cat lets Bob know back.
+        send(cat, { type: 'LET_KNOW', giftId: bobsGift });
+        await until(() => latest(bob.msgs)?.delivery?.send?.[0]?.heard === true);
+        expect(latest(cat.msgs).delivery.receive).toMatchObject({ told: true, heard: true });
+        // It's not in the activity log.
+        expect(JSON.stringify(latest(host.msgs).events)).not.toMatch(/let .* know/i);
 
-        // Saved with the game, and the game is kept for weeks so people can come back to it.
+        // Only the giver can mark a gift sent; the winner then sees it.
+        send(host, { type: 'MARK_SENT', giftId: bobsGift, sent: true });
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length > errors + 1);
+        expect(host.msgs.filter(m => m.type === 'ERROR').at(-1).message).toMatch(/only mark a gift you brought/);
+        send(bob, { type: 'MARK_SENT', giftId: bobsGift, sent: true });
+        await until(() => latest(cat.msgs)?.delivery?.receive?.sent === true);
+
+        // Saved with the game (and no addresses), and the game is kept for weeks so people can come back to it.
         await runInDurableObject(stub, async (instance: GameState) => {
             const stored = (await (instance as any).ctx.storage.get('game_state')) as any;
-            expect(Object.keys(stored.deliveries)).toHaveLength(3);
-            expect(stored.sentGiftIds).toEqual([giftId]);
+            expect(stored.deliveries).toBeUndefined();
+            expect([...stored.letKnow].sort()).toEqual([`${bobsGift}:${bob.id}:${cat.id}`, `${bobsGift}:${cat.id}:${bob.id}`].sort());
+            expect(stored.sentGiftIds).toEqual([bobsGift]);
             expect((instance as any).expiresAt - Date.now()).toBeGreaterThan(29 * 24 * 3600_000);
         });
         for (const p of players) p.ws.close();
+    });
+
+    it("drops the addresses a game stored before (they're no longer kept)", async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('delivery-old-addresses'));
+        const host = await open(stub, 'Host');
+        send(host, { type: 'ADD_GIFT', description: 'x' });
+        await until(() => latest(host.msgs)?.gifts?.length === 1);
+        host.ws.close();
+        await runInDurableObject(stub, async (instance: GameState) => {
+            const ctx = (instance as any).ctx;
+            const stored = (await ctx.storage.get('game_state')) as any;
+            await ctx.storage.put('game_state', { ...stored, deliveries: { [host.id]: '12 Oak St' } });
+            // The same game, loaded again from storage (as after the object sleeps), then saved.
+            const again = new (instance.constructor as any)(ctx, (instance as any).env);
+            await ctx.blockConcurrencyWhile(async () => {});
+            expect(again.deliveries).toBeUndefined();
+            await again.persistMeta();
+            expect(((await ctx.storage.get('game_state')) as any).deliveries).toBeUndefined();
+        });
     });
 
     it("reads a product link's page for its name and photo, and tells only the asker", async () => {

@@ -126,6 +126,134 @@ test('play a round from the table: unwrap from the pile, then steal across the t
     }
 });
 
+test('on your turn, Open and Steal are offered under the table, and pressing one lights up what you can pick', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 30_000 });
+    // A bot always plays first, so something is open (and stealable) by your turn; Me next skips the rest.
+    const tools = page.getByTestId('practice-controls');
+    await expect(tools).toBeVisible({ timeout: 15_000 });
+    if ((await tools.getByTestId('practice-toggle').getAttribute('aria-expanded')) !== 'true') await tools.getByTestId('practice-toggle').click();
+    const meNext = tools.getByTestId('practice-me-next');
+    if (await meNext.isEnabled()) await meNext.click();
+    const choices = page.getByTestId('turn-choices');
+    await expect(choices).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('unwrap-reveal')).toHaveCount(0, { timeout: 15_000 });
+    const open = page.getByTestId('choose-open');
+    const steal = page.getByTestId('choose-steal');
+    await expect(open).toBeEnabled();
+    await expect(steal).toBeEnabled();
+
+    // Open: every wrapped gift in view glows, and you're told to tap one.
+    await open.click();
+    const invite = page.getByTestId('turn-invite');
+    await expect(invite).toHaveAttribute('data-picking', 'open');
+    await expect(invite).toContainText('Tap a glowing gift in the pile');
+    const glows = page.getByTestId('gift-glow');
+    await expect.poll(() => glows.count()).toBeGreaterThan(0);
+    expect(await glows.count()).toBe(await page.locator('[data-testid="table-wrapped-gift"][data-screen]').count());
+    // Tapping one chooses it: its own actions come up, the lights go off.
+    await page.locator('[data-testid="table-wrapped-gift"][data-lit]').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('table-actions')).toBeVisible();
+    await expect(page.getByTestId('table-unwrap')).toBeEnabled();
+    await expect(glows).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(invite).toBeVisible();
+
+    // Steal: only opened gifts you may steal glow, not the pile.
+    await page.getByTestId('turn-invite-back').click();
+    await steal.click();
+    await expect(invite).toHaveAttribute('data-picking', 'steal');
+    await expect(invite).toContainText('Tap a glowing gift to steal it');
+    await expect(glows).toHaveCount(0);
+    await expect.poll(() => page.locator('[data-testid="table-opened-gift"][data-lit]').count()).toBeGreaterThan(0);
+    await page.getByTestId('turn-invite-back').click();
+    await expect(choices).toBeVisible();
+});
+
+test('the table opens with a swing round to the usual view, and a touch ends it there at once', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('demo-play').click();
+    const canvas = page.getByTestId('table-canvas');
+    await expect(canvas).toBeVisible();
+    const gift = page.getByTestId('table-wrapped-gift').first();
+    const id = await gift.getAttribute('data-gift-id');
+    const screenOf = () => page.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${id}"]`).getAttribute('data-screen');
+    // Under automation there's no swing, unless asked for: where it sits in the usual view.
+    await expect.poll(screenOf).toMatch(/\d+,\d+/);
+    const usual = (await screenOf())!;
+    // Where it is against the usual view, in pixels (the pile itself can shift a pixel or two on a reload).
+    const off = async () => {
+        const [x, y] = (await screenOf())!.split(',').map(Number);
+        const [ux, uy] = usual.split(',').map(Number);
+        return Math.hypot(x - ux, y - uy);
+    };
+    const swing = async () => {
+        await page.evaluate(() => localStorage.setItem('white_elephant_test_sweep', '1'));
+        await page.reload();
+        await expect(canvas).toBeVisible();
+        await expect.poll(screenOf).toMatch(/\d+,\d+/);
+    };
+
+    // It swings round, then settles exactly where it would have been, with nothing to reset.
+    await swing();
+    const seen = new Set<string>();
+    await expect.poll(async () => { seen.add((await screenOf())!); return seen.size; }, { intervals: [100] }).toBeGreaterThan(2);
+    await expect.poll(off, { timeout: 5_000 }).toBeLessThan(6);
+    await expect(page.getByTestId('reset-view')).toHaveCount(0);
+
+    // A press while it swings ends it there and then (not left partway round).
+    await swing();
+    await expect.poll(off, { intervals: [50] }).toBeGreaterThan(40);
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.click(box.x + 8, box.y + box.height - 60);
+    await expect.poll(off, { timeout: 1_500 }).toBeLessThan(6);
+    await page.evaluate(() => localStorage.removeItem('white_elephant_test_sweep'));
+});
+
+test('the view buttons turn and zoom the table, and a cue says it is 3D until you do', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('demo-play').click();
+    const canvas = page.getByTestId('table-canvas');
+    await expect(canvas).toBeVisible();
+    await canvas.scrollIntoViewIfNeeded();
+    const cue = page.getByTestId('view-cue');
+    await expect(cue).toBeVisible();
+    await expect(cue).toContainText("It's 3D");
+    await expect(page.getByTestId('reset-view')).toHaveCount(0);
+    const gift = page.getByTestId('table-wrapped-gift').first();
+    await expect(gift).toHaveAttribute('data-screen', /\d+,\d+/);
+    const before = await gift.getAttribute('data-screen');
+
+    await page.getByTestId('view-turn-left').click();
+    await expect.poll(() => gift.getAttribute('data-screen')).not.toBe(before);
+    await expect(page.getByTestId('reset-view')).toBeVisible();
+    await expect(cue).toHaveCount(0);
+    // Zooming in moves it too; Reset view puts it all back.
+    const turned = await gift.getAttribute('data-screen');
+    await page.getByTestId('view-zoom-in').click();
+    await expect.poll(() => gift.getAttribute('data-screen')).not.toBe(turned);
+    await page.getByTestId('reset-view').click();
+    await expect(page.getByTestId('reset-view')).toHaveCount(0);
+    // Back where it was (to a pixel or so: the pile can settle a touch meanwhile).
+    await expect.poll(async () => {
+        const [x, y] = (await gift.getAttribute('data-screen'))!.split(',').map(Number);
+        const [bx, by] = before!.split(',').map(Number);
+        return Math.hypot(x - bx, y - by);
+    }).toBeLessThan(4);
+
+    // Once learned, the cue doesn't come back on the next table.
+    await page.reload();
+    await expect(canvas).toBeVisible();
+    await expect(page.getByTestId('view-turn-left')).toBeVisible();
+    await expect(cue).toHaveCount(0);
+});
+
 test('the demo needs no name, and dragging the table looks around without selecting anything', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 900 });
     await page.goto('/');
@@ -144,10 +272,10 @@ test('the demo needs no name, and dragging the table looks around without select
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.8, { steps: 10 });
     await page.mouse.up();
     await expect(page.getByTestId('reset-view')).toBeVisible();
-    // Top left, out of the way of the moves feed.
+    // Along the bottom with the view buttons, out of the way of the moves feed.
     const reset = (await page.getByTestId('reset-view').boundingBox())!;
-    const view = (await page.getByTestId('table-view').boundingBox())!;
-    expect(reset.x - view.x).toBeLessThan(view.width / 4);
+    const canvasBox = (await canvas.boundingBox())!;
+    expect(reset.y + reset.height).toBeGreaterThan(canvasBox.y + canvasBox.height * 0.8);
     const feed = await page.getByTestId('game-feed').boundingBox();
     if (feed) expect(reset.x + reset.width <= feed.x || feed.x + feed.width <= reset.x || reset.y + reset.height <= feed.y || feed.y + feed.height <= reset.y).toBe(true);
     await expect.poll(() => gift.getAttribute('data-screen')).not.toBe(before);
@@ -685,6 +813,53 @@ test('clicking a gift looks closer at it, even off your turn; letting go goes ba
         await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
         await expect(waiting.getByTestId('reset-view')).toHaveCount(0);
         await expect.poll(fromMiddle).toBeGreaterThan(before - 5);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});
+
+test('a reaction pops up over your head on everyone\'s table, and your figure acts it out', async ({ browser }) => {
+    const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+    try {
+        const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+        await a.goto('/');
+        await a.fill(PLAYER_NAME_INPUT, 'Robin');
+        await a.click('button:has-text("Create New Game")');
+        await expect(a.locator(LOBBY_TITLE)).toBeVisible();
+        await b.goto(a.url());
+        await b.fill(PLAYER_NAME_INPUT, 'Sam');
+        await b.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(b.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [p, gift] of [[a, 'fuzzy socks'], [b, 'a candle']] as const) {
+            await p.fill(GIFT_INPUT, gift);
+            await p.click('button:has-text("Add to Pile")');
+            await readyUp(p);
+        }
+        await startGame(a);
+        for (const p of [a, b]) await expect(p.getByTestId('table-seat')).toHaveCount(2);
+        // Sam opens the reactions and sends a crying face; the menu closes.
+        await b.getByTestId('reactions-button').click();
+        await expect(b.getByTestId('reactions-menu')).toBeVisible();
+        await expect(b.getByTestId('reactions-menu').getByRole('button')).toHaveCount(6);
+        await b.getByTestId('reaction-cry').click();
+        await expect(b.getByTestId('reactions-menu')).toHaveCount(0);
+        const samId = await b.getByTestId('reaction-bubble').getAttribute('data-player-id');
+        expect(samId).toBeTruthy();
+        // Over Sam's head on both tables, and Sam's figure sobs (on Robin's screen too).
+        // (Sam's own first: it's up already, and goes after a couple of seconds.)
+        for (const p of [b, a]) {
+            const bubble = p.locator(`[data-testid="reaction-bubble"][data-player-id="${samId}"]`);
+            await expect(bubble).toHaveAttribute('data-reaction', 'cry');
+            await expect(bubble).toHaveText('😭');
+        }
+        await expect(a.getByTestId('table-canvas')).toHaveAttribute('data-reactions', new RegExp(`${samId}:sob\\b`));
+        // It goes after a moment.
+        await expect(a.getByTestId('reaction-bubble')).toHaveCount(0, { timeout: 5_000 });
+        // Escape closes the menu without sending anything.
+        await b.getByTestId('reactions-button').click();
+        await b.keyboard.press('Escape');
+        await expect(b.getByTestId('reactions-menu')).toHaveCount(0);
+        await expect(a.getByTestId('reaction-bubble')).toHaveCount(0);
     } finally {
         await Promise.all(contexts.map(c => c.close()));
     }

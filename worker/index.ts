@@ -44,7 +44,7 @@ app.get('/ws/game/:id', async (c) => {
   return stub.fetch(c.req.raw)
 })
 
-// Debugging: everything a game has stored (seat tokens and addresses included), for whoever holds
+// Debugging: everything a game has stored (seat tokens included), for whoever holds
 // the DEBUG_TOKEN secret (`wrangler secret put DEBUG_TOKEN`). Without that secret set, it isn't there.
 app.get('/debug/game/:id', async (c) => {
   const secret = (c.env as Env & { DEBUG_TOKEN?: string }).DEBUG_TOKEN

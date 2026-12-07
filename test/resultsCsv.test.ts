@@ -14,26 +14,23 @@ const state = (over: Partial<GameState> = {}): GameState => ({
     turnOrder: ['a', 'b', 'c'],
     activePlayerId: null,
     currentPlayerIndex: 3,
-    delivery: { mine: 'Ann A\n1 Elm', send: [{ giftId: 'g1', toPlayerId: 'b', to: 'Bob B\n2 Oak', sent: true }], receive: { giftId: 'g3', sent: false } },
+    delivery: { send: [{ giftId: 'g1', toPlayerId: 'b', sent: true, told: true, heard: false }], receive: { giftId: 'g3', sent: false, told: false, heard: true } },
     ...over,
 });
 
 const parse = (csv: string) => csv.replace(/^\ufeff/, '').trimEnd().split('\r\n');
 
 describe('end-of-game results download', () => {
-    it('lists every gift for the viewer, and never an address', () => {
+    it('lists every gift for the viewer, with whether the ones they brought are sent', () => {
         const csv = resultsCsv(state(), 'a');
         expect(csv.startsWith('\ufeff')).toBe(true);
         const lines = parse(csv);
         expect(lines[0]).toBe('Gift,Brought by,Taken home by,Times stolen,Shop link,Sent');
-        // Ann's gift went to Bob: the "sent" mark, but not his address (her screen shows it; the file doesn't).
+        // Ann's gift went to Bob, and she's sent it.
         expect(csv).toMatch(/Lava lamp,Ann \(you\),Bob,2,https:\/\/www\.amazon\.com\/dp\/B000000001\?tag=[\w-]+,Yes\r\n/);
-        expect(csv).not.toContain('Oak');
         // Commas and quotes are escaped, and a formula is shown as text.
         expect(csv).toContain(`"'=SUM(1,2) ""x""",Bob,"Cat, Jr.",0,,\r\n`);
         expect(csv).toContain('"Socks ""deluxe""","Cat, Jr.",Ann (you),1,,\r\n');
-        // Nor her own address.
-        expect(csv).not.toContain('1 Elm');
     });
 
     it('works for someone who only hosted, and when the server sent no delivery details', () => {

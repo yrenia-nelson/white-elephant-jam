@@ -50,21 +50,6 @@ export function sanitizeEventMessage(raw: unknown): string {
     return cleanText(raw, MAX_EVENT_MESSAGE_LEN);
 }
 
-export const MAX_DELIVERY_LEN = 300;
-
-/**
- * Where a player's winnings should go: an address, or "hand it to me at the party". Line breaks
- * are kept (addresses have lines), up to six of them.
- */
-export function sanitizeDelivery(raw: unknown): string {
-    if (typeof raw !== "string") return "";
-    const lines = raw.normalize("NFC").split(/\r?\n/)
-        .map(line => line.replace(UNSAFE_CHARS, "").replace(/\s+/g, " ").trim())
-        .filter(Boolean)
-        .slice(0, 6);
-    return Array.from(lines.join("\n")).slice(0, MAX_DELIVERY_LEN).join("").trim();
-}
-
 /** The first letter of a name for an avatar circle (whole characters, so an emoji isn't split in half). */
 export function nameInitial(name: string | null | undefined): string {
     return (Array.from((name ?? "").trim())[0] ?? "?").toUpperCase();

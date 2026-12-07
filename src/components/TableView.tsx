@@ -2,8 +2,8 @@ import { shopHref } from '../../shared/product';
 import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, MousePointer2, Vibrate } from 'lucide-react';
-import { hoverShared, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, takeToken, stealsPerGiftOf, type GameState, type Gift } from '../../shared/protocol';
+import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
+import { hoverShared, isReaction, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, REACTION_BURST, REACTION_PER_SECOND, REACTIONS, takeToken, stealsPerGiftOf, type GameState, type Gift, type ReactionId } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
@@ -94,6 +94,21 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const wrapped = gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
     const opened = gameState.gifts.filter(g => g.isUnwrapped && g.ownerId);
     const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
+    // Open or Steal, chosen under the table on your turn: the gifts you can do it to light up on the table.
+    const [pick, setPick] = useState<'open' | 'steal' | null>(null);
+    const canOpen = isMyTurn && !isFinal && !actionsDisabled && wrapped.length > 0;
+    const stealable = isMyTurn ? opened.filter(g => g.ownerId !== playerId && stealCheck(g).can) : [];
+    const stealIds = stealable.map(g => g.id);
+    // (Your turn over, or nothing left to pick: the lights go off.)
+    const picking = pick === 'open' ? (canOpen ? 'open' : null) : pick === 'steal' ? (stealIds.length ? 'steal' : null) : null;
+    const [pickTurn, setPickTurn] = useState(isMyTurn);
+    if (pickTurn !== isMyTurn) {
+        setPickTurn(isMyTurn);
+        if (!isMyTurn) setPick(null);
+    }
+    /** Lit up on the table (not while a gift is chosen: its own actions are up then). */
+    const litIds = selectedId ? [] : picking === 'open' ? wrapped.map(g => g.id) : picking === 'steal' ? stealIds : [];
+    const litKey = litIds.join(',');
     const selectedOwn = selected ? ownGiftNotes(selected, playerId) : null;
 
     // The scene is loaded on demand (three.js is a big download the lobby doesn't need).
@@ -103,6 +118,25 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [ready, setReady] = useState(false);
     const [noGl, setNoGl] = useState(false);
     const [viewMoved, setViewMoved] = useState(false);
+    // Whether you've ever turned the view (on this device): until then, a cue over the view buttons says you can.
+    const [viewLearned, setViewLearned] = useState(() => { try { return localStorage.getItem(VIEW_LEARNED_KEY) === '1'; } catch { return false; } });
+    const [viewCue, setViewCue] = useState(true);
+    const learnView = () => {
+        setViewLearned(true);
+        try { localStorage.setItem(VIEW_LEARNED_KEY, '1'); } catch { /* storage off: just for now */ }
+    };
+    // (It goes after a while, or once you touch the table: on a phone it's over your own seat.)
+    useEffect(() => {
+        const t = window.setTimeout(() => setViewCue(false), VIEW_CUE_MS);
+        const canvas = canvasRef.current;
+        const off = () => setViewCue(false);
+        canvas?.addEventListener('pointerdown', off);
+        return () => { window.clearTimeout(t); canvas?.removeEventListener('pointerdown', off); };
+    }, []);
+    const learnViewRef = useRef(learnView);
+    useEffect(() => { learnViewRef.current = learnView; });
+    /** The opening swing plays once, on the first table this page builds. */
+    const swept = useRef(false);
     // The Point button: your pointer points for everyone until you press the table (or for a while).
     const [pointMode, setPointMode] = useState(false);
     const latest = useRef({ layout, opened, gifts: gameState.gifts, players: gameState.players });
@@ -376,9 +410,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         scene.holdReactions(revealing);
         // A table that can't take this update shouldn't take the whole page down with it.
         try { scene.update(model); } catch (e) { console.error('table update', e); }
+        if (!swept.current) {
+            swept.current = true;
+            if (sweepWanted()) scene.sweep();
+        }
         const raf = requestAnimationFrame(reproject);
         return () => cancelAnimationFrame(raf);
     }, [ready, model, size, reproject, restPoses, revealing]);
+
+    // The gifts lit up by Open or Steal (under the table), outlined on the table.
+    useEffect(() => {
+        if (ready) sceneRef.current?.highlight(litKey ? litKey.split(',') : []);
+    }, [ready, litKey, model]);
 
     // Everyone acts out what just happened: whoever opened a gift cheers and the others look over;
     // whoever was robbed is knocked flat, the thief sneaks off smug, and everyone else gasps at them.
@@ -541,6 +584,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             },
             onView: moved => {
                 setViewMoved(moved);
+                if (moved) learnViewRef.current();
                 reproject();
                 projectCursors();
             },
@@ -590,6 +634,23 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         lookCloser.current = false;
     }, [ready, selectedId]);
 
+    // Reactions (the 😀 button): a big emoji over the sender's head, and their figure acts it out.
+    const [reactions, setReactions] = useState<Array<{ key: number; playerId: string; id: ReactionId }>>([]);
+    const showReaction = useCallback((who: string, id: ReactionId) => {
+        const key = Date.now() + Math.random();
+        // (One at a time over each head: a new one replaces theirs.)
+        setReactions(r => [...r.filter(x => x.playerId !== who).slice(-11), { key, playerId: who, id }]);
+        window.setTimeout(() => setReactions(r => r.filter(x => x.key !== key)), REACTION_SHOW_MS);
+        sceneRef.current?.emote(who, REACTION_EMOTE[id]);
+    }, []);
+    const reactionBucket = useRef({ tokens: REACTION_BURST, updatedAt: 0 });
+    const sendReaction = (id: ReactionId) => {
+        if (!playerId || !takeToken(reactionBucket.current, performance.now(), REACTION_BURST, REACTION_PER_SECOND)) return false;
+        sendPresence({ kind: 'emote', pointer: coarse ? 'touch' : 'mouse', emote: id });
+        showReaction(playerId, id);
+        return true;
+    };
+
     // A tap: a ring where it landed.
     const ripple = useCallback((playerId: string, p: [number, number, number]) => {
         const scene = sceneRef.current;
@@ -603,6 +664,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const scene = sceneRef.current;
         // (Someone ripping their gift open is for the reveal, not the table.)
         if (!scene || msg.playerId === playerId || msg.kind === 'rip') return;
+        if (msg.kind === 'emote') {
+            if (isReaction(msg.emote)) showReaction(msg.playerId, msg.emote);
+            return;
+        }
         scene.remote(msg.playerId, msg);
         if (msg.kind === 'grab' && msg.giftId) sfx.pickUp(shapeOf.current(msg.giftId));
         if (msg.kind === 'leave' || msg.kind === 'drop') {
@@ -615,7 +680,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             if (msg.kind === 'tap') ripple(msg.playerId, msg.p);
         }
         projectCursors();
-    }), [onPresence, playerId, projectCursors, ripple]);
+    }), [onPresence, playerId, projectCursors, ripple, showReaction]);
     // A demo bot's pointer moves like a person's: it reaches for the gifts it thinks about, shakes
     // some, and taps to make its move (planned on this screen; see table3d/botCursor.ts).
     const activePlayer = gameState.players.find(p => p.id === gameState.activePlayerId);
@@ -894,16 +959,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     stealCheck={stealCheck}
                     isMyTurn={isMyTurn}
                 />}
-                {viewMoved && ready && !noGl && (
-                    <button
-                        type="button"
-                        data-testid="reset-view"
-                        onClick={() => sceneRef.current?.resetView()}
-                        className="absolute top-3 left-3 z-50 rounded-full bg-paper/90 border border-gray-200 px-3 py-1.5 text-sm sm:text-base font-bold text-gray-700 shadow-sm hover:bg-paper"
-                    >
-                        Reset view
-                    </button>
-                )}
 
                 {/* A demo bot thinking out loud, above its name */}
                 <AnimatePresence>
@@ -991,7 +1046,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : ""}`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
+                            data-lit={litIds.includes(g.id) || undefined}
                             style={{ left: at.x, top: at.y }}
                         >
                             {g.photo
@@ -1025,24 +1081,69 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* Point for everyone: one button, its keyboard shortcut on it (a phone's is a long-press). Players only.
                     Its own colors: it sits on the table's floor in either theme. */}
-                {playerId && inPlay && ready && !noGl && (
-                    <button
-                        type="button"
-                        data-testid="point-button"
-                        aria-pressed={pointMode}
-                        aria-keyshortcuts={coarse ? undefined : "P"}
-                        title={coarse ? "Or long-press the table" : "Or hold P"}
-                        onClick={() => setPointMode(m => !m)}
-                        className={`absolute left-2 bottom-2 z-30 inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 ${coarse || pointMode ? "pr-3" : "pr-1.5"} text-sm font-bold shadow-md ring-1 ring-black/10 ${pointMode ? "motion-safe:animate-pulse" : ""}`}
-                        style={pointMode ? { background: "#fbbf24", color: "#1f2937" } : { background: "rgba(255,253,247,0.92)", color: "#1f2937" }}
-                    >
-                        <span aria-hidden>👉</span>
-                        {pointMode ? (coarse ? "Tap where to point" : "Click where to point") : "Point"}
-                        {!coarse && !pointMode && (
-                            <kbd data-testid="point-shortcut" className="ml-0.5 rounded border border-black/20 border-b-2 px-1 font-mono text-[10px] leading-4" style={{ background: "#fff", color: "#374151" }}>P</kbd>
+                {/* Along the bottom: Point (players), then the view buttons (turn, zoom, back to the start).
+                    On a phone the view buttons go to the right corner, clear of your own seat in the middle.
+                    Their own colors: they sit on the table's floor in either theme. */}
+                {ready && !noGl && (
+                    <div className="absolute inset-x-2 bottom-2 z-30 flex items-end gap-2 pointer-events-none">
+                        {playerId && inPlay && (
+                        <button
+                            type="button"
+                            data-testid="point-button"
+                            aria-pressed={pointMode}
+                            aria-keyshortcuts={coarse ? undefined : "P"}
+                            title={coarse ? "Or long-press the table" : "Or hold P"}
+                            onClick={() => setPointMode(m => !m)}
+                            className={`pointer-events-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 ${coarse || pointMode ? "pr-3" : "pr-1.5"} text-sm font-bold shadow-md ring-1 ring-black/10 ${pointMode ? "motion-safe:animate-pulse" : ""}`}
+                            style={pointMode ? { background: "#fbbf24", color: "#1f2937" } : { background: "rgba(255,253,247,0.92)", color: "#1f2937" }}
+                        >
+                            <span aria-hidden>👉</span>
+                            {pointMode ? (coarse ? "Tap where to point" : "Click where to point") : "Point"}
+                            {!coarse && !pointMode && (
+                                <kbd data-testid="point-shortcut" className="ml-0.5 rounded border border-black/20 border-b-2 px-1 font-mono text-[10px] leading-4" style={{ background: "#fff", color: "#374151" }}>P</kbd>
+                            )}
+                        </button>
                         )}
-                    </button>
+                        {playerId && inPlay && gameState.turnOrder.includes(playerId) && (
+                            <ReactionsButton onReact={sendReaction} onOpen={() => setViewCue(false)} />
+                        )}
+                        {/* (On a phone there's no room for them beside "Tap where to point", and the view doesn't turn while pointing.) */}
+                        {!(pointMode && !wideTable) && (
+                            <ViewButtons
+                                scene={sceneRef}
+                                moved={viewMoved}
+                                cue={!viewLearned && viewCue}
+                                touch={coarse}
+                            />
+                        )}
+                    </div>
                 )}
+                {/* Reactions: a big emoji popping up over the sender's name tag. */}
+                <AnimatePresence>
+                    {reactions.map(r => {
+                        const at = seatPos.get(r.playerId);
+                        // (Shown wherever their name tag is: a far seat's is pulled down into view, so this is too.)
+                        if (!at || at.behind || !inView(at, 60)) return null;
+                        const emoji = REACTIONS.find(x => x.id === r.id)?.emoji;
+                        return (
+                            <motion.div
+                                key={r.key}
+                                data-testid="reaction-bubble"
+                                data-player-id={r.playerId}
+                                data-reaction={r.id}
+                                aria-hidden
+                                initial={{ opacity: 0, scale: 0.3, y: 10 }}
+                                animate={{ opacity: 1, scale: [0.3, 1.35, 1], y: -12 }}
+                                exit={{ opacity: 0, y: -40, scale: 0.8 }}
+                                transition={{ duration: 0.45, ease: "easeOut" }}
+                                className="absolute z-40 -translate-x-1/2 -translate-y-full pointer-events-none select-none text-4xl sm:text-5xl drop-shadow-[0_2px_3px_rgba(0,0,0,0.35)]"
+                                style={{ left: clampX(at.x), top: Math.max(44, at.y - 14) }}
+                            >
+                                {emoji}
+                            </motion.div>
+                        );
+                    })}
+                </AnimatePresence>
                 {/* Other players' pointers. The picker's is the one to follow: full size, with their name.
                     Everyone else's (people click about while they wait) is a small faint dot. */}
                 {cursors.map(c => {
@@ -1142,9 +1243,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             const at = pilePos.get(g.id);
                             // Only over a gift that's in view; one off the edge stays a screen-reader-only button.
                             const placed = !!at && !noGl && inView({ ...at, behind: false }, 0);
+                            const lit = litIds.includes(g.id);
                             return (
+                                <span key={g.id} className="contents">
+                                {lit && placed && <span aria-hidden data-testid="gift-glow" data-gift-id={g.id} className="gift-glow-ring" style={{ left: Math.round(at.x), top: Math.round(at.y) }} />}
                                 <button
-                                    key={g.id}
+                                    data-lit={lit || undefined}
                                     type="button"
                                     data-testid="table-wrapped-gift"
                                     data-gift-id={g.id}
@@ -1154,13 +1258,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     aria-label={`Wrapped gift${g.wrap ? `: ${sizeLabel(g.wrap.size).toLowerCase()}, ${shapeWord(g.wrap.shape)}` : ""}`}
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
-                                    className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-base font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
+                                    className={noGl ? `rounded-xl border-2 bg-paper px-3 py-2 text-base font-bold ${selectedId === g.id ? "border-amber-800" : lit ? "border-festive-gold gift-glow" : "border-gray-200"}` : placed ? "kbd-gift" : "sr-only"}
                                     style={placed ? { left: Math.round(at.x), top: Math.round(at.y) } : undefined}
                                 >
                                     {noGl
                                         ? <><span aria-hidden>🎁 </span>{g.wrap ? `${sizeLabel(g.wrap.size)} · ${shapeLabel(g.wrap.shape)}` : "Wrapped"}</>
                                         : placed && <span className="kbd-gift-label">{g.wrap ? `${sizeLabel(g.wrap.size)} ${shapeLabel(g.wrap.shape)}` : "Wrapped"}</span>}
                                 </button>
+                                </span>
                             );
                         })}
                     </div>
@@ -1180,7 +1285,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     data-gift-id={g.id}
                                     aria-pressed={selectedId === g.id}
                                     onClick={() => select(g.id)}
-                                    className={`rounded-xl border-2 bg-paper px-3 py-2 text-left text-sm font-bold ${selectedId === g.id ? "border-amber-800" : "border-gray-200"}`}
+                                    data-lit={litIds.includes(g.id) || undefined}
+                                    className={`rounded-xl border-2 bg-paper px-3 py-2 text-left text-sm font-bold ${selectedId === g.id ? "border-amber-800" : litIds.includes(g.id) ? "border-festive-gold gift-glow" : "border-gray-200"}`}
                                 >
                                     <span aria-hidden>{giftEmoji(g)} </span>{label}
                                 </button>
@@ -1191,7 +1297,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
                 {/* At the bottom, in the middle: Point is at the left, the latest moves at the right (a big screen). */}
                 {wrapped.length === 0 && (
-                    <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-3"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow`}>The pile is empty.</p>
+                    <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-14"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow`}>The pile is empty.</p>
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
                 {wideTable && <GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" />}
@@ -1255,18 +1361,90 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             )}
                         </motion.div>
                     ) : (
-                        // (On a phone, clear of the Activity button in the corner, which would cover its end.)
-                        <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-sm text-gray-600 py-3 pr-36 sm:pr-0">
-                            {isMyTurn
-                                ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
-                                : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
-                        </motion.p>
+                        isMyTurn && iPlay && !actionsDisabled ? (
+                            <TurnChoices
+                                key="choices"
+                                isFinal={isFinal}
+                                picking={picking}
+                                canOpen={canOpen}
+                                stealable={stealable.length}
+                                anyOpened={opened.some(g => g.ownerId !== playerId)}
+                                pileEmpty={wrapped.length === 0}
+                                onPick={setPick}
+                            />
+                        ) : (
+                            // (On a phone, clear of the Activity button in the corner, which would cover its end.)
+                            <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-sm text-gray-600 py-3 pr-36 sm:pr-0">
+                                {isMyTurn
+                                    ? isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
+                                    : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
+                            </motion.p>
+                        )
                     )}
                 </AnimatePresence>
             </div>
         </div>
     );
 };
+
+/**
+ * On your turn, before you've chosen a gift: what you can do, as two big buttons in the middle (Open
+ * a gift, Steal a gift; at the final turn, Swap). Pressing one lights up the gifts you can do it to on
+ * the table and says to tap one. Tapping a gift on the table works as ever, without them.
+ */
+function TurnChoices({ isFinal, picking, canOpen, stealable, anyOpened, pileEmpty, onPick }: {
+    isFinal: boolean; picking: 'open' | 'steal' | null; canOpen: boolean; stealable: number; anyOpened: boolean; pileEmpty: boolean;
+    onPick: (p: 'open' | 'steal' | null) => void;
+}) {
+    const stealWhy = !anyOpened ? "Nothing's been opened yet" : "Nothing you can steal right now";
+    if (picking) return (
+        <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            data-testid="turn-invite"
+            data-picking={picking}
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border-2 border-festive-gold bg-festive-gold/10 px-3 py-2 text-center"
+        >
+            <p className="text-sm sm:text-base font-bold text-gray-900">
+                <motion.span aria-hidden className="inline-block mr-1" animate={{ y: [0, -4, 0] }} transition={{ duration: 1.2, repeat: Infinity }}>👆</motion.span>
+                {picking === 'open'
+                    ? "Tap a glowing gift in the pile, then Unwrap."
+                    : isFinal
+                        ? `Tap a glowing gift to swap yours for it.`
+                        : `Tap a glowing gift to steal it. ${stealable === 1 ? "1 can" : `${stealable} can`} be stolen.`}
+            </p>
+            <button type="button" data-testid="turn-invite-back" onClick={() => onPick(null)} className="py-2 -my-2 text-sm font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red">
+                Back
+            </button>
+        </motion.div>
+    );
+    const big = "inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-base sm:text-lg font-extrabold shadow-md disabled:opacity-50 disabled:shadow-none";
+    return (
+        <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            data-testid="turn-choices"
+            className="flex flex-col items-center gap-1.5 py-1"
+        >
+            <p className="text-sm font-bold text-gray-700">{isFinal ? "Your final choice:" : "Your move. Pick one:"}</p>
+            <div className="flex flex-wrap justify-center gap-3">
+                {!isFinal && (
+                    <button type="button" data-testid="choose-open" disabled={!canOpen} onClick={() => onPick('open')} className={`${big} btn-primary !rounded-2xl`}>
+                        <GiftIcon className="w-5 h-5" aria-hidden /> Open a gift
+                    </button>
+                )}
+                <button type="button" data-testid="choose-steal" disabled={!stealable} onClick={() => onPick('steal')} className={`${big} ${isFinal ? "btn-primary" : "btn-secondary"} !rounded-2xl`}>
+                    <HandGrab className="w-5 h-5" aria-hidden /> {isFinal ? "Swap with someone" : "Steal a gift"}
+                </button>
+            </div>
+            <p className="text-sm text-gray-600" data-testid="turn-choices-note">
+                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : "Or tap any gift on the table."}
+            </p>
+        </motion.div>
+    );
+}
 
 function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
     gift: Gift; gameState: GameState; playerId: string | null; check: StealCheck; isFinal: boolean; onSteal: () => void;
@@ -1293,6 +1471,155 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, onSteal }: {
                 {check.can ? (isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
+    );
+}
+
+/** How each reaction is acted out by the sender's figure (see table3d/emotes.ts). */
+const REACTION_EMOTE: Record<ReactionId, EmoteKind> = { cry: 'sob', mad: 'fume', laugh: 'laugh', shock: 'gasp', love: 'cheer', clap: 'clap' };
+/** How long a reaction's emoji stays over the sender's head (ms). */
+const REACTION_SHOW_MS = 2_600;
+
+/**
+ * The 😀 button by Point: opens a row of reactions to send to the table (😭 😡 😂 😱 😍 👏). Players
+ * with a seat only; everyone at the table, watchers too, sees them. Escape or picking one closes it.
+ */
+function ReactionsButton({ onReact, onOpen }: { onReact: (id: ReactionId) => boolean; onOpen: () => void }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const boxRef = useRef<HTMLDivElement>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        // (Escape here closes only this menu, not a chosen gift behind it.)
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); buttonRef.current?.focus(); } };
+        const onDown = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
+        document.addEventListener('keydown', onKey, { capture: true });
+        document.addEventListener('pointerdown', onDown);
+        return () => { document.removeEventListener('keydown', onKey, { capture: true }); document.removeEventListener('pointerdown', onDown); };
+    }, [open]);
+    const style = { background: "rgba(255,253,247,0.92)", color: "#1f2937" };
+    return (
+        <div ref={boxRef} className="relative pointer-events-auto">
+            <button
+                ref={buttonRef}
+                type="button"
+                data-testid="reactions-button"
+                aria-expanded={open}
+                aria-label="React"
+                title="React"
+                onClick={() => { if (!open) onOpen(); setOpen(o => !o); }}
+                className="inline-flex h-8 items-center gap-1 rounded-full pl-2 pr-2.5 text-sm font-bold shadow-md ring-1 ring-black/10 hover:brightness-95"
+                style={open ? { background: "#fbbf24", color: "#1f2937" } : style}
+            >
+                <Smile className="w-4 h-4" aria-hidden /><span className="hidden sm:inline">React</span>
+            </button>
+            <AnimatePresence>
+                {open && (
+                    <motion.div
+                        key="menu"
+                        role="group"
+                        aria-label="Send a reaction"
+                        data-testid="reactions-menu"
+                        initial={{ opacity: 0, y: 6, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        className="absolute z-10 bottom-full left-0 mb-2 flex gap-1 rounded-2xl p-1.5 shadow-lg ring-1 ring-black/10"
+                        style={{ background: "#fffdf7" }}
+                    >
+                        {REACTIONS.map(r => (
+                            <button
+                                key={r.id}
+                                type="button"
+                                data-testid={`reaction-${r.id}`}
+                                aria-label={r.label}
+                                title={r.label}
+                                disabled={busy}
+                                onClick={() => {
+                                    if (!onReact(r.id)) { setBusy(true); window.setTimeout(() => setBusy(false), 1500); return; }
+                                    setOpen(false);
+                                    buttonRef.current?.focus();
+                                }}
+                                className="h-10 w-10 rounded-xl text-2xl leading-none hover:bg-black/5 active:scale-90 transition-transform disabled:opacity-40"
+                            >
+                                <span aria-hidden>{r.emoji}</span>
+                            </button>
+                        ))}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+}
+
+/** Set once you've turned the view yourself (by hand or with the buttons): the cue that says you can stops showing. */
+const VIEW_LEARNED_KEY = 'white_elephant_view_learned';
+/** How long the cue stays up on a table, at most (ms). */
+const VIEW_CUE_MS = 14_000;
+/** How far a press of a turn button turns the view (radians, ~30°), and how much a zoom press zooms. */
+const VIEW_TURN = Math.PI / 6;
+const VIEW_ZOOM = 0.8;
+
+/**
+ * Whether the table opens with its swing round. Not under automation (end-to-end tests click gifts
+ * where they are on screen, and they'd be moving), unless a test asks for it (localStorage, SWEEP_TEST_KEY).
+ */
+const SWEEP_TEST_KEY = 'white_elephant_test_sweep';
+function sweepWanted() {
+    if (typeof navigator === 'undefined') return false;
+    if (!navigator.webdriver) return true;
+    try { return localStorage.getItem(SWEEP_TEST_KEY) === '1'; } catch { return false; }
+}
+
+/** Turn and zoom the table's view, and put it back. A cue over them says the table itself turns too. (No zoom buttons on a phone: no room, and pinching zooms.) */
+function ViewButtons({ scene, moved, cue, touch }: {
+    scene: React.RefObject<TableScene | null>; moved: boolean; cue: boolean; touch: boolean;
+}) {
+    const btn = "pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full shadow-md ring-1 ring-black/10 hover:brightness-95 active:scale-95 transition-transform";
+    const style = { background: "rgba(255,253,247,0.92)", color: "#1f2937" };
+    return (
+        <div data-testid="view-buttons" role="group" aria-label="Look around the table" className="relative ml-auto sm:ml-0 flex items-center gap-1.5">
+            <AnimatePresence>
+                {cue && (
+                    <motion.div
+                        key="cue"
+                        data-testid="view-cue"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        className="absolute bottom-full right-0 sm:right-auto sm:left-0 mb-2 w-max max-w-[13rem] sm:max-w-[15rem] pointer-events-none rounded-xl px-3 py-2 text-sm font-bold shadow-lg ring-1 ring-black/10"
+                        style={{ background: "#1f2937", color: "#fffdf7" }}
+                    >
+                        <span className="flex items-center gap-2">
+                            <motion.span
+                                aria-hidden
+                                className="inline-block text-lg"
+                                animate={{ x: [-6, 6, -6] }}
+                                transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+                            >👆</motion.span>
+                            <span>{touch ? "It's 3D! Drag to turn, pinch to zoom." : "It's 3D! Drag the table to turn it, scroll to zoom."}</span>
+                        </span>
+                        <span aria-hidden className="absolute -bottom-1 right-5 sm:right-auto sm:left-5 h-2 w-2 rotate-45" style={{ background: "#1f2937" }} />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+            <button type="button" data-testid="view-turn-left" aria-label="Turn the table left" title="Turn the table left" className={btn} style={style} onClick={() => scene.current?.orbitBy(VIEW_TURN)}>
+                <RotateCcw className="w-4 h-4" aria-hidden />
+            </button>
+            <button type="button" data-testid="view-turn-right" aria-label="Turn the table right" title="Turn the table right" className={btn} style={style} onClick={() => scene.current?.orbitBy(-VIEW_TURN)}>
+                <RotateCw className="w-4 h-4" aria-hidden />
+            </button>
+            <button type="button" data-testid="view-zoom-in" aria-label="Zoom in" title="Zoom in" className={`${btn.replace("inline-flex ", "")} hidden sm:inline-flex`} style={style} onClick={() => scene.current?.orbitBy(0, VIEW_ZOOM)}>
+                <ZoomIn className="w-4 h-4" aria-hidden />
+            </button>
+            <button type="button" data-testid="view-zoom-out" aria-label="Zoom out" title="Zoom out" className={`${btn.replace("inline-flex ", "")} hidden sm:inline-flex`} style={style} onClick={() => scene.current?.orbitBy(0, 1 / VIEW_ZOOM)}>
+                <ZoomOut className="w-4 h-4" aria-hidden />
+            </button>
+            {moved && (
+                <button type="button" data-testid="reset-view" aria-label="Reset view" title="Reset view" onClick={() => scene.current?.resetView()} className="pointer-events-auto inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 text-sm font-bold shadow-md ring-1 ring-black/10 hover:brightness-95" style={style}>
+                    <LocateFixed className="w-4 h-4 sm:hidden" aria-hidden /><span className="hidden sm:inline">Reset view</span>
+                </button>
+            )}
+        </div>
     );
 }
 

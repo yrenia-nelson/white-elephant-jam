@@ -215,8 +215,7 @@ describe('backups (in a live game)', () => {
         const bob = await open(stub, { name: 'Bob' });
         const cat = await open(stub, { name: 'Cat' });
         send(ann, { type: 'ADD_GIFT', description: 'Lava lamp', product: LAMP, wrap: { size: 'big', shape: 'tube', weight: 'heavy', sound: 'slosh' } });
-        send(bob, { type: 'SET_DELIVERY', text: 'Bob B\n1 Elm St' });
-        await until(() => latest(bob.msgs)?.delivery?.mine);
+        await until(() => latest(bob.msgs)?.players?.length === 3);
 
         send(bob, { type: 'EXPORT_BACKUP' });
         await until(() => lastError(bob));
@@ -297,7 +296,6 @@ describe('backups (in a live game)', () => {
         const bob = await open(stub, { name: 'bob' });
         expect(bob.id).toBeTruthy();
         const bobState = latest(bob.msgs) ?? (await until(() => latest(bob.msgs)), latest(bob.msgs));
-        expect(bobState.delivery.mine).toBe(''); // addresses aren't in backups: he enters it again
         expect(bobState.gifts.find((x: any) => x.submittedById === bob.id)?.description).toBe('Wool socks');
         bob.ws.close();
         await wait(50);
@@ -363,7 +361,7 @@ describe('backups (in a live game)', () => {
         const s = latest(cat.msgs);
         expect(s.players.find((p: any) => p.id === cat.id)).toMatchObject({ name: 'Cat', isAdmin: true });
         expect(s.endStats).toBeTruthy();
-        expect(s.delivery.mine).toBe('');
+        expect(s.delivery.receive).toMatchObject({ told: false, heard: false });
         await runInDurableObject(stub, async (instance: GameState) => {
             // Kept like any real game that has ended.
             expect((instance as any).expiresAt - Date.now()).toBeGreaterThan(29 * 24 * 3600_000);

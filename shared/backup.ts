@@ -4,8 +4,7 @@
  * only checks the outside of it before sending it (checkBackupFile) and saves the download.
  *
  * It holds private things: who brought which gift, and what's inside the gifts still wrapped. It never
- * holds delivery addresses (players enter those again), personal links or any other seat secret, so it
- * can't sign anyone in.
+ * holds personal links or any other seat secret, so it can't sign anyone in.
  */
 import type { GameEventType, GameStatus } from "./protocol";
 import type { Wrap } from "./wrap";
@@ -60,7 +59,7 @@ export type GameBackup = {
         events: { timestamp: number; type: GameEventType; actorId: string | null; message: string }[];
     };
     settings: { turnTimerMs: number; giversOnOpen: boolean; budget: string; notes: string; topic: string };
-    /** No addresses: only which gifts their giver has marked as sent. */
+    /** Only which gifts their giver has marked as sent. */
     delivery: { sentGiftIds: string[] };
 };
 

@@ -138,15 +138,15 @@ export type GameState = {
      */
     endStats?: { steals: Record<string, number>; robbed: Record<string, number>; startedAt: number | null; endedAt: number | null };
     /**
-     * Getting the real gifts to their winners (this viewer's view only). `mine` is where they asked
-     * for their winnings to go. Once the game has ended, `send` lists the gifts they brought that
-     * went to someone else, with that person's delivery details; `receive` is the gift they took
-     * home and whether its giver has sent it. Nobody else ever sees a player's delivery details.
+     * Getting the real gifts to their winners (this viewer's view only, once the game has ended).
+     * `send` lists the gifts they brought that went to someone else; `receive` is the gift they took
+     * home. `sent`: its giver has marked it sent. `told`: this viewer has let the other person know
+     * (giver: "I have your gift and will get in touch"; winner: "got it, thanks"). `heard`: the other
+     * person has let this viewer know. No addresses or contact details: they sort that out themselves.
      */
     delivery?: {
-        mine: string;
-        send: { giftId: string; toPlayerId: string | null; to: string | null; sent: boolean }[];
-        receive: { giftId: string; sent: boolean } | null;
+        send: { giftId: string; toPlayerId: string | null; sent: boolean; told: boolean; heard: boolean }[];
+        receive: { giftId: string; sent: boolean; told: boolean; heard: boolean } | null;
     };
     /** Server clock when this update was sent, so clients can correct for clock skew. */
     serverNow?: number;
@@ -273,7 +273,7 @@ export type ServerMessage =
      * Another player's pointer: hovering (`move`), a `tap`, pointing on purpose (`point`), or handling a
      * wrapped gift (`grab`, `hold`, `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
      */
-    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare }
+    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare; emote?: ReactionId }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
     /**
@@ -308,7 +308,25 @@ export const AUTO_PLAY_DELAY_MS = 2_000;
 
 /** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
 export type BotAct = "unwrap" | "steal" | "keep";
-export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug";
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug" | "emote";
+/**
+ * The reactions a player can send from the table (an `emote` presence, with one of these as `emote`):
+ * a big emoji over their head, and their figure acts it out, for everyone (watchers too). Players with a
+ * seat only. Relayed live, never stored or logged.
+ */
+export const REACTIONS = [
+    { id: "cry", emoji: "😭", label: "Crying" },
+    { id: "mad", emoji: "😡", label: "Mad" },
+    { id: "laugh", emoji: "😂", label: "Laughing" },
+    { id: "shock", emoji: "😱", label: "Shocked" },
+    { id: "love", emoji: "😍", label: "Love it" },
+    { id: "clap", emoji: "👏", label: "Clapping" },
+] as const;
+export type ReactionId = (typeof REACTIONS)[number]["id"];
+export const isReaction = (v: unknown): v is ReactionId => typeof v === "string" && REACTIONS.some(r => r.id === v);
+/** Each player's budget for reactions (server and their own screen): a few at once, then one every two seconds. */
+export const REACTION_BURST = 3;
+export const REACTION_PER_SECOND = 0.5;
 /**
  * The thief snatching the gift by hand (a `tug` presence, with the gift's id), from the thief only:
  * `tug` while they're at it, with `x`, how far they've pulled it (0 to 1), and `at`, where their hand

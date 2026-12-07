@@ -20,4 +20,4 @@ export async function readBackupFile(file: File): Promise<ReturnType<typeof chec
 }
 
 /** What a backup holds, said wherever a host can make one. */
-export const BACKUP_PRIVACY_NOTE = "The file holds the whole game: every player, every gift (including what's inside the wrapped ones), who brought each gift, the settings and the activity log. Keep it private: it gives away the wrapped gifts. It holds no delivery addresses (players enter them again after a restore) and no personal links, so nobody can sign in with it.";
+export const BACKUP_PRIVACY_NOTE = "The file holds the whole game: every player, every gift (including what's inside the wrapped ones), who brought each gift, the settings and the activity log. Keep it private: it gives away the wrapped gifts. It holds no personal links, so nobody can sign in with it.";

@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
+import { isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -13,7 +13,7 @@ import { readLinkCache, writeLinkCache } from "./linkCache";
 import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
 import { planBotTurn, type BotDecision } from "./demoBot";
-import { sanitizeBudget, sanitizeDelivery, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
+import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 import { MAX_BACKUP_BYTES } from "../shared/backup";
@@ -42,6 +42,8 @@ const STALE_SESSION_MS = 7 * 60 * 1000;
 const QUIET_SESSION_MS = 30_000;
 // While a game is being played, how often the alarm checks for players who've gone quiet.
 const PRESENCE_CHECK_MS = 20_000;
+/** One "let them know" after the game: `from` told `to` about this gift. */
+const letKnowKey = (giftId: string, from: string, to: string) => `${giftId}:${from}:${to}`;
 // A beat after the last move (its unwrap reveal plays for ~3.4 s), then the bot thinks out loud.
 const DEMO_STEP_DELAY_MS = 2200;
 /** In a guest demo's lobby: how often the server checks for your gift. */
@@ -142,7 +144,7 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug", "emote"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 // After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
@@ -283,6 +285,7 @@ export class GameState extends DurableObject<Env> {
     presenceBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number }> = new WeakMap();
     /** Pointing on purpose has its own, tighter budget (it's shared at any table size). */
     pointBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    reactionBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     ripBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     tugBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     lastStatus: GameStatus = "LOBBY";
@@ -307,8 +310,13 @@ export class GameState extends DurableObject<Env> {
     lastShakeAt = new Map<string, number>();
     /** Per-turn time limit chosen by a host (0 = off), and the current turn's clock. */
     turnTimerMs = 0;
-    /** Where each player wants their winnings sent (private: see deliveryFor). */
-    deliveries: Record<string, string> = {};
+    /**
+     * After the game, who has let whom know about a gift: `giftId:from:to`. The giver tells the winner
+     * they have it and will get in touch; the winner tells the giver they got the message. Private to
+     * the two of them (see deliveryFor). No addresses or contact details are kept: they sort that out
+     * between themselves.
+     */
+    letKnow = new Set<string>();
     /** Gifts their giver has marked as sent. */
     sentGiftIds = new Set<string>();
     /** Host setting (on unless a host turns it off): say who brought each gift as soon as it's opened, not only at the end. */
@@ -382,8 +390,8 @@ export class GameState extends DurableObject<Env> {
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
                     this.giversOnOpen = stored.giversOnOpen !== false;
-                    this.deliveries = Object.fromEntries(Object.entries(stored.deliveries ?? {})
-                        .map(([id, text]) => [id, sanitizeDelivery(text)] as const).filter(([, text]) => text));
+                    // (Games stored before had players' addresses as `deliveries`: they're no longer read, and go at the next save.)
+                    this.letKnow = new Set(Array.isArray(stored.letKnow) ? stored.letKnow.filter((k: unknown) => typeof k === "string") : []);
                     this.sentGiftIds = new Set(Array.isArray(stored.sentGiftIds) ? stored.sentGiftIds.filter((id: unknown) => typeof id === "string") : []);
                     this.timer = stored.timer ?? null;
                     this.undo = stored.undo ?? null;
@@ -456,7 +464,7 @@ export class GameState extends DurableObject<Env> {
 
     /**
      * Everything this game has stored, exactly as stored, for the debug route (worker/index.ts).
-     * Holds every secret (seat tokens, addresses), so only that route, behind its token, calls it.
+     * Holds every secret (seat tokens, who let whom know), so only that route, behind its token, calls it.
      */
     async debugDump(): Promise<{ stored: Record<string, any>; alarmAt: number | null; sockets: number }> {
         const stored: Record<string, any> = Object.fromEntries(await this.ctx.storage.list());
@@ -547,6 +555,15 @@ export class GameState extends DurableObject<Env> {
             this.relayRip(playerId, m);
             return;
         }
+        if (kind === "emote") {
+            // A reaction from someone with a seat at the table (a host who's only hosting has no figure).
+            if (!isReaction(m.emote) || !this.game.turnOrder.includes(playerId)) return;
+            const eb = this.reactionBuckets.get(ws) ?? { tokens: REACTION_BURST, updatedAt: now };
+            this.reactionBuckets.set(ws, eb);
+            if (!takeToken(eb, now, REACTION_BURST, REACTION_PER_SECOND)) return;
+            this.relayToOthers(playerId, JSON.stringify({ type: "PRESENCE", playerId, kind, pointer: m.pointer === "touch" ? "touch" : "mouse", emote: m.emote }));
+            return;
+        }
         if (kind === "tug") {
             const tb = this.tugBuckets.get(ws) ?? { tokens: RIP_BURST, updatedAt: now };
             this.tugBuckets.set(ws, tb);
@@ -607,6 +624,19 @@ export class GameState extends DurableObject<Env> {
             }
         }
         const msg = JSON.stringify(out);
+        this.sendToWatchers(msg);
+        for (const [pid, session] of this.sessions) {
+            if (pid === playerId) continue;
+            try {
+                session.ws.send(msg);
+            } catch {
+                // A socket that's closing: it'll catch up when it's back.
+            }
+        }
+    }
+
+    /** A live presence message to everyone at the table but its sender, watchers included. */
+    private relayToOthers(playerId: string, msg: string) {
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
             if (pid === playerId) continue;
@@ -1057,7 +1087,7 @@ export class GameState extends DurableObject<Env> {
         this.undo = null;
         this.turnTimerMs = 0;
         this.giversOnOpen = true;
-        this.deliveries = {};
+        this.letKnow.clear();
         this.sentGiftIds.clear();
         this.timer = null;
         this.lastStatus = "LOBBY";
@@ -1640,7 +1670,7 @@ export class GameState extends DurableObject<Env> {
             undo: this.undo,
             turnTimerMs: this.turnTimerMs,
             giversOnOpen: this.giversOnOpen,
-            deliveries: this.deliveries,
+            letKnow: Array.from(this.letKnow),
             sentGiftIds: Array.from(this.sentGiftIds),
             timer: this.timer,
             meta: {
@@ -1811,7 +1841,7 @@ export class GameState extends DurableObject<Env> {
                 "SET_STEALS_PER_GIFT",
                 "EXPORT_BACKUP",
                 "IMPORT_BACKUP",
-                "SET_DELIVERY",
+                "LET_KNOW",
                 "MARK_SENT",
                 "TIMER_ADD",
                 "TIMER_PAUSE",
@@ -2224,7 +2254,6 @@ export class GameState extends DurableObject<Env> {
                         this.demoReady.delete(playerId);
                         this.lobbyReady.delete(playerId);
                         this.game.leaveLobby(playerId);
-                        delete this.deliveries[playerId];
                         this.playerTokens.delete(playerId);
                         this.reservedSeatIds.delete(playerId);
                         this.seatFormerNames.delete(playerId);
@@ -2332,13 +2361,21 @@ export class GameState extends DurableObject<Env> {
                         this.game.recordEvent("GIFT_UPDATED", `${actorName} set gifts to lock after ${n} steal${n === 1 ? "" : "s"}.`, playerId);
                     }
                     break;
-                case "SET_DELIVERY":
+                case "LET_KNOW":
                     if (playerId) {
-                        // Private: it's never logged or shown to anyone but the giver who needs it.
-                        const text = sanitizeDelivery(action.text);
-                        if (text === (this.deliveries[playerId] ?? "")) return;
-                        if (text) this.deliveries[playerId] = text;
-                        else delete this.deliveries[playerId];
+                        // The giver tells the winner they'll be in touch, or the winner tells the giver
+                        // they got the message. Private to the two of them: never logged.
+                        if (this.game.status !== "ENDED") throw new Error("You can let them know once the game is over.");
+                        const gift = this.game.gifts.find(g => g.id === action.giftId);
+                        const giver = gift?.submittedById ?? null;
+                        const winner = gift?.ownerId ?? null;
+                        if (!gift || !giver || !winner || giver === winner || !this.game.players.has(giver) || !this.game.players.has(winner)) {
+                            throw new Error("There's nobody to let know about that gift.");
+                        }
+                        if (playerId !== giver && playerId !== winner) throw new Error("Only whoever brought that gift, or took it home, can let the other know.");
+                        const key = letKnowKey(gift.id, playerId, playerId === giver ? winner : giver);
+                        if (this.letKnow.has(key)) return;
+                        this.letKnow.add(key);
                     }
                     break;
                 case "MARK_SENT":
@@ -2365,7 +2402,7 @@ export class GameState extends DurableObject<Env> {
                 case "EXPORT_BACKUP":
                     if (playerId) {
                         this.requireBackupHost(playerId, "download a backup");
-                        // Only to the host who asked: it holds addresses and every gift's secrets.
+                        // Only to the host who asked: it holds every gift's secrets.
                         this.send(ws, { type: "BACKUP", backup: buildBackup(this) });
                     }
                     return;
@@ -2520,7 +2557,6 @@ export class GameState extends DurableObject<Env> {
                         }
                         this.demoAfk.delete(targetPlayerId);
                         this.game.removePlayer(playerId, targetPlayerId);
-                        if (!this.game.players.has(targetPlayerId)) delete this.deliveries[targetPlayerId];
                         this.reservedSeatIds.delete(targetPlayerId);
                         this.lobbyReady.delete(targetPlayerId);
                         this.playerTokens.delete(targetPlayerId);
@@ -2616,7 +2652,7 @@ export class GameState extends DurableObject<Env> {
 
     /**
      * The host, or a co-host the host chose. Like other people's personal links, a backup holds
-     * secrets (addresses, who brought what, unopened gifts), so a stand-in host doesn't get it.
+     * secrets (who brought what, unopened gifts), so a stand-in host doesn't get it.
      */
     private canHandleSecrets(playerId: string | undefined): boolean {
         return !!playerId && this.game.canManage(playerId) && !this.game.standInIds.has(playerId);
@@ -2629,7 +2665,7 @@ export class GameState extends DurableObject<Env> {
 
     /**
      * Replaces the whole game with a backup. Everyone else is signed out: their old seats are gone, and
-     * no personal link from before works. Delivery addresses aren't in backups, so they start empty. Each seat in the backup can be taken back once by typing its
+     * no personal link from before works. Each seat in the backup can be taken back once by typing its
      * name, or with a new personal link from the host. The turn clock waits until the host resumes it.
      */
     private async restoreFromBackup(restored: RestoredBackup, importerId: string, importerWs: WebSocket) {
@@ -2668,8 +2704,8 @@ export class GameState extends DurableObject<Env> {
         this.undo = null;
         this.turnTimerMs = restored.turnTimerMs;
         this.giversOnOpen = restored.giversOnOpen;
-        // Backups hold no addresses: players enter where to send their winnings again.
-        this.deliveries = {};
+        // Who let whom know isn't in backups: after a restore, they can say so again.
+        this.letKnow = new Set();
         this.sentGiftIds = new Set(restored.sentGiftIds);
         this.timer = null;
         this.leftAt.clear();
@@ -2811,8 +2847,9 @@ export class GameState extends DurableObject<Env> {
     }
 
     /**
-     * What `viewerId` may know about getting the gifts delivered: their own details, and once the
-     * game is over, the details of whoever took home a gift they brought. Nobody else's, ever.
+     * What `viewerId` may know about getting the gifts delivered, once the game is over: the gifts they
+     * brought that went to someone else, the one they took home, whether each is sent, and who has let
+     * whom know about them. Only about gifts they brought or took home.
      */
     private deliveryFor(viewerId: string | null): PublicGameState["delivery"] {
         if (!viewerId || !this.game.players.has(viewerId)) return undefined;
@@ -2821,13 +2858,24 @@ export class GameState extends DurableObject<Env> {
             .filter(g => g.submittedById === viewerId && g.ownerId !== viewerId)
             .map(g => {
                 const to = g.ownerId && this.game.players.has(g.ownerId) ? g.ownerId : null;
-                return { giftId: g.id, toPlayerId: to, to: to ? this.deliveries[to] ?? null : null, sent: this.sentGiftIds.has(g.id) };
+                return {
+                    giftId: g.id,
+                    toPlayerId: to,
+                    sent: this.sentGiftIds.has(g.id),
+                    told: !!to && this.letKnow.has(letKnowKey(g.id, viewerId, to)),
+                    heard: !!to && this.letKnow.has(letKnowKey(g.id, to, viewerId)),
+                };
             });
         const won = ended ? this.game.gifts.find(g => g.ownerId === viewerId) : undefined;
+        const giver = won?.submittedById && won.submittedById !== viewerId && this.game.players.has(won.submittedById) ? won.submittedById : null;
         return {
-            mine: this.deliveries[viewerId] ?? "",
             send,
-            receive: won ? { giftId: won.id, sent: this.sentGiftIds.has(won.id) } : null,
+            receive: won ? {
+                giftId: won.id,
+                sent: this.sentGiftIds.has(won.id),
+                told: !!giver && this.letKnow.has(letKnowKey(won.id, viewerId, giver)),
+                heard: !!giver && this.letKnow.has(letKnowKey(won.id, giver, viewerId)),
+            } : null,
         };
     }
 

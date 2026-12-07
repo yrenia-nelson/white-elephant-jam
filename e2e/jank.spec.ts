@@ -649,8 +649,9 @@ test('The table hint does not mislead non-active players', async ({ page }) => {
     const waiting = hostIsTurn ? guest : page;
 
     // Only the player who's up is told to pick a gift; everyone else is told what they can do meanwhile.
-    await expect(active.getByText(/^Your turn: tap a gift in the pile/)).toBeVisible();
-    await expect(waiting.getByText(/^Your turn/)).toHaveCount(0);
+    await expect(active.getByTestId('turn-choices')).toBeVisible();
+    await expect(active.getByTestId('choose-open')).toBeEnabled();
+    await expect(waiting.getByTestId('turn-choices')).toHaveCount(0);
     await expect(waiting.getByText('Not your turn: tap any gift for a closer look.')).toBeVisible();
 });
 

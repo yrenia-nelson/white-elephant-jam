@@ -137,8 +137,20 @@ export interface TableScene {
     pawnAt(playerId: string): { x: number; z: number } | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
+    /** Gifts lit up as the ones you can pick now (Open or Steal, under the table): outlined like the selected one. */
+    highlight(ids: string[]): void;
     /** Back to the starting view. */
     resetView(): void;
+    /**
+     * Turn the view round the table by `turn` radians (+: the table turns anticlockwise on screen, as
+     * dragging it right does) and zoom by `zoom` (under 1: closer), gliding there, within the usual limits.
+     */
+    orbitBy(turn: number, zoom?: number): void;
+    /**
+     * The opening swing: the camera comes round to the starting view from partway round the table, so
+     * it reads as a room you can look around. Skipped with reduced motion; any touch stops it.
+     */
+    sweep(): void;
     /**
      * Look closer at a gift: the camera glides in, from the angle you were looking at it. null: glide
      * back to where you were before.
@@ -1096,7 +1108,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let faces = true;
     let first = true;
     let framing: SceneModel['framing'] = 'table';
+    let outlined = new Set<string>();
     let selectedId: string | null = null;
+    let highlighted: string[] = [];
+    /** Outlined: the selected gift, and any lit up as ones you can pick. */
+    const outline = () => {
+        const lit = new Set(highlighted);
+        if (selectedId) lit.add(selectedId);
+        for (const id of outlined) if (!lit.has(id)) { const g = objectOf(id); if (g) setOutline(g, false); }
+        for (const id of lit) { const g = objectOf(id); if (g) setOutline(g, true); }
+        outlined = lit;
+    };
 
     const tagHits = (group: THREE.Object3D, giftId: string) => group.traverse(o => { if (!o.userData.giftId) o.userData.giftId = giftId; });
     // Selected: a thick gold outline (thin lines vanish on a phone).
@@ -1625,9 +1647,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (Math.abs(to - p.gazeTo) > 0.002) { p.gazeTo = to; p.live = true; dirty = true; }
         }
 
-        if (selectedId && selectedId !== model.selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, false); }
         selectedId = model.selectedId;
-        if (selectedId) { const g = objectOf(selectedId); if (g) setOutline(g, true); }
+        outline();
 
         // Where the seats stand (the view is framed to keep the ones along the sides in it: see frame).
         const seatsAt = model.seats.map(s => [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100] as [number, number]);
@@ -2064,6 +2085,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         // (either way, dragging there moves the camera).
         const giftId = canHandle && hit?.giftId && wrapped.has(hit.giftId) && !remoteOwned.has(hit.giftId) ? hit.giftId : null;
         lastTouch = performance.now();
+        // A touch ends the opening swing (or a turn from the view buttons) at once, where it was heading
+        // (stopped partway, the view would be off to one side with no Reset view to put it back).
+        if (glide?.orbit) {
+            controls.target.copy(glide.toT);
+            camera.position.copy(glide.toP);
+            glide = null;
+            controls.update();
+            dirty = true;
+            viewChanged = true;
+        }
         // On a wrapped gift, the drag is yours to pick it up, not the camera's.
         controls.enabled = !giftId;
         press = { x, y, t: performance.now(), giftId, point: giftId && hit ? hit.point.clone() : null, pointer: e.pointerType === 'mouse' ? 'mouse' : 'touch' };
@@ -2163,14 +2194,31 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     /** A gift being looked at that may be on the move (tossed, carried, flying to a thief): it's followed. */
     type Follow = { giftId: string; aim: (at: [number, number, number]) => THREE.Vector3; off: THREE.Vector3; last: [number, number, number] };
-    let glide: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; start: number; follow?: Follow } | null = null;
+    /** `orbit`: it goes round the target on an arc (not straight across, which cuts in close). `ms`: how long. */
+    let glide: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; start: number; follow?: Follow; orbit?: boolean; ms?: number } | null = null;
     /** How long after the glide a gift that's still moving is followed, at most (ms): a whole theft. */
     const FOLLOW_MS = THEFT_MS + 500;
     let beforeFocus: { t: THREE.Vector3; p: THREE.Vector3; moved: boolean } | null = null;
     const GLIDE_MS = 450;
-    const glideTo = (toT: THREE.Vector3, toP: THREE.Vector3, follow?: Follow) => {
-        glide = { fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP, start: performance.now(), follow };
+    const glideTo = (toT: THREE.Vector3, toP: THREE.Vector3, follow?: Follow, orbit?: { ms: number }) => {
+        glide = { fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP, start: performance.now(), follow, orbit: !!orbit, ms: orbit?.ms };
         dirty = true;
+    };
+    const fromSph = new THREE.Spherical(), toSph = new THREE.Spherical(), atSph = new THREE.Spherical();
+    const offA = new THREE.Vector3(), offB = new THREE.Vector3();
+    /** Partway (e: 0 to 1) round an orbit glide: the target slides, the camera swings round it. */
+    const orbitStep = (g: NonNullable<typeof glide>, e: number) => {
+        fromSph.setFromVector3(offA.copy(g.fromP).sub(g.fromT));
+        toSph.setFromVector3(offB.copy(g.toP).sub(g.toT));
+        let dTheta = toSph.theta - fromSph.theta;
+        dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta)); // the short way round
+        atSph.set(
+            fromSph.radius + (toSph.radius - fromSph.radius) * e,
+            fromSph.phi + (toSph.phi - fromSph.phi) * e,
+            fromSph.theta + dTheta * e,
+        );
+        controls.target.lerpVectors(g.fromT, g.toT, e);
+        camera.position.setFromSpherical(atSph).add(controls.target);
     };
 
     // ---------------------------------------------------------------------------------------------
@@ -2187,7 +2235,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let lastTouch = 0;
     const tick = (t: number) => {
         if (glide) {
-            const p = reducedMotion ? 1 : Math.min(1, (t - glide.start) / GLIDE_MS);
+            const ms = glide.ms ?? GLIDE_MS;
+            const p = reducedMotion ? 1 : Math.min(1, (t - glide.start) / ms);
             const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2; // ease in and out
             // Where the gift is now (not where it was when it was picked).
             const f = glide.follow;
@@ -2203,10 +2252,13 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 glide.toP.copy(glide.toT).add(f.off);
                 f.last = now;
             }
-            controls.target.lerpVectors(glide.fromT, glide.toT, e);
-            camera.position.lerpVectors(glide.fromP, glide.toP, e);
+            if (glide.orbit) orbitStep(glide, e);
+            else {
+                controls.target.lerpVectors(glide.fromT, glide.toT, e);
+                camera.position.lerpVectors(glide.fromP, glide.toP, e);
+            }
             // Done, unless it's still on the move (then it's kept in view a little longer).
-            if (p >= 1 && (!moved || t - glide.start > GLIDE_MS + FOLLOW_MS)) glide = null;
+            if (p >= 1 && (!moved || t - glide.start > ms + FOLLOW_MS)) glide = null;
             dirty = true;
             viewChanged = true;
         }
@@ -2567,10 +2619,39 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             dirty = true;
         },
+        highlight(ids) {
+            highlighted = ids;
+            outline();
+        },
         resetView() {
             glide = null;
             beforeFocus = null;
             frame(true);
+        },
+        orbitBy(turn, zoom = 1) {
+            // From where a glide that's under way is heading, so quick presses add up.
+            const fromT = glide?.orbit ? glide.toT.clone() : controls.target.clone();
+            const fromP = glide?.orbit ? glide.toP.clone() : camera.position.clone();
+            const s = new THREE.Spherical().setFromVector3(fromP.clone().sub(fromT));
+            s.theta -= turn;
+            s.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, s.radius * zoom));
+            beforeFocus = null;
+            userMoved = true;
+            glideTo(fromT, new THREE.Vector3().setFromSpherical(s).add(fromT), undefined, { ms: 380 });
+            viewChanged = true;
+        },
+        sweep() {
+            if (reducedMotion) return;
+            // Where the starting view is; the camera starts a third of the way round and higher up.
+            const toT = controls.target.clone(), toP = camera.position.clone();
+            const s = new THREE.Spherical().setFromVector3(toP.clone().sub(toT));
+            const end = s.clone();
+            s.theta += 0.95;
+            s.phi = Math.max(controls.minPolarAngle, s.phi - 0.35);
+            s.radius *= 1.12;
+            camera.position.setFromSpherical(s).add(toT);
+            camera.lookAt(toT);
+            glideTo(toT, new THREE.Vector3().setFromSpherical(end).add(toT), undefined, { ms: 2200 });
         },
         focus(giftId) {
             if (!giftId) {

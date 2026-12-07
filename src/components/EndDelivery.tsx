@@ -1,9 +1,8 @@
 import { shopHref } from '../../shared/product';
-import { useState } from 'react';
-import { CheckCircle2, ExternalLink, Truck } from 'lucide-react';
+import { CheckCircle2, ExternalLink, MailCheck, Send, Truck } from 'lucide-react';
 import type { Gift, GameState } from '../../shared/protocol';
 import type { GameAction } from '../context/GameContext';
-import { displayGiftText, MAX_DELIVERY_LEN, sanitizeDelivery } from '../../shared/text';
+import { displayGiftText } from '../../shared/text';
 import { giftEmoji } from './giftLook';
 import { ProductPhoto } from './ProductLink';
 
@@ -20,60 +19,40 @@ export const ShopLink = ({ gift, label = 'See it in the shop' }: { gift: Gift; l
     </a>
 ) : null;
 
-/** Where a player's winnings should go. Private: only the person sending them their gift sees it. */
-export const DeliveryEditor = ({ saved, label, hint, sendAction, disabled }: {
-    saved: string; label: string; hint: string; sendAction: (a: GameAction) => void; disabled: boolean;
-}) => {
-    const [text, setText] = useState(saved);
-    const [synced, setSynced] = useState(saved);
-    if (synced !== saved) {
-        setSynced(saved);
-        setText(saved);
-    }
-    const clean = sanitizeDelivery(text);
-    const changed = clean !== saved;
-    return (
-        <div className="space-y-1.5 text-left">
-            <label htmlFor="delivery-input" className="block text-sm font-bold text-gray-800">{label}</label>
-            <textarea
-                id="delivery-input"
-                data-testid="delivery-input"
-                rows={3}
-                maxLength={MAX_DELIVERY_LEN + 20}
-                className="input-field leading-snug resize-y"
-                placeholder={"Jamie Lee\n12 Oak St, Apt 4\nSpringfield, IL 62701"}
-                value={text}
-                disabled={disabled}
-                data-unsaved={changed ? 'true' : undefined}
-                onChange={e => setText(e.target.value)}
-            />
-            <div className="flex items-center justify-between gap-3">
-                <p className="text-sm text-gray-600">
-                    {hint}
-                    {changed && !disabled && <>
-                        {" "}
-                        <button type="button" data-testid="delivery-undo" onClick={() => setText(saved)} className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red">
-                            Undo changes
-                        </button>
-                    </>}
-                </p>
-                <button
-                    type="button"
-                    data-testid="delivery-save"
-                    disabled={disabled || !changed}
-                    onClick={() => sendAction({ type: 'SET_DELIVERY', text: clean })}
-                    className="btn-secondary !py-1.5 !px-3 text-base shrink-0 disabled:opacity-50"
-                >
-                    {changed ? 'Save' : saved ? 'Saved' : 'Save'}
-                </button>
-            </div>
-        </div>
-    );
-};
+/**
+ * After the game, the giver and the winner of a gift can each let the other know, in one tap: the giver
+ * that they have it and will get in touch, the winner that they can't wait for it. No addresses are
+ * asked for or kept: the two of them sort that out. `heard`: the other one has let you know.
+ */
+export const LetKnow = ({ giftId, other, told, heard, heardLine, tells, toldLine, sendAction, disabled }: {
+    giftId: string; other: string; told: boolean; heard: boolean;
+    /** What they let you know, and what yours tells them; what the button says once it's sent. */
+    heardLine: string; tells: string; toldLine: string;
+    sendAction: (a: GameAction) => void; disabled: boolean;
+}) => (
+    <div className="space-y-2" data-testid="let-know">
+        {heard && (
+            <p data-testid="let-know-heard" className="flex items-start gap-2 rounded-xl bg-festive-green/10 border border-festive-green/30 px-3 py-2 text-sm font-semibold text-gray-900">
+                <span aria-hidden className="text-lg leading-none">💌</span> <span>{heardLine}</span>
+            </p>
+        )}
+        <button
+            type="button"
+            data-testid="let-know-button"
+            aria-pressed={told}
+            disabled={disabled || told}
+            onClick={() => sendAction({ type: 'LET_KNOW', giftId })}
+            className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-base font-bold border ${told ? 'bg-festive-green/10 border-festive-green/40 text-festive-green' : 'btn-primary !rounded-xl'} disabled:cursor-default`}
+        >
+            {told ? <><MailCheck className="w-4 h-4" aria-hidden /> {toldLine}</> : <><Send className="w-4 h-4" aria-hidden /> Let {other} know</>}
+        </button>
+        {!told && <p className="text-sm text-gray-600">{tells}</p>}
+    </div>
+);
 
 /**
  * After the game, the part that matters in real life: what you're taking home and who sends it,
- * and where to send the gift you brought.
+ * and who took home the gift you brought. Each of you can let the other know, and the giver marks it sent.
  */
 export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
     gameState: GameState; playerId: string | null; sendAction: (a: GameAction) => void; disabled: boolean;
@@ -104,10 +83,14 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                                     : <>{giverName} brought it, and will send it to you.</>}
                     </p>
                     {giverName && (
-                        <DeliveryEditor
-                            saved={delivery.mine}
-                            label={`Where should ${giverName} send it?`}
-                            hint={`Only ${giverName} sees this.`}
+                        <LetKnow
+                            giftId={won.id}
+                            other={giverName}
+                            told={delivery.receive!.told}
+                            heard={delivery.receive!.heard}
+                            heardLine={`${giverName} let you know: they have your gift and will get in touch to get it to you.`}
+                            tells={`Tells ${giverName} you can't wait for it, so they get in touch with you about getting it to you.`}
+                            toldLine={`${giverName} knows you're waiting to hear from them`}
                             sendAction={sendAction}
                             disabled={disabled}
                         />
@@ -130,12 +113,19 @@ export const EndDelivery = ({ gameState, playerId, sendAction, disabled }: {
                                 <ShopLink gift={gift} label="Open the shop page to buy it" />
                             </div>
                         </div>
-                        {toName && (s.to
-                            ? <div>
-                                <p className="text-sm font-bold text-gray-800">Send it to</p>
-                                <p data-testid="end-send-to" className="mt-1 whitespace-pre-line rounded-xl bg-gray-50 border border-gray-200 px-3 py-2 text-sm text-gray-900 [overflow-wrap:anywhere]">{s.to}</p>
-                            </div>
-                            : <p data-testid="end-send-to" className="text-sm text-gray-700">{toName} hasn't said where to send it yet. It shows up here when they do.</p>)}
+                        {toName && s.toPlayerId && (
+                            <LetKnow
+                                giftId={s.giftId}
+                                other={toName}
+                                told={s.told}
+                                heard={s.heard}
+                                heardLine={`${toName} let you know: they can't wait for it. Get in touch with them to sort out getting it to them.`}
+                                tells={`Tells ${toName} you have their gift and will get in touch to get it to them.`}
+                                toldLine={`${toName} knows you'll be in touch`}
+                                sendAction={sendAction}
+                                disabled={disabled}
+                            />
+                        )}
                         {toName && (
                             <button
                                 type="button"

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { cleanProductTitle, findLink, photoSrc, productKey, sanitizePhotoUrl, sanitizeProductLink } from '../shared/product';
 import { fetchLinkPreview, parseProductPage, readMeasurements, servePhoto } from '../worker/linkPreview';
 import { sanitizeWrapHint, wrapHintFrom } from '../shared/wrap';
-import { sanitizeDelivery } from '../shared/text';
 
 const page = (head: string) => `<!doctype html><html><head>${head}</head><body><h1>hi</h1></body></html>`;
 const html = (body: string, init: ResponseInit = {}) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' }, ...init });
@@ -183,15 +182,6 @@ describe('the photo pass-through (/img)', () => {
         expect((await servePhoto(req('https://cdn.example.com/a.svg'), image('image/svg+xml'))).status).toBe(502);
         expect((await servePhoto(req('https://cdn.example.com/a.html'), image('text/html'))).status).toBe(502);
         expect((await servePhoto(req('https://cdn.example.com/big.jpg'), image('image/jpeg', 5 * 1024 * 1024))).status).toBe(502);
-    });
-});
-
-describe('delivery details', () => {
-    it('keeps the lines of an address and drops the junk', () => {
-        expect(sanitizeDelivery('  Jamie Lee \n\n12 Oak St​, Apt 4\r\nSpringfield ')).toBe('Jamie Lee\n12 Oak St, Apt 4\nSpringfield');
-        expect(sanitizeDelivery('a\nb\nc\nd\ne\nf\ng\nh').split('\n')).toHaveLength(6);
-        expect(sanitizeDelivery('x'.repeat(500))).toHaveLength(300);
-        expect(sanitizeDelivery(42)).toBe('');
     });
 });
 
