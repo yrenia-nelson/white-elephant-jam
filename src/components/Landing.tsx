@@ -399,10 +399,11 @@ export const Landing = () => {
                                 </WatchFilmButton>.
                             </p>
                         ) : (
-                            <section aria-labelledby="try-it" className="pt-2">
-                                <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
-                                {/* Two plain rows, not boxes: an icon, a name, one line on what happens. */}
-                                <div className="divide-y divide-gray-200 border-y border-gray-200">
+                            <>
+                            {/* Two parts: something to watch, then something to play. Plain rows, not boxes: an icon, a name, one line on what happens. */}
+                            <section aria-labelledby="videos" className="pt-2">
+                                <h3 id="videos" className="text-lg font-bold text-gray-800 mb-1">Videos</h3>
+                                <div className="border-y border-gray-200">
                                     {/* The orientation film, in a dialog: it opens on a 30-second look at a whole game. */}
                                     <WatchFilmButton testId="watch-film" className="group w-full text-left flex items-start gap-3 py-3 transition-colors">
                                         <Clapperboard className="w-5 h-5 mt-0.5 text-festive-red shrink-0" aria-hidden />
@@ -412,7 +413,12 @@ export const Landing = () => {
                                         </span>
                                         <ChevronRight className="w-4 h-4 mt-1 text-gray-300 group-hover:text-festive-red shrink-0" aria-hidden />
                                     </WatchFilmButton>
-                                    {/* The demos (not the film): their table size on top, then the three of them, as one group. */}
+                                </div>
+                            </section>
+                            <section aria-labelledby="try-it" className="pt-4">
+                                <h3 id="try-it" className="text-lg font-bold text-gray-800 mb-1">Demos</h3>
+                                <div className="border-y border-gray-200">
+                                    {/* The demos: how they play on top (table size, standard or boomerang), then the three of them, as one group. */}
                                     <div role="group" aria-label="Practice demos" data-testid="demo-group">
                                     {/* How the demos play: a crowd the size of a real game, and the standard game or boomerang mode. One row, centered (it wraps on a phone). */}
                                     <div className="pt-3 pb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-gray-500">
@@ -485,6 +491,7 @@ export const Landing = () => {
                                     </div>
                                 </div>
                             </section>
+                            </>
                         )}
 
                         {!inviteDetected && (
