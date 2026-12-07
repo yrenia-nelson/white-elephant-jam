@@ -20,6 +20,19 @@ type Run = {
     goneAt: number | null;
 };
 
+type Looker = { sceneRef: RefObject<TableScene | null>; tap: (playerId: string, p: Vec3) => void };
+/**
+ * Where a bot's pointer is, its head looks (as a real player's hover does on everyone else's screen):
+ * at the gift under it, or loosely toward the point; a tap is a glance.
+ */
+const lookAt = (o: Looker, playerId: string, kind: 'move' | 'tap', p: Vec3) => {
+    o.sceneRef.current?.remote(playerId, { kind, pointer: 'mouse', p });
+};
+const tapAt = (o: Looker, playerId: string, p: Vec3) => {
+    lookAt(o, playerId, 'tap', p);
+    o.tap(playerId, p);
+};
+
 /**
  * Drives a demo bot's pointer on this screen (see botCursor.ts): idling at its seat when its turn
  * starts, reaching for each gift it thinks about, shaking some, tapping to make its move, then heading
@@ -75,7 +88,7 @@ export function useBotCursor(opts: {
             // where its hand is, so the move still looks like it made it.
             if (r.beat.tapAt !== null && !r.tapped) {
                 r.tapped = true;
-                latest.current.tap(r.playerId, r.p);
+                tapAt(latest.current, r.playerId, r.p);
             }
             letGo(r);
             const home = latest.current.homeOf(r.playerId) ?? r.p;
@@ -139,7 +152,7 @@ export function useBotCursor(opts: {
         const stepWaiting = (id: string, w: Waiting, now: number) => {
             // Its own pointer is still heading home from its turn.
             if (runs.current.has(id)) return;
-            const { homeOf, giftSpots, show, tap, hoverShared = true } = latest.current;
+            const { homeOf, giftSpots, show, hoverShared = true } = latest.current;
             if (!hoverShared) {
                 // A big table: no pointer, only a tap now and then.
                 if (w.p) show(id, null);
@@ -153,7 +166,7 @@ export function useBotCursor(opts: {
                 }
                 if (w.tap && !w.tapped && now >= w.tap.time) {
                     w.tapped = true;
-                    tap(id, w.tap.at);
+                    tapAt(latest.current, id, w.tap.at);
                 }
                 return;
             }
@@ -174,11 +187,11 @@ export function useBotCursor(opts: {
             show(id, { p: w.p, holding: false });
             if (w.beat.tapAt !== null && !w.tapped && now >= w.beat.tapAt) {
                 w.tapped = true;
-                tap(id, w.p);
-            }
+                tapAt(latest.current, id, w.p);
+            } else lookAt(latest.current, id, 'move', w.p);
         };
         const stepRun = (r: Run, now: number) => {
-            const { sceneRef, show, tap } = latest.current;
+            const { sceneRef, show } = latest.current;
             if (r.goneAt !== null && now >= r.goneAt) {
                 show(r.playerId, null);
                 runs.current.delete(r.playerId);
@@ -212,8 +225,8 @@ export function useBotCursor(opts: {
             show(r.playerId, { p: s.p, holding: !!r.held });
             if (r.beat.tapAt !== null && !r.tapped && now >= r.beat.tapAt) {
                 r.tapped = true;
-                tap(r.playerId, s.p);
-            }
+                tapAt(latest.current, r.playerId, s.p);
+            } else if (!r.held) lookAt(latest.current, r.playerId, 'move', s.p);
         };
         const t = window.setInterval(step, BOT_CURSOR_STEP_MS);
         return () => window.clearInterval(t);

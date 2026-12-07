@@ -153,3 +153,31 @@ test('hovering a far gift turns your head toward it on the other screen, and you
         await Promise.all(contexts.map(c => c.close()));
     }
 });
+
+test("a demo bot looks where its pointer goes, not just at a gift it's holding", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.goto('/');
+    await page.fill('#player-name', 'Alex');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 20000 });
+    await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __lookOf?: unknown }).__lookOf)).toBe('function');
+    // Over a while, each time a bot's pointer is out and empty-handed: is that bot's head looking?
+    let samples = 0, looking = 0;
+    for (let i = 0; i < 80 && samples < 30; i++) {
+        const r = await page.evaluate(() => {
+            const names = [...document.querySelectorAll('[data-testid="table-seat"]')].map(e => e.getAttribute('data-player-name'));
+            const lookOf = (window as unknown as { __lookOf: (seat: number) => { weight: number } | null }).__lookOf;
+            return [...document.querySelectorAll('[data-testid="remote-cursor"][data-holding="false"]')]
+                .map(c => names.indexOf(c.getAttribute('data-player-name')))
+                .filter(seat => seat > 0)
+                .map(seat => (lookOf(seat)?.weight ?? 0) > 0.5);
+        });
+        samples += r.length;
+        looking += r.filter(Boolean).length;
+        await page.waitForTimeout(200);
+    }
+    expect(samples).toBeGreaterThan(5);
+    // (Easing in after a pointer first shows takes a moment: most, not all.)
+    expect(looking / samples).toBeGreaterThan(0.6);
+});
