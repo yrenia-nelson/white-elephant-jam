@@ -5,7 +5,7 @@ test('a shared link has a preview picture', async ({ page, request }) => {
     await page.goto('/');
     const meta = (p: string) => page.locator(`meta[property="${p}"]`).getAttribute('content');
     const image = await meta('og:image');
-    expect(image).toMatch(/^https:\/\/.+\/og-image\.jpg$/);
+    expect(image).toMatch(/^https:\/\/.+\/og-image\.jpg(\?v=\d+)?$/);
     expect(await meta('og:title')).toBe('White Elephant Jam');
     expect(await meta('og:image:width')).toBe('1200');
     expect(await meta('og:image:height')).toBe('630');
