@@ -824,6 +824,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const t = id === ownerId ? null : tagOf(id);
             if (t && over(t)) x = x < t.x ? t.x - t.half - r - 2 : t.x + t.half + r + 2;
         }
+        // (Never off the side of the table: the page would scroll sideways.)
+        x = Math.max(r + 2, Math.min(size.w - r - 2, x));
         const head = seat.head;
         if (head) {
             // (sm: the bubble is 48px across; the badge and ring stand a few px proud of it.)
