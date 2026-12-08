@@ -1,11 +1,10 @@
 /**
- * www.whiteelephantjam.com, sent on to the game's main address (same path and query): for now that's
- * the workers.dev one, since some workplaces won't let whiteelephantjam.com through (see
- * src/canonicalHost.ts). Its own tiny Worker (wrangler.www.jsonc) so the game is only ever played on one
- * address: each browser keeps a player's seat for one address, and two would split it. (Nobody plays on
- * www, so no seats live there and a plain redirect loses nothing.)
+ * www.whiteelephantjam.com, sent on to whiteelephantjam.com (same path and query). Its own tiny Worker
+ * (wrangler.www.jsonc), so www isn't a third address to play on: each browser keeps a player's seat per
+ * address. (Nobody plays on www, so no seats live there and a plain redirect loses nothing.) The game
+ * itself is served at both whiteelephantjam.com and the workers.dev address (src/canonicalHost.ts).
  */
-export const CANONICAL_HOST = "white-elephant-jam.cc.workers.dev";
+export const CANONICAL_HOST = "whiteelephantjam.com";
 
 export default {
     fetch(request: Request): Response {

@@ -123,11 +123,13 @@ npm run deploy                                               # then production
   was built for. It ignores `--env`, so after a normal build it deploys *production*.
   `npm run deploy:staging` (`scripts/deploy-staging.mjs`) builds for staging and refuses to deploy
   unless the build's config names the staging Worker with no routes.
-- The game's main address is https://white-elephant-jam.cc.workers.dev. whiteelephantjam.com still
-  reaches the same Worker, but for now its pages move players back to the workers.dev address, seat
-  and all (`src/canonicalHost.ts`), because some workplaces won't let the new domain through;
-  www.whiteelephantjam.com redirects there too (`worker/wwwRedirect.ts`, `npm run deploy:www`).
-- `/robots.txt` allows indexing only on the main address. Staging, whiteelephantjam.com and local dev
+- The game is served at both https://white-elephant-jam.cc.workers.dev and https://whiteelephantjam.com:
+  the same Worker and the same games, and neither sends you to the other (some workplaces won't let
+  the .com through). Invite and personal links use the address you're on. Each address keeps its own
+  browser storage, so "Rejoin" on the start page only knows games joined on that address; personal
+  links work on either. www.whiteelephantjam.com redirects to the .com (`worker/wwwRedirect.ts`,
+  `npm run deploy:www`). To move one address's pages to the other again, see `src/canonicalHost.ts`.
+- `/robots.txt` allows indexing only on the workers.dev address. Staging, whiteelephantjam.com and local dev
   all answer `Disallow: /` (`worker/robots.ts`).
 - The smoke test (`smoke/staging.smoke.ts`, its own Playwright config, never part of `npm test`) plays
   a whole game with a real shop link, a reload mid-game and a quiet spell (only the 20 s presence
