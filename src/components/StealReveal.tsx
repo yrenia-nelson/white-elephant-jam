@@ -11,14 +11,17 @@ import { giftEmoji } from './giftLook';
 import { photoSrc } from '../../shared/product';
 import * as sfx from '../audio/sfx';
 import {
-    STEAL_STAGES, robbedLine, stealHeadline, swapHeadline, swappedLine, stealRevealMs, stealStageAt, stealStageFor, stealStages, stealsLeftLine,
+    STEAL_STAGES, kickerLine, robbedLine, stealHeadline, swapHeadline, swappedLine, stealRevealMs, stealStageAt, stealStageFor, stealStages, stealsLeftLine,
     type StealStage, type StealWho,
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
+import { StealCrowd } from './StealCrowd';
+import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
+import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
 import { FuseSpark, Sting, type StingCue } from './Microgame';
-import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
+import { TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 /**
@@ -55,6 +58,14 @@ const LOOT: Variants = {
     // Set down with the thief: a little bounce, then still. Evenly, never squashed: on a shop photo a
     // squash reads as a stretched picture.
     land: { x: REACH, y: [0, 4, 0], rotate: 0, scale: [1.12, 0.96, 1], transition: { duration: 0.35 } },
+};
+/** A breakable gift: tossed up high and spun on the way across, juggled. */
+const JUGGLED: Variants = {
+    ...LOOT,
+    snatch: {
+        x: [`calc(-1 * ${REACH})`, '0px', REACH], y: [0, -95, 0], rotate: [0, 360, 720], scale: [1, 1.05, 1],
+        transition: { duration: (STEAL_STAGES.land - STEAL_STAGES.snatch) / 1000, times: [0, 0.5, 1], ease: ['easeOut', 'easeIn'] },
+    },
 };
 /**
  * Where the loot sits once it's landed, for a reveal that starts after that (a seek in the film, a page
@@ -112,7 +123,7 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false, wayBack = false }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false, wayBack = false, flair, onlookers = [] }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
@@ -132,6 +143,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     startAtMs?: number;
     /** A snatch by hand: it holds where the thief has hold of it until they rip it free (in a game, not a film). */
     tug?: StealTug;
+    /** How this one goes (stealFlair.ts): its getaway, the one robbed's reaction, the crowd, kicker line. Plain without. */
+    flair?: StealFlair;
+    /** Others at the table (up to three): they watch from the back row, doing the crowd's thing. */
+    onlookers?: StealPerson[];
 }) => {
     const reduced = !!useReducedMotion();
     // The two figures act it out in 3D (StealCutscene); with no WebGL, flat avatars and a burglar stand in.
@@ -140,6 +155,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     // Who and what, as of the start: whatever happens next doesn't rename the moment.
     const [shown] = useState({ thief, victim, stealsLeft: Math.max(0, stealsLeft), description: gift.description });
     const left = shown.stealsLeft;
+    // Its look, as of the start too.
+    const [look] = useState<StealFlair>(flair ?? PLAIN_FLAIR);
+    /** Started after this beat's moment was over (a seek): its extras show as they end up, not arriving. */
+    const late = (s: StealStage) => startAtMs * speed >= stealStageAt(s) + 600;
     const locks = left <= 0;
     const stages = stealStages(locks);
     const [timed, setStage] = useState<StealStage>(() => stealStageFor(startAtMs * speed, locks));
@@ -154,7 +173,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const [tug] = useState(tugNow);
     // (Nor on a page in the background: no frames there, so nothing live.)
     const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
-    const tugRef = useRef(tugStart(!!tug?.keeper));
+    // Which quick-fire steal the snatch is (the getaway's): its word and hint.
+    const game = TUG_GAME[look.getaway];
+    const words = TUG_WORDS[game];
+    const tugRef = useRef(tugStart(!!tug?.keeper, game));
     const [tugging, setTugging] = useState(false);
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
@@ -329,6 +351,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     // The ring still shows the steal about to be used until the loot lands with the thief.
     const ringLeft = past('count') ? left : left + 1;
     const announced = `${headline} ${robbed} ${locks ? "It's locked now: nobody can steal it again." : `${stealsLeftLine(left)}.`}`;
+    const kicker = look.kickers[0] ? kickerLine(look.kickers[0], shown.thief, shown.victim, Math.max(1, (stealsPerGift ?? STEALS_PER_GIFT) - left)) : null;
+    const lootVariants = look.gag === 'juggle' ? JUGGLED : LOOT;
     const flying = past('snatch') && !past('land');
     const landed = past('land');
 
@@ -356,19 +380,22 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             data-stage={stage}
             data-steals-left={left}
             data-figures={figures}
+            data-getaway={look.getaway}
+            data-reaction={look.reaction}
             className={`pointer-events-none ${contained ? 'absolute z-10' : 'fixed z-[90]'} inset-0 flex flex-col items-center justify-center py-6 overflow-hidden bg-[#1a1030]/20`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: tr({ duration: 0.35 }) }}
             transition={tr({ duration: 0.3 })}
         >
-            <p className="sr-only" role="status">{announced}</p>
+            <p className="sr-only" role="status">{announced}{kicker ? ` ${kicker}` : ''}</p>
             <Sting cue={sting} sound={sound} />
             {/* The snatch: the thief grabs it anywhere and pulls (any way): far enough, and it rips free. */}
             {tugging && tug?.keeper && (
                 <div
                     data-testid="steal-tug-pad"
                     className="absolute inset-0 pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
+                    data-game={game}
                     onPointerDown={e => {
                         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                         drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
@@ -378,19 +405,24 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                     onPointerMove={e => {
                         const d = drag.current;
                         if (!d) return;
-                        const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-                        d.moved = Math.max(d.moved, far);
-                        pullRef.current = [e.clientX - d.x, e.clientY - d.y];
+                        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+                        d.moved = Math.max(d.moved, Math.hypot(dx, dy));
+                        pullRef.current = [dx, dy];
                         const was = tugRef.current.yankAt;
-                        tugPull(tugRef.current, far / TUG.pullPx, performance.now());
+                        tugPull(tugRef.current, tugDragPull(dx, dy), performance.now());
                         if (was === null && tugRef.current.yankAt !== null) setSting({ text: 'Mine!', key: performance.now() });
                     }}
                     onPointerUp={() => {
+                        const st = tugRef.current, now = performance.now();
                         const d = drag.current;
                         drag.current = null;
                         pullRef.current = null;
-                        if (d && d.moved < 10) { take(); setSting({ text: 'Mine!', key: performance.now() }); }
-                        else tugLetGo(tugRef.current, performance.now());
+                        if (!d) return;
+                        // A tap takes it; so does letting go of a pull worth the name (tugLetGo).
+                        if (d.moved < 10) { take(); setSting({ text: 'Mine!', key: now }); return; }
+                        const was = st.yankAt;
+                        tugLetGo(st, now);
+                        if (was === null && st.yankAt !== null) setSting({ text: 'Mine!', key: now });
                     }}
                     onPointerCancel={() => { drag.current = null; pullRef.current = null; tugLetGo(tugRef.current, performance.now()); }}
                 />
@@ -402,12 +434,13 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             {/* The scene pops up over the table (which stays in view, barely dimmed): a bright stage of its own. */}
             <motion.div
                 data-testid="steal-reveal-stage"
-                className="relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 pb-4 rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]"
+                className={`relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 pb-4 rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]`}
                 style={{ background: STAGE_BG }}
                 initial={reduced ? { opacity: 0 } : { scale: 0.55, rotate: -4, opacity: 0 }}
                 animate={reduced ? { opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
                 transition={reduced ? { duration: 0.25 } : { type: 'spring', stiffness: 420 * speed, damping: 20 * Math.sqrt(speed) }}
             >
+            <StealCrowd flair={look} past={past} late={late} speed={speed} reduced={reduced} flat={flat || onlookers.length === 0} />
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
                     className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-3 drop-shadow-lg"
@@ -431,6 +464,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         <StealCutscene
                             thief={shown.thief}
                             victim={shown.victim}
+                            onlookers={onlookers}
                             reachPx={reachPx()}
                             fromMs={startAtMs * speed}
                             speed={speed}
@@ -438,6 +472,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             onReady={() => setFigures('3d')}
                             onFail={() => setFigures('flat')}
                             clock={tugOn ? clockRef : undefined}
+                            flair={look}
                         />
                     )}
                     <Person who={shown.victim} side="left" testId="steal-reveal-victim" avatar={flat} act={flat && landed ? 'robbed' : 'still'} variants={v(PERSON)} />
@@ -460,7 +495,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         ref={lootRef}
                         data-testid="steal-reveal-gift"
                         className="absolute top-0"
-                        variants={reduced ? undefined : v(LOOT)}
+                        variants={reduced ? undefined : v(lootVariants)}
                         initial={reduced ? { x: REACH } : past('land') ? LANDED : past('snatch') ? 'snatch' : 'rest'}
                         animate={reduced ? { x: REACH } : landed ? 'land' : past('snatch') ? 'snatch' : past('creep') ? 'creep' : 'rest'}
                     >
@@ -474,6 +509,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                                     </div>
                                 </>
                             )}
+                            {/* A gift stolen over and over: smoke off it, a glow, then flames. */}
+                            {look.heat > 0 && <Heat heat={look.heat} reduced={reduced} />}
                             <motion.div className="absolute -inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
                                 {/* Gold arcs for the steals left (the plain ring's dark ones vanish on the dark backdrop). */}
                                 <StealRing left={ringLeft} total={stealsPerGift} selected next={false} />
@@ -522,11 +559,11 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 {tugging && (
                     <div data-testid="steal-tug" data-me={tugMe} className="flex flex-col items-center gap-2 px-6 text-center">
                         <p className="text-white text-2xl sm:text-3xl font-black drop-shadow-lg motion-safe:animate-bounce">
-                            {tugMe === 'thief' ? 'Snatch it!' : `${shown.thief.name} is taking it!`}
+                            {tugMe === 'thief' ? words.call : `${shown.thief.name} is taking it!`}
                         </p>
                         {tug?.keeper && (
                             <>
-                                <p className="text-white/90 text-base font-semibold">Grab it and yank, or tap</p>
+                                <p data-testid="steal-tug-hint" className="text-white/90 text-base font-semibold">{words.hint}</p>
                                 <button
                                     ref={takeRef}
                                     type="button"
@@ -572,6 +609,18 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         >
                             {robbed}
                         </motion.p>
+                        {kicker && (
+                            <motion.p
+                                data-testid="steal-reveal-kicker"
+                                data-kicker={look.kickers[0]}
+                                className="mt-1 mx-auto max-w-2xl font-display font-black text-base sm:text-xl text-festive-gold [overflow-wrap:anywhere]"
+                                initial={reduced ? false : { opacity: 0, scale: 1.4 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                transition={tr({ delay: 0.9, type: 'spring', stiffness: 420, damping: 14 })}
+                            >
+                                {kicker}
+                            </motion.p>
+                        )}
                     </motion.div>
                 )}
             </div>
@@ -615,6 +664,19 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
         </motion.div>
     );
 };
+
+/** A hot gift (stolen over and over): wisps of smoke from the second steal, a glow from the third, flames from the fourth. */
+const Heat = ({ heat, reduced }: { heat: number; reduced: boolean }) => (
+    <div data-testid="steal-reveal-heat" data-heat={heat} aria-hidden className="absolute inset-0 pointer-events-none">
+        {heat >= 2 && <div className="absolute -inset-3 rounded-full shadow-[0_0_28px_10px_rgba(255,122,26,0.75)] motion-safe:animate-pulse" />}
+        {!reduced && [0, 1, 2].map(i => (
+            <motion.span key={i} className="absolute top-0 w-5 h-5 rounded-full bg-gray-300/70 blur-[2px]" style={{ left: `${30 + i * 18}%` }}
+                animate={{ y: [0, -46], opacity: [0, 0.8, 0], scale: [0.6, 1.6] }}
+                transition={{ duration: 1.3, repeat: Infinity, delay: i * 0.4, ease: 'easeOut' }} />
+        ))}
+        {heat >= 3 && <span className="absolute -top-4 -right-2 text-3xl motion-safe:animate-bounce">🔥</span>}
+    </div>
+);
 
 /** The pop-up stage: grape to bubblegum, with soft sunburst rays (bright, and white words still read on it). */
 const STAGE_BG = [

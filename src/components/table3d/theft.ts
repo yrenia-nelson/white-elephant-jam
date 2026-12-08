@@ -1,11 +1,12 @@
 import { REST, type Pose } from './emotes';
 import { STEAL_STAGES } from '../stealBeats';
+import type { Getaway, StealFlair } from '../../../shared/stealFlair';
 
 /**
  * A steal, acted out at the table: the thief scurries round the table to the one being robbed (never over
  * it), grabs the gift (it
  * lifts off their spot into the thief's hands), and dashes back with it held overhead. The one robbed is
- * bowled over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
+ * knocked over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
  * (0 to 1), so it's plain numbers and easy to test; the scene moves the pawns and the gift by them.
  */
 export const THEFT_MS = 2000;
@@ -101,14 +102,79 @@ export type TheftFrame = {
     carrying: boolean;
     /** The thief's body: hops, squash and lean, as an emote pose. */
     pose: Pose;
+    /** The gift, carried: how far above (or below) where it usually rides, and a spin (a juggle). */
+    giftLift: number;
+    giftSpin: number;
 };
 
-/** The theft at time u (0..1). */
-export function theftAt(u: number): TheftFrame {
+/** The getaway's own way home: the travel back (1 at the victim, 0 home) and pose, `k` (0..1) of the way through the dash. */
+function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel: number; facing: TheftFrame['facing'] } {
+    switch (getaway) {
+        case 'sprint': {
+            // Flat out: home in the first three quarters of the dash, quick low strides, leaning hard.
+            const g = clamp01(k / 0.78);
+            pose.y = hops(k, 0, 0.78, 8, 0.18);
+            pose.squash = 0.9 + pose.y * 0.6;
+            pose.lean = 0.75;
+            pose.eyes = 1.5;
+            if (k >= 0.78) { pose.lean = 0.75 * (1 - smooth((k - 0.78) / 0.22)); pose.y = 0; }
+            return { travel: 1 - (1 - (1 - g) * (1 - g)), facing: 'seat' };
+        }
+        case 'skid': {
+            // Runs, then slides the last stretch on their heels, leaning back, wobbling to a stop.
+            const travel = 1 - (k < 0.55 ? 0.62 * (k / 0.55) : 0.62 + 0.38 * (1 - (1 - (k - 0.55) / 0.45) ** 2));
+            if (k < 0.55) {
+                pose.y = hops(k, 0, 0.55, 3, 0.4);
+                pose.squash = 0.85 + pose.y * 0.6;
+                pose.lean = 0.5;
+            } else {
+                const g = (k - 0.55) / 0.45;
+                pose.lean = -0.4 * (1 - g * g);
+                pose.squash = 0.88;
+                pose.tilt = g > 0.7 ? Math.sin((g - 0.7) / 0.3 * Math.PI * 3) * 0.18 * (1 - g) * 3 : 0;
+            }
+            pose.eyes = 1.6;
+            return { travel, facing: 'seat' };
+        }
+        case 'moonwalk': {
+            // Backwards, smooth as anything: a glide, a bob in the shoulders, a smug look.
+            pose.squash = 1 + Math.sin(k * Math.PI * 8) * 0.05;
+            pose.headTilt = Math.sin(k * Math.PI * 4) * 0.2;
+            pose.lean = -0.12;
+            pose.eyes = 0.3;
+            return { travel: 1 - k, facing: 'victim' };
+        }
+        case 'stagger': {
+            // Weighed down: lurching steps, sagging under it, tottering side to side.
+            const lurch = k + Math.sin(k * Math.PI * 6) * 0.035 * Math.sin(k * Math.PI);
+            pose.squash = 0.8 + Math.abs(Math.sin(k * Math.PI * 6)) * 0.06;
+            pose.tilt = Math.sin(k * Math.PI * 3) * 0.28;
+            pose.lean = 0.15;
+            pose.eyes = 1.3;
+            pose.y = hops(k, 0, 1, 6, 0.06);
+            return { travel: 1 - clamp01(smooth(lurch)), facing: 'seat' };
+        }
+        default: {
+            // The dash back: bigger, faster bounds, leaning hard, eyes wide with glee.
+            pose.y = hops(u, BACK_START, BACK_END, 4, 0.45);
+            pose.squash = 0.85 + pose.y * 0.6;
+            pose.lean = 0.5;
+            pose.eyes = 1.3;
+            return { travel: 1 - smooth(k), facing: 'seat' };
+        }
+    }
+}
+
+/**
+ * The theft at time u (0..1). `flair` (stealFlair.ts) says how the thief gets home and what happens to the
+ * gift on the way (juggled); without it, it's the tiptoe over and the bounding dash back.
+ */
+export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>): TheftFrame {
     u = clamp01(u);
     const pose: Pose = { ...REST };
     let travel = 0;
     let facing: TheftFrame['facing'] = 'table';
+    let giftLift = 0, giftSpin = 0;
     if (u < 0.06) {
         // A crouch to spring from.
         pose.squash = 1 - 0.3 * smooth(u / 0.06);
@@ -131,18 +197,18 @@ export function theftAt(u: number): TheftFrame {
         pose.y = g > 0.5 ? 0.35 * Math.sin(Math.PI * (g - 0.5) * 2) : 0;
         pose.eyes = 1.5;
     } else if (u < BACK_END) {
-        // The dash back: bigger, faster bounds, leaning hard, eyes wide with glee.
-        travel = 1 - smooth((u - BACK_START) / (BACK_END - BACK_START));
-        facing = 'seat';
-        pose.y = hops(u, BACK_START, BACK_END, 4, 0.45);
-        pose.squash = 0.85 + pose.y * 0.6;
-        pose.lean = 0.5;
-        pose.eyes = 1.3;
+        const k = (u - BACK_START) / (BACK_END - BACK_START);
+        ({ travel, facing } = dashBack(flair?.getaway ?? 'tiptoe', u, k, pose));
+        if (flair?.gag === 'juggle') {
+            // Tossed up and caught, over and over, spinning.
+            giftLift = Math.abs(Math.sin(k * Math.PI * 4)) * 0.7;
+            giftSpin = k * Math.PI * 4;
+        }
     } else {
         // Home: a landing squash that springs back.
         const g = (u - BACK_END) / (1 - BACK_END);
         pose.squash = 1 - 0.3 * Math.sin(Math.PI * g) * (1 - g);
         pose.eyes = 0.35; // smug
     }
-    return { travel, facing, carrying: u >= THEFT_GRAB, pose };
+    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin };
 }

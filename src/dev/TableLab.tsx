@@ -5,13 +5,14 @@ import { StealSplash } from '../components/StealSplash';
 import { giftLookAt, giftLookIndex } from '../components/giftLook';
 import { PatternBackdrop } from '../components/fx';
 import type { StolenMoment } from '../components/stealBeats';
+import { flairFromEvents, type StealFlair } from '../../shared/stealFlair';
 import { stealsPerGiftOf, type GameState } from '../../shared/protocol';
 import { DevGameContext, type GameContextType } from '../context/GameContext';
 import { giftOf, labGame, openGift, openMore, planSteal, rewrap, steal, type LabSteal } from './labGame';
 
 /** What the room's panel can ask the table lab to do (sent into the frame; see DevRoom). */
 export type LabCommand =
-    | { kind: 'steal'; who: LabSteal }
+    | { kind: 'steal'; who: LabSteal; pin?: Partial<StealFlair> }
     | { kind: 'open'; count: number }
     | { kind: 'turn' }
     /** Someone at the table points at a gift (a big table's shared point; see TableView). */
@@ -79,7 +80,7 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
                     if (giftOf(gameRef.current, plan.thief)) { setGame(g => rewrap(g, plan.thief)); await wait(700); }
                     setGame(g => ({ ...g, activePlayerId: plan.thief }));
                     await wait(500);
-                    const done = steal(gameRef.current, plan.thief, plan.victim);
+                    const done = steal(gameRef.current, plan.thief, plan.victim, c.pin);
                     if (!done) { setStatus('That steal could not be set up'); return; }
                     gameRef.current = done.game;
                     setGame(done.game);
@@ -133,6 +134,7 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
                             playerId={me}
                             stealsPerGift={stealsPerGiftOf(game)}
                             onDone={closeSteal}
+                            flair={flairFromEvents(game.events, stealShow.giftId)}
                         />
                     )}
                 </AnimatePresence>

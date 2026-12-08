@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TUG, tugCountdown, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank, type TugState } from '../src/components/stealTug';
+import { LET_GO_ENOUGH, TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank, type TugGame, type TugState } from '../src/components/stealTug';
+import { GETAWAYS } from '../shared/stealFlair';
 import { CUT } from '../src/components/cutsceneBeats';
 
 /** Steps it a frame at a time from `from` to `to` (ms; the splash's clock is the same); when it was snatched. */
@@ -103,5 +104,42 @@ describe("the steal's snatch, by hand", () => {
         tugStep(gap, CUT.arrive, 1000, 16);
         expect(gap.yankAt).toBeNull();
         expect(tugStep(gap, CUT.arrive + 3000, 4000, 3000)).toBe(true);
+    });
+});
+
+describe('quick-fire steals: the snatch is a word and a drag, and always easy (the getaway picks the word)', () => {
+    /** Held, as the thief's screen, at the hold. */
+    const held = (game: TugGame) => {
+        const s = tugStart(true, game);
+        tugStep(s, CUT.arrive, CUT.arrive, 16);
+        return s;
+    };
+    const games = Object.values(TUG_GAME);
+    it('every getaway has its own word and hint', () => {
+        for (const g of GETAWAYS) expect(TUG_WORDS[TUG_GAME[g]].call).toBeTruthy();
+        expect(new Set(games).size).toBe(GETAWAYS.length);
+    });
+    it('a drag any way pulls it', () => {
+        expect(tugDragPull(-TUG.pullPx, 0)).toBe(1);
+        expect(tugDragPull(0, TUG.pullPx)).toBe(1);
+        expect(tugDragPull(30, 40)).toBeCloseTo(50 / TUG.pullPx);
+    });
+    it('a short flick, let go, takes it in every one but the plain yank (where you tug it free, or tap)', () => {
+        for (const g of games) {
+            const s = held(g);
+            tugPull(s, LET_GO_ENOUGH, CUT.arrive + 50);
+            tugLetGo(s, CUT.arrive + 60);
+            expect(s.yankAt, g).toBe(g === 'yank' ? null : CUT.arrive + 60);
+        }
+    });
+    it('a full pull rips it free, in every one', () => {
+        for (const g of games) {
+            const s = held(g);
+            tugPull(s, 1, CUT.arrive + 50);
+            expect(s.yankAt, g).toBe(CUT.arrive + 50);
+        }
+    });
+    it('left alone, every one is still snatched for you in the end', () => {
+        for (const g of games) expect(run(held(g), CUT.arrive, CUT.arrive + TUG.idleMs + 100)).not.toBeNull();
     });
 });

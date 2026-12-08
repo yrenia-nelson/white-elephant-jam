@@ -5,6 +5,7 @@
  */
 import type { Gift, GameState, Player } from '../../shared/protocol';
 import type { WrapShape, WrapSize } from '../../shared/wrap';
+import type { StealFacts, StealFlair } from '../../shared/stealFlair';
 
 export const LAB_NAMES = [
     'Ann', 'Bea', 'Cal', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kit', 'Lou',
@@ -71,12 +72,19 @@ export function openMore(g: GameState, count: number): GameState {
 export const giftOf = (g: GameState, playerId: string) => g.gifts.find(x => x.ownerId === playerId && x.isUnwrapped);
 
 /** The gift `thief` takes from `victim` (both must be at the table; the victim must hold one). */
-export function steal(g: GameState, thief: string, victim: string): { game: GameState; giftId: string } | null {
+export function steal(g: GameState, thief: string, victim: string, pin?: Partial<StealFlair>): { game: GameState; giftId: string } | null {
     const loot = giftOf(g, victim);
     if (!loot || thief === victim || giftOf(g, thief)) return null;
-    const gifts = g.gifts.map(x => (x.id === loot.id ? { ...x, ownerId: thief, stealsLeft: Math.max(0, x.stealsLeft - 1) } : x));
+    const left = Math.max(0, loot.stealsLeft - 1);
+    const gifts = g.gifts.map(x => (x.id === loot.id ? { ...x, ownerId: thief, stealsLeft: left } : x));
+    // Its facts, as the server stamps them (its look is dealt from them, or pinned from the panel).
+    const facts: StealFacts = {
+        giftId: loot.id, fromId: victim, n: g.events.filter(e => e.type === 'STOLEN').length, seed: 7,
+        heat: (g.stealsPerGift ?? LAB_STEALS_PER_GIFT) - left, ...(left <= 0 ? { locks: true as const } : {}),
+        ...(loot.wrap?.size ? { size: loot.wrap.size } : {}), ...(pin ? { pin } : {}),
+    };
     return {
-        game: { ...g, gifts, activePlayerId: victim, lastSteal: undefined, events: [...g.events, event(g, 'STOLEN', thief, `${nameOf(g, thief)} stole ${loot.description} from ${nameOf(g, victim)}`)] },
+        game: { ...g, gifts, activePlayerId: victim, lastSteal: undefined, events: [...g.events, { ...event(g, 'STOLEN', thief, `${nameOf(g, thief)} stole ${loot.description} from ${nameOf(g, victim)}`), steal: facts }] },
         giftId: loot.id,
     };
 }

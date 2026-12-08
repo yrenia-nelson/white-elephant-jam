@@ -1,4 +1,24 @@
 import { CUT } from './cutsceneBeats';
+import type { Getaway } from '../../shared/stealFlair';
+
+/**
+ * Quick-fire steals: the snatch is a tiny hands-on moment, a word and a drag, like ripping a gift open.
+ * The getaway decides the word (stealFlair.ts deals it); it's always easy: grab it and drag any way,
+ * a short flick and let go, or just tap. Nothing to time, nothing to fail. Each fills the same pull
+ * (`x`, 0 to 1), so everyone else's screen follows it the same way.
+ */
+export type TugGame = 'yank' | 'swipe' | 'skid' | 'heave' | 'slide';
+export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'swipe', skid: 'skid', stagger: 'heave', moonwalk: 'slide' };
+/** Each one's word, its hint, and what pops up as it's snatched. */
+export const TUG_WORDS: Record<TugGame, { call: string; hint: string }> = {
+    yank: { call: 'Snatch it!', hint: 'Grab it and yank, or tap' },
+    swipe: { call: 'SWIPE IT!', hint: 'Grab it and run: drag it away' },
+    skid: { call: 'SKID!', hint: 'Drag it and slide on home' },
+    heave: { call: 'HEAVE!', hint: "It's heavy: drag it up" },
+    slide: { call: 'SLIDE!', hint: 'Drag it back to you, smooth' },
+};
+/** Let go after a pull this far (of a full pull: a flick will do) and it's yours. */
+export const LET_GO_ENOUGH = 0.25;
 
 /**
  * The steal's snatch, by hand: the splash holds where the thief has got both hands on the gift
@@ -50,10 +70,12 @@ export type TugState = {
     heardX: number;
     /** Following: the snatch was heard before this screen got to the hold (it goes straight through). */
     heardYank: boolean;
+    /** Which quick-fire steal it is (its word; the thief's screen plays it). */
+    game: TugGame;
 };
 
-export const tugStart = (keeper: boolean): TugState => ({
-    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false,
+export const tugStart = (keeper: boolean, game: TugGame = 'yank'): TugState => ({
+    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false, game,
 });
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -66,12 +88,20 @@ export function tugPull(s: TugState, x: number, now: number) {
     s.x = clamp01(x);
     if (s.x >= 1) tugYank(s, now);
 }
-/** The thief let go of it (short of ripping it free): it springs back. */
+/**
+ * The thief let go of it: a pull of any size worth the name (a flick) and it's theirs; a tiny one springs back.
+ * (In the plain yank it only springs back: tugging it free is the fun of it there, and a tap takes it.)
+ */
 export function tugLetGo(s: TugState, now: number) {
     if (!s.held) return;
     s.held = false;
     s.touchedAt = now;
+    if (s.game !== 'yank' && s.x >= LET_GO_ENOUGH) tugYank(s, now);
 }
+
+/** How far a drag of (`dx`, `dy`) pixels pulls it: any way at all. */
+export const tugDragPull = (dx: number, dy: number): number => Math.hypot(dx, dy) / TUG.pullPx;
+
 /** The thief's word (following): how far it's pulled, or that it's snatched. */
 export function tugHeard(s: TugState, msg: { s: 'tug' | 'yank'; x?: number }, now: number) {
     if (s.keeper) return;

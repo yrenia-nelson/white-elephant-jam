@@ -201,6 +201,7 @@ export function placeEyes(f: Pick<Figure, 'eyes'>, look: number, open: number) {
 export function poseFigure(f: Figure, pose: Pose, yaw: number, eyeLook = 0) {
     f.facing.rotation.y = yaw + pose.spin;
     f.rig.position.y = pose.y;
+    f.rig.position.z = pose.step;
     const w = 1 / Math.sqrt(pose.squash);
     f.rig.scale.set(w, pose.squash, w);
     f.rig.rotation.set(pose.lean, 0, pose.tilt);

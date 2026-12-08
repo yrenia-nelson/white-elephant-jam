@@ -414,7 +414,7 @@ test('pulling the bow off yourself: it waits at the bow, gives as you pull, and 
 test("a steal's snatch by hand: the thief grabs it and rips it away (or taps), the one robbed just watches", async ({ page }) => {
     test.setTimeout(60_000);
     // The thief: it holds where they've got hold of it; a pull strains it their way, and springs back.
-    const frame = await open(page, { screen: 'steal', stealMe: 'thief', stealTug: true, stealsLeft: 1, speed: 1, startAt: 0 });
+    const frame = await open(page, { screen: 'steal', stealMe: 'thief', stealTug: true, stealsLeft: 1, speed: 1, startAt: 0, stealGetaway: 'tiptoe' });
     const reveal = frame.getByTestId('steal-reveal');
     await expect(reveal).toHaveAttribute('data-tug', 'on', { timeout: 10_000 });
     await expect(frame.getByTestId('steal-tug')).toContainText('Snatch it!');

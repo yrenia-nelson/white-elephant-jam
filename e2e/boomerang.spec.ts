@@ -14,7 +14,7 @@ type StateLite = {
     status: string;
     activePlayerId: string | null;
     gifts: GiftLite[];
-    events: { type: string; actorId: string | null }[];
+    events: { type: string; actorId: string | null; steal?: { wayBack?: true; swap?: true } }[];
     players: { id: string; name: string; isBot?: boolean }[];
     boomerang?: boolean;
     reversePass?: { order: string[]; index: number; swappedAway: Record<string, string[]> } | null;
@@ -53,7 +53,7 @@ for (const boomerang of [true, false]) {
             if (boomerang) await expect(dialog).not.toContainText('Last word');
             await page.keyboard.press('Escape');
 
-            let sawMoment = false, sawWayBackLabel = false, sawWayBackOrder = false, iSwappedOrKept = false;
+            let sawMoment = false, sawArcs = false, sawWayBackLabel = false, sawWayBackOrder = false, iSwappedOrKept = false;
             let lastPick = '';
             for (const start = Date.now(); Date.now() - start < 360_000;) {
                 const s = await lastState(page);
@@ -80,6 +80,11 @@ for (const boomerang of [true, false]) {
                     const label = (await page.getByTestId('turn-label').first().textContent({ timeout: 1000 }).catch(() => '')) ?? '';
                     if (/Swap ⇄ or Keep/.test(label)) sawWayBackLabel = true;
                     if (await page.getByTestId('turn-order').getByText('Way back').first().isVisible().catch(() => false)) sawWayBackOrder = true;
+                    // A swap on the way back flies its gifts past each other at the table (boomerang arcs).
+                    if (!sawArcs && s.events.some(e => e.type === 'SWAPPED' && e.steal?.wayBack)) {
+                        const arcs = await page.getByTestId('table-canvas').getAttribute('data-swap-arcs', { timeout: 1000 }).catch(() => null);
+                        sawArcs = /\S+ \S+/.test(arcs ?? '');
+                    }
                 }
                 if (s.activePlayerId === me) {
                     if (s.status === 'PLAYING') {
@@ -129,6 +134,12 @@ for (const boomerang of [true, false]) {
                 // Bots moved on the way back too, by themselves.
                 const bots = new Set(end!.players.filter(p => p.isBot).map(p => p.id));
                 expect(back.some(e => bots.has(e.actorId ?? ''))).toBe(true);
+                // Swaps on the way back carry their facts, and fly past each other at the table (boomerang arcs).
+                const swaps = back.filter(e => e.type === 'SWAPPED');
+                if (swaps.length) {
+                    expect(swaps.every(e => e.steal?.wayBack && e.steal.swap)).toBe(true);
+                    expect(sawArcs).toBe(true);
+                }
                 // You had your move, unless nothing was left for you to swap for.
                 if (pass.order.includes(me!)) expect(iSwappedOrKept || !back.some(e => e.actorId === me)).toBe(true);
             } else {

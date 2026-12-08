@@ -1,6 +1,7 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer, ReversePass } from "../shared/protocol";
 import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
+import { hashString, soundsFragile, type StealFacts } from "../shared/stealFlair";
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 import { sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
@@ -61,6 +62,8 @@ export class GameLogic {
     currentPlayerIndex: number = 0;
     activePlayerId: string | null = null;
     lastSteal: LastSteal | null = null;
+    /** The gift opened by the last move (a steal of it next is "snatched before they could hold it"). */
+    lastUnwrappedGiftId: string | null = null;
     /** Who made the first move: they get the final swap-or-keep (even if turns get reshuffled later). */
     firstMoverId: string | null = null;
     /** When the current turn began; drives the host's "this turn is stuck" tools. */
@@ -180,13 +183,14 @@ export class GameLogic {
         this.recordEvent("GIFT_REMOVED", `${playerName} retracted their gift.`, submittedById);
     }
 
-    recordEvent(type: GameEventType, message: string, actorId: string | null = null) {
+    recordEvent(type: GameEventType, message: string, actorId: string | null = null, steal?: StealFacts) {
         this.events.push({
             id: this.generateId(),
             timestamp: Date.now(),
             type,
             actorId,
-            message
+            message,
+            ...(steal ? { steal } : {}),
         });
         if (this.events.length > this.maxEvents) {
             this.events = this.events.slice(this.events.length - this.maxEvents);
@@ -365,6 +369,7 @@ export class GameLogic {
 
         this.currentPlayerIndex = 0;
         this.lastSteal = null;
+        this.lastUnwrappedGiftId = null;
         this.firstMoverId = null;
         this.reversePass = null;
         this.tally = { steals: {}, robbed: {} };
@@ -518,6 +523,7 @@ export class GameLogic {
             currentPlayerIndex: this.currentPlayerIndex,
             activePlayerId: this.activePlayerId,
             lastSteal: this.lastSteal,
+            lastUnwrappedGiftId: this.lastUnwrappedGiftId,
             firstMoverId: this.firstMoverId,
             tally: this.tally,
             reversePass: this.reversePass,
@@ -531,6 +537,7 @@ export class GameLogic {
         this.turnOrder = snapshot.turnOrder.filter(id => this.players.has(id));
         this.currentPlayerIndex = snapshot.currentPlayerIndex;
         this.lastSteal = snapshot.lastSteal ? { ...snapshot.lastSteal } : null;
+        this.lastUnwrappedGiftId = snapshot.lastUnwrappedGiftId ?? null;
         this.firstMoverId = snapshot.firstMoverId ?? null;
         this.reversePass = snapshot.reversePass ? structuredClone(snapshot.reversePass) : null;
         this.tally = structuredClone(snapshot.tally ?? { steals: {}, robbed: {} });
@@ -617,6 +624,7 @@ export class GameLogic {
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
         this.lastSteal = null;
+        this.lastUnwrappedGiftId = gift.id;
         const playerName = this.players.get(playerId)?.name ?? "A player";
         this.recordEvent("UNWRAPPED", `${playerName} unwrapped a gift.`, playerId);
 
@@ -652,6 +660,30 @@ export class GameLogic {
         this.tally.robbed[victimId] = (this.tally.robbed[victimId] ?? 0) + 1;
     }
 
+    /**
+     * What's worth knowing about a steal for how it plays out (shared/stealFlair.ts), as it happens:
+     * call it once the gift has changed hands, before the steal is counted.
+     */
+    private stealFacts(thiefId: string, victimId: string, gift: Gift, swap: boolean): StealFacts {
+        const n = Object.values(this.tally.robbed).reduce((a, b) => a + b, 0);
+        const revenge = this.events.some(e => (e.type === "STOLEN" || e.type === "SWAPPED") && e.actorId === victimId && e.steal?.fromId === thiefId);
+        return {
+            giftId: gift.id,
+            fromId: victimId,
+            n,
+            seed: hashString(`${this.startedAt ?? 0}:${this.turnOrder.join(",")}`),
+            heat: Math.max(1, this.stealsPerGift - gift.stealsLeft),
+            ...(gift.stealsLeft <= 0 ? { locks: true as const } : {}),
+            ...(revenge ? { revenge: true as const } : {}),
+            ...(!swap && this.lastUnwrappedGiftId === gift.id ? { fresh: true as const } : {}),
+            ...(victimId === this.adminId ? { host: true as const } : {}),
+            ...(swap ? { swap: true as const } : {}),
+            ...(swap && this.reversePass ? { wayBack: true as const } : {}),
+            ...(gift.wrap?.size ? { size: gift.wrap.size } : {}),
+            ...(soundsFragile(gift.description) ? { fragile: true as const } : {}),
+        };
+    }
+
     /** `chosen` is false when someone else picked this steal for the thief (see `countSteal`). */
     stealGift(thiefId: string, giftId: string, chosen = true) {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
@@ -675,27 +707,31 @@ export class GameLogic {
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
+            const facts = this.stealFacts(thiefId, victimId, gift, true);
             this.countSteal(thiefId, victimId, chosen);
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
+            this.lastUnwrappedGiftId = null;
             if (this.reversePass) {
                 const away = this.reversePass.swappedAway;
                 away[victimId] = [...(away[victimId] ?? []), gift.id];
-                this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName}.`, thiefId);
+                this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName}.`, thiefId, facts);
                 this.nextReverseTurn();
                 return;
             }
             this.status = "ENDED";
             this.setActive(null);
-            this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId);
+            this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId, facts);
             return;
         }
 
         gift.ownerId = thiefId;
         gift.stealsLeft--;
+        const facts = this.stealFacts(thiefId, victimId, gift, false);
         this.countSteal(thiefId, victimId, chosen);
         this.lastSteal = { giftId: gift.id, victimId };
-        this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId);
+        this.lastUnwrappedGiftId = null;
+        this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId, facts);
 
         // The victim goes next (out of the normal turn order).
         this.setActive(victimId);

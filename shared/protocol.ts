@@ -1,3 +1,4 @@
+import type { StealFacts } from "./stealFlair";
 import type { ErrorCode } from "./errors";
 import type { GameBackup } from "./backup";
 import type { VisibleWrap, Wrap, WrapHint, WrapSound, WrapWeight } from "./wrap";
@@ -52,6 +53,8 @@ export type GameEvent = {
     type: GameEventType;
     actorId: string | null;
     message: string;
+    /** A steal's (or swap's) facts, for how it plays out (shared/stealFlair.ts). Absent on older games. */
+    steal?: StealFacts;
 };
 
 /** Every kind of activity-log line (also checked at run time, e.g. when a backup is restored). */

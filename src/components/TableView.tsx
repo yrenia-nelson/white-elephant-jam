@@ -24,6 +24,7 @@ import { useGame } from '../context/GameContext';
 import { useBotCursor } from './table3d/useBotCursor';
 import * as sfx from '../audio/sfx';
 import { BoomerangBanner } from './boomerang';
+import { flairFromEvents } from '../../shared/stealFlair';
 import { onTheWayBack, useBoomerangMoment } from './boomerangMode';
 
 export type StealCheck = { can: boolean; why: string };
@@ -456,8 +457,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const steals = swap ? [moved.find(m => m.to === wasActive) ?? moved[0]] : moved;
         for (const { from, to } of steals) {
             const giftId = gameState.gifts.find(g => g.ownerId === to && old.get(g.id)?.ownerId === from)?.id;
-            if (giftId && !swap) scene.steal(giftId, from, to); // runs over, grabs it, runs back
+            if (giftId && !swap) scene.steal(giftId, from, to, flairFromEvents(gameState.events, giftId) ?? undefined); // runs over, grabs it, runs back (its look: stealFlair.ts)
             else {
+                // Boomerang mode's way back: the two gifts swap places in arcs that cross, like boomerangs passing.
+                const other = gameState.gifts.find(g => g.ownerId === from && old.get(g.id)?.ownerId === to)?.id;
+                if (swap && giftId && other && flairFromEvents(gameState.events, giftId)?.arcs) scene.swapArcs(giftId, other);
                 scene.emote(from, 'robbed');
                 scene.emote(to, 'sneak');
                 for (const id of others(to, from)) scene.emote(id, 'gasp', to);

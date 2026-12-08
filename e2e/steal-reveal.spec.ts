@@ -49,10 +49,17 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         await expect.poll(() => myTurn(thief), { timeout: 10000 }).toBe(true);
         await expect.poll(() => tryStealFromTable(thief), { timeout: 10000 }).toBe(true);
 
-        // On the table first: the thief runs over and grabs it, and the one robbed is bowled over.
+        // On the table first: the thief runs over and grabs it, and the one robbed topples.
         for (const p of [thief, opener, watcher]) {
-            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:robbed\b/, { timeout: 5000 });
+            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:(robbed|faint|fist|chase|knees|cling)\b/, { timeout: 5000 });
         }
+        // Every screen plays the same look (stealFlair.ts: dealt from the steal's event), at the table and on the splash.
+        const looks = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('table-canvas').getAttribute('data-steal-flair')));
+        expect(looks[0]).toBeTruthy();
+        expect(new Set(looks).size).toBe(1);
+        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveAttribute('data-getaway', /\w/, { timeout: 8000 });
+        const getaways = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('steal-reveal').getAttribute('data-getaway')));
+        expect(new Set(getaways).size).toBe(1);
         // Then the splash, everyone's worded for them; the newest reveal replaces the unwrap's.
         const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
         const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');
@@ -142,6 +149,7 @@ test("a steal's snatch by hand: the thief rips it away, and everyone sees it", a
         await expect(pad).toBeVisible({ timeout: 15000 });
         const box = (await pad.boundingBox())!;
         const x0 = box.x + box.width * 0.4, y0 = box.y + box.height * 0.3;
+        // Whichever quick-fire steal it was dealt (stealTug.ts TUG_GAME), a drag all the way takes it.
         await thief.mouse.move(x0, y0);
         await thief.mouse.down();
         await thief.mouse.move(x0 + 110, y0, { steps: 5 });
@@ -156,12 +164,12 @@ test("a steal's snatch by hand: the thief rips it away, and everyone sees it", a
         // It strains the thief's way on everyone's screen.
         const x = async (p: Page) => Number(await splash(p).getAttribute('data-tug-x').catch(() => '0'));
         for (const p of [opener, watcher]) await expect.poll(() => x(p), { timeout: 3000 }).toBeGreaterThan(0.3);
-        // And the thief's hand on it, yanking.
+        // And, pulling by hand, the thief's hand on it, yanking.
         for (const p of [opener, watcher]) await expect(p.getByTestId('steal-tug-hand')).toHaveCSS('opacity', '1', { timeout: 3000 });
         await expect(thief.getByTestId('steal-tug-hand')).toHaveCount(0);
         await opener.screenshot({ path: test.info().outputPath('steal-snatch-robbed.png') });
 
-        // Ripped away: everyone goes on from the snatch.
+        // Snatched: everyone goes on from there.
         await thief.mouse.move(x0 + 240, y0 - 30, { steps: 6 });
         await thief.mouse.up();
         for (const p of [thief, opener, watcher]) {
