@@ -139,7 +139,7 @@ const devWrap = (s: Settings) => ({
 });
 
 /** The look the panel pins on a steal (what's left '' is dealt). */
-export function devPin(s: Settings): Partial<StealFlair> {
+function devPin(s: Settings): Partial<StealFlair> {
     return {
         ...(s.stealGetaway ? { getaway: s.stealGetaway } : {}),
         ...(s.stealReaction ? { reaction: s.stealReaction } : {}),
