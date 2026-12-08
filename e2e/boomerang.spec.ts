@@ -57,7 +57,17 @@ for (const boomerang of [true, false]) {
                 expect(!!s.boomerang).toBe(boomerang);
                 if (s.status === 'ENDED') break;
                 if (await page.getByTestId('boomerang-moment').isVisible().catch(() => false)) {
-                    if (!sawMoment) await shot('moment');
+                    if (!sawMoment) {
+                        await shot('moment');
+                        // Other players' pointers and taps draw under the Boomerang! window, never over its words.
+                        const layers = await page.evaluate(() => {
+                            const z = (el: Element) => Number(getComputedStyle(el).zIndex) || 0;
+                            const pointers = Array.from(document.querySelectorAll('[data-testid="remote-cursor"],[data-testid="tap-ripple"]'));
+                            const card = document.querySelector('[data-testid="boomerang-moment"]');
+                            return { top: Math.max(0, ...pointers.map(z)), card: card ? z(card) : 0 };
+                        });
+                        expect(layers.top).toBeLessThan(layers.card);
+                    }
                     sawMoment = true;
                 }
                 const wayBack = s.status === 'FINAL_STEAL' && !!s.reversePass;
