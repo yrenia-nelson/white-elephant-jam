@@ -155,8 +155,8 @@ const MAX_PLAYERS = 60;
 const MAX_FORMER_NAMES = 5;
 // Ordinary, gender-neutral first names so a demo feels like a real group.
 // Each brings a real gift from Amazon (its link and photo), with the wrapping a real giver would
-// pick for it, so the demo looks like a real pile. The photos are Amazon's own; checked 2026-11-30.
-// The newer ones (for big tables) have no link or photo: they weren't checked against a real listing.
+// pick for it, so the demo looks like a real pile. The photos are Amazon's own; the first 12 were
+// checked 2026-11-30, the 12 for big tables 2026-12-07.
 type DemoGift = { gift: string; icon: string; wrap: Wrap; link?: string; photo?: string };
 const w = (size: Wrap["size"], shape: Wrap["shape"], weight: Wrap["weight"], sound: NonNullable<Wrap["sound"]>): Wrap => ({ size, shape, weight, sound });
 const amazon = (asin: string) => `https://www.amazon.com/dp/${asin}`;
@@ -174,19 +174,19 @@ const DEMO_BOT_PROFILES: Array<{ name: string } & DemoGift> = [
     { name: "Noor", gift: "A beer belly fanny pack", icon: "😂", wrap: w("shoebox", "lumpy", "light", "rustle"), link: amazon("B0HHHLFN5D"), photo: photo("71fq23a3j1L._AC_SL1500_.jpg") },
     { name: "Ari", gift: "Zombie Kittens, the card game", icon: "🎲", wrap: w("shoebox", "box", "light", "thud"), link: amazon("B09R3QNLR9"), photo: photo("712qbOAJoTL._AC_SL1500_.jpg") },
     { name: "Jamie", gift: "A LEGO bouquet of pink roses", icon: "🧱", wrap: w("big", "box", "medium", "rattle"), link: amazon("B0DX3HTMV8"), photo: photo("81svhzezVjL._AC_SL1500_.jpg") },
-    // For big tables (up to 23 bots). No links or photos: these weren't checked against a real listing.
-    { name: "Casey", gift: "A pizza-shaped throw blanket", icon: "🧣", wrap: w("big", "lumpy", "light", "rustle") },
-    { name: "Taylor", gift: "A desk punching bag", icon: "😂", wrap: w("shoebox", "box", "medium", "thud") },
-    { name: "Reese", gift: "A sloth hanging planter", icon: "🪴", wrap: w("shoebox", "box", "medium", "rattle") },
-    { name: "Skyler", gift: "A cat butt tissue holder", icon: "😂", wrap: w("shoebox", "lumpy", "light", "rustle") },
-    { name: "Harper", gift: "A heated throw blanket", icon: "🧣", wrap: w("big", "flat", "medium", "rustle") },
-    { name: "Dakota", gift: "A giant gummy bear", icon: "🍫", wrap: w("big", "lumpy", "heavy", "thud") },
-    { name: "Sage", gift: "A toilet golf set", icon: "😂", wrap: w("shoebox", "box", "light", "rattle") },
-    { name: "Remy", gift: "A chocolate fondue set", icon: "🍳", wrap: w("big", "box", "heavy", "clink") },
-    { name: "Elliot", gift: "A waterproof shower speaker", icon: "🎧", wrap: w("pocket", "box", "light", "rattle") },
-    { name: "Parker", gift: "A hot sauce sampler", icon: "🌶️", wrap: w("shoebox", "box", "heavy", "slosh") },
-    { name: "Blair", gift: "A 1000-piece puzzle of a very serious cat", icon: "🧩", wrap: w("shoebox", "box", "medium", "pour") },
-    { name: "Frankie", gift: "A string of taco party lights", icon: "💡", wrap: w("shoebox", "box", "light", "rattle") },
+    // For big tables (up to 23 bots).
+    { name: "Casey", gift: "A round pizza fleece throw blanket", icon: "🧣", wrap: w("big", "lumpy", "light", "rustle"), link: amazon("B0B2172DBB"), photo: photo("91fQl1T3VYL._AC_SL1500_.jpg") },
+    { name: "Taylor", gift: "A desktop punching bag", icon: "😂", wrap: w("shoebox", "box", "medium", "thud"), link: amazon("B06XNC5MGY"), photo: photo("81LAfXTzP4L._AC_SL1500_.jpg") },
+    { name: "Reese", gift: "A ceramic sloth hanging planter", icon: "🪴", wrap: w("shoebox", "box", "medium", "rattle"), link: amazon("B0HH9BCM5T"), photo: photo("611FdOsi31L._AC_SL1500_.jpg") },
+    { name: "Skyler", gift: "An orange tabby cat tissue box cover", icon: "😂", wrap: w("shoebox", "box", "medium", "thud"), link: amazon("B0DL38RRLS"), photo: photo("71DV1PzKI9L._AC_SL1500_.jpg") },
+    { name: "Harper", gift: "A heated throw blanket", icon: "🧣", wrap: w("big", "flat", "medium", "rustle"), link: amazon("B0BZYX45MR"), photo: photo("91Jmu-Hst9L._AC_SL1500_.jpg") },
+    { name: "Dakota", gift: "A five-pound cherry gummy bear", icon: "🍫", wrap: w("shoebox", "box", "heavy", "thud"), link: amazon("B0CMQLGMT1"), photo: photo("71v1nKUBTCL._AC_SL1500_.jpg") },
+    { name: "Sage", gift: "A toilet golf set", icon: "😂", wrap: w("shoebox", "box", "light", "rattle"), link: amazon("B0BBCHQJSN"), photo: photo("71e9WUGbzTL._AC_SL1500_.jpg") },
+    { name: "Remy", gift: "An electric chocolate fondue pot", icon: "🍳", wrap: w("shoebox", "box", "medium", "clink"), link: amazon("B0CK38G8N5"), photo: photo("81reeJuggVL._AC_SL1500_.jpg") },
+    { name: "Elliot", gift: "A waterproof shower speaker", icon: "🎧", wrap: w("pocket", "box", "light", "thud"), link: amazon("B07PYNPSBP"), photo: photo("81hH2kxJNML._AC_SL1500_.jpg") },
+    { name: "Parker", gift: "A ten-bottle hot sauce sampler", icon: "🌶️", wrap: w("shoebox", "box", "medium", "slosh"), link: amazon("B08TDPSCDY"), photo: photo("81Uj+5u1nVL._AC_SL1500_.jpg") },
+    { name: "Blair", gift: "A 1000-piece puzzle of a cat groomer", icon: "🧩", wrap: w("shoebox", "box", "medium", "pour"), link: amazon("B0FBQ56JJZ"), photo: photo("91Llggf3BjL._AC_SL1500_.jpg") },
+    { name: "Frankie", gift: "A string of taco party lights", icon: "💡", wrap: w("shoebox", "box", "light", "rattle"), link: amazon("B07Q58VL5R"), photo: photo("51wqB3ghI+L._AC_SL1500_.jpg") },
 ];
 const DEMO_HUMAN_GIFTS: DemoGift[] = [
     { gift: "a dumpster fire Christmas ornament", icon: "🎄", wrap: w("pocket", "box", "light", "rattle"), link: amazon("B0H4FK4511"), photo: photo("81YbDYZT5rL._AC_SL1500_.jpg") },
