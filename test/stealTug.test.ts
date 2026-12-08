@@ -115,7 +115,7 @@ describe('quick-fire steals: the snatch is a word and a drag, and always easy (t
         return s;
     };
     const games = Object.values(TUG_GAME);
-    it('every getaway has its own word, with a hint and a win', () => {
+    it('every getaway has its own word and hint', () => {
         for (const g of GETAWAYS) expect(TUG_WORDS[TUG_GAME[g]].call).toBeTruthy();
         expect(new Set(games).size).toBe(GETAWAYS.length);
     });

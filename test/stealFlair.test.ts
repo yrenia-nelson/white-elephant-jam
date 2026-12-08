@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { GameLogic } from '../worker/gameLogic';
 import {
-    CROWDS, GETAWAYS, REACTIONS, SHOWS, PLAIN_FLAIR, dealt, flairFromEvents, heatLevel, soundsFragile, stealFlair, type StealFacts,
+    CROWDS, GETAWAYS, REACTIONS, PLAIN_FLAIR, dealt, flairFromEvents, heatLevel, soundsFragile, stealFlair, type StealFacts,
 } from '../shared/stealFlair';
 
 // Steals that don't all look the same (shared/stealFlair.ts): the look is dealt from decks shuffled per
@@ -18,7 +18,7 @@ describe('dealing from a deck', () => {
     });
     it('never deals the same card twice running, and deals every card each time round', () => {
         fc.assert(fc.property(fc.integer({ min: 0, max: 2 ** 31 }), seed => {
-            for (const values of [GETAWAYS, REACTIONS, CROWDS, SHOWS] as const) {
+            for (const values of [GETAWAYS, REACTIONS, CROWDS] as const) {
                 const run = Array.from({ length: values.length * 4 }, (_, n) => dealt(values as readonly string[], seed, 'd', n));
                 for (let i = 1; i < run.length; i++) expect(run[i]).not.toBe(run[i - 1]);
                 for (let r = 0; r < 4; r++) expect(new Set(run.slice(r * values.length, (r + 1) * values.length)).size).toBe(values.length);
@@ -26,25 +26,24 @@ describe('dealing from a deck', () => {
         }));
     });
     it('shuffles differently from game to game', () => {
-        const order = (seed: number) => Array.from({ length: SHOWS.length }, (_, n) => dealt(SHOWS, seed, 'show', n)).join();
+        const order = (seed: number) => Array.from({ length: GETAWAYS.length }, (_, n) => dealt(GETAWAYS, seed, 'getaway', n)).join();
         const orders = new Set(Array.from({ length: 20 }, (_, s) => order(s * 7919)));
         expect(orders.size).toBeGreaterThan(10);
     });
     it('reaches every getaway, reaction, crowd and show', () => {
-        const seen = { getaway: new Set(), reaction: new Set(), crowd: new Set(), show: new Set() };
+        const seen = { getaway: new Set(), reaction: new Set(), crowd: new Set() };
         for (let n = 0; n < 60; n++) {
             const f = stealFlair(facts(n, { size: n % 7 === 0 ? 'huge' : 'shoebox' }));
-            seen.getaway.add(f.getaway); seen.reaction.add(f.reaction); seen.crowd.add(f.crowd); seen.show.add(f.show);
+            seen.getaway.add(f.getaway); seen.reaction.add(f.reaction); seen.crowd.add(f.crowd);
         }
         expect(seen.getaway.size).toBe(GETAWAYS.length);
         expect(seen.reaction.size).toBe(REACTIONS.length);
         expect(seen.crowd.size).toBe(CROWDS.length);
-        expect(seen.show.size).toBe(SHOWS.length);
     });
-    it('steals in a row differ in every way (getaway, reaction, crowd, show)', () => {
+    it('steals in a row differ in every way (getaway, reaction, crowd)', () => {
         for (let n = 1; n < 40; n++) {
             const a = stealFlair(facts(n - 1)), b = stealFlair(facts(n));
-            const dims = ['getaway', 'reaction', 'crowd', 'show'] as const;
+            const dims = ['getaway', 'reaction', 'crowd'] as const;
             expect(dims.filter(k => a[k] === b[k])).toEqual([]);
         }
     });
@@ -75,11 +74,11 @@ describe('what happened decides some of it', () => {
         expect([1, 2, 3, 4, 9].map(heatLevel)).toEqual([0, 1, 2, 3, 3]);
     });
     it('a pinned look wins', () => {
-        expect(stealFlair(facts(3, { pin: { show: 'wanted', getaway: 'moonwalk' } }))).toMatchObject({ show: 'wanted', getaway: 'moonwalk' });
+        expect(stealFlair(facts(3, { pin: { crowd: 'photo', getaway: 'moonwalk' } }))).toMatchObject({ crowd: 'photo', getaway: 'moonwalk' });
     });
     it("an old game's steal (no facts) plays today's look", () => {
         expect(flairFromEvents([{ type: 'STOLEN' }])).toBeNull();
-        expect(PLAIN_FLAIR).toMatchObject({ getaway: 'tiptoe', reaction: 'topple', crowd: 'gasp', show: 'plain' });
+        expect(PLAIN_FLAIR).toMatchObject({ getaway: 'tiptoe', reaction: 'topple', crowd: 'gasp' });
         expect(flairFromEvents([{ type: 'STOLEN', steal: facts(2) }, { type: 'JOINED' }], 'g')).toEqual(stealFlair(facts(2)));
         expect(flairFromEvents([{ type: 'STOLEN', steal: facts(2) }], 'other')).toBeNull();
     });
@@ -154,7 +153,7 @@ describe('the server stamps each steal', () => {
         expect(s2.seed).toBe(s1.seed);
         expect(s2.n).toBe(s1.n + 1);
         const f1 = stealFlair(s1), f2 = stealFlair(s2);
-        expect(f1.show).not.toBe(f2.show);
+        expect(f1.crowd).not.toBe(f2.crowd);
         expect(f1.reaction).not.toBe(f2.reaction);
     });
 });

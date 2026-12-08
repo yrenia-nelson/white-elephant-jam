@@ -12,7 +12,7 @@ import { DEMO_SEAT_OPTIONS } from '../../shared/protocol';
 import { WrapGallery, type GallerySpec } from './WrapGallery';
 import { Unwrap3DReveal } from '../components/Unwrap3DReveal';
 import { loadUnwrapScene, prepareUnwrap3D } from '../components/unwrap3d/prepare';
-import { CROWDS, GETAWAYS, REACTIONS, SHOWS, stealFlair, type Crowd, type Getaway, type Kicker, type Reaction, type Show, type StealFlair } from '../../shared/stealFlair';
+import { CROWDS, GETAWAYS, REACTIONS, stealFlair, type Crowd, type Getaway, type Kicker, type Reaction, type StealFlair } from '../../shared/stealFlair';
 
 void loadUnwrapScene();
 import { WRAP_SHAPES, WRAP_SIZES, SIZE_LABELS, SHAPE_LABELS, type WrapShape, type WrapSize } from '../../shared/wrap';
@@ -78,7 +78,6 @@ type Settings = {
     stealGetaway: Getaway | '';
     stealReaction: Reaction | '';
     stealCrowd: Crowd | '';
-    stealShow: Show | '';
     stealKicker: Kicker | '';
     stealHeat: number;
     stealGag: 'juggle' | '';
@@ -115,7 +114,7 @@ type Settings = {
 const DEFAULTS: Settings = {
     screen: 'unwrap', gift: 0, customDescription: '', customPhoto: '', size: 'shoebox', shape: 'box', insideSize: 'pocket', insideShape: '', nested: false, fromGallery: false, look: 0,
     me: 'watcher', giver: 'none', stealMe: 'watcher', stealTug: false, stealsLeft: 2, stealsPerGift: 3,
-    stealGetaway: '', stealReaction: '', stealCrowd: '', stealShow: '', stealKicker: '', stealHeat: 0, stealGag: '', stealDance: false,
+    stealGetaway: '', stealReaction: '', stealCrowd: '', stealKicker: '', stealHeat: 0, stealGag: '', stealDance: false,
     speed: 1, startAt: 0, sound: false, frame: 'window', loop: false, backdrop: 'table', unwrap3d: true, rip: false, ripWatch: false, tear: 'cloth', tearSeed: 1, quality: 'auto', workerDelay: 0,
     labPlayers: 16, labOpened: 6, labSeat: 'player',
     figCount: 24, figPrefix: 'p', figEmote: 'none',
@@ -145,7 +144,6 @@ export function devPin(s: Settings): Partial<StealFlair> {
         ...(s.stealGetaway ? { getaway: s.stealGetaway } : {}),
         ...(s.stealReaction ? { reaction: s.stealReaction } : {}),
         ...(s.stealCrowd ? { crowd: s.stealCrowd } : {}),
-        ...(s.stealShow ? { show: s.stealShow } : {}),
         ...(s.stealKicker ? { kickers: [s.stealKicker] } : {}),
         ...(s.stealHeat ? { heat: Math.max(0, Math.min(3, s.stealHeat)) as StealFlair['heat'] } : {}),
         ...(s.stealGag ? { gag: s.stealGag } : {}),
@@ -517,7 +515,7 @@ function Room() {
                     <p className="bg-[#26324a] px-1.5">▼ Steal look (blank: dealt)</p>
                     {([
                         ['stealGetaway', 'Getaway', GETAWAYS], ['stealReaction', 'Robbed', REACTIONS], ['stealCrowd', 'Crowd', CROWDS],
-                        ['stealShow', 'Show', SHOWS], ['stealKicker', 'Kicker', ['revenge', 'fresh', 'host', 'hot', 'locks']], ['stealGag', 'Gift gag', ['juggle']],
+                        ['stealKicker', 'Kicker', ['revenge', 'fresh', 'host', 'hot', 'locks']], ['stealGag', 'Gift gag', ['juggle']],
                     ] as const).map(([key, label, values]) => (
                         <label key={key} className={row}>{label}
                             <select data-testid={`dev-${key}`} className={input} value={s[key]} onChange={e => set(key, e.target.value as never)}>

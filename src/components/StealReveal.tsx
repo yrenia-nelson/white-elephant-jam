@@ -16,7 +16,7 @@ import {
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
-import { StealCrowd, StealShow, StealTicker } from './StealShow';
+import { StealCrowd } from './StealCrowd';
 import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
@@ -143,7 +143,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     startAtMs?: number;
     /** A snatch by hand: it holds where the thief has hold of it until they rip it free (in a game, not a film). */
     tug?: StealTug;
-    /** How this one goes (stealFlair.ts): its show, getaway, the one robbed's reaction, kicker line. Plain without. */
+    /** How this one goes (stealFlair.ts): its getaway, the one robbed's reaction, the crowd, kicker line. Plain without. */
     flair?: StealFlair;
     /** Others at the table (up to three): they watch from the back row, doing the crowd's thing. */
     onlookers?: StealPerson[];
@@ -380,7 +380,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             data-stage={stage}
             data-steals-left={left}
             data-figures={figures}
-            data-show={look.show}
             data-getaway={look.getaway}
             data-reaction={look.reaction}
             className={`pointer-events-none ${contained ? 'absolute z-10' : 'fixed z-[90]'} inset-0 flex flex-col items-center justify-center py-6 overflow-hidden bg-[#1a1030]/20`}
@@ -411,7 +410,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         pullRef.current = [dx, dy];
                         const was = tugRef.current.yankAt;
                         tugPull(tugRef.current, tugDragPull(dx, dy), performance.now());
-                        if (was === null && tugRef.current.yankAt !== null) setSting({ text: words.win, key: performance.now() });
+                        if (was === null && tugRef.current.yankAt !== null) setSting({ text: 'Mine!', key: performance.now() });
                     }}
                     onPointerUp={() => {
                         const st = tugRef.current, now = performance.now();
@@ -420,10 +419,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         pullRef.current = null;
                         if (!d) return;
                         // A tap takes it; so does letting go of a pull worth the name (tugLetGo).
-                        if (d.moved < 10) { take(); setSting({ text: words.win, key: now }); return; }
+                        if (d.moved < 10) { take(); setSting({ text: 'Mine!', key: now }); return; }
                         const was = st.yankAt;
                         tugLetGo(st, now);
-                        if (was === null && st.yankAt !== null) setSting({ text: words.win, key: now });
+                        if (was === null && st.yankAt !== null) setSting({ text: 'Mine!', key: now });
                     }}
                     onPointerCancel={() => { drag.current = null; pullRef.current = null; tugLetGo(tugRef.current, performance.now()); }}
                 />
@@ -435,14 +434,13 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             {/* The scene pops up over the table (which stays in view, barely dimmed): a bright stage of its own. */}
             <motion.div
                 data-testid="steal-reveal-stage"
-                className={`relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 ${look.show === 'news' ? 'pb-11' : 'pb-4'} rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]`}
+                className={`relative flex flex-col items-center w-[min(94vw,40rem)] pt-5 pb-4 rounded-[2rem] border-4 border-[#1f1813] shadow-[0_10px_0_rgba(31,24,19,0.45),0_24px_48px_rgba(0,0,0,0.35)]`}
                 style={{ background: STAGE_BG }}
                 initial={reduced ? { opacity: 0 } : { scale: 0.55, rotate: -4, opacity: 0 }}
                 animate={reduced ? { opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
                 transition={reduced ? { duration: 0.25 } : { type: 'spring', stiffness: 420 * speed, damping: 20 * Math.sqrt(speed) }}
             >
             <StealCrowd flair={look} past={past} late={late} speed={speed} reduced={reduced} flat={flat || onlookers.length === 0} />
-            {(!swap || wayBack) && <StealTicker flair={look} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} />}
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
                     className="text-festive-gold font-display font-black text-2xl sm:text-3xl uppercase tracking-[0.2em] flex items-center gap-3 drop-shadow-lg"
@@ -553,7 +551,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             </span>
                         </motion.div>
                     )}
-                    {!swap || wayBack ? <StealShow flair={look} past={past} late={late} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} /> : null}
                 </div>
             </div>
 
@@ -616,9 +613,9 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             <motion.p
                                 data-testid="steal-reveal-kicker"
                                 data-kicker={look.kickers[0]}
-                                className="mt-1 mx-auto max-w-2xl font-display font-black italic text-base sm:text-xl text-festive-gold [overflow-wrap:anywhere]"
-                                initial={reduced ? false : { opacity: 0, scale: 1.6, rotate: -4 }}
-                                animate={{ opacity: 1, scale: 1, rotate: -2 }}
+                                className="mt-1 mx-auto max-w-2xl font-display font-black text-base sm:text-xl text-festive-gold [overflow-wrap:anywhere]"
+                                initial={reduced ? false : { opacity: 0, scale: 1.4 }}
+                                animate={{ opacity: 1, scale: 1 }}
                                 transition={tr({ delay: 0.9, type: 'spring', stiffness: 420, damping: 14 })}
                             >
                                 {kicker}

@@ -57,9 +57,9 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         const looks = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('table-canvas').getAttribute('data-steal-flair')));
         expect(looks[0]).toBeTruthy();
         expect(new Set(looks).size).toBe(1);
-        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveAttribute('data-show', /\w/, { timeout: 8000 });
-        const shows = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('steal-reveal').getAttribute('data-show')));
-        expect(new Set(shows).size).toBe(1);
+        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveAttribute('data-getaway', /\w/, { timeout: 8000 });
+        const getaways = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('steal-reveal').getAttribute('data-getaway')));
+        expect(new Set(getaways).size).toBe(1);
         // Then the splash, everyone's worded for them; the newest reveal replaces the unwrap's.
         const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
         const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');

@@ -2,7 +2,7 @@ import type { WrapSize } from "./wrap";
 
 /**
  * Steals that don't all look the same, like the cartoons on a bowling alley's screens: each steal is dealt a getaway,
- * how the one robbed takes it, what the onlookers do, and a show for the splash, from decks that are
+ * how the one robbed takes it and what the onlookers do, from decks that are
  * shuffled per game and dealt in turn, so a look never comes up twice running and every one comes round.
  * What happened (a revenge steal, a gift stolen over and over, the steal that locks it) adds its own beat.
  *
@@ -19,9 +19,6 @@ export type Reaction = (typeof REACTIONS)[number];
 /** What everyone else at the table does. */
 export const CROWDS = ["gasp", "popcorn", "photo", "slowclap"] as const;
 export type Crowd = (typeof CROWDS)[number];
-/** The splash's show: plain, or a gag over it (the banner still says who took what from whom). */
-export const SHOWS = ["plain", "yoink", "heist", "nature", "replay", "news", "wanted"] as const;
-export type Show = (typeof SHOWS)[number];
 /** Lines for what makes this steal special (the most telling one is shown). */
 export type Kicker = "revenge" | "fresh" | "host" | "hot" | "locks";
 
@@ -29,7 +26,6 @@ export type StealFlair = {
     getaway: Getaway;
     reaction: Reaction;
     crowd: Crowd;
-    show: Show;
     /** Most telling first. */
     kickers: Kicker[];
     /** How hot the gift is from being stolen so often: 0 (first steal) to 3 (smoking, glowing, sparking). */
@@ -105,10 +101,12 @@ function shuffled<T>(values: readonly T[], seed: number): T[] {
 
 /** One pass through a deck: shuffled by the game's seed, and never starting on the card the last one ended on. */
 function deckRound<T>(values: readonly T[], seed: number, deck: string, round: number): T[] {
-    const cards = shuffled(values, hashString(`${seed}:${deck}:${round}`));
-    if (round > 0 && cards.length > 1) {
-        const before = shuffled(values, hashString(`${seed}:${deck}:${round - 1}`));
-        if (cards[0] === before[before.length - 1]) [cards[0], cards[1]] = [cards[1], cards[0]];
+    // Each round as dealt (after its own fix-up), so the next can't open with the card the last one closed on.
+    let cards: T[] = [];
+    for (let r = 0; r <= round; r++) {
+        const next = shuffled(values, hashString(`${seed}:${deck}:${r}`));
+        if (r > 0 && next.length > 1 && next[0] === cards[cards.length - 1]) [next[0], next[1]] = [next[1], next[0]];
+        cards = next;
     }
     return cards;
 }
@@ -142,7 +140,6 @@ export function stealFlair(f: StealFacts): StealFlair {
         getaway,
         reaction: dealt(REACTIONS, f.seed, "reaction", f.n),
         crowd: dealt(CROWDS, f.seed, "crowd", f.n),
-        show: dealt(SHOWS, f.seed, "show", f.n),
         kickers,
         heat: heatLevel(f.heat),
         dance: !!f.locks && !f.swap,
@@ -154,7 +151,7 @@ export function stealFlair(f: StealFacts): StealFlair {
 
 /** Today's look: the one an old game's steal (no facts stamped) plays. */
 export const PLAIN_FLAIR: StealFlair = {
-    getaway: "tiptoe", reaction: "topple", crowd: "gasp", show: "plain", kickers: [], heat: 0, dance: false, gag: null, arcs: false,
+    getaway: "tiptoe", reaction: "topple", crowd: "gasp", kickers: [], heat: 0, dance: false, gag: null, arcs: false,
 };
 
 /** The flair of the newest steal in a log, if it has facts and is about this gift. */

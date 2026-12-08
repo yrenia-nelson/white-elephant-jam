@@ -10,12 +10,12 @@ import type { Getaway } from '../../shared/stealFlair';
 export type TugGame = 'yank' | 'swipe' | 'skid' | 'heave' | 'slide';
 export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'swipe', skid: 'skid', stagger: 'heave', moonwalk: 'slide' };
 /** Each one's word, its hint, and what pops up as it's snatched. */
-export const TUG_WORDS: Record<TugGame, { call: string; hint: string; win: string }> = {
-    yank: { call: 'Snatch it!', hint: 'Grab it and yank, or tap', win: 'Mine!' },
-    swipe: { call: 'SWIPE IT!', hint: 'Grab it and run: drag it away', win: 'Zoom!' },
-    skid: { call: 'SKID!', hint: 'Drag it and slide on home', win: 'Screech!' },
-    heave: { call: 'HEAVE!', hint: "It's heavy: drag it up", win: 'Hup!' },
-    slide: { call: 'SLIDE!', hint: 'Drag it back to you, smooth', win: 'Smooth.' },
+export const TUG_WORDS: Record<TugGame, { call: string; hint: string }> = {
+    yank: { call: 'Snatch it!', hint: 'Grab it and yank, or tap' },
+    swipe: { call: 'SWIPE IT!', hint: 'Grab it and run: drag it away' },
+    skid: { call: 'SKID!', hint: 'Drag it and slide on home' },
+    heave: { call: 'HEAVE!', hint: "It's heavy: drag it up" },
+    slide: { call: 'SLIDE!', hint: 'Drag it back to you, smooth' },
 };
 /** Let go after a pull this far (of a full pull: a flick will do) and it's yours. */
 export const LET_GO_ENOUGH = 0.25;
