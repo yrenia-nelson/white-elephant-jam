@@ -67,7 +67,8 @@ for (const [getaway, game, call, how] of GAMES) {
     test(`a quick-fire steal: ${call} (${getaway}), won with a ${how}`, async ({ page }) => {
         const frame = await open(page, { screen: 'steal', stealTug: true, stealMe: 'thief', stealGetaway: getaway, speed: 1 });
         const pad = frame.getByTestId('steal-tug-pad');
-        await expect(pad).toBeVisible({ timeout: 6000 });
+        // (The dev room loads, then the splash plays up to the hold: slower than that in a long run.)
+        await expect(pad).toBeVisible({ timeout: 15000 });
         await expect(pad).toHaveAttribute('data-game', game);
         await expect(frame.getByTestId('steal-tug')).toContainText(call);
         await shot(page, `game-${game}`);
