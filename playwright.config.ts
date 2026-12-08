@@ -28,6 +28,9 @@ export default defineConfig({
         baseURL: `http://localhost:${port}`,
         // The first try's trace: a flaky test that passes on retry still leaves a trace of what went wrong.
         trace: 'retain-on-first-failure',
+        // A click or fill that can't happen fails in seconds, not at the end of a long test (a game played
+        // through has minutes; a click on a hidden control once used all 7 of them).
+        actionTimeout: process.env.CI ? 30_000 : 15_000,
     },
     // Chromium by default. E2E_BROWSER picks another (firefox, webkit: Safari's engine, and every
     // browser on an iPhone) or all three; CI runs each in its own job. (--project only picks among these.)
