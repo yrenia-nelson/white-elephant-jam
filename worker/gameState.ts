@@ -825,6 +825,8 @@ export class GameState extends DurableObject<Env> {
         if (!vote) return false;
         const voters = this.eligibleVoters();
         if (voters.length === 0 || !voters.every(id => vote.ballots[id])) return false;
+        // Not while a gift is still opening on everyone's screen: the alarm settles it once it's open.
+        if (this.now() < this.revealEndsAt() - 50) return false;
         await this.resolveVote();
         return true;
     }
@@ -1632,7 +1634,7 @@ export class GameState extends DurableObject<Env> {
 
         this.ensureHumanHasGift(requesterId);
         this.addDemoBotsAndGifts(bots);
-        this.game.startGame(this.demoTurnOrder(), requesterId, true);
+        this.game.startGame(this.demoTurnOrder(), requesterId, true, { plainStart: true });
 
         const requesterName = this.game.players.get(requesterId)?.name ?? "A player";
         this.game.recordEvent("DEMO_STARTED", `${requesterName} started demo mode.`, requesterId);
@@ -1740,6 +1742,8 @@ export class GameState extends DurableObject<Env> {
             // Away player: the other players' vote decides (or a random gift, if nobody voted).
             const hadVote = this.vote !== null;
             this.syncVote();
+            // Everyone voted while the last gift was opening: settle it now that it's open.
+            if (await this.resolveVoteIfEveryoneVoted()) return;
             if (this.vote && this.now() < this.vote.endsAt && this.eligibleVoters().length > 0) {
                 if (!hadVote) {
                     await this.persistMeta();

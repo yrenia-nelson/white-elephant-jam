@@ -32,7 +32,21 @@ function cleanUrl(raw: unknown, maxLength: number, schemes: string[]): string {
 
 /** A link to the gift in a shop (http or https). Empty when it isn't one. */
 export function sanitizeProductLink(raw: unknown): string {
-    return cleanUrl(raw, MAX_PRODUCT_LINK_LEN, ["https:", "http:"]);
+    const schemes = ["https:", "http:"];
+    const link = cleanUrl(raw, MAX_PRODUCT_LINK_LEN, schemes);
+    if (link || typeof raw !== "string" || raw.trim().length <= MAX_PRODUCT_LINK_LEN) return link;
+    // Too long, most likely with tracking clutter (an address bar's Amazon link can run past it): keep
+    // just the product (an Amazon product by its ASIN, anything else without its query).
+    let u: URL;
+    try {
+        u = new URL(raw.trim());
+    } catch {
+        return "";
+    }
+    const asin = /(^|\.)amazon\./i.test(u.hostname)
+        ? u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?:[/?]|$)/i)?.[1]
+        : undefined;
+    return cleanUrl(`${u.origin}${asin ? `/dp/${asin.toUpperCase()}` : u.pathname}`, MAX_PRODUCT_LINK_LEN, schemes);
 }
 
 /** Our Amazon Associates store ID (US: it only earns on amazon.com). The About page says so. */

@@ -66,6 +66,13 @@ type Overlay = {
  */
 export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel, revealing = false }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    // Your turn starting puts down whatever you were looking at off-turn, so the bar shows your move
+    // (Open a gift / Steal a gift), not that gift's card (which may since have locked or moved).
+    const [wasMyTurn, setWasMyTurn] = useState(isMyTurn);
+    if (wasMyTurn !== isMyTurn) {
+        setWasMyTurn(isMyTurn);
+        if (isMyTurn) setSelectedId(null);
+    }
     // A gift's shape, for its sounds (read from listeners that shouldn't re-subscribe on every update).
     const shapeOf = useRef<(id: string) => NonNullable<Gift["wrap"]>["shape"]>(() => 'box');
     useEffect(() => {

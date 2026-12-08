@@ -26,6 +26,19 @@ describe('GameLogic', () => {
         expect(() => game.addGift('Gift 1')).toThrow();
     });
 
+    it('logs a forced start as forced, but a demo (checks skipped, nobody forced it) as a plain start', () => {
+        for (const plainStart of [false, true]) {
+            const g = new GameLogic();
+            g.addPlayer('p1', 'Ann');
+            g.addPlayer('p2', 'Bo');
+            g.addGift('Socks', 'p1');
+            g.startGame(['p1', 'p2'], 'p1', true, { plainStart });
+            const start = g.events.find(e => e.type === 'STARTED' || e.type === 'FORCE_STARTED')!;
+            expect(start.type).toBe(plainStart ? 'STARTED' : 'FORCE_STARTED');
+            expect(start.message).toBe(plainStart ? 'Ann started the game.' : 'Ann force-started the game.');
+        }
+    });
+
     it('should allow editing and retracting own gift in lobby', () => {
         game.addPlayer('p1', 'Player 1');
         const gift = game.addGift('Old Gift', 'p1');

@@ -5,10 +5,24 @@
 // can only keep it. Whoever was swapped with doesn't move again (no chains), and can't later take
 // back the gift that was swapped away from them. Someone with no swap to make is passed over.
 //
-// Modelled from where the forward pass ends: every gift open, one each, any steals left (0 to 2).
+// Modelled from where the forward pass ends: every gift open, one each, any steals left (0 to 4: with
+// four moves on the way back, 4 or more is as good as unlimited, so this covers every steals-per-gift
+// setting). One deal is enough: gifts differ only in their steals, and every mix of those is tried.
+// @code shared/protocol.ts: export const STEALS_PER_GIFT_OPTIONS = [1, 2, 3, 4, 5] as const;
 // Abstracted: which gift is which (four gifts, one per player), the forward pass itself
 // (test/gameLogic.property.test.ts), and the moment's timing (bots and the turn clock wait it out,
-// see test/boomerang.test.ts's demo game). Checked against the code on 2026-12-07.
+// see test/boomerang.test.ts's demo game). Timeouts, auto-play, Force Next and the host's Pick all
+// keep (playForActivePlayer -> passFinalSteal), and a vote picks a keep or a swap, so they're the
+// same two moves. Players can't leave or be removed once the game starts (leaveLobby, removePlayer).
+// @code worker/gameLogic.ts: this.passFinalSteal(targetId);
+// @code worker/gameLogic.ts: if (this.status === "FINAL_STEAL") this.playForActivePlayer();
+// @code worker/gameState.ts: this.game.playForActivePlayer();
+// @code worker/gameLogic.ts: if (this.status !== "LOBBY" || playerId === this.adminId) return;
+// @code worker/gameLogic.ts: if (this.status !== "LOBBY") throw new Error("Cannot remove players once the game has started. Mark them away instead.");
+// Checked against the code on 2026-12-08.
+//
+// The witnesses show the invariants aren't vacuous (each should be seen in some traces):
+//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnSwapLast wBlockedByAway wLockedByMove
 //
 // Each part names the code it models in an `@code <file>: <exact snippet>` line; test/specRefs.test.ts
 // fails if a snippet is no longer in its file.
@@ -33,6 +47,9 @@ module boomerang {
   var prevSteals: int -> int
   var prevAway: str -> Set[int]
   var taken: { who: str, gift: int }   // the last move: who took which gift (gift 0: they kept)
+  // Every swap so far, who took which gift from whom: kept apart from swappedAway, so the no-take-backs
+  // check doesn't lean on the bookkeeping it checks.
+  var swaps: List[{ who: str, from: str, gift: int }]
 
   // The way back: the forward order reversed, with the first player (ann) last.
   // @code worker/gameLogic.ts: private startReversePass(firstPlayerId: string | undefined): boolean {
@@ -57,6 +74,7 @@ module boomerang {
   // nextReverseTurn: on to the next one, passing over anyone with no swap to make; after the last, it's over.
   // @code worker/gameLogic.ts: private nextReverseTurn() {
   action goOn(nextFrom: int, own: int -> str, sl: int -> int, away: str -> Set[int], who: str, got: int): bool = {
+    val from = if (got == 0) NONE else owner.get(got)
     // Computed on the state after the move (owner and steals as they now are).
     val nxt = firstAble(own, sl, away, nextFrom)
     all {
@@ -71,18 +89,13 @@ module boomerang {
       prevSteals' = stealsLeft,
       prevAway' = swappedAway,
       taken' = { who: who, gift: got },
+      swaps' = if (got == 0) swaps else swaps.append({ who: who, from: from, gift: got }),
     }
   }
 
   action init = {
-    nondet sl = GIFTS.setOfMaps(Set(0, 1, 2)).oneOf()
-    // Any one-each deal of the four gifts (the forward pass ended somewhere).
-    nondet deal = Set(
-      Map(1 -> "ann", 2 -> "bob", 3 -> "cat", 4 -> "dan"),
-      Map(1 -> "bob", 2 -> "ann", 3 -> "dan", 4 -> "cat"),
-      Map(1 -> "cat", 2 -> "dan", 3 -> "ann", 4 -> "bob"),
-      Map(1 -> "dan", 2 -> "cat", 3 -> "bob", 4 -> "ann"),
-    ).oneOf()
+    nondet sl = GIFTS.setOfMaps(Set(0, 1, 2, 3, 4)).oneOf()
+    val deal = Map(1 -> "ann", 2 -> "bob", 3 -> "cat", 4 -> "dan")
     val away0 = PLAYERS.mapBy(p => Set())
     val first = firstAble(deal, sl, away0, 0)
     all {
@@ -97,6 +110,7 @@ module boomerang {
       prevSteals' = sl,
       prevAway' = away0,
       taken' = { who: NONE, gift: 0 },
+      swaps' = [],
     }
   }
 
@@ -130,7 +144,7 @@ module boomerang {
     status == "ENDED",
     owner' = owner, stealsLeft' = stealsLeft, swappedAway' = swappedAway, index' = index,
     active' = active, status' = status, moved' = moved, prevOwner' = owner, prevSteals' = stealsLeft,
-    prevAway' = swappedAway, taken' = { who: NONE, gift: 0 },
+    prevAway' = swappedAway, taken' = { who: NONE, gift: 0 }, swaps' = swaps,
   }
 
   action step = any { swap, keep, done }
@@ -154,5 +168,41 @@ module boomerang {
   // Player 1 has the final word: once ann has moved, nobody moves after her.
   val finalWord: bool = moved.indices().forall(i => moved[i] == "ann" implies i == moved.length() - 1)
 
+  // A swap costs the taken gift exactly one steal (and nothing else's); a keep costs nothing.
+  // @code worker/gameLogic.ts: gift.stealsLeft--;
+  val swapCost: bool = GIFTS.forall(g =>
+    stealsLeft.get(g) == prevSteals.get(g) - (if (taken.gift == g) 1 else 0))
+  // @code worker/gameLogic.ts: if (this.reversePass.swappedAway[playerId]?.includes(gift.id)) return false;
+  // No take-backs, from the history itself: nobody ever takes a gift that an earlier swap took from them.
+  val neverTakenBack: bool = swaps.indices().forall(i => swaps.indices().forall(j =>
+    i < j implies not(swaps[j].who == swaps[i].from and swaps[j].gift == swaps[i].gift)))
+  // @code worker/gameLogic.ts: for (pass.index++; pass.index < pass.order.length; pass.index++) {
+  // Moves go the way back's order (each mover comes later in PASS than the one before).
+  pure def seat(p: str): int = Set(0, 1, 2, 3).filter(i => PASS[i] == p).fold(0, (a, i) => i)
+  val passOrder: bool = moved.indices().forall(i => moved.indices().forall(j => i < j implies seat(moved[i]) < seat(moved[j])))
+  // @code worker/gameLogic.ts: if (!this.gifts.some(g => this.isStealable(id, g))) continue;
+  // Whoever is up has a swap to make (anyone without one was passed over); once it's over, nobody's up.
+  val upCanSwap: bool = if (status == "ENDED") active == NONE and index == 4
+    else GIFTS.exists(g => canTake(active, g))
+  // Locked stays locked: steals never come back (they're only ever set when the game starts).
+  // @code worker/gameLogic.ts: for (const gift of this.gifts) gift.stealsLeft = this.stealsPerGift;
+  val noRefund: bool = GIFTS.forall(g => stealsLeft.get(g) <= prevSteals.get(g))
+
   val inv: bool = oneEach and stealsOk and frozenStays and oneMoveEach and oneForOne and noTakeBacks and ends and finalWord
+    and swapCost and neverTakenBack and passOrder and upCanSwap and noRefund
+
+  // ---- witnesses (each should be seen: the checks above aren't vacuous) ----
+  // Everyone moved and it's over.
+  val wEndedFour: bool = status == "ENDED" and moved.length() == 4
+  // Some were passed over, and it still ended.
+  val wEndedEarly: bool = status == "ENDED" and moved.length() > 0 and moved.length() < 4
+  // Nobody had a swap to make: it ends without a move on the way back.
+  val wNobody: bool = status == "ENDED" and moved.length() == 0
+  // The last word's swap ended the game.
+  val wAnnSwapLast: bool = status == "ENDED" and taken.who == "ann" and taken.gift != 0
+  // The player up can't take back a gift that's otherwise up for grabs.
+  val wBlockedByAway: bool = status == "FINAL_STEAL" and GIFTS.exists(g => g.in(swappedAway.get(active))
+    and owner.get(g) != active and stealsLeft.get(g) > 0 and stealsLeft.get(giftOf(active)) > 0)
+  // A swap used a gift's last steal (it's locked now).
+  val wLockedByMove: bool = GIFTS.exists(g => prevSteals.get(g) == 1 and stealsLeft.get(g) == 0)
 }

@@ -8,7 +8,7 @@ const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 
 const myTurn = (p: Page) => p.getByText('Your Turn!').isVisible().catch(() => false);
 
-// The host picks how many steals a gift can take in the lobby's Game details. At 1, the very first
+// The host picks how many steals a gift can take in the lobby's Host tools. At 1, the very first
 // steal locks the gift. The host is on a phone in dark mode, to check the new control there.
 test('a host sets gifts to lock after 1 steal, and the first steal locks one', async ({ browser }) => {
     test.setTimeout(90000);
@@ -39,10 +39,10 @@ test('a host sets gifts to lock after 1 steal, and the first steal locks one', a
         await expect(guest.getByTestId('details-steals')).toHaveText('Steals: gifts lock after 1 steal.');
         await expect(select).toHaveValue('1');
         // It fits a phone's width.
-        const box = (await host.getByTestId('gift-details').boundingBox())!;
+        const box = (await host.getByTestId('game-rules-settings').boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(390);
-        await host.getByTestId('gift-details').screenshot({ path: test.info().outputPath('steal-limit-phone-dark.png') });
+        await host.getByTestId('lobby-host-tools').screenshot({ path: test.info().outputPath('steal-limit-phone-dark.png') });
 
         for (const [p, g] of [[host, 'A yodeling pickle'], [guest, 'A disco ball']] as const) {
             await p.fill(GIFT_INPUT, g);

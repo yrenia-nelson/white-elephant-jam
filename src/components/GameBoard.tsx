@@ -251,6 +251,10 @@ export const GameBoard = () => {
         />
     );
     const isFinalTurn = gameState.status === "FINAL_STEAL";
+    // Who just robbed you (the newest steal of your gift), for the "… stole your gift!" line.
+    const robbedBy = gameState.lastSteal?.victimId === playerId
+        ? gameState.players.find(p => p.id === [...gameState.events].reverse().find(e => e.type === "STOLEN")?.actorId)?.name
+        : undefined;
     const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
 
@@ -646,7 +650,7 @@ export const GameBoard = () => {
                 )}
                 {isMyTurn && gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId && (
                     <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
-                        Someone stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.
+                        {robbedBy ?? "Someone"} stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.
                     </p>
                 )}
             </header>

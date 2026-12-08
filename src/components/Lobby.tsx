@@ -14,7 +14,7 @@ import { HowItWorksButton } from './HowItWorks';
 import { BackupTools } from './BackupTools';
 import { PracticeControls } from './PracticeControls';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
-import { AddSeatForm, GiftDetailsCard } from './LobbyExtras';
+import { AddSeatForm, GameRulesSettings, GiftDetailsCard } from './LobbyExtras';
 import { askToRename } from './renamePrompt';
 import { TopicBanner } from './TopicBanner';
 import { IconPicker } from './IconPicker';
@@ -572,7 +572,7 @@ export const Lobby = () => {
                             </>}
 
                             {lobbyStatus && (
-                                <p role="status" className="text-sm text-center text-festive-red font-medium">
+                                <p role="status" className="text-sm text-center text-gray-600 font-medium">
                                     {lobbyStatus}
                                 </p>
                             )}
@@ -764,7 +764,8 @@ export const Lobby = () => {
                             <h3 id="lobby-host-tools-title" className="text-sm font-bold text-gray-600">Host tools</h3>
                             {(
                                 <div id="lobby-host-tools" className="mt-2 space-y-2">
-                                    <div className="flex flex-col items-center gap-2 py-1">
+                                    <GameRulesSettings gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                    <div className="flex flex-col items-center gap-2 border-t border-gray-100 pt-3 pb-1">
                                         <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                         <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                     </div>
@@ -819,7 +820,7 @@ export const Lobby = () => {
                                         </span>
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                                                <span className={`font-semibold min-w-0 truncate ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
+                                                <span className={`font-semibold min-w-0 [overflow-wrap:anywhere] ${p.id === playerId ? "text-festive-red-dark" : "text-gray-700"}`}>
                                                     {p.name} {p.id === playerId && "(You)"}
                                                 </span>
                                                 {p.isAdmin && <span className="text-xs px-1.5 py-0.5 rounded-full bg-festive-red/10 text-festive-red-dark font-bold uppercase">Host</span>}

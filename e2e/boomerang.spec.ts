@@ -154,3 +154,49 @@ for (const boomerang of [true, false]) {
         }
     });
 }
+
+// A real game: the host picks boomerang mode in the lobby's Host tools with the same switch as the
+// front page's, and everyone else sees it in the rules and Game details. Players get no switch.
+test('a host turns boomerang mode on in the lobby with the Standard / Boomerang switch', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const contexts = await Promise.all([
+        browser.newContext({ viewport: { width: 390, height: 844 } }),
+        browser.newContext({ viewport: { width: 1100, height: 900 } }),
+    ]);
+    try {
+        const [host, guest] = await Promise.all(contexts.map(c => c.newPage()));
+        await host.goto('/');
+        await host.fill('input[placeholder="e.g. Jolly Nick"]', 'Robin');
+        await host.click('button:has-text("Create New Game")');
+        await expect(host.locator('h2:has-text("Game Lobby")')).toBeVisible();
+        await guest.goto(host.url());
+        await guest.fill('input[placeholder="e.g. Jolly Nick"]', 'Sam');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(guest.locator('h2:has-text("Game Lobby")')).toBeVisible();
+
+        const standard = host.getByTestId('game-mode-standard'), boomerang = host.getByTestId('game-mode-boomerang');
+        await expect(standard).toBeChecked(); // the standard game unless the host picks otherwise
+        await expect(host.getByTestId('game-mode-note')).toContainText('Everyone takes one turn');
+        await expect(guest.getByTestId('game-mode-boomerang')).toHaveCount(0);
+
+        const settings = host.getByTestId('game-rules-settings');
+        await settings.scrollIntoViewIfNeeded();
+        await host.locator('label').filter({ has: boomerang }).click();
+        await expect(boomerang).toBeChecked();
+        await expect(host.getByTestId('game-mode-note')).toContainText('play comes back the other way');
+        await expect(guest.getByTestId('details-boomerang')).toBeVisible();
+        await expect(guest.getByTestId('lobby-rules')).toContainText('play comes back the other way');
+        // It fits a phone's width.
+        const box = (await settings.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+        await host.getByTestId('lobby-host-tools').screenshot({ path: test.info().outputPath('lobby-boomerang-phone.png') });
+
+        // And back.
+        await host.locator('label').filter({ has: standard }).click();
+        await expect(standard).toBeChecked();
+        await expect(guest.getByTestId('details-boomerang')).toHaveCount(0);
+    } finally {
+        await Promise.all(contexts.map(c => c.close()));
+    }
+});

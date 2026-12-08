@@ -8,6 +8,7 @@ import { WrapPicker } from './WrapPicker';
 import type { Wrap } from '../../shared/wrap';
 import type { GameAction } from '../context/GameContext';
 import { BOOMERANG } from './boomerangMode';
+import { GameModeNote, GameModeSwitch } from './GameModeSwitch';
 
 const SYNC_DELAY_MS = 300;
 const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over", topic: "Topic" };
@@ -21,7 +22,7 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
     const value = stealsPerGiftOf(gameState);
     const locked = gameState.status !== "LOBBY";
     return (
-        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-gray-600">
+        <label className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-sm font-bold text-gray-600">
             Gifts lock after
             <select
                 data-testid="steals-per-gift"
@@ -34,7 +35,7 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
                     <option key={n} value={n}>{stealsWord(n)}{n === STEALS_PER_GIFT ? " (usual)" : ""}</option>
                 ))}
             </select>
-            <span className="basis-full font-normal text-gray-500">
+            <span className="basis-full text-xs font-normal leading-snug text-gray-500">
                 {locked ? "Set before the game started." : "Fewer steals: a quicker game. More: more chaos. You can change this until the game starts."}
             </span>
         </label>
@@ -42,27 +43,28 @@ const StealLimitSelect = ({ gameState, disabled, sendAction }: { gameState: Game
 };
 
 /**
- * Boomerang mode (off unless a host turns it on, lobby only): after everyone's turn, play comes back
- * the other way and everyone gets one more move.
+ * How the game plays, picked by a host in the lobby (the server refuses it later): the standard game or
+ * boomerang mode (after everyone's turn, play comes back the other way and everyone gets one more move),
+ * and how many steals lock a gift. Everyone else sees them in "How it works" and Game details.
  */
-const BoomerangToggle = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (action: GameAction) => void }) => {
+export const GameRulesSettings = ({ gameState, disabled, sendAction }: { gameState: GameState; disabled: boolean; sendAction: (action: GameAction) => void }) => {
     const locked = gameState.status !== "LOBBY";
+    const boomerang = !!gameState.boomerang;
     return (
-        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-gray-600">
-            <input
-                type="checkbox"
-                data-testid="boomerang-toggle"
-                className="w-4 h-4 accent-violet-600"
-                checked={!!gameState.boomerang}
-                disabled={disabled || locked}
-                onChange={e => sendAction({ type: "SET_BOOMERANG", on: e.target.checked })}
-            />
-            <span><span aria-hidden>🪃 </span>{BOOMERANG.name}</span>
-            <span className="basis-full font-normal text-gray-500" data-testid="boomerang-hint">
-                {BOOMERANG.oneLine} {BOOMERANG.market} {BOOMERANG.earlyPickers} {BOOMERANG.freezes} {BOOMERANG.finalWord}
-                {locked ? " (Set before the game started.)" : ""}
-            </span>
-        </label>
+        <div className="flex flex-col items-center gap-2" data-testid="game-rules-settings">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-bold text-gray-600">
+                <span>Game</span>
+                <GameModeSwitch
+                    boomerang={boomerang}
+                    onPick={on => sendAction({ type: "SET_BOOMERANG", on })}
+                    disabled={disabled || locked}
+                    label="Which game you'll play"
+                    testIdPrefix="game-mode"
+                />
+            </div>
+            <GameModeNote boomerang={boomerang} testId="game-mode-note" className="max-w-sm text-center" />
+            <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
+        </div>
     );
 };
 
@@ -184,8 +186,6 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
                 />
             </label>
             <TopicEditor gameState={gameState} playerId={playerId} disabled={disabled} sendAction={sendAction} />
-            <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
-            <BoomerangToggle gameState={gameState} disabled={disabled} sendAction={sendAction} />
         </div>
     );
 };

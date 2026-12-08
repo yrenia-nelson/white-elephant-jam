@@ -30,6 +30,14 @@ describe('product links', () => {
         expect(photoSrc('https://i.example.com/a b.jpg')).toBe('/img?u=https%3A%2F%2Fi.example.com%2Fa%20b.jpg');
     });
 
+    it('keeps a too-long link by dropping its clutter: an Amazon product by its ASIN, anything else without its query', () => {
+        const clutter = `&dib=${'x'.repeat(700)}&crid=ABC`;
+        expect(sanitizeProductLink(`https://www.amazon.com/Some-Gift-Name/dp/b0abcd1234/ref=sr_1_1?keywords=gift${clutter}`)).toBe('https://www.amazon.com/dp/B0ABCD1234');
+        expect(sanitizeProductLink(`https://shop.example.com/things/mug?utm=1${clutter}`)).toBe('https://shop.example.com/things/mug');
+        expect(sanitizeProductLink(`http://localhost/thing?${clutter}`)).toBe('');
+        expect(sanitizeProductLink('https://www.amazon.com/dp/B0ABCD1234?tag=x')).toBe('https://www.amazon.com/dp/B0ABCD1234?tag=x');
+    });
+
     it('finds a link in pasted text', () => {
         expect(findLink('this one https://www.etsy.com/listing/1/dog-ornament please')).toBe('https://www.etsy.com/listing/1/dog-ornament');
         expect(findLink('amazon.com/dp/B0ABC')).toBe('https://amazon.com/dp/B0ABC');

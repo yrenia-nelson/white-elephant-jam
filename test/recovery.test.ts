@@ -241,6 +241,24 @@ describe('drop-out recovery (server)', () => {
         expect(s.activePlayerId).toBe(bob.id); // robbed, so Bob goes next
     });
 
+    it("a vote everyone's cast while a gift is still opening waits for it to open, then goes through", async () => {
+        const { stub, host, bob, cat } = await startThree('recovery-vote-during-reveal');
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
+        await until(() => latest(cat.msgs)?.gifts.some((g: any) => g.ownerId === bob.id));
+        cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true }));
+        await until(() => latest(host.msgs)?.vote && latest(bob.msgs)?.vote);
+        const voteId = latest(host.msgs).vote.id;
+        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
+        await until(() => latest(host.msgs)?.vote?.tally?.unwrap === 2);
+        // Bob's gift is still opening on everyone's screen: no move yet.
+        expect(latest(host.msgs).vote?.tally?.unwrap).toBe(2);
+        expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === cat.id)).toBe(false);
+        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).revealUntil = 0; });
+        await runDurableObjectAlarm(stub);
+        await until(() => latest(host.msgs)?.gifts.some((g: any) => g.ownerId === cat.id));
+        expect(latest(host.msgs).events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
+    });
+
     it('with nobody voting, the game opens a gift for the away player when time is up', async () => {
         const { stub, host, bob } = await startThree('recovery-vote-timeout');
         host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: bob.id, enabled: true }));

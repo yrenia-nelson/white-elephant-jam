@@ -32,6 +32,15 @@ describe('end-of-game awards', () => {
         expect(stats.endedAt).toBeGreaterThanOrEqual(stats.startedAt!);
     });
 
+    it("ends the game's clock on its last move, not on whatever's logged after (coming back to the results, a rename)", () => {
+        const g = playedGame();
+        g.forceEndGame('a');
+        const endedAt = g.getState('a').endStats!.endedAt!;
+        g.recordEvent('REJOINED', 'b is back.', 'b');
+        g.events.at(-1)!.timestamp = endedAt + 10 * 60_000;
+        expect(g.getState('a').endStats!.endedAt).toBe(endedAt);
+    });
+
     it('rolls back with an undo and survives being saved and loaded', () => {
         const g = playedGame();
         // a (just robbed by c) steals the gift b took earlier; undoing it puts the counts back.

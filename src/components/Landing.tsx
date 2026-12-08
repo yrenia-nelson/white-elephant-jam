@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { askConfirm } from './confirm';
+import { GameModeNote, GameModeSwitch } from './GameModeSwitch';
 import { useGame, type DemoKind } from '../context/GameContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PatternBackdrop } from './fx';
@@ -438,38 +439,9 @@ export const Landing = () => {
                                             <span>&ldquo;people&rdquo;<span className="hidden sm:inline"> (you included)</span></span>
                                         </label>
                                         {/* The standard game, or boomerang mode (play comes back the other way at the end): two choices, one lit. */}
-                                        <div role="radiogroup" aria-label="Which game the demos play" className="inline-flex rounded-full border border-gray-200 bg-gray-100 p-0.5">
-                                            {([
-                                                { on: false, testId: "demo-standard", label: "Standard", icon: null },
-                                                { on: true, testId: "demo-boomerang", label: "Boomerang", icon: "🪃" },
-                                            ] as const).map(o => (
-                                                <label key={o.testId} className={`relative cursor-pointer ${isConnecting ? "pointer-events-none opacity-60" : ""}`}>
-                                                    <input
-                                                        type="radio"
-                                                        name="demo-mode"
-                                                        data-testid={o.testId}
-                                                        className="peer sr-only"
-                                                        checked={demoBoomerang === o.on}
-                                                        disabled={isConnecting}
-                                                        onChange={() => pickDemoBoomerang(o.on)}
-                                                    />
-                                                    <span className={`flex items-center gap-1 rounded-full px-3 py-1 font-bold transition-colors text-gray-600 hover:text-gray-900 peer-focus-visible:ring-2 peer-focus-visible:ring-festive-gold ${o.on ? "peer-checked:bg-violet-100 peer-checked:text-violet-800 peer-checked:shadow-sm" : "peer-checked:bg-paper peer-checked:text-gray-800 peer-checked:shadow-sm"}`}>
-                                                        {o.icon && <span aria-hidden>{o.icon}</span>}{o.label}
-                                                    </span>
-                                                </label>
-                                            ))}
-                                        </div>
+                                        <GameModeSwitch boomerang={demoBoomerang} onPick={pickDemoBoomerang} disabled={isConnecting} label="Which game the demos play" testIdPrefix="demo" />
                                     </div>
-                                    {/* What each choice means. Both sit in the same spot (the hidden one keeps its room),
-                                        so switching never moves the demos below. */}
-                                    <p className="grid pb-2 px-2 text-center text-xs leading-snug text-gray-500" data-testid="demo-mode-note" aria-live="polite">
-                                        {([
-                                            [false, "Everyone takes one turn. At the end of the game, the first player gets one last swap with anyone, then it's over."],
-                                            [true, "After everyone's turn, play comes back the other way: one more move each, Swap ⇄ or Keep, and the first player has the final word."],
-                                        ] as const).map(([on, text]) => (
-                                            <span key={String(on)} className={`[grid-area:1/1] ${demoBoomerang === on ? "" : "invisible"}`} aria-hidden={demoBoomerang !== on}>{text}</span>
-                                        ))}
-                                    </p>
+                                    <GameModeNote boomerang={demoBoomerang} testId="demo-mode-note" className="pb-2 px-2 text-center" />
                                     <div className="divide-y divide-gray-200">
                                     {([
                                         { as: "host", testId: "demo-play", icon: Play, title: "Play a round", text: "Try an in-game round with preset gifts." },

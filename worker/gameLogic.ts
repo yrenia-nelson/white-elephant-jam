@@ -34,6 +34,9 @@ function setProduct(gift: Gift, product: { link: string; photo: string }) {
     if (product.photo) gift.photo = product.photo; else delete gift.photo;
 }
 
+/** What happens in play (moves, and what the host or the clock does to a turn): the game ends with one of these. */
+const PLAY_EVENTS = new Set<string>(["STARTED", "FORCE_STARTED", "UNWRAPPED", "STOLEN", "SWAPPED", "PASSED_FINAL", "FORCED_NEXT_TURN", "FORCED_END_GAME", "TURN_DEFERRED", "AUTO_PLAY", "VOTED_FOR", "UNDONE", "TIMED_OUT", "BOOMERANG"]);
+
 export class GameLogic {
     players: Map<string, Player> = new Map();
     gifts: Gift[] = [];
@@ -80,10 +83,17 @@ export class GameLogic {
      */
     turnEnded: { playerId: string; at: number } | null = null;
 
-    private setActive(playerId: string | null) {
-        if (playerId !== this.activePlayerId || playerId === null) {
+    /**
+     * Whose turn it is. The same player again is the same turn (a move that kept it theirs), unless
+     * `newTurn`: their next turn straight after this one (the last opener first on boomerang mode's way
+     * back, or the first player opening the last gift and then taking the final turn), which starts a
+     * fresh turn and clock.
+     */
+    private setActive(playerId: string | null, newTurn = false) {
+        const same = playerId === this.activePlayerId;
+        if (!same || playerId === null || newTurn) {
             this.turnStartedAt = playerId ? Date.now() : null;
-            if (this.activePlayerId && playerId !== this.activePlayerId) this.turnEnded = { playerId: this.activePlayerId, at: Date.now() };
+            if (this.activePlayerId && (!same || newTurn)) this.turnEnded = { playerId: this.activePlayerId, at: Date.now() };
         }
         this.activePlayerId = playerId;
     }
@@ -322,7 +332,7 @@ export class GameLogic {
     }
 
     /** `waitingOn`: names of players who haven't said they're ready yet (only Force Start skips them). */
-    startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[] } = {}) {
+    startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[]; /** Log it as a plain start (a demo skips the checks, but nobody forced anything). */ plainStart?: boolean } = {}) {
         if (this.status !== "LOBBY") return;
         if (requesterId && !this.isAdminLike(requesterId)) {
             throw new Error("Only a host or co-host can start the game.");
@@ -379,8 +389,8 @@ export class GameLogic {
         if (requesterId) {
             const requesterName = this.players.get(requesterId)?.name ?? "A player";
             this.recordEvent(
-                force ? "FORCE_STARTED" : "STARTED",
-                force ? `${requesterName} force-started the game.` : `${requesterName} started the game.`,
+                force && !opts.plainStart ? "FORCE_STARTED" : "STARTED",
+                force && !opts.plainStart ? `${requesterName} force-started the game.` : `${requesterName} started the game.`,
                 requesterId
             );
         }
@@ -773,7 +783,7 @@ export class GameLogic {
             if (this.startReversePass(firstPlayerId)) return;
         } else if (this.status === "PLAYING" && firstPlayerId && this.gifts.some(g => g.ownerId === firstPlayerId)) {
             this.status = "FINAL_STEAL";
-            this.setActive(firstPlayerId);
+            this.setActive(firstPlayerId, true);
             return;
         }
 
@@ -811,7 +821,7 @@ export class GameLogic {
             const id = pass.order[pass.index];
             if (!this.players.has(id) || !this.gifts.some(g => g.ownerId === id)) continue;
             if (!this.gifts.some(g => this.isStealable(id, g))) continue;
-            this.setActive(id);
+            this.setActive(id, true);
             return;
         }
         pass.index = pass.order.length;
@@ -915,7 +925,8 @@ export class GameLogic {
                     steals: { ...this.tally.steals },
                     robbed: { ...this.tally.robbed },
                     startedAt: this.startedAt,
-                    endedAt: this.events.at(-1)?.timestamp ?? null,
+                    // The last move, not the last line in the log (someone coming back to the results, a rename).
+                    endedAt: [...this.events].reverse().find(e => PLAY_EVENTS.has(e.type))?.timestamp ?? null,
                 },
             } : {}),
         };
