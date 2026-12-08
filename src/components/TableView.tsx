@@ -1168,6 +1168,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     const idx = gameState.players.findIndex(p => p.id === c.playerId);
                     const name = gameState.players[idx]?.name ?? "";
                     const color = playerColor(idx);
+                    // Layer: pointers and taps (z-24..26) sit over the table, the figures and their name tags, but
+                    // under every card and window on it (the shake card, the Boomerang! window, quick actions: z-30+),
+                    // so another player's pointer never covers what those say.
                     // Pointing on purpose (hold P, long-press): big, pulsing, named, whoever's turn it is.
                     const faint = c.playerId !== gameState.activePlayerId && !c.pointing;
                     if (c.pointing && !c.holding) return (
@@ -1180,7 +1183,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-faint="false"
                             data-pointing="true"
                             data-self={c.playerId === playerId ? "true" : undefined}
-                            className="absolute pointer-events-none z-40"
+                            className="absolute pointer-events-none z-[26]"
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >
@@ -1199,7 +1202,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             data-player-name={name}
                             data-holding={c.holding ? "true" : "false"}
                             data-faint={faint ? "true" : "false"}
-                            className={`absolute pointer-events-none ${faint ? "z-30 opacity-45" : "z-40"}`}
+                            className={`absolute pointer-events-none ${faint ? "z-[24] opacity-45" : "z-[25]"}`}
                             style={{ left: c.x, top: c.y }}
                             aria-hidden
                         >
@@ -1232,7 +1235,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 initial={{ scale: 0.2, opacity: faint ? 0.4 : 0.9 }}
                                 animate={{ scale: faint ? 1 : 1.6, opacity: 0 }}
                                 transition={{ duration: faint ? 0.5 : 0.8, ease: "easeOut" }}
-                                className={`absolute rounded-full pointer-events-none ${faint ? "z-30 w-6 h-6 -ml-3 -mt-3 border-2" : "z-40 w-10 h-10 -ml-5 -mt-5 border-4"}`}
+                                className={`absolute rounded-full pointer-events-none ${faint ? "z-[24] w-6 h-6 -ml-3 -mt-3 border-2" : "z-[25] w-10 h-10 -ml-5 -mt-5 border-4"}`}
                                 style={{ left: r.x, top: r.y, borderColor: playerColor(gameState.players.findIndex(p => p.id === r.playerId)) }}
                             />
                         );
@@ -1323,7 +1326,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
 
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
-                z-30: under the table's own z-40 layers (a bot's thought, pointers, quick actions), as when it was inside. */}
+                z-30: under the table's own z-40 layers (a bot's thought, quick actions), as when it was inside. */}
             {/* Bottom right, on a big screen: along the top are the far seats (their figures, name tags and thoughts). */}
             {!wideTable && <GameFeed gameState={gameState} />}
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
