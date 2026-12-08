@@ -453,7 +453,7 @@ export const Landing = () => {
                                                         disabled={isConnecting}
                                                         onChange={() => pickDemoBoomerang(o.on)}
                                                     />
-                                                    <span className={`flex items-center gap-1 rounded-full px-3 py-1 font-bold transition-colors text-gray-500 hover:text-gray-800 peer-focus-visible:ring-2 peer-focus-visible:ring-festive-gold ${o.on ? "peer-checked:bg-violet-100 peer-checked:text-violet-800 peer-checked:shadow-sm" : "peer-checked:bg-paper peer-checked:text-gray-800 peer-checked:shadow-sm"}`}>
+                                                    <span className={`flex items-center gap-1 rounded-full px-3 py-1 font-bold transition-colors text-gray-600 hover:text-gray-900 peer-focus-visible:ring-2 peer-focus-visible:ring-festive-gold ${o.on ? "peer-checked:bg-violet-100 peer-checked:text-violet-800 peer-checked:shadow-sm" : "peer-checked:bg-paper peer-checked:text-gray-800 peer-checked:shadow-sm"}`}>
                                                         {o.icon && <span aria-hidden>{o.icon}</span>}{o.label}
                                                     </span>
                                                 </label>
