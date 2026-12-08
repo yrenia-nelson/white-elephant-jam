@@ -6,7 +6,7 @@ import {
 import { STEAL_MOMENT_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { faster, fasterTransition } from '../src/components/revealSpeed';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, theftAt } from '../src/components/table3d/theft';
-import { CUT, cutsceneAt } from '../src/components/cutsceneBeats';
+import { CROWD_DELAY, CUT, crowdAt, crowdMix, crowdSpots, cutsceneAt } from '../src/components/cutsceneBeats';
 
 const m = (giftId: string, key: number, from: string, to: string): StolenMoment => ({ giftId, key, from, to });
 
@@ -234,5 +234,45 @@ describe('the steal splash cutscene (the two figures)', () => {
             expect(f.thief.x).toBeLessThanOrEqual(R + 1e-9);
             expect(f.victim.x).toBeGreaterThanOrEqual(-R - 0.5);
         }
+    });
+});
+
+describe("the splash's back row: the onlookers doing the steal's crowd thing", () => {
+    it('stands one to three of them across the middle, clear of the two at the front', () => {
+        for (const n of [1, 2, 3]) {
+            const spots = crowdSpots(n);
+            expect(spots).toHaveLength(n);
+            for (const x of spots) expect(Math.abs(x)).toBeLessThan(0.7);
+        }
+        expect(crowdSpots(0)).toEqual([]);
+        expect(crowdSpots(5)).toHaveLength(3);
+    });
+    it('a crowd, not a chorus line: each does something different, and not all at once', () => {
+        const kinds = [0, 1, 2].map(i => crowdMix('photo', i));
+        expect(kinds[0]).toBe('photo');
+        expect(new Set(kinds).size).toBe(3);
+        expect(new Set(CROWD_DELAY).size).toBe(CROWD_DELAY.length);
+        // The second is later to gasp than the first.
+        expect(crowdAt(CUT.yank + 100, 'gasp', 0, 0).hands).toBeGreaterThan(0.5);
+        expect(crowdAt(CUT.yank + 100, 'gasp', 0, 1).hands).toBe(0);
+    });
+    it('a gasp: watching, then hands up on the snatch', () => {
+        expect(crowdAt(CUT.yank - 100, 'gasp', 0, 0).hands).toBe(0);
+        expect(crowdAt(CUT.yank + 300, 'gasp', 0, 0).hands).toBeGreaterThan(0.9);
+    });
+    it('popcorn the whole show; phones up and flashing on the snatch; a slow clap once home', () => {
+        expect(crowdAt(100, 'popcorn', 0, 0).prop).toBe('popcorn');
+        expect(crowdAt(100, 'photo', 0, 0).prop).toBeNull();
+        expect(crowdAt(CUT.yank + 20, 'photo', 0, 0)).toMatchObject({ prop: 'phone' });
+        expect(crowdAt(CUT.yank + 20, 'photo', 0, 0).flash).toBeGreaterThan(0.8);
+        expect(crowdAt(CUT.yank + 250, 'photo', 0, 0).flash).toBe(0);
+        expect(crowdAt(CUT.home - 50, 'slowclap', 0, 0).clap).toBe(0);
+        expect(Math.max(...[100, 150, 200].map(d => crowdAt(CUT.home + d, 'slowclap', 0, 0).clap))).toBeGreaterThan(0.9);
+    });
+    it('they face the middle, and reduced motion holds them still, in the act', () => {
+        expect(crowdAt(0, 'gasp', -2, 0).yaw).toBeGreaterThan(0);
+        expect(crowdAt(0, 'gasp', 2, 0).yaw).toBeLessThan(0);
+        expect(crowdAt(0, 'photo', 0, 0, true)).toMatchObject({ prop: 'phone', flash: 0 });
+        expect(crowdAt(5000, 'popcorn', 0, 0, true)).toEqual(crowdAt(0, 'popcorn', 0, 0, true));
     });
 });

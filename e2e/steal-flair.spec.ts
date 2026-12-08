@@ -41,15 +41,34 @@ for (const [show, at, words] of SHOWS) {
     });
 }
 
-test('a revenge steal says so; a hot one smokes; a pocket-sized one is pocketed', async ({ page }) => {
-    const frame = await open(page, { screen: 'steal', stealShow: 'plain', stealKicker: 'revenge', stealHeat: 3, stealGag: 'pocket', stealCrowd: 'popcorn', startAt: 1700 });
+test('a revenge steal says so; a hot one smokes', async ({ page }) => {
+    const frame = await open(page, { screen: 'steal', stealShow: 'plain', stealKicker: 'revenge', stealHeat: 3, stealCrowd: 'popcorn', startAt: 1700 });
     await expect(frame.getByTestId('steal-reveal-kicker')).toHaveText("It's personal.", { timeout: 4000 });
     await expect(frame.getByTestId('steal-reveal-heat')).toHaveAttribute('data-heat', '3');
-    await expect(frame.getByTestId('steal-reveal-pocketed')).toBeVisible();
     await expect(frame.getByTestId('steal-crowd')).toHaveAttribute('data-crowd', 'popcorn');
     await page.waitForTimeout(900);
-    await shot(page, 'kicker-revenge-hot-pocket');
+    await shot(page, 'kicker-revenge-hot');
 });
+
+// The onlookers are in the splash too, in the back row: each doing their own thing (the steal's crowd thing
+// first), in their own time.
+const CROWD_NEXT = { gasp: 'popcorn', popcorn: 'photo', photo: 'slowclap', slowclap: 'gasp' } as const;
+for (const crowd of ['gasp', 'popcorn', 'photo', 'slowclap'] as const) {
+    test(`the splash's back row: three onlookers, each their own thing, starting with ${crowd}`, async ({ page }) => {
+        const frame = await open(page, { screen: 'steal', stealCrowd: crowd, stealShow: 'plain', stealGetaway: 'sprint', speed: 1 });
+        const cut = frame.locator('[data-testid="steal-cutscene"][data-ready="true"]');
+        const second = CROWD_NEXT[crowd], third = CROWD_NEXT[second];
+        await expect(cut).toHaveAttribute('data-crowd', `${crowd} ${second} ${third}`, { timeout: 10000 });
+        // Held just after the snatch: whoever gasps has a little "!" (nobody else does).
+        await frame.locator('body').evaluate(() => { (window as { __cutsceneAt?: number }).__cutsceneAt = 1400; });
+        await page.waitForTimeout(250);
+        const marks = frame.getByTestId('steal-crowd-shock');
+        await expect(marks).toHaveCount(3);
+        const shown = await marks.evaluateAll(els => els.filter(e => Number(getComputedStyle(e).opacity) > 0.5).length);
+        expect(shown).toBe([crowd, second, third].includes('gasp') ? 1 : 0);
+        await shot(page, `crowd-${crowd}`);
+    });
+}
 
 test('the steal that locks it: a victory dance and its kicker', async ({ page }) => {
     const frame = await open(page, { screen: 'steal', stealsLeft: 0, stealDance: true, stealKicker: 'locks', stealShow: 'plain', startAt: 2300 });

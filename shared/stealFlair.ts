@@ -36,8 +36,8 @@ export type StealFlair = {
     heat: 0 | 1 | 2 | 3;
     /** The steal that locks it: the thief does a little victory dance once home. */
     dance: boolean;
-    /** A gag for the gift itself: a tiny one is pocketed, a fragile one juggled on the way home. */
-    gag: "pocket" | "juggle" | null;
+    /** A gag for the gift itself: a fragile one is juggled on the way home. */
+    gag: "juggle" | null;
     /** Boomerang mode's way back: the two gifts swap places in arcs that cross. */
     arcs: boolean;
 };
@@ -129,7 +129,7 @@ export const heatLevel = (heat: number): StealFlair["heat"] => (heat >= 4 ? 3 : 
 /** The look of a steal, from its facts. */
 export function stealFlair(f: StealFacts): StealFlair {
     const big = f.size === "big" || f.size === "huge";
-    const gag: StealFlair["gag"] = f.size === "pocket" ? "pocket" : f.fragile && !big ? "juggle" : null;
+    const gag: StealFlair["gag"] = f.fragile && !big ? "juggle" : null;
     // Big gifts are heavy: the thief staggers home under it. Otherwise it's the next in the deck.
     const getaway: Getaway = f.pin?.getaway ?? (big ? "stagger" : dealt(GETAWAYS.filter(g => g !== "stagger"), f.seed, "getaway", f.n));
     const kickers: Kicker[] = [];

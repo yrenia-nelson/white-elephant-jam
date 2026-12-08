@@ -51,13 +51,13 @@ describe('dealing from a deck', () => {
 });
 
 describe('what happened decides some of it', () => {
-    it('a big gift is staggered home under; a tiny one pocketed; a breakable one juggled', () => {
+    it('a big gift is staggered home under; a breakable one juggled', () => {
         for (let n = 0; n < 10; n++) {
             expect(stealFlair(facts(n, { size: 'huge' })).getaway).toBe('stagger');
             expect(stealFlair(facts(n, { size: 'big' })).getaway).toBe('stagger');
             expect(stealFlair(facts(n, { size: 'shoebox' })).getaway).not.toBe('stagger');
         }
-        expect(stealFlair(facts(0, { size: 'pocket' })).gag).toBe('pocket');
+        expect(stealFlair(facts(0, { size: 'pocket' })).gag).toBeNull();
         expect(stealFlair(facts(0, { fragile: true })).gag).toBe('juggle');
         expect(stealFlair(facts(0, { fragile: true, size: 'huge' })).gag).toBeNull();
         expect(soundsFragile('A glass unicorn')).toBe(true);

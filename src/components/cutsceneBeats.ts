@@ -1,5 +1,5 @@
 import { EMOTES, REST, poseAt, type EmoteKind, type Pose } from './table3d/emotes';
-import type { StealFlair } from '../../shared/stealFlair';
+import { CROWDS, type StealFlair } from '../../shared/stealFlair';
 import { STEAL_STAGES } from './stealBeats';
 
 /**
@@ -195,4 +195,82 @@ function settled(reach: number): CutFrame {
         thief: { x: reach, yaw: -0.3, pose: { ...REST, eyes: 0.35, headTilt: 0.2 }, hands: 1, reach: 0 },
         victim: { x: -reach - 0.3, yaw: 0.5, pose: { ...REST, eyes: 0.6, nod: 0.3, squash: 0.9 }, hands: 0, reach: 0 },
     };
+}
+
+/** An onlooker in the splash's back row, `ms` in: their body, hands, what they're holding, a camera flash (0..1) and a clap (1: hands together). */
+export type CrowdFigure = CutFigure & { prop: 'popcorn' | 'phone' | null; flash: number; clap: number };
+
+/**
+ * A crowd, not a chorus line: the steal's crowd thing (stealFlair.ts) is the first onlooker's, and each
+ * one after does the next (a gasp, popcorn, a photo, a slow clap), each in their own time.
+ */
+export const crowdMix = (crowd: StealFlair['crowd'], i: number): StealFlair['crowd'] => CROWDS[(CROWDS.indexOf(crowd) + i) % CROWDS.length];
+/** How late each one is to react (ms): not all at once. */
+export const CROWD_DELAY = [0, 260, 120] as const;
+
+/** The back row's places across the stage (of `reach`), for 1 to 3 onlookers: clear of the two at the front's ends. */
+export const crowdSpots = (n: number): number[] => (n >= 3 ? [-0.5, 0.05, 0.55] : n === 2 ? [-0.3, 0.35] : n === 1 ? [0.05] : []);
+
+/**
+ * What an onlooker in the splash does (stealFlair.ts's crowd), `ms` in, standing at `x`: watching the
+ * thief creep over, then, on the snatch, their thing. A gasp (jump back, hands up); munching popcorn (the
+ * whole show, a jolt on the snatch); phones up, flashing on the snatch; a slow clap once the thief is home.
+ * `i` (which of them it is) sets how late they are to it, so they're not in lockstep (CROWD_DELAY).
+ */
+export function crowdAt(ms: number, crowd: StealFlair['crowd'], x: number, i: number, reduced = false): CrowdFigure {
+    const f: CrowdFigure = { x, yaw: x > 0 ? -0.45 : 0.45, pose: { ...REST }, hands: 0, reach: 0, prop: null, flash: 0, clap: 0 };
+    const t = ms - CROWD_DELAY[i % CROWD_DELAY.length];
+    if (reduced) {
+        // A still: in the act.
+        if (crowd === 'popcorn') { f.prop = 'popcorn'; f.hands = 0.35; f.reach = 0.5; }
+        else if (crowd === 'photo') { f.prop = 'phone'; f.hands = 0.8; f.reach = 0.6; }
+        else if (crowd === 'slowclap') { f.hands = 0.45; f.reach = 0.5; f.clap = 1; }
+        else { f.hands = 0.7; f.pose.eyes = 1.6; }
+        return f;
+    }
+    // Watching, a little sway, eyes on it.
+    f.pose.tilt = Math.sin(t / 260 + i) * 0.04;
+    f.pose.eyes = t >= CUT.notice ? 1.4 : 1.1;
+    const after = t - CUT.yank;
+    switch (crowd) {
+        case 'gasp':
+            if (after >= 0) {
+                f.pose = poseAt('gasp', after / EMOTES.gasp.ms);
+                // Hands fly up to their face, and stay a while.
+                f.hands = smooth(after / 120) * (1 - smooth((after - 1000) / 300));
+                f.reach = 0.3;
+            }
+            break;
+        case 'popcorn':
+            f.prop = 'popcorn';
+            f.hands = 0.35;
+            f.reach = 0.5;
+            // Munching through it all; a jolt on the snatch (the good bit).
+            f.pose = poseAt('popcorn', ((Math.max(0, t) % EMOTES.popcorn.ms) / EMOTES.popcorn.ms) * 0.8 + 0.1);
+            if (after >= 0 && after < 300) f.pose.y = Math.sin((after / 300) * Math.PI) * 0.25;
+            break;
+        case 'photo':
+            if (t >= CUT.notice - 250) {
+                f.prop = 'phone';
+                f.hands = 0.8 * smooth((t - CUT.notice + 250) / 200);
+                f.reach = 0.6;
+                f.pose = poseAt('photo', clamp01((t - CUT.notice + 250) / EMOTES.photo.ms) * 0.85);
+                // Click… click: a flash on the snatch, and another just after.
+                for (const at of [0, 380]) if (after >= at && after < at + 160) f.flash = Math.max(f.flash, 1 - (after - at) / 160);
+            }
+            break;
+        case 'slowclap': {
+            const home = t - CUT.home;
+            if (home >= 0) {
+                f.pose = poseAt('slowclap', clamp01(home / EMOTES.slowclap.ms));
+                f.hands = 0.45;
+                f.reach = 0.5;
+                // Clap… clap… clap.
+                const k = (home % 700) / 700;
+                f.clap = home < 2100 ? (k < 0.15 ? smooth(k / 0.15) : 1 - smooth((k - 0.15) / 0.25)) : 0;
+            }
+            break;
+        }
+    }
+    return f;
 }

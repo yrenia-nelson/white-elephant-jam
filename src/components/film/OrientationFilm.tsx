@@ -532,6 +532,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                                 gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
                                 thief={person(reveal.reveal.who)}
                                 victim={person(reveal.reveal.from)}
+                                onlookers={(({ who, from }) => ORDER.filter(id => id !== who && id !== from).slice(0, 3).map(person))(reveal.reveal)}
                                 stealsLeft={reveal.reveal.stealsLeft}
                                 swap={reveal.reveal.kind === 'swap'}
                                 wayBack={reveal.reveal.kind === 'swap'}

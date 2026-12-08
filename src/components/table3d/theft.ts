@@ -167,7 +167,7 @@ function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel:
 
 /**
  * The theft at time u (0..1). `flair` (stealFlair.ts) says how the thief gets home and what happens to the
- * gift on the way (juggled, pocketed); without it, it's the tiptoe over and the bounding dash back.
+ * gift on the way (juggled); without it, it's the tiptoe over and the bounding dash back.
  */
 export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>): TheftFrame {
     u = clamp01(u);
@@ -210,7 +210,5 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
         pose.squash = 1 - 0.3 * Math.sin(Math.PI * g) * (1 - g);
         pose.eyes = 0.35; // smug
     }
-    // A tiny one is tucked away at the hip, not held up high.
-    if (flair?.gag === 'pocket' && u >= THEFT_GRAB) giftLift = -0.9;
     return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin };
 }

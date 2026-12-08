@@ -95,8 +95,11 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
     );
 }
 
-/** What the onlookers get up to, in the corner of the splash (the table shows them at it too). */
-export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps, 'flair' | 'past' | 'late' | 'speed' | 'reduced'>) {
+/** What the onlookers get up to: phones flash over the splash; with no onlookers in the cutscene, a sign of it in the corner. */
+export function StealCrowd({ flair, past, late, speed, reduced, flat }: Pick<ShowProps, 'flair' | 'past' | 'late' | 'speed' | 'reduced'> & {
+    /** No onlookers in the cutscene (flat figures, or nobody else there): a sign of them in the corner instead. */
+    flat: boolean;
+}) {
     const c = flair.crowd;
     if (c === 'gasp') return null;
     const t = (sec: number) => sec / speed;
@@ -109,12 +112,12 @@ export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps
                 <motion.div className="absolute inset-0 bg-white rounded-[2rem]" initial={{ opacity: 0 }}
                     animate={{ opacity: [0, 0.45, 0, 0, 0.35, 0] }} transition={{ duration: t(0.9), times: [0, 0.08, 0.25, 0.55, 0.63, 0.85] }} />
             )}
-            {c === 'photo' && past('snatch') && <span className={`absolute right-3 ${low} text-2xl`}>📸</span>}
-            {c === 'popcorn' && (
+            {flat && c === 'photo' && past('snatch') && <span className={`absolute right-3 ${low} text-2xl`}>📸</span>}
+            {flat && c === 'popcorn' && (
                 <motion.span className={`absolute left-3 ${low} text-2xl`} animate={reduced ? undefined : { y: [0, -4, 0] }}
                     transition={{ duration: t(0.5), repeat: Infinity }}>🍿</motion.span>
             )}
-            {c === 'slowclap' && past('land') && (
+            {flat && c === 'slowclap' && past('land') && (
                 <motion.span className={`absolute right-3 ${low} text-2xl`}
                     animate={reduced ? undefined : { scale: [1, 1.35, 1] }}
                     transition={{ duration: t(0.9), repeat: 3, repeatDelay: t(0.3) }}>👏</motion.span>

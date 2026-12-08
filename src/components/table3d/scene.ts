@@ -25,6 +25,7 @@ import type { PatternKind } from '../giftLook';
 import { antialias, pixelRatio } from '../gpuBudget';
 import { makeStealFx } from './stealFx';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
+import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 
 export type SceneGift = {
     id: string;
@@ -1293,11 +1294,18 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         let i = 0;
         for (const id of pawns.keys()) {
             if (id === thiefId || id === victimId) continue;
-            // Most do the crowd's thing; every third one just gasps, so it's a crowd, not a chorus line.
-            const kind = i++ % 3 === 2 ? 'gasp' : CROWD[flair.crowd];
-            startEmote(id, kind, thiefId);
-            const p = pawns.get(id);
-            if (p && !reducedMotion && (kind === 'popcorn' || kind === 'photo')) fx.prop(kind === 'photo' ? 'phone' : 'popcorn', p.rig, figureTop(p.figure), performance.now(), EMOTES[kind].ms);
+            // A crowd, not a chorus line: each does their own thing (the steal's crowd thing first), in their own time.
+            const kind = CROWD[crowdMix(flair.crowd, i)];
+            const go = () => {
+                const p = pawns.get(id);
+                if (!p) return;
+                startEmote(id, kind, thiefId);
+                if (!reducedMotion && (kind === 'popcorn' || kind === 'photo')) fx.prop(kind === 'photo' ? 'phone' : 'popcorn', p.rig, figureTop(p.figure), performance.now(), EMOTES[kind].ms);
+            };
+            const late = reducedMotion ? 0 : CROWD_DELAY[i % CROWD_DELAY.length] + Math.floor(i / CROWD_DELAY.length) * 70;
+            if (late) window.setTimeout(go, late);
+            else go();
+            i++;
         }
     };
     /** How far out from the table's edge the seats are (layout.ts's SEAT_OUT). */

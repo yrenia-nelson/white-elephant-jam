@@ -123,7 +123,7 @@ const LINE: Variants = {
  * positioned parent instead of the window, `speed` plays it faster (2: twice as fast), `sound` false
  * leaves the sound to the caller, and `startAtMs` starts it part way in (at that beat, for a seek).
  */
-export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false, wayBack = false, flair }: {
+export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, onDone, contained = false, speed = 1, sound = true, startAtMs = 0, tug: tugNow, swap = false, wayBack = false, flair, onlookers = [] }: {
     gift: StealGift;
     thief: StealPerson;
     victim: StealPerson;
@@ -145,6 +145,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     tug?: StealTug;
     /** How this one goes (stealFlair.ts): its show, getaway, the one robbed's reaction, kicker line. Plain without. */
     flair?: StealFlair;
+    /** Others at the table (up to three): they watch from the back row, doing the crowd's thing. */
+    onlookers?: StealPerson[];
 }) => {
     const reduced = !!useReducedMotion();
     // The two figures act it out in 3D (StealCutscene); with no WebGL, flat avatars and a burglar stand in.
@@ -439,7 +441,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                 animate={reduced ? { opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
                 transition={reduced ? { duration: 0.25 } : { type: 'spring', stiffness: 420 * speed, damping: 20 * Math.sqrt(speed) }}
             >
-            <StealCrowd flair={look} past={past} late={late} speed={speed} reduced={reduced} />
+            <StealCrowd flair={look} past={past} late={late} speed={speed} reduced={reduced} flat={flat || onlookers.length === 0} />
             {(!swap || wayBack) && <StealTicker flair={look} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} />}
             <div className="relative flex flex-col items-center text-center w-full max-w-xl px-6">
                 <motion.p
@@ -464,6 +466,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         <StealCutscene
                             thief={shown.thief}
                             victim={shown.victim}
+                            onlookers={onlookers}
                             reachPx={reachPx()}
                             fromMs={startAtMs * speed}
                             speed={speed}
@@ -510,13 +513,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             )}
                             {/* A gift stolen over and over: smoke off it, a glow, then flames. */}
                             {look.heat > 0 && <Heat heat={look.heat} reduced={reduced} />}
-                            {/* A tiny one, pocketed. */}
-                            {look.gag === 'pocket' && landed && (
-                                <motion.span data-testid="steal-reveal-pocketed" className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap px-2 py-0.5 rounded-full bg-white text-[#1f1813] text-xs font-black shadow ring-2 ring-[#1f1813] -rotate-6"
-                                    initial={reduced || late('land') ? false : { scale: 0 }} animate={{ scale: 1 }} transition={tr({ type: 'spring', stiffness: 500, damping: 14, delay: 0.3 })}>
-                                    Pocketed!
-                                </motion.span>
-                            )}
                             <motion.div className="absolute -inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
                                 {/* Gold arcs for the steals left (the plain ring's dark ones vanish on the dark backdrop). */}
                                 <StealRing left={ringLeft} total={stealsPerGift} selected next={false} />

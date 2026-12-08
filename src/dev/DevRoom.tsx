@@ -81,7 +81,7 @@ type Settings = {
     stealShow: Show | '';
     stealKicker: Kicker | '';
     stealHeat: number;
-    stealGag: 'pocket' | 'juggle' | '';
+    stealGag: 'juggle' | '';
     stealDance: boolean;
     speed: number;
     startAt: number;
@@ -189,6 +189,7 @@ function Reveal({ s, run, onDone }: { s: Settings; run: number; onDone: () => vo
             gift={gift}
             thief={{ id: 'p1', name: 'Bea', isMe: s.stealMe === 'thief', color: playerColor(1) }}
             victim={{ id: 'p3', name: 'Ann', isMe: s.stealMe === 'victim', color: playerColor(3) }}
+            onlookers={[{ id: 'p0', name: 'Cal', isMe: s.stealMe === 'watcher', color: playerColor(0) }, { id: 'p2', name: 'Dee', color: playerColor(2) }, { id: 'p4', name: 'Eli', color: playerColor(4) }]}
             stealsLeft={s.stealsLeft}
             stealsPerGift={s.stealsPerGift}
             onDone={done}
@@ -516,7 +517,7 @@ function Room() {
                     <p className="bg-[#26324a] px-1.5">▼ Steal look (blank: dealt)</p>
                     {([
                         ['stealGetaway', 'Getaway', GETAWAYS], ['stealReaction', 'Robbed', REACTIONS], ['stealCrowd', 'Crowd', CROWDS],
-                        ['stealShow', 'Show', SHOWS], ['stealKicker', 'Kicker', ['revenge', 'fresh', 'host', 'hot', 'locks']], ['stealGag', 'Gift gag', ['pocket', 'juggle']],
+                        ['stealShow', 'Show', SHOWS], ['stealKicker', 'Kicker', ['revenge', 'fresh', 'host', 'hot', 'locks']], ['stealGag', 'Gift gag', ['juggle']],
                     ] as const).map(([key, label, values]) => (
                         <label key={key} className={row}>{label}
                             <select data-testid={`dev-${key}`} className={input} value={s[key]} onChange={e => set(key, e.target.value as never)}>

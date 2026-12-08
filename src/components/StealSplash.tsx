@@ -13,6 +13,13 @@ function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playe
     return { id, name: players[i]?.name ?? 'Someone', isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
 }
 
+/** Up to three others at the table, the seats after the thief's first: the splash's back row. */
+function onlookersOf(players: Pick<Player, 'id' | 'name'>[], thief: string, victim: string, playerId: string | null): StealPerson[] {
+    const t = Math.max(0, players.findIndex(p => p.id === thief));
+    const order = [...players.slice(t + 1), ...players.slice(0, t)];
+    return order.filter(p => p.id !== victim && p.id !== thief).slice(0, 3).map(p => stealPersonOf(players, p.id, playerId));
+}
+
 /**
  * A steal in a game, as everyone sees it: the splash (StealReveal) and its sound, which the board plays
  * from the moment of the steal. Shared by the game board and the dev room's table, so what's tried in the
@@ -63,6 +70,7 @@ export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDo
             stealsPerGift={stealsPerGift}
             onDone={onDone}
             flair={flair ?? undefined}
+            onlookers={onlookersOf(players, show.to, show.from, playerId)}
         />
     );
 }
