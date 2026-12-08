@@ -5,7 +5,7 @@ import { BOWL_HIT, BOWL_RELEASE } from './cutsceneBeats';
 
 /**
  * A steal splash's show, like the gags on a bowling alley's screen (stealFlair.ts deals one per steal):
- * STRIKE! with the pins flying, a comic YOINK!, a heist's title card and laser grid, a nature
+ * STRIKE! with the pins flying, a comic YOINK!, a heist's title card, a nature
  * documentary's captions, a sports replay's scribbles, a news ticker, a wanted poster. All of it sits
  * over the figures (never over the banner, which says who took what from whom), runs off the splash's
  * beats, and starts settled when the splash starts part way in (a seek in the film). Reduced motion: the
@@ -79,13 +79,6 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
             )}
             {s === 'heist' && (
                 <>
-                    {/* The laser grid the thief ducks through, gone (alarm!) as it's snatched. */}
-                    {!reduced && past('creep') && !past('snatch') && [18, 38, 58].map((top, i) => (
-                        <motion.div key={top} className="absolute inset-x-6 h-[3px] rounded-full bg-red-500 shadow-[0_0_8px_2px_rgba(239,68,68,0.8)]"
-                            style={{ top: `${top}%`, rotate: i % 2 ? '-7deg' : '6deg' }}
-                            initial={{ opacity: 0 }} animate={{ opacity: [0.9, 0.5, 0.9] }}
-                            transition={{ duration: t(0.4), repeat: Infinity }} />
-                    ))}
                     {(!past('snatch') || reduced) && (
                         <motion.div data-testid="steal-show-words" className="absolute inset-x-0 top-[38%] flex flex-col items-center"
                             initial={pop('present') ?? { opacity: 0, letterSpacing: '0.6em' }}
@@ -114,21 +107,6 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
                     <p data-testid="steal-show-words" className="absolute left-2 top-1 flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/60 text-white text-sm font-black tracking-widest">
                         <span className="w-2.5 h-2.5 rounded-full bg-red-500 motion-safe:animate-pulse" /> REPLAY
                     </p>
-                    {/* Telestrator scribbles: the getaway, and a ring round the loot. */}
-                    {!reduced && (
-                        <svg viewBox="0 0 400 240" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
-                            {past('snatch') && (
-                                <motion.path d="M90 170 C 150 60, 250 60, 310 150" fill="none" stroke="#ffd23f" strokeWidth="5" strokeLinecap="round"
-                                    initial={late('land') ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: t(0.5) }} />
-                            )}
-                            {past('snatch') && <motion.path d="M296 132 L312 152 L288 156" fill="none" stroke="#ffd23f" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
-                                initial={late('land') ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t(0.45) }} />}
-                            {past('land') && (
-                                <motion.ellipse cx="292" cy="58" rx="62" ry="56" fill="none" stroke="#ffd23f" strokeWidth="4"
-                                    initial={late('count') ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: t(0.45) }} />
-                            )}
-                        </svg>
-                    )}
                 </>
             )}
             {s === 'wanted' && (past('land') || reduced) && (
@@ -174,30 +152,6 @@ export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps
     );
 }
 
-/** The getaway's trail along the floor as it's carried off: puffs of dust (a sprint), a skid streak. */
-export function StealTrail({ flair, past, late, speed, reduced }: Pick<ShowProps, 'flair' | 'past' | 'late' | 'speed' | 'reduced'>) {
-    if (reduced || late('land') || !past('snatch') || past('count')) return null;
-    const t = (sec: number) => sec / speed;
-    if (flair.getaway === 'sprint') return (
-        <div data-testid="steal-trail" aria-hidden className="absolute inset-x-0 bottom-0 h-10 pointer-events-none">
-            {[22, 36, 50, 64, 78].map((left, i) => (
-                <motion.span key={left} className="absolute bottom-1 w-7 h-7 rounded-full bg-[#e9d8b8]" style={{ left: `${left}%` }}
-                    initial={{ scale: 0, opacity: 0 }} animate={{ scale: [0, 1.4, 1.8], opacity: [0, 0.8, 0] }}
-                    transition={{ duration: t(0.5), delay: t(i * 0.1) }} />
-            ))}
-        </div>
-    );
-    if (flair.getaway === 'skid') return (
-        <motion.div data-testid="steal-trail" aria-hidden className="absolute bottom-1 right-[14%] h-1.5 w-[34%] rounded-full bg-[#3b2a20]/60 origin-left pointer-events-none"
-            initial={{ scaleX: 0, opacity: 0 }} animate={{ scaleX: 1, opacity: [0, 0.8, 0.8, 0] }} transition={{ delay: t(0.25), duration: t(0.9) }} />
-    );
-    return null;
-}
-
-/**
- * Bowled at (the `bowl` getaway): the ball rolls from the thief, on the right, along the floor to the one
- * robbed, on the left, striking them on the snatch. `reach`: how far either side of the middle they stand (a CSS length).
- */
 export function StealBall({ flair, past, late, speed, reduced, reach }: Pick<ShowProps, 'flair' | 'past' | 'late' | 'speed' | 'reduced'> & { reach: string }) {
     if (flair.getaway !== 'bowl' || reduced || !past('creep') || past('land') || late('snatch')) return null;
     const t = (ms: number) => ms / 1000 / speed;

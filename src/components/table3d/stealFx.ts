@@ -1,22 +1,18 @@
 import * as THREE from 'three';
 
 /**
- * The little extras a steal kicks up at the table (stealFlair.ts says which): dust behind a sprinting
- * thief, skid marks on the rug, smoke and sparks off a gift that's been stolen too often, a glow round
+ * The little extras a steal kicks up at the table (stealFlair.ts says which): smoke and sparks off a gift that's been stolen too often, a glow round
  * it, and the onlookers' props (a tub of popcorn, a phone that flashes). Plain meshes on shared
  * geometry, each with its own material (they fade on their own); all gone by `clear()`.
  * Randomness comes from the caller's seeded generator, so a steal kicks up the same each time.
  */
-export type PuffKind = 'dust' | 'skid' | 'smoke' | 'spark' | 'flash';
+export type PuffKind = 'smoke' | 'spark' | 'flash';
 
 type Puff = { mesh: THREE.Mesh; t0: number; life: number; vel: THREE.Vector3; grow: number; from: number; kind: PuffKind };
 type Prop = { group: THREE.Group; t0: number; until: number; flashes: number[]; flashed: number };
 
 const ball = new THREE.SphereGeometry(1, 10, 8);
-const disc = new THREE.CircleGeometry(1, 16);
 const STYLE: Record<PuffKind, { color: string; life: number; size: number; opacity: number }> = {
-    dust: { color: '#d8c3a0', life: 650, size: 0.16, opacity: 0.75 },
-    skid: { color: '#3b2a20', life: 1600, size: 0.12, opacity: 0.5 },
     smoke: { color: '#9a9a9a', life: 1300, size: 0.14, opacity: 0.55 },
     spark: { color: '#ffd23f', life: 420, size: 0.05, opacity: 1 },
     flash: { color: '#ffffff', life: 220, size: 0.35, opacity: 0.9 },
@@ -29,22 +25,17 @@ export function makeStealFx(scene: THREE.Scene) {
     const puff = (kind: PuffKind, at: THREE.Vector3, rnd: () => number, t: number) => {
         const st = STYLE[kind];
         const mat = new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: st.opacity, depthWrite: false });
-        const mesh = new THREE.Mesh(kind === 'skid' ? disc : ball, mat);
+        const mesh = new THREE.Mesh(ball, mat);
         mesh.position.copy(at);
         const size = st.size * (0.7 + rnd() * 0.6);
-        if (kind === 'skid') {
-            mesh.rotation.x = -Math.PI / 2;
-            mesh.position.y += 0.012;
-            mesh.scale.set(size * 1.8, size * 0.6, 1);
-        } else mesh.scale.setScalar(size);
+        mesh.scale.setScalar(size);
         mesh.renderOrder = 3;
         scene.add(mesh);
         const a = rnd() * Math.PI * 2;
         const vel = kind === 'spark' ? new THREE.Vector3(Math.cos(a) * 2.2, 1.5 + rnd() * 1.5, Math.sin(a) * 2.2)
             : kind === 'smoke' ? new THREE.Vector3((rnd() - 0.5) * 0.3, 0.9 + rnd() * 0.4, (rnd() - 0.5) * 0.3)
-            : kind === 'dust' ? new THREE.Vector3((rnd() - 0.5) * 0.6, 0.35 + rnd() * 0.3, (rnd() - 0.5) * 0.6)
             : new THREE.Vector3();
-        puffs.push({ mesh, t0: t, life: st.life, vel, grow: kind === 'dust' || kind === 'smoke' ? 2.2 : kind === 'flash' ? 1.8 : 1, from: size, kind });
+        puffs.push({ mesh, t0: t, life: st.life, vel, grow: kind === 'smoke' ? 2.2 : kind === 'flash' ? 1.8 : 1, from: size, kind });
     };
 
     /** A prop in someone's hands (on their rig, in front of them, about chest height) for `ms`; a phone flashes at `flashes` (ms in). */
@@ -89,7 +80,7 @@ export function makeStealFx(scene: THREE.Scene) {
             const dt = 0.016;
             p.mesh.position.addScaledVector(p.vel, dt);
             if (p.kind === 'spark') p.vel.y -= 6 * dt;
-            if (p.kind !== 'skid') p.mesh.scale.setScalar(p.from * (1 + (p.grow - 1) * k));
+            p.mesh.scale.setScalar(p.from * (1 + (p.grow - 1) * k));
             (p.mesh.material as THREE.MeshBasicMaterial).opacity = STYLE[p.kind].opacity * (1 - k);
         }
         for (let i = props.length - 1; i >= 0; i--) {
@@ -112,7 +103,7 @@ export function makeStealFx(scene: THREE.Scene) {
         g.removeFromParent();
         g.traverse(o => {
             if (!(o instanceof THREE.Mesh)) return;
-            if (o.geometry !== ball && o.geometry !== disc) o.geometry.dispose();
+            if (o.geometry !== ball) o.geometry.dispose();
             (o.material as THREE.Material).dispose();
         });
     };

@@ -16,7 +16,7 @@ import {
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
-import { StealBall, StealCrowd, StealShow, StealTicker, StealTrail } from './StealShow';
+import { StealBall, StealCrowd, StealShow, StealTicker } from './StealShow';
 import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
@@ -559,7 +559,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             </span>
                         </motion.div>
                     )}
-                    <StealTrail flair={look} past={past} late={late} speed={speed} reduced={reduced} />
                     <StealBall flair={cutLook} past={past} late={late} speed={speed} reduced={reduced} reach={REACH} />
                     {!swap || wayBack ? <StealShow flair={look} past={past} late={late} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} /> : null}
                 </div>

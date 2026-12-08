@@ -1268,7 +1268,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         /** How this one goes, and its own seeded randomness (dust, smoke: the same each time it's played). */
         flair: StealFlair; rnd: () => number;
         /** When it last kicked up dust or smoke. */
-        puffAt: number; smokeAt: number;
+        smokeAt: number;
         /** A hot gift's glow, round it while it's carried. */
         glow: THREE.Mesh | null;
         /** A bowling ball (the `bowl` getaway), while it's out. */
@@ -2518,11 +2518,6 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     if (len > 1e-4) th.ball.rotateOnWorldAxis(new THREE.Vector3(d.z, 0, -d.x).normalize(), len / R);
                 }
             } else if (th.ball) theftGone(th);
-            // Dust behind a sprint, skid marks on the rug, at their feet.
-            if ((f.dust || f.skid) && t - th.puffAt > (f.skid ? 35 : 70)) {
-                th.puffAt = t;
-                fx.puff(f.skid ? 'skid' : 'dust', p.group.position, th.rnd, t);
-            }
             if (o) {
                 o.anim = null;
                 if (f.carrying) {
@@ -2648,7 +2643,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             thefts.set(toId, {
                 giftId, victimId: fromId, t0: now, seat, reach: goal.clone(), giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false,
                 byCursor: !!byCursor, goal, goalTurn: turn, turn, r: Math.hypot(goal.x, goal.z), at: now,
-                flair: look, rnd: seededRandom(hashString(`${giftId}:${fromId}:${toId}`)), puffAt: 0, smokeAt: 0, glow: null, ball: null,
+                flair: look, rnd: seededRandom(hashString(`${giftId}:${fromId}:${toId}`)), smokeAt: 0, glow: null, ball: null,
             });
             reactions = [...reactions, `${toId}:steal`].slice(-12);
             canvas.dataset.reactions = reactions.join(' ');

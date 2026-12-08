@@ -105,9 +105,6 @@ export type TheftFrame = {
     /** The gift, carried: how far above (or below) where it usually rides, and a spin (a juggle). */
     giftLift: number;
     giftSpin: number;
-    /** Kicking up dust (a sprint) or skidding (marks on the rug) this frame. */
-    dust: boolean;
-    skid: boolean;
     /**
      * A bowling ball (the `bowl` getaway): how far along the way to the one robbed it's rolled (0..1, like
      * `travel`), and whether it's still in the thief's hand; null when there's none.
@@ -118,17 +115,17 @@ export type TheftFrame = {
 const BOWL_SWING = 0.07, BOWL_RELEASE = 0.17;
 
 /** The getaway's own way home: the travel back (1 at the victim, 0 home) and pose, `k` (0..1) of the way through the dash. */
-function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel: number; facing: TheftFrame['facing']; dust: boolean; skid: boolean } {
+function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel: number; facing: TheftFrame['facing'] } {
     switch (getaway) {
         case 'sprint': {
-            // Flat out: home in the first three quarters of the dash, quick low strides, leaning hard, dust behind.
+            // Flat out: home in the first three quarters of the dash, quick low strides, leaning hard.
             const g = clamp01(k / 0.78);
             pose.y = hops(k, 0, 0.78, 8, 0.18);
             pose.squash = 0.9 + pose.y * 0.6;
             pose.lean = 0.75;
             pose.eyes = 1.5;
             if (k >= 0.78) { pose.lean = 0.75 * (1 - smooth((k - 0.78) / 0.22)); pose.y = 0; }
-            return { travel: 1 - (1 - (1 - g) * (1 - g)), facing: 'seat', dust: k < 0.8, skid: false };
+            return { travel: 1 - (1 - (1 - g) * (1 - g)), facing: 'seat' };
         }
         case 'skid': {
             // Runs, then slides the last stretch on their heels, leaning back, wobbling to a stop.
@@ -144,7 +141,7 @@ function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel:
                 pose.tilt = g > 0.7 ? Math.sin((g - 0.7) / 0.3 * Math.PI * 3) * 0.18 * (1 - g) * 3 : 0;
             }
             pose.eyes = 1.6;
-            return { travel, facing: 'seat', dust: false, skid: k >= 0.55 && k < 0.98 };
+            return { travel, facing: 'seat' };
         }
         case 'moonwalk': {
             // Backwards, smooth as anything: a glide, a bob in the shoulders, a smug look.
@@ -152,7 +149,7 @@ function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel:
             pose.headTilt = Math.sin(k * Math.PI * 4) * 0.2;
             pose.lean = -0.12;
             pose.eyes = 0.3;
-            return { travel: 1 - k, facing: 'victim', dust: false, skid: false };
+            return { travel: 1 - k, facing: 'victim' };
         }
         case 'stagger': {
             // Weighed down: lurching steps, sagging under it, tottering side to side.
@@ -162,7 +159,7 @@ function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel:
             pose.lean = 0.15;
             pose.eyes = 1.3;
             pose.y = hops(k, 0, 1, 6, 0.06);
-            return { travel: 1 - clamp01(smooth(lurch)), facing: 'seat', dust: false, skid: false };
+            return { travel: 1 - clamp01(smooth(lurch)), facing: 'seat' };
         }
         default: {
             // The dash back: bigger, faster bounds, leaning hard, eyes wide with glee.
@@ -170,7 +167,7 @@ function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel:
             pose.squash = 0.85 + pose.y * 0.6;
             pose.lean = 0.5;
             pose.eyes = 1.3;
-            return { travel: 1 - smooth(k), facing: 'seat', dust: false, skid: false };
+            return { travel: 1 - smooth(k), facing: 'seat' };
         }
     }
 }
@@ -184,7 +181,7 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
     const pose: Pose = { ...REST };
     let travel = 0;
     let facing: TheftFrame['facing'] = 'table';
-    let dust = false, skid = false, giftLift = 0, giftSpin = 0;
+    let giftLift = 0, giftSpin = 0;
     let ball: TheftFrame['ball'] = null;
     const bowl = flair?.getaway === 'bowl';
     if (u < 0.06) {
@@ -226,7 +223,7 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
         pose.eyes = 1.5;
     } else if (u < BACK_END) {
         const k = (u - BACK_START) / (BACK_END - BACK_START);
-        ({ travel, facing, dust, skid } = dashBack(flair?.getaway ?? 'tiptoe', u, k, pose));
+        ({ travel, facing } = dashBack(flair?.getaway ?? 'tiptoe', u, k, pose));
         if (flair?.gag === 'juggle') {
             // Tossed up and caught, over and over, spinning.
             giftLift = Math.abs(Math.sin(k * Math.PI * 4)) * 0.7;
@@ -245,5 +242,5 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
     }
     // A tiny one is tucked away at the hip, not held up high.
     if (flair?.gag === 'pocket' && u >= THEFT_GRAB) giftLift = -0.9;
-    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin, dust, skid, ball };
+    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin, ball };
 }
