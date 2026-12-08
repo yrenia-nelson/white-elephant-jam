@@ -129,8 +129,8 @@ npm run deploy                                               # then production
   browser storage, so "Rejoin" on the start page only knows games joined on that address; personal
   links work on either. www.whiteelephantjam.com redirects to the .com (`worker/wwwRedirect.ts`,
   `npm run deploy:www`). To move one address's pages to the other again, see `src/canonicalHost.ts`.
-- `/robots.txt` allows indexing only on the workers.dev address. Staging, whiteelephantjam.com and local dev
-  all answer `Disallow: /` (`worker/robots.ts`).
+- `/robots.txt` allows indexing only on whiteelephantjam.com. Workers.dev (kept for work networks that block
+  the .com), staging and local dev all answer `Disallow: /` (`worker/robots.ts`).
 - The smoke test (`smoke/staging.smoke.ts`, its own Playwright config, never part of `npm test`) plays
   a whole game with a real shop link, a reload mid-game and a quiet spell (only the 20 s presence
   alarm wakes the Durable Object then). It also runs a practice game, whose countdown and bots run on alarms. It prints

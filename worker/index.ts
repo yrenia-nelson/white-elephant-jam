@@ -19,8 +19,8 @@ app.get('/version', (c) => {
   return c.json({ build: BUILD_ID, protocol: PROTOCOL, minProtocol: MIN_CLIENT_PROTOCOL } satisfies VersionInfo)
 })
 
-// Search engines index only the real address. Staging, the workers.dev addresses and anything
-// else (previews, local dev) say "keep out", so a test deploy never shows up in search results.
+// Search engines index only whiteelephantjam.com. Workers.dev (a stand-in for work networks that block
+// the .com), staging and anything else (previews, local dev) say "keep out".
 app.get('/robots.txt', (c) => {
   c.header('Cache-Control', 'public, max-age=3600')
   return c.text(robotsTxt(new URL(c.req.url).hostname))
