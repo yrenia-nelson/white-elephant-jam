@@ -298,6 +298,9 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
             if (m?.kind === 'steal' || m?.kind === 'swap') {
                 const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)?.ownerId;
                 if (from) scene.steal(m.gift, from, m.who, filmFlair(m));
+                // The way back's swap: the thief's own gift goes the other way in a crossing arc.
+                const mine = m.kind === 'swap' ? tableAt(b.t - 1).gifts.find(g => g.ownerId === m.who)?.id : undefined;
+                if (mine && filmFlair(m).arcs) scene.swapArcs(mine, m.gift);
             }
             // Boomerang mode: play turns round, and the boomerang flies round the table.
             if (b.fling) {

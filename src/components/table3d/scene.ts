@@ -149,6 +149,11 @@ export interface TableScene {
      * the view yourself). Reduced motion: no fling, no swing.
      */
     boomerang(): void;
+    /**
+     * Boomerang mode's way back: the two gifts just swapped (call it after the update that moved them)
+     * fly to their new places in curves that cross, spinning, like boomerangs passing.
+     */
+    swapArcs(giftA: string, giftB: string): void;
     /** Back to the starting view. */
     resetView(): void;
     /**
@@ -1086,7 +1091,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         kind: 'opened';
         group: THREE.Group;
         target: THREE.Vector3;
-        anim: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; arc: number } | null;
+        /** Moving to its place: an arc over (`arc` high); `swerve`, a curve out to the side as well (a boomerang swap's), and `twirl` turns as it goes. */
+        anim: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; arc: number; swerve?: number; twirl?: number; baseY?: number } | null;
         key: string;
     };
     const wrapped = new Map<string, Wrapped>();
@@ -2565,8 +2571,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
             o.group.position.lerpVectors(o.anim.from, o.anim.to, e);
             o.group.position.y += Math.sin(Math.PI * p) * o.anim.arc;
+            if (o.anim.swerve) {
+                // Out to the side of the straight line between, and back: two of them swerve opposite ways and pass.
+                const dx = o.anim.to.x - o.anim.from.x, dz = o.anim.to.z - o.anim.from.z, len = Math.hypot(dx, dz) || 1;
+                const side = Math.sin(Math.PI * p) * o.anim.swerve;
+                o.group.position.x += (-dz / len) * side;
+                o.group.position.z += (dx / len) * side;
+            }
+            if (o.anim.twirl) o.group.rotation.y = (o.anim.baseY ?? 0) + o.anim.twirl * e;
             viewChanged = true; // the item over it rides along
             if (p >= 1) {
+                if (o.anim.twirl) o.group.rotation.y = o.anim.baseY ?? 0;
                 o.group.position.copy(o.anim.to);
                 o.anim = null;
                 viewChanged = true;
@@ -2777,6 +2792,17 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         highlight(ids) {
             highlighted = ids;
             outline();
+        },
+        swapArcs(giftA, giftB) {
+            if (reducedMotion) return;
+            [giftA, giftB].forEach((id, i) => {
+                const o = opened.get(id);
+                if (!o?.anim) return;
+                const far = o.anim.from.distanceTo(o.anim.to);
+                o.anim = { ...o.anim, dur: Math.max(o.anim.dur, 1100), arc: Math.max(0.8, o.anim.arc * 0.6), swerve: (i ? -1 : 1) * Math.min(2.5, 0.6 + far * 0.3), twirl: Math.PI * 4, baseY: o.group.rotation.y };
+            });
+            canvas.dataset.swapArcs = `${giftA} ${giftB}`;
+            dirty = true;
         },
         boomerang() {
             if (fling) return;

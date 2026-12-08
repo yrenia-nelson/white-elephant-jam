@@ -2,38 +2,24 @@ import { CUT } from './cutsceneBeats';
 import type { Getaway } from '../../shared/stealFlair';
 
 /**
- * The snatch as a microgame, WarioWare style: one word, a second or two, and the getaway decides which
- * (stealFlair.ts deals it). Each is just a way to fill the same pull (`x`, 0 to 1), so everyone else's
- * screen follows it the same way:
- * - yank: grab it and pull, any way (or tap: it's yours at once). The tiptoe.
- * - mash: tap, tap, tap: each tap pulls it further (it slips back slowly between). The sprint.
- * - flick: flick it toward the one robbed, a good way, and let go: bowled! The bowling ball.
- * - stop: a marker sweeps to and fro; tap while it's in the gold. The skid.
- * - heave: press and hold; it comes up slowly (let go and it sinks). The stagger.
- * - slide: drag it back toward you, away from them, smoothly. The moonwalk.
+ * Quick-fire steals: the snatch is a tiny hands-on moment, a word and a drag, like ripping a gift open.
+ * The getaway decides the word (stealFlair.ts deals it); it's always easy: grab it and drag any way,
+ * a short flick and let go, or just tap. Nothing to time, nothing to fail. Each fills the same pull
+ * (`x`, 0 to 1), so everyone else's screen follows it the same way.
  */
-export type TugGame = 'yank' | 'mash' | 'flick' | 'stop' | 'heave' | 'slide';
-export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'mash', bowl: 'flick', skid: 'stop', stagger: 'heave', moonwalk: 'slide' };
-/** Each game's word (the command), its hint, and what pops up when you win it. */
+export type TugGame = 'yank' | 'swipe' | 'flick' | 'skid' | 'heave' | 'slide';
+export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'swipe', bowl: 'flick', skid: 'skid', stagger: 'heave', moonwalk: 'slide' };
+/** Each one's word, its hint, and what pops up as it's snatched. */
 export const TUG_WORDS: Record<TugGame, { call: string; hint: string; win: string }> = {
     yank: { call: 'Snatch it!', hint: 'Grab it and yank, or tap', win: 'Mine!' },
-    mash: { call: 'MASH!', hint: 'Tap tap tap tap!', win: 'Zoom!' },
+    swipe: { call: 'SWIPE IT!', hint: 'Grab it and run: drag it away', win: 'Zoom!' },
     flick: { call: 'BOWL!', hint: 'Flick it at them', win: 'STRIKE!' },
-    stop: { call: 'STOP!', hint: 'Tap when it’s in the gold', win: 'Perfect!' },
-    heave: { call: 'HEAVE!', hint: 'Press and hold', win: 'Hup!' },
+    skid: { call: 'SKID!', hint: 'Drag it and slide on home', win: 'Screech!' },
+    heave: { call: 'HEAVE!', hint: "It's heavy: drag it up", win: 'Hup!' },
     slide: { call: 'SLIDE!', hint: 'Drag it back to you, smooth', win: 'Smooth.' },
 };
-/** Each tap of a mash pulls it this much; it slips back this fast (of the whole, a second). */
-export const MASH_STEP = 0.16, MASH_SLIP = 0.5;
-/** Holding, it comes up this fast (of the whole, a second). */
-export const HEAVE_RATE = 0.75;
-/** A flick this far (of a full pull) and let go is enough. */
-export const FLICK_ENOUGH = 0.45;
-/** The stop game's marker: one sweep across and back takes this long (ms); the gold is this far either side of the middle. */
-export const STOP_SWEEP_MS = 1100, STOP_ZONE = 0.13;
-/** A missed stop: it jumps this far (a near thing), and slips back. */
-export const STOP_MISS_X = 0.35;
-
+/** Let go after a pull this far (of a full pull: a flick will do) and it's yours. */
+export const LET_GO_ENOUGH = 0.25;
 
 /**
  * The steal's snatch, by hand: the splash holds where the thief has got both hands on the gift
@@ -85,14 +71,12 @@ export type TugState = {
     heardX: number;
     /** Following: the snatch was heard before this screen got to the hold (it goes straight through). */
     heardYank: boolean;
-    /** Which microgame it is (the thief's screen plays it). */
+    /** Which quick-fire steal it is (its word; the thief's screen plays it). */
     game: TugGame;
-    /** Heave: pressed down, it's coming up. */
-    heaving: boolean;
 };
 
 export const tugStart = (keeper: boolean, game: TugGame = 'yank'): TugState => ({
-    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false, game, heaving: false,
+    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false, game,
 });
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -105,55 +89,20 @@ export function tugPull(s: TugState, x: number, now: number) {
     s.x = clamp01(x);
     if (s.x >= 1) tugYank(s, now);
 }
-/** The thief let go of it (short of ripping it free): it springs back (a good flick is enough, though). */
+/**
+ * The thief let go of it: a pull of any size worth the name (a flick) and it's theirs; a tiny one springs back.
+ * (In the plain yank it only springs back: tugging it free is the fun of it there, and a tap takes it.)
+ */
 export function tugLetGo(s: TugState, now: number) {
-    s.heaving = false;
     if (!s.held) return;
     s.held = false;
     s.touchedAt = now;
-    if (s.game === 'flick' && s.x >= FLICK_ENOUGH) tugYank(s, now);
+    if (s.game !== 'yank' && s.x >= LET_GO_ENOUGH) tugYank(s, now);
 }
 
-/** How far a drag of (`dx`, `dy`) pixels pulls it, in this game: any way; toward the one robbed (left) for a flick; back (right) for a slide. */
-export function tugDragPull(game: TugGame, dx: number, dy: number): number {
-    const px = game === 'flick' ? Math.max(0, -dx) : game === 'slide' ? Math.max(0, dx) : Math.hypot(dx, dy);
-    return px / TUG.pullPx;
-}
+/** How far a drag of (`dx`, `dy`) pixels pulls it: any way at all. */
+export const tugDragPull = (dx: number, dy: number): number => Math.hypot(dx, dy) / TUG.pullPx;
 
-/** Mash: one tap. True if that did it. */
-export function tugMash(s: TugState, now: number): boolean {
-    if (!s.keeper || s.at === null || s.yankAt !== null) return false;
-    s.held = false;
-    s.touchedAt = now;
-    s.x = clamp01(s.x + MASH_STEP);
-    if (s.x >= 1) { tugYank(s, now); return true; }
-    return false;
-}
-
-/** Heave: pressed (true) or let go. */
-export function tugHeave(s: TugState, on: boolean, now: number) {
-    if (!s.keeper || s.at === null || s.yankAt !== null) return;
-    s.heaving = on;
-    s.held = on;
-    s.touchedAt = now;
-}
-
-/** The stop game's marker, 0 (left) to 1 (right), sweeping to and fro from the hold. */
-export function stopMarker(s: TugState, now: number): number {
-    if (s.at === null) return 0;
-    const k = ((now - s.at) % STOP_SWEEP_MS) / STOP_SWEEP_MS;
-    return k < 0.5 ? k * 2 : 2 - k * 2;
-}
-
-/** Stop: a tap. 'hit' (in the gold: snatched), or 'miss'. */
-export function tugStop(s: TugState, now: number): 'hit' | 'miss' | null {
-    if (!s.keeper || s.at === null || s.yankAt !== null) return null;
-    s.touchedAt = now;
-    if (Math.abs(stopMarker(s, now) - 0.5) <= STOP_ZONE) { tugYank(s, now); return 'hit'; }
-    s.held = false;
-    s.x = Math.max(s.x, STOP_MISS_X);
-    return 'miss';
-}
 /** The thief's word (following): how far it's pulled, or that it's snatched. */
 export function tugHeard(s: TugState, msg: { s: 'tug' | 'yank'; x?: number }, now: number) {
     if (s.keeper) return;
@@ -163,7 +112,7 @@ export function tugHeard(s: TugState, msg: { s: 'tug' | 'yank'; x?: number }, no
 }
 /** Snatch it now (a tap, Skip, "Just take it", or no live snatch on this screen). */
 export function tugYank(s: TugState, now: number) {
-    if (s.at !== null && s.yankAt === null) { s.yankAt = now; s.x = 1; s.held = false; s.heaving = false; }
+    if (s.at !== null && s.yankAt === null) { s.yankAt = now; s.x = 1; s.held = false; }
 }
 
 /**
@@ -181,11 +130,7 @@ export function tugStep(s: TugState, revealMs: number, now: number, dt: number):
     if (dt > TUG.lateMs) { tugYank(s, now); return true; }
     const t = now - s.at, step = Math.max(0, dt) / 1000;
     if (s.keeper) {
-        if (s.heaving) {
-            s.x = clamp01(s.x + HEAVE_RATE * step);
-            s.touchedAt = now;
-            if (s.x >= 1) { tugYank(s, now); return true; }
-        } else if (!s.held) s.x = Math.max(0, s.x - (s.game === 'mash' ? MASH_SLIP : TUG.springBack) * step);
+        if (!s.held) s.x = Math.max(0, s.x - TUG.springBack * step);
         if ((!s.held && now - s.touchedAt >= TUG.idleMs) || t >= TUG.maxMs) { tugYank(s, now); return true; }
         return false;
     }

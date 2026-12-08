@@ -14,7 +14,7 @@ type StateLite = {
     status: string;
     activePlayerId: string | null;
     gifts: GiftLite[];
-    events: { type: string; actorId: string | null }[];
+    events: { type: string; actorId: string | null; steal?: { wayBack?: true; swap?: true } }[];
     players: { id: string; name: string; isBot?: boolean }[];
     boomerang?: boolean;
     reversePass?: { order: string[]; index: number; swappedAway: Record<string, string[]> } | null;
@@ -115,6 +115,12 @@ for (const boomerang of [true, false]) {
                 // Bots moved on the way back too, by themselves.
                 const bots = new Set(end!.players.filter(p => p.isBot).map(p => p.id));
                 expect(back.some(e => bots.has(e.actorId ?? ''))).toBe(true);
+                // Swaps on the way back carry their facts, and fly past each other at the table (boomerang arcs).
+                const swaps = back.filter(e => e.type === 'SWAPPED');
+                if (swaps.length) {
+                    expect(swaps.every(e => e.steal?.wayBack && e.steal.swap)).toBe(true);
+                    await expect(page.getByTestId('table-canvas')).toHaveAttribute('data-swap-arcs', /\S+ \S+/);
+                }
                 // You had your move, unless nothing was left for you to swap for.
                 if (pass.order.includes(me!)) expect(iSwappedOrKept || !back.some(e => e.actorId === me)).toBe(true);
             } else {

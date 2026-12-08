@@ -149,9 +149,13 @@ test("a steal's snatch by hand: the thief rips it away, and everyone sees it", a
         await expect(pad).toBeVisible({ timeout: 15000 });
         const box = (await pad.boundingBox())!;
         const x0 = box.x + box.width * 0.4, y0 = box.y + box.height * 0.3;
+        // Which quick-fire steal it is depends on the getaway the steal was dealt (stealTug.ts TUG_GAME).
+        const game = await pad.getAttribute('data-game');
+        // (Every one is a drag any way; the plain yank wants a full pull to rip it free, the others a flick will do.)
+        const way = game === 'flick' ? -1 : 1;
         await thief.mouse.move(x0, y0);
         await thief.mouse.down();
-        await thief.mouse.move(x0 + 110, y0, { steps: 5 });
+        await thief.mouse.move(x0 + 110 * way, y0, { steps: 5 });
         for (const p of [thief, opener, watcher]) await expect(splash(p)).toHaveAttribute('data-tug', 'on', { timeout: 5000 });
         await expect(opener.getByTestId('steal-tug')).toHaveAttribute('data-me', 'victim');
         await expect(watcher.getByTestId('steal-tug')).toHaveAttribute('data-me', 'other');
@@ -163,13 +167,13 @@ test("a steal's snatch by hand: the thief rips it away, and everyone sees it", a
         // It strains the thief's way on everyone's screen.
         const x = async (p: Page) => Number(await splash(p).getAttribute('data-tug-x').catch(() => '0'));
         for (const p of [opener, watcher]) await expect.poll(() => x(p), { timeout: 3000 }).toBeGreaterThan(0.3);
-        // And the thief's hand on it, yanking.
+        // And, pulling by hand, the thief's hand on it, yanking.
         for (const p of [opener, watcher]) await expect(p.getByTestId('steal-tug-hand')).toHaveCSS('opacity', '1', { timeout: 3000 });
         await expect(thief.getByTestId('steal-tug-hand')).toHaveCount(0);
         await opener.screenshot({ path: test.info().outputPath('steal-snatch-robbed.png') });
 
-        // Ripped away: everyone goes on from the snatch.
-        await thief.mouse.move(x0 + 240, y0 - 30, { steps: 6 });
+        // Snatched: everyone goes on from there.
+        await thief.mouse.move(x0 + 240 * way, y0 - 30, { steps: 6 });
         await thief.mouse.up();
         for (const p of [thief, opener, watcher]) {
             await expect(splash(p)).toHaveAttribute('data-tug', 'off', { timeout: 5000 });

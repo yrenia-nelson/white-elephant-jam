@@ -60,7 +60,7 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
                     ))}
                     <motion.p data-testid="steal-show-words" className="absolute inset-x-0 top-[30%] text-center font-display font-black text-6xl sm:text-7xl italic text-festive-gold [text-shadow:0_4px_0_#1f1813,0_0_24px_rgba(255,210,63,0.7)] -rotate-6"
                         initial={pop('snatch') ?? { scale: 3, opacity: 0 }}
-                        animate={{ scale: past('land') ? 0.7 : 1, opacity: past('land') ? 0.0 : 1, y: past('land') ? -60 : 0 }}
+                        animate={reduced ? { scale: 1, opacity: 1 } : { scale: past('land') ? 0.7 : 1, opacity: past('land') ? 0 : 1, y: past('land') ? -60 : 0 }}
                         transition={{ type: 'spring', stiffness: 420 * speed, damping: 15 }}>
                         STRIKE!
                     </motion.p>
@@ -69,7 +69,7 @@ export function StealShow({ flair, past, late, thief, victim, description, speed
             {s === 'yoink' && past('snatch') && (
                 <motion.div className="absolute left-1/2 top-[22%] -translate-x-1/2"
                     initial={pop('snatch') ?? { scale: 0.2, rotate: -25, opacity: 0 }}
-                    animate={{ scale: 1, rotate: -8, opacity: past('count') ? 0 : 1 }}
+                    animate={{ scale: 1, rotate: -8, opacity: past('count') && !reduced ? 0 : 1 }}
                     transition={{ type: 'spring', stiffness: 500 * speed, damping: 12 }}>
                     <svg viewBox="0 0 200 120" className="w-52 h-32 drop-shadow-xl">
                         <polygon points="100,2 118,30 156,10 146,44 196,48 156,68 184,104 138,90 124,118 100,92 76,118 62,90 16,104 44,68 4,48 54,44 44,10 82,30" fill="#ffd23f" stroke="#1f1813" strokeWidth="5" strokeLinejoin="round" />

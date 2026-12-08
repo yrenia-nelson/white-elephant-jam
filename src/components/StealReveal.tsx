@@ -21,7 +21,7 @@ import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
 import { FuseSpark, Sting, type StingCue } from './Microgame';
-import { STOP_ZONE, TUG, TUG_GAME, TUG_WORDS, stopMarker, tugCountdown, tugDragPull, tugHeard, tugHeave, tugLetGo, tugMash, tugMs, tugPull, tugStart, tugStep, tugStop, tugYank } from './stealTug';
+import { TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 /**
@@ -173,12 +173,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
     // A tug by hand is its own snatch: no bowling ball then (the cutscene acts out the tug instead).
     const cutLook: StealFlair = tugOn && look.getaway === 'bowl' ? { ...look, getaway: 'tiptoe' } : look;
-    // Which microgame the snatch is (the getaway's): its word, and how you play it.
+    // Which quick-fire steal the snatch is (the getaway's): its word and hint.
     const game = TUG_GAME[look.getaway];
     const words = TUG_WORDS[game];
     const tugRef = useRef(tugStart(!!tug?.keeper, game));
-    /** The stop game's sweeping marker (the thief's screen). */
-    const stopRef = useRef<HTMLDivElement | null>(null);
     const [tugging, setTugging] = useState(false);
     const clockRef = useRef<(() => { ms: number; tug?: CutTug }) | null>(null);
     const lootRef = useRef<HTMLDivElement | null>(null);
@@ -293,7 +291,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             const held = st.at !== null && st.yankAt === null;
             if (lootRef.current) lootRef.current.style.translate = held ? `${(st.x * TUG_SHIFT * 2 * CUT_PPU).toFixed(1)}px 0` : '';
             takeRef.current?.style.setProperty('--left', tugCountdown(st, now).toFixed(3));
-            stopRef.current?.style.setProperty('--at', stopMarker(st, now).toFixed(3));
             // The thief's hand, yanking (on everyone else's screen): from the gift's middle, less how far it's come.
             if (handRef.current && stretchRef.current) {
                 const on = held && handTo !== null;
@@ -401,21 +398,10 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                     className="absolute inset-0 pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
                     data-game={game}
                     onPointerDown={e => {
-                        const st = tugRef.current, now = performance.now();
-                        const won = () => setSting({ text: words.win, key: now });
-                        // The tap games: each press is a go.
-                        if (game === 'mash') { if (tugMash(st, now)) won(); return; }
-                        if (game === 'stop') {
-                            const r = tugStop(st, now);
-                            if (r === 'hit') won();
-                            else if (r === 'miss') setSting({ text: 'Whoops!', key: now });
-                            return;
-                        }
                         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-                        if (game === 'heave') { tugHeave(st, true, now); return; }
                         drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
                         pullRef.current = [0, 0];
-                        tugPull(st, 0, now);
+                        tugPull(tugRef.current, 0, performance.now());
                     }}
                     onPointerMove={e => {
                         const d = drag.current;
@@ -424,18 +410,17 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         d.moved = Math.max(d.moved, Math.hypot(dx, dy));
                         pullRef.current = [dx, dy];
                         const was = tugRef.current.yankAt;
-                        tugPull(tugRef.current, tugDragPull(game, dx, dy), performance.now());
+                        tugPull(tugRef.current, tugDragPull(dx, dy), performance.now());
                         if (was === null && tugRef.current.yankAt !== null) setSting({ text: words.win, key: performance.now() });
                     }}
                     onPointerUp={() => {
                         const st = tugRef.current, now = performance.now();
-                        if (game === 'heave') { tugHeave(st, false, now); return; }
                         const d = drag.current;
                         drag.current = null;
                         pullRef.current = null;
                         if (!d) return;
-                        // A tap snatches it, in the plain yank.
-                        if (game === 'yank' && d.moved < 10) { take(); setSting({ text: words.win, key: now }); return; }
+                        // A tap takes it; so does letting go of a pull worth the name (tugLetGo).
+                        if (d.moved < 10) { take(); setSting({ text: words.win, key: now }); return; }
                         const was = st.yankAt;
                         tugLetGo(st, now);
                         if (was === null && st.yankAt !== null) setSting({ text: words.win, key: now });
@@ -590,13 +575,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                         {tug?.keeper && (
                             <>
                                 <p data-testid="steal-tug-hint" className="text-white/90 text-base font-semibold">{words.hint}</p>
-                                {game === 'stop' && (
-                                    // The sweep: a marker going to and fro over a bar with a gold middle.
-                                    <div data-testid="steal-tug-stop" ref={stopRef} className="relative w-56 h-5 rounded-full bg-white/25 ring-2 ring-white/60 overflow-hidden" style={{ '--at': 0 } as React.CSSProperties}>
-                                        <div className="absolute inset-y-0 bg-festive-gold" style={{ left: `${(0.5 - STOP_ZONE) * 100}%`, width: `${STOP_ZONE * 200}%` }} />
-                                        <div className="absolute inset-y-[-2px] w-1.5 -ml-[3px] rounded bg-[#1f1813]" style={{ left: 'calc(var(--at) * 100%)' }} />
-                                    </div>
-                                )}
                                 <button
                                     ref={takeRef}
                                     type="button"

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // Steals that don't all look the same (shared/stealFlair.ts), in the dev room: each show on the splash,
-// the kicker line, the snatch's microgames (WarioWare style: the getaway picks which), and the table
+// the kicker line, the quick-fire steals (the snatch as a tiny game: the getaway picks which), and the table
 // acting out a pinned look. STEAL_SHOTS=<folder> saves a picture of each.
 
 const open = async (page: Page, settings: object) => {
@@ -60,18 +60,19 @@ test('the steal that locks it: a victory dance and its kicker', async ({ page })
     await shot(page, 'kicker-locks');
 });
 
-// The snatch by hand is a microgame: the getaway says which, the word says what to do.
+// Quick-fire steals: the snatch by hand is a word and a drag (the getaway says which word), and easy:
+// a flick, a drag any way, or a tap takes it.
 const GAMES = [
-    ['sprint', 'mash', 'MASH!'],
-    ['skid', 'stop', 'STOP!'],
-    ['stagger', 'heave', 'HEAVE!'],
-    ['bowl', 'flick', 'BOWL!'],
-    ['moonwalk', 'slide', 'SLIDE!'],
-    ['tiptoe', 'yank', 'Snatch it!'],
+    ['sprint', 'swipe', 'SWIPE IT!', 'flick'],
+    ['skid', 'skid', 'SKID!', 'drag'],
+    ['stagger', 'heave', 'HEAVE!', 'tap'],
+    ['bowl', 'flick', 'BOWL!', 'flick'],
+    ['moonwalk', 'slide', 'SLIDE!', 'drag'],
+    ['tiptoe', 'yank', 'Snatch it!', 'drag'],
 ] as const;
 
-for (const [getaway, game, call] of GAMES) {
-    test(`the snatch as a microgame: ${call} (${getaway})`, async ({ page }) => {
+for (const [getaway, game, call, how] of GAMES) {
+    test(`a quick-fire steal: ${call} (${getaway}), won with a ${how}`, async ({ page }) => {
         const frame = await open(page, { screen: 'steal', stealTug: true, stealMe: 'thief', stealGetaway: getaway, stealShow: 'plain', speed: 1 });
         const pad = frame.getByTestId('steal-tug-pad');
         await expect(pad).toBeVisible({ timeout: 6000 });
@@ -80,41 +81,48 @@ for (const [getaway, game, call] of GAMES) {
         await shot(page, `game-${game}`);
         const box = (await pad.boundingBox())!;
         const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-        const reveal = frame.getByTestId('steal-reveal');
-        if (game === 'mash') {
-            for (let i = 0; i < 10; i++) { await page.mouse.click(cx, cy); await page.waitForTimeout(60); }
-        } else if (game === 'stop') {
-            // Tap away till it's in the gold (a miss is only a near thing).
-            for (let i = 0; i < 40 && (await reveal.getAttribute('data-tug')) === 'on'; i++) { await page.mouse.click(cx, cy); await page.waitForTimeout(90); }
-        } else if (game === 'heave') {
+        if (how === 'tap') await page.mouse.click(cx, cy);
+        else {
+            // A flick (short, let go) or a drag all the way: any way at all.
+            const far = how === 'flick' ? 60 : 200;
             await page.mouse.move(cx, cy);
             await page.mouse.down();
-            await page.waitForTimeout(1700);
-            await page.mouse.up();
-        } else if (game === 'yank') {
-            await page.mouse.click(cx, cy);
-        } else {
-            // Flick it at them (left), or slide it back (right).
-            const dx = game === 'flick' ? -120 : 200;
-            await page.mouse.move(cx, cy);
-            await page.mouse.down();
-            for (let k = 1; k <= 8; k++) await page.mouse.move(cx + (dx * k) / 8, cy);
+            for (let k = 1; k <= 6; k++) await page.mouse.move(cx - (far * k) / 6, cy - (far * k) / 12);
             await page.mouse.up();
         }
         // Won: it's snatched, and on it goes to the banner.
+        const reveal = frame.getByTestId('steal-reveal');
         await expect(reveal).toHaveAttribute('data-tug', 'off', { timeout: 4000 });
+        await expect(frame.getByTestId('sting')).toHaveText(/\S/, { timeout: 3000 });
         await expect(frame.getByTestId('steal-reveal-headline')).toHaveText('You stole a yodeling pickle.', { timeout: 6000 });
     });
 }
 
 test('the table acts out a pinned look: bowled at, the crowd snapping photos', async ({ page }) => {
-    const frame = await open(page, { screen: 'table', labPlayers: 6, labOpened: 3, stealGetaway: 'bowl', stealCrowd: 'photo', stealHeat: 2 });
+    const frame = await open(page, { screen: 'table', labPlayers: 6, labOpened: 3, stealGetaway: 'bowl', stealCrowd: 'photo', stealHeat: 2, labSeat: 'watcher' });
     await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '6');
+    // (The splash plays over the table in a game; hidden for the pictures, to see the table under it.)
+    if (process.env.STEAL_SHOTS) await frame.locator('body').evaluate(b => { const st = document.createElement('style'); st.textContent = '[data-testid=steal-reveal]{visibility:hidden}'; b.append(st); });
     await page.getByTestId('dev-lab-steal-others').click();
     const canvas = frame.getByTestId('table-canvas');
     await expect(canvas).toHaveAttribute('data-steal-flair', /^bowl bowled photo heat2/, { timeout: 8000 });
+    // Pictures as it goes: the ball rolling, then the grab (bowled over, phones out), then the getaway.
+    for (const [ms, name] of [[150, 'rolling'], [350, 'grab'], [500, 'getaway']] as const) {
+        await page.waitForTimeout(ms);
+        if (process.env.STEAL_SHOTS) await canvas.screenshot({ path: `${process.env.STEAL_SHOTS}/table-bowl-${name}.png` });
+    }
     await expect(canvas).toHaveAttribute('data-reactions', /:steal\b.*:robbed\b.*:photo\b/, { timeout: 5000 });
     // The splash matches the table.
     await expect(frame.getByTestId('steal-reveal')).toHaveAttribute('data-show', 'strike');
     await expect(frame.getByTestId('steal-reveal')).toHaveAttribute('data-getaway', 'bowl');
+});
+
+test('with reduced motion: the words and the outcome, still, no flying pins or rolling balls', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const frame = await open(page, { screen: 'steal', stealShow: 'strike', stealGetaway: 'bowl', stealKicker: 'host', stealHeat: 3 });
+    await expect(frame.getByTestId('steal-reveal-headline')).toHaveText('Bea stole a yodeling pickle.', { timeout: 4000 });
+    await expect(frame.getByTestId('steal-reveal-kicker')).toHaveText(/Robbing the host!/);
+    await expect(frame.getByTestId('steal-show-words')).toHaveText('STRIKE!');
+    await expect(frame.getByTestId('steal-ball')).toHaveCount(0);
+    await expect(frame.getByTestId('steal-trail')).toHaveCount(0);
 });
