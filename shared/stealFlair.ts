@@ -1,7 +1,7 @@
 import type { WrapSize } from "./wrap";
 
 /**
- * Steals that don't all look the same, like a bowling alley's screen: each steal is dealt a getaway,
+ * Steals that don't all look the same, like the cartoons on a bowling alley's screens: each steal is dealt a getaway,
  * how the one robbed takes it, what the onlookers do, and a show for the splash, from decks that are
  * shuffled per game and dealt in turn, so a look never comes up twice running and every one comes round.
  * What happened (a revenge steal, a gift stolen over and over, the steal that locks it) adds its own beat.
@@ -11,17 +11,16 @@ import type { WrapSize } from "./wrap";
  */
 
 /** How the thief gets back home with it. */
-/** `bowl`: the thief bowls a ball at the one robbed (STRIKE!), then strolls over and takes it. */
-export const GETAWAYS = ["tiptoe", "sprint", "skid", "moonwalk", "stagger", "bowl"] as const;
+export const GETAWAYS = ["tiptoe", "sprint", "skid", "moonwalk", "stagger"] as const;
 export type Getaway = (typeof GETAWAYS)[number];
 /** How the one robbed takes it. */
-export const REACTIONS = ["bowled", "faint", "fist", "chase", "knees", "cling"] as const;
+export const REACTIONS = ["topple", "faint", "fist", "chase", "knees", "cling"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 /** What everyone else at the table does. */
 export const CROWDS = ["gasp", "popcorn", "photo", "slowclap"] as const;
 export type Crowd = (typeof CROWDS)[number];
 /** The splash's show: plain, or a gag over it (the banner still says who took what from whom). */
-export const SHOWS = ["plain", "strike", "yoink", "heist", "nature", "replay", "news", "wanted"] as const;
+export const SHOWS = ["plain", "yoink", "heist", "nature", "replay", "news", "wanted"] as const;
 export type Show = (typeof SHOWS)[number];
 /** Lines for what makes this steal special (the most telling one is shown). */
 export type Kicker = "revenge" | "fresh" | "host" | "hot" | "locks";
@@ -139,13 +138,11 @@ export function stealFlair(f: StealFacts): StealFlair {
     if (f.host) kickers.push("host");
     if (f.heat >= 3) kickers.push("hot");
     if (f.locks) kickers.push("locks");
-    // Bowled at: they go down like a pin, and it's a STRIKE!
-    const bowl = getaway === "bowl";
     const flair: StealFlair = {
         getaway,
-        reaction: bowl ? "bowled" : dealt(REACTIONS, f.seed, "reaction", f.n),
+        reaction: dealt(REACTIONS, f.seed, "reaction", f.n),
         crowd: dealt(CROWDS, f.seed, "crowd", f.n),
-        show: bowl ? "strike" : dealt(SHOWS, f.seed, "show", f.n),
+        show: dealt(SHOWS, f.seed, "show", f.n),
         kickers,
         heat: heatLevel(f.heat),
         dance: !!f.locks && !f.swap,
@@ -157,7 +154,7 @@ export function stealFlair(f: StealFacts): StealFlair {
 
 /** Today's look: the one an old game's steal (no facts stamped) plays. */
 export const PLAIN_FLAIR: StealFlair = {
-    getaway: "tiptoe", reaction: "bowled", crowd: "gasp", show: "plain", kickers: [], heat: 0, dance: false, gag: null, arcs: false,
+    getaway: "tiptoe", reaction: "topple", crowd: "gasp", show: "plain", kickers: [], heat: 0, dance: false, gag: null, arcs: false,
 };
 
 /** The flair of the newest steal in a log, if it has facts and is about this gift. */

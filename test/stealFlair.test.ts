@@ -44,8 +44,7 @@ describe('dealing from a deck', () => {
     it('steals in a row differ in every way (getaway, reaction, crowd, show)', () => {
         for (let n = 1; n < 40; n++) {
             const a = stealFlair(facts(n - 1)), b = stealFlair(facts(n));
-            // (A bowling ball always means bowled over and a STRIKE!: those two may come round again then.)
-            const dims = a.getaway === 'bowl' || b.getaway === 'bowl' ? (['getaway', 'crowd'] as const) : (['getaway', 'reaction', 'crowd', 'show'] as const);
+            const dims = ['getaway', 'reaction', 'crowd', 'show'] as const;
             expect(dims.filter(k => a[k] === b[k])).toEqual([]);
         }
     });
@@ -68,9 +67,6 @@ describe('what happened decides some of it', () => {
     it('kickers come most telling first; the steal that locks it gets a dance (not a swap)', () => {
         expect(stealFlair(facts(0, { revenge: true, host: true, heat: 3, locks: true })).kickers).toEqual(['revenge', 'host', 'hot', 'locks']);
         expect(stealFlair(facts(0, { fresh: true })).kickers).toEqual(['fresh']);
-        // A bowling ball: down like a pin, STRIKE!
-        const bowled = Array.from({ length: 12 }, (_, n) => stealFlair(facts(n))).find(f => f.getaway === 'bowl')!;
-        expect(bowled).toMatchObject({ reaction: 'bowled', show: 'strike' });
         expect(stealFlair(facts(0, { locks: true })).dance).toBe(true);
         expect(stealFlair(facts(0, { locks: true, swap: true })).dance).toBe(false);
         expect(stealFlair(facts(0, { wayBack: true, swap: true })).arcs).toBe(true);
@@ -83,7 +79,7 @@ describe('what happened decides some of it', () => {
     });
     it("an old game's steal (no facts) plays today's look", () => {
         expect(flairFromEvents([{ type: 'STOLEN' }])).toBeNull();
-        expect(PLAIN_FLAIR).toMatchObject({ getaway: 'tiptoe', reaction: 'bowled', crowd: 'gasp', show: 'plain' });
+        expect(PLAIN_FLAIR).toMatchObject({ getaway: 'tiptoe', reaction: 'topple', crowd: 'gasp', show: 'plain' });
         expect(flairFromEvents([{ type: 'STOLEN', steal: facts(2) }, { type: 'JOINED' }], 'g')).toEqual(stealFlair(facts(2)));
         expect(flairFromEvents([{ type: 'STOLEN', steal: facts(2) }], 'other')).toBeNull();
     });

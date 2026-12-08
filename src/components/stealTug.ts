@@ -7,13 +7,12 @@ import type { Getaway } from '../../shared/stealFlair';
  * a short flick and let go, or just tap. Nothing to time, nothing to fail. Each fills the same pull
  * (`x`, 0 to 1), so everyone else's screen follows it the same way.
  */
-export type TugGame = 'yank' | 'swipe' | 'flick' | 'skid' | 'heave' | 'slide';
-export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'swipe', bowl: 'flick', skid: 'skid', stagger: 'heave', moonwalk: 'slide' };
+export type TugGame = 'yank' | 'swipe' | 'skid' | 'heave' | 'slide';
+export const TUG_GAME: Record<Getaway, TugGame> = { tiptoe: 'yank', sprint: 'swipe', skid: 'skid', stagger: 'heave', moonwalk: 'slide' };
 /** Each one's word, its hint, and what pops up as it's snatched. */
 export const TUG_WORDS: Record<TugGame, { call: string; hint: string; win: string }> = {
     yank: { call: 'Snatch it!', hint: 'Grab it and yank, or tap', win: 'Mine!' },
     swipe: { call: 'SWIPE IT!', hint: 'Grab it and run: drag it away', win: 'Zoom!' },
-    flick: { call: 'BOWL!', hint: 'Flick it at them', win: 'STRIKE!' },
     skid: { call: 'SKID!', hint: 'Drag it and slide on home', win: 'Screech!' },
     heave: { call: 'HEAVE!', hint: "It's heavy: drag it up", win: 'Hup!' },
     slide: { call: 'SLIDE!', hint: 'Drag it back to you, smooth', win: 'Smooth.' },

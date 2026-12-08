@@ -1,11 +1,10 @@
 import { motion } from 'framer-motion';
 import type { StealFlair } from '../../shared/stealFlair';
-import { STEAL_STAGES, type StealStage, type StealWho } from './stealBeats';
-import { BOWL_HIT, BOWL_RELEASE } from './cutsceneBeats';
+import { type StealStage, type StealWho } from './stealBeats';
 
 /**
  * A steal splash's show, like the gags on a bowling alley's screen (stealFlair.ts deals one per steal):
- * STRIKE! with the pins flying, a comic YOINK!, a heist's title card, a nature
+ * a comic YOINK!, a heist's title card, a nature
  * documentary's captions, a sports replay's scribbles, a news ticker, a wanted poster. All of it sits
  * over the figures (never over the banner, which says who took what from whom), runs off the splash's
  * beats, and starts settled when the splash starts part way in (a seek in the film). Reduced motion: the
@@ -32,40 +31,12 @@ export function heistName(description: string): string {
     return `THE ${word.slice(0, 16).toUpperCase()} JOB`;
 }
 
-/** A bowling pin, flat. */
-const Pin = ({ className }: { className?: string }) => (
-    <svg viewBox="0 0 20 52" className={className} aria-hidden>
-        <path d="M10 1c3 0 4.5 3 4.5 6.5 0 2.5-1.6 4.3-1.6 6.5 0 3 6.1 8.5 6.1 19 0 9-4 17-9 17s-9-8-9-17c0-10.5 6.1-16 6.1-19 0-2.2-1.6-4-1.6-6.5C4.5 4 6 1 10 1z" fill="#fffdf7" stroke="#1f1813" strokeWidth="1.5" />
-        <path d="M6.6 14.5h6.8M6.3 17.5h7.4" stroke="#e23b3b" strokeWidth="2" />
-    </svg>
-);
-/** Where each pin flies (px) and how far it spins (deg), from where the one robbed stands. */
-const PINS = [[-110, -90, -320], [-60, -140, 280], [10, -120, -200], [-150, -20, 400], [60, -70, 260], [-30, -40, -380]] as const;
-
 export function StealShow({ flair, past, late, thief, victim, description, speed, reduced }: ShowProps) {
     const s = flair.show;
     const t = (sec: number) => sec / speed;
     const pop = (stage: StealStage) => (reduced || late(stage) ? false : undefined);
     return (
         <div data-testid="steal-show" data-show={s} aria-hidden className="absolute inset-0 pointer-events-none z-20">
-            {s === 'strike' && past('snatch') && (
-                <>
-                    {!reduced && !late('land') && PINS.map(([x, y, r], i) => (
-                        <motion.div key={i} className="absolute left-[18%] top-[42%] w-6 h-14"
-                            initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
-                            animate={{ x, y: [0, y, y + 160], rotate: r, opacity: [1, 1, 0] }}
-                            transition={{ duration: t(1.1), times: [0, 0.45, 1], ease: 'easeOut' }}>
-                            <Pin className="w-full h-full" />
-                        </motion.div>
-                    ))}
-                    <motion.p data-testid="steal-show-words" className="absolute inset-x-0 top-[30%] text-center font-display font-black text-6xl sm:text-7xl italic text-festive-gold [text-shadow:0_4px_0_#1f1813,0_0_24px_rgba(255,210,63,0.7)] -rotate-6"
-                        initial={pop('snatch') ?? { scale: 3, opacity: 0 }}
-                        animate={reduced ? { scale: 1, opacity: 1 } : { scale: past('land') ? 0.7 : 1, opacity: past('land') ? 0 : 1, y: past('land') ? -60 : 0 }}
-                        transition={{ type: 'spring', stiffness: 420 * speed, damping: 15 }}>
-                        STRIKE!
-                    </motion.p>
-                </>
-            )}
             {s === 'yoink' && past('snatch') && (
                 <motion.div className="absolute left-1/2 top-[22%] -translate-x-1/2"
                     initial={pop('snatch') ?? { scale: 0.2, rotate: -25, opacity: 0 }}
@@ -149,22 +120,6 @@ export function StealCrowd({ flair, past, late, speed, reduced }: Pick<ShowProps
                     transition={{ duration: t(0.9), repeat: 3, repeatDelay: t(0.3) }}>👏</motion.span>
             )}
         </div>
-    );
-}
-
-export function StealBall({ flair, past, late, speed, reduced, reach }: Pick<ShowProps, 'flair' | 'past' | 'late' | 'speed' | 'reduced'> & { reach: string }) {
-    if (flair.getaway !== 'bowl' || reduced || !past('creep') || past('land') || late('snatch')) return null;
-    const t = (ms: number) => ms / 1000 / speed;
-    return (
-        <motion.div data-testid="steal-ball" aria-hidden className="absolute bottom-1 left-1/2 -ml-5 w-10 h-10 rounded-full pointer-events-none z-20 shadow-[0_4px_8px_rgba(0,0,0,0.5)]"
-            style={{ background: 'radial-gradient(circle at 35% 30%, #5b6fd6, #1d2a6b 60%, #0a0f26)' }}
-            initial={{ x: `calc(${reach} - 1rem)`, opacity: 0, rotate: 0 }}
-            animate={{ x: [`calc(${reach} - 1rem)`, `calc(${reach} - 1rem)`, `calc(-1 * ${reach} + 1.5rem)`, `calc(-1 * ${reach} - 4rem)`], opacity: [0, 1, 1, 0], rotate: [0, 0, -720, -900] }}
-            transition={{ duration: t(STEAL_STAGES.land - STEAL_STAGES.creep), times: [0, (BOWL_RELEASE - STEAL_STAGES.creep) / (STEAL_STAGES.land - STEAL_STAGES.creep), (BOWL_HIT - STEAL_STAGES.creep) / (STEAL_STAGES.land - STEAL_STAGES.creep), 1], ease: ['linear', 'easeIn', 'easeOut'] }}>
-            <span className="absolute left-[30%] top-[22%] w-1.5 h-1.5 rounded-full bg-[#0a0f26]" />
-            <span className="absolute left-[52%] top-[18%] w-1.5 h-1.5 rounded-full bg-[#0a0f26]" />
-            <span className="absolute left-[42%] top-[40%] w-1.5 h-1.5 rounded-full bg-[#0a0f26]" />
-        </motion.div>
     );
 }
 

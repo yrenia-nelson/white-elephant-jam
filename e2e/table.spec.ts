@@ -119,7 +119,7 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await second.getByTestId('quick-steal').click();
         await expect(first.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^(Sam|Robin)'s gift/);
         await expect(second.getByTestId('table-opened-gift')).toHaveAttribute('aria-label', /^Your gift/);
-        // The thief runs over and grabs it, and the one robbed is bowled over.
+        // The thief runs over and grabs it, and the one robbed topples.
         for (const p of [first, second]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:(robbed|faint|fist|chase|knees|cling)\b/);
     } finally {
         await Promise.all(contexts.map(c => c.close()));

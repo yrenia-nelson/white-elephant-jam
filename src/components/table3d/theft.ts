@@ -6,7 +6,7 @@ import type { Getaway, StealFlair } from '../../../shared/stealFlair';
  * A steal, acted out at the table: the thief scurries round the table to the one being robbed (never over
  * it), grabs the gift (it
  * lifts off their spot into the thief's hands), and dashes back with it held overhead. The one robbed is
- * bowled over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
+ * knocked over as it's grabbed, and everyone else gasps. Like the emotes, it's keyframes over a run
  * (0 to 1), so it's plain numbers and easy to test; the scene moves the pawns and the gift by them.
  */
 export const THEFT_MS = 2000;
@@ -105,14 +105,7 @@ export type TheftFrame = {
     /** The gift, carried: how far above (or below) where it usually rides, and a spin (a juggle). */
     giftLift: number;
     giftSpin: number;
-    /**
-     * A bowling ball (the `bowl` getaway): how far along the way to the one robbed it's rolled (0..1, like
-     * `travel`), and whether it's still in the thief's hand; null when there's none.
-     */
-    ball: { travel: number; held: boolean } | null;
 };
-/** Bowled: the ball leaves the thief's hand, and gets there on the grab (it bowls them over). */
-const BOWL_SWING = 0.07, BOWL_RELEASE = 0.17;
 
 /** The getaway's own way home: the travel back (1 at the victim, 0 home) and pose, `k` (0..1) of the way through the dash. */
 function dashBack(getaway: Getaway, u: number, k: number, pose: Pose): { travel: number; facing: TheftFrame['facing'] } {
@@ -182,28 +175,10 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
     let travel = 0;
     let facing: TheftFrame['facing'] = 'table';
     let giftLift = 0, giftSpin = 0;
-    let ball: TheftFrame['ball'] = null;
-    const bowl = flair?.getaway === 'bowl';
     if (u < 0.06) {
         // A crouch to spring from.
         pose.squash = 1 - 0.3 * smooth(u / 0.06);
         pose.eyes = 0.45;
-    } else if (bowl && u < BOWL_RELEASE) {
-        // Lining up the shot: a step back, a long swing, and it's away.
-        const g = (u - BOWL_SWING + 0.01) / (BOWL_RELEASE - BOWL_SWING + 0.01);
-        facing = 'victim';
-        pose.lean = g < 0.5 ? -0.25 * smooth(g / 0.5) : -0.25 + 0.85 * smooth((g - 0.5) / 0.5);
-        pose.squash = 1 - 0.25 * Math.sin(Math.PI * clamp01(g));
-        pose.eyes = 0.45;
-        ball = { travel: 0, held: true };
-    } else if (bowl && u < OUT_END) {
-        // A casual stroll over behind the ball, smug, while it does the work.
-        travel = smooth((u - BOWL_RELEASE) / (OUT_END - BOWL_RELEASE)) * 0.92;
-        facing = 'victim';
-        pose.squash = 1 + Math.sin(u * Math.PI * 22) * 0.04;
-        pose.lean = -0.08;
-        pose.eyes = 0.35;
-        pose.headTilt = 0.2;
     } else if (u < OUT_END) {
         // Scurrying over on tiptoe: quick little hops, leaning in, shifty eyes.
         travel = smooth((u - 0.06) / (OUT_END - 0.06));
@@ -235,12 +210,7 @@ export function theftAt(u: number, flair?: Pick<StealFlair, 'getaway' | 'gag'>):
         pose.squash = 1 - 0.3 * Math.sin(Math.PI * g) * (1 - g);
         pose.eyes = 0.35; // smug
     }
-    if (bowl && u >= BOWL_RELEASE && u < THEFT_GRAB + 0.06) {
-        // Rolling over, faster as it goes, to land on the grab; then on past them a little.
-        const k = (u - BOWL_RELEASE) / (THEFT_GRAB - BOWL_RELEASE);
-        ball = { travel: k <= 1 ? k * (0.6 + 0.4 * k) : 1 + (k - 1) * 0.6, held: false };
-    }
     // A tiny one is tucked away at the hip, not held up high.
     if (flair?.gag === 'pocket' && u >= THEFT_GRAB) giftLift = -0.9;
-    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin, ball };
+    return { travel, facing, carrying: u >= THEFT_GRAB, pose, giftLift, giftSpin };
 }

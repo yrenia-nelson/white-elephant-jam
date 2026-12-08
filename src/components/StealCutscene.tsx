@@ -82,7 +82,7 @@ export function StealCutscene({ thief, victim, reachPx, fromMs, speed, reduced, 
             // right over their head, and it goes in front of that.
             const headTop = new THREE.Vector3();
             // A little clear of the head (about 16 px), as if it sprang out of it: straight up from the
-            // middle of their head, wherever that is (standing, or flat on the floor once they're bowled over).
+            // middle of their head, wherever that is (standing, or flat on the floor once they've toppled).
             const aboveHead = looks.figureTop(V.f.look) + 0.32 - (looks.PAWN.neckY * V.f.look.height + looks.PAWN.headUp);
             let shockAt: number | null = null;
             // And tears well up in their eyes and run down their face (on it, in 3D).

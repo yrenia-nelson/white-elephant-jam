@@ -249,7 +249,7 @@ export const CHAPTERS: Chapter[] = [
             { at: 22401, move: { kind: 'open', who: 'b', gift: 'g3' } },
             { at: 28551, emote: { who: 'b', kind: 'cheer' } },
             { at: 34451, move: { kind: 'turn', who: 'd' } },
-            { at: 35051, move: { kind: 'steal', who: 'd', gift: 'g1', look: { reaction: 'knees', crowd: 'slowclap', show: 'strike', heat: 2, dance: true, kickers: ['hot', 'locks'] } } },
+            { at: 35051, move: { kind: 'steal', who: 'd', gift: 'g1', look: { reaction: 'knees', crowd: 'slowclap', show: 'heist', heat: 2, dance: true, kickers: ['hot', 'locks'] } } },
             { at: 46701, move: { kind: 'turn', who: 'c' } },
             { at: 47201, move: { kind: 'open', who: 'c', gift: 'g4' } },
             { at: 53351, emote: { who: 'c', kind: 'cheer' } },

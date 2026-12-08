@@ -47,10 +47,6 @@ export function carried(u: number): number {
     return 0.5 + 0.5 * t * t;
 }
 
-/** Bowled at: the ball leaves the thief's hand, and strikes the one robbed (on the snatch). */
-export const BOWL_RELEASE = 620;
-export const BOWL_HIT = CUT.yank;
-
 /** World units the two of them (and the gift) shift toward the thief, as the tug goes their way. */
 export const TUG_SHIFT = 0.25;
 /**
@@ -68,21 +64,14 @@ export type CutTug = { x: number; t: number; grip: number };
 export function cutsceneAt(ms: number, reach: number, gap: number, reduced = false, tug?: CutTug, flair?: Pick<StealFlair, 'getaway' | 'reaction' | 'dance'>): CutFrame {
     if (reduced) return settled(reach);
     const getaway = flair?.getaway ?? 'tiptoe';
-    // (Hanging on is what a tug by hand already is: after one, they're bowled over.)
-    const reaction = flair?.reaction === 'cling' && tug ? 'bowled' : flair?.reaction ?? 'bowled';
+    // (Hanging on is what a tug by hand already is: after one, they topple.)
+    const reaction = flair?.reaction === 'cling' && tug ? 'topple' : flair?.reaction ?? 'topple';
     const thief: CutFigure = { x: reach, yaw: -0.5, pose: { ...REST }, hands: 0, reach: 0 };
     const victim: CutFigure = { x: -reach, yaw: 0.25, pose: { ...REST }, hands: 1, reach: 0 };
     const grab = -reach + gap;
-    // Bowled at: the ball does the work (BOWL_*), the thief strolls over after it, and nobody tugs.
-    const bowl = getaway === 'bowl';
 
     // The one robbed: holding the gift up, pleased, swaying, until they notice; the tug; then flying.
-    if (bowl && ms < CUT.yank) {
-        // Never sees it coming: pleased with it right up to the strike, then a startled look.
-        victim.pose.eyes = ms > BOWL_HIT - 250 ? 1.6 : 0.3;
-        victim.pose.tilt = Math.sin(ms / 160) * 0.06;
-        if (ms > BOWL_HIT - 250) victim.yaw = lerp(0.25, 1.1, smooth((ms - BOWL_HIT + 250) / 200));
-    } else if (ms < CUT.notice) {
+    if (ms < CUT.notice) {
         victim.pose.eyes = 0.3; // happy squint
         victim.pose.tilt = Math.sin(ms / 160) * 0.06;
         victim.pose.y = hops(ms / 700, 2, 0.06);
@@ -99,7 +88,7 @@ export function cutsceneAt(ms: number, reach: number, gap: number, reduced = fal
         if (tug) victim.pose.eyes = 1.6 + (1 - tug.grip) * 0.6;
         victim.reach = ms >= CUT.arrive ? 0.6 : 0;
         victim.pose.squash = 1 + 0.06 * pull;
-    } else if (reaction === 'bowled') {
+    } else if (reaction === 'topple') {
         // Yanked off their feet: the robbed emote (knocked flat, a beat, up again dazed), knocked back too.
         const r = (ms - CUT.yank) / 2100;
         victim.pose = poseAt('robbed', r);
@@ -116,25 +105,7 @@ export function cutsceneAt(ms: number, reach: number, gap: number, reduced = fal
     }
 
     // The thief.
-    if (bowl && ms >= CUT.setOff && ms < CUT.yank) {
-        if (ms < BOWL_RELEASE) {
-            // Lining up the shot: a step back, a long swing, and it's away.
-            const g = (ms - CUT.setOff) / (BOWL_RELEASE - CUT.setOff);
-            thief.yaw = -1.25;
-            thief.pose.lean = g < 0.5 ? -0.25 * smooth(g / 0.5) : -0.25 + 0.85 * smooth((g - 0.5) / 0.5);
-            thief.pose.squash = 1 - 0.25 * Math.sin(Math.PI * g);
-            thief.pose.eyes = 0.45;
-        } else {
-            // A smug stroll over behind it.
-            const u = (ms - BOWL_RELEASE) / (CUT.yank - BOWL_RELEASE);
-            thief.x = lerp(reach, grab, smooth(u));
-            thief.yaw = -1.25;
-            thief.pose.squash = 1 + Math.sin(u * Math.PI * 8) * 0.04;
-            thief.pose.headTilt = 0.2;
-            thief.pose.eyes = 0.35;
-            thief.hands = smooth((u - 0.7) / 0.3) * 0.8;
-        }
-    } else if (ms < CUT.setOff) {
+    if (ms < CUT.setOff) {
         // Crouched at home, eyeing it, shifty.
         thief.pose.squash = lerp(1, 0.86, smooth(ms / 300));
         thief.pose.eyes = 0.45;

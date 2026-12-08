@@ -16,7 +16,7 @@ import {
 } from './stealBeats';
 import { faster, fasterTransition } from './revealSpeed';
 import { StealCutscene } from './StealCutscene';
-import { StealBall, StealCrowd, StealShow, StealTicker } from './StealShow';
+import { StealCrowd, StealShow, StealTicker } from './StealShow';
 import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
@@ -171,8 +171,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     const [tug] = useState(tugNow);
     // (Nor on a page in the background: no frames there, so nothing live.)
     const [tugOn] = useState(!!tug && !reduced && speed === 1 && startAtMs === 0 && !document.hidden);
-    // A tug by hand is its own snatch: no bowling ball then (the cutscene acts out the tug instead).
-    const cutLook: StealFlair = tugOn && look.getaway === 'bowl' ? { ...look, getaway: 'tiptoe' } : look;
     // Which quick-fire steal the snatch is (the getaway's): its word and hint.
     const game = TUG_GAME[look.getaway];
     const words = TUG_WORDS[game];
@@ -473,7 +471,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             onReady={() => setFigures('3d')}
                             onFail={() => setFigures('flat')}
                             clock={tugOn ? clockRef : undefined}
-                            flair={cutLook}
+                            flair={look}
                         />
                     )}
                     <Person who={shown.victim} side="left" testId="steal-reveal-victim" avatar={flat} act={flat && landed ? 'robbed' : 'still'} variants={v(PERSON)} />
@@ -559,7 +557,6 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             </span>
                         </motion.div>
                     )}
-                    <StealBall flair={cutLook} past={past} late={late} speed={speed} reduced={reduced} reach={REACH} />
                     {!swap || wayBack ? <StealShow flair={look} past={past} late={late} thief={shown.thief} victim={shown.victim} description={description} speed={speed} reduced={reduced} /> : null}
                 </div>
             </div>
