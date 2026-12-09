@@ -20,3 +20,6 @@ artifacts/
 
 # Quint model checker output
 _apalache-out/
+
+# Quint runs for test/specReplay.test.ts (scripts/spec-traces.mjs writes them)
+spec/traces/

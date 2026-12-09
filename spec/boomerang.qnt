@@ -29,6 +29,10 @@
 // The witnesses show the invariants aren't vacuous (each should be seen in some traces):
 //   ... --witnesses wEndedFour wEndedEarly wNobody wAnnSwapLast wBlockedByAway wLockedByMove wHandBackBlocked wSwapOwnBack
 //
+// Replayed against the code: npm run spec writes runs of this spec (scripts/spec-traces.mjs), and
+// test/specReplay.test.ts plays each through GameLogic, checking the state after every step and what
+// every player may do before it. A change here or there that makes them differ fails it.
+//
 // Each part names the code it models in an `@code <file>: <exact snippet>` line; test/specRefs.test.ts
 // fails if a snippet is no longer in its file.
 //
@@ -57,6 +61,9 @@ module boomerang {
   var swaps: List[{ who: str, from: str, gift: int }]
   var brought: int -> str              // who brought each gift
   var never: bool                      // the host's "never your own"
+  // Before the move, what each player was allowed to swap for (whoever's turn it was): what
+  // test/specReplay.test.ts checks the code allows, in every state a run passes through, both ways.
+  var ableBefore: str -> Set[int]
 
   // The way back: the forward order reversed, with the first player (ann) last.
   // @code worker/gameLogic.ts: private startReversePass(firstPlayerId: string | undefined): boolean {
@@ -77,6 +84,7 @@ module boomerang {
     and br.get(giftIn(own, p)) != own.get(g)
     and not(nv and br.get(g) == p)
   def canTake(p: str, g: int): bool = canTakeIn(owner, stealsLeft, swappedAway, brought, never, p, g)
+  def ables: str -> Set[int] = PLAYERS.mapBy(p => GIFTS.filter(g => canTake(p, g)))
   // The first one from `from` on the way back with a swap to make (4: nobody, it's over).
   pure def firstAble(own: int -> str, sl: int -> int, away: str -> Set[int], br: int -> str, nv: bool, from: int): int =
     Set(0, 1, 2, 3).filter(i => i >= from and GIFTS.exists(g => canTakeIn(own, sl, away, br, nv, PASS[i], g)))
@@ -102,6 +110,7 @@ module boomerang {
       taken' = { who: who, gift: got },
       swaps' = if (got == 0) swaps else swaps.append({ who: who, from: from, gift: got }),
       brought' = brought, never' = never,
+      ableBefore' = ables,
     }
   }
 
@@ -127,6 +136,7 @@ module boomerang {
       taken' = { who: NONE, gift: 0 },
       swaps' = [],
       brought' = br, never' = nv,
+      ableBefore' = PLAYERS.mapBy(p => Set()),
     }
   }
 
@@ -161,7 +171,7 @@ module boomerang {
     owner' = owner, stealsLeft' = stealsLeft, swappedAway' = swappedAway, index' = index,
     active' = active, status' = status, moved' = moved, prevOwner' = owner, prevSteals' = stealsLeft,
     prevAway' = swappedAway, taken' = { who: NONE, gift: 0 }, swaps' = swaps,
-    brought' = brought, never' = never,
+    brought' = brought, never' = never, ableBefore' = ables,
   }
 
   action step = any { swap, keep, done }

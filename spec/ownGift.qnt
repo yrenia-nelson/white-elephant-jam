@@ -19,6 +19,10 @@
 // @code worker/gameState.ts: wrapped: final ? [] : this.game.unwrappable(activePlayerId),
 // Checked against the code on 2026-12-08.
 //
+// Replayed against the code: npm run spec writes runs of this spec (scripts/spec-traces.mjs), and
+// test/specReplay.test.ts plays each through GameLogic, checking the state after every step and what
+// every player may do before it. A change here or there that makes them differ fails it.
+//
 // Each part names the code it models in an `@code <file>: <exact snippet>` line; test/specRefs.test.ts
 // fails if a snippet is no longer in its file.
 //
@@ -43,6 +47,10 @@ module ownGift {
   var moved: { who: str, kind: str, gift: int }
   var prevOwner: int -> str
   var forcedBefore: bool               // before the move: the mover's only move was opening their own
+  // Before the move, what each player was allowed to open and to steal (whoever's turn it was): what
+  // test/specReplay.test.ts checks the code allows, in every state a run passes through, both ways.
+  var openBefore: str -> Set[int]
+  var stealBefore: str -> Set[int]
 
   def wrapped(g: int): bool = owner.get(g) == NONE
   def holds(p: str): bool = GIFTS.exists(g => owner.get(g) == p)
@@ -59,6 +67,8 @@ module ownGift {
     wrapped(g) and (not(never) or brought.get(g) != p
       or (not(GIFTS.exists(h => wrapped(h) and brought.get(h) != p)) and not(anySteal(p))))
   // @code worker/gameLogic.ts: hasLegalMove(playerId: string): boolean {
+  def opens: str -> Set[int] = PLAYERS.mapBy(p => GIFTS.filter(g => canOpen(p, g)))
+  def steals: str -> Set[int] = PLAYERS.mapBy(p => GIFTS.filter(g => canSteal(p, g)))
   def hasMove(p: str): bool = GIFTS.exists(g => wrapped(g)) or anySteal(p)
   // Opening your own is your only move: nothing else in the pile, nothing to steal.
   def onlyOwn(p: str): bool = never and GIFTS.forall(g => wrapped(g) implies brought.get(g) == p)
@@ -85,6 +95,7 @@ module ownGift {
       moved' = { who: who, kind: kind, gift: g },
       prevOwner' = owner,
       forcedBefore' = onlyOwn(who),
+      openBefore' = opens, stealBefore' = steals,
       never' = never, brought' = brought,
     }
   }
@@ -105,6 +116,7 @@ module ownGift {
       moved' = { who: NONE, kind: "", gift: 0 },
       prevOwner' = GIFTS.mapBy(g => NONE),
       forcedBefore' = false,
+      openBefore' = PLAYERS.mapBy(p => Set()), stealBefore' = PLAYERS.mapBy(p => Set()),
     }
   }
 
@@ -145,6 +157,7 @@ module ownGift {
         moved' = { who: active, kind: "steal", gift: g },
         prevOwner' = owner,
         forcedBefore' = false,
+        openBefore' = opens, stealBefore' = steals,
         never' = never, brought' = brought,
       },
     }
@@ -155,6 +168,7 @@ module ownGift {
     owner' = owner, stealsLeft' = stealsLeft, cur' = cur, active' = active, status' = status,
     lastSteal' = lastSteal, moved' = { who: NONE, kind: "", gift: 0 }, prevOwner' = owner,
     forcedBefore' = false, never' = never, brought' = brought,
+    openBefore' = opens, stealBefore' = steals,
   }
 
   action step = any { unwrap, steal, done }
