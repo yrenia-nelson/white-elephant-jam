@@ -47,11 +47,6 @@ export const TUG = {
     silentMs: 2_500,
     /** Following, and not a word from the thief at all by this long (ms): it goes on. */
     unheardMs: 4_000,
-    /**
-     * Got to the hold this late (ms past it, on the splash's own clock), or a frame this long after the
-     * last: the page was in the background (no frames). It's snatched at once: an old steal isn't live.
-     */
-    lateMs: 1_000,
 } as const;
 
 export type TugState = {
@@ -72,10 +67,12 @@ export type TugState = {
     heardYank: boolean;
     /** Which quick-fire steal it is (its word; the thief's screen plays it). */
     game: TugGame;
+    /** The page was in the background (hidden: no frames) since the last step (tugAway). */
+    away: boolean;
 };
 
 export const tugStart = (keeper: boolean, game: TugGame = 'yank'): TugState => ({
-    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false, game,
+    at: null, x: 0, held: false, touchedAt: 0, yankAt: null, keeper, heardAt: null, heardX: 0, heardYank: false, game, away: false,
 });
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -115,6 +112,15 @@ export function tugYank(s: TugState, now: number) {
 }
 
 /**
+ * The page went into the background (hidden: no frames) while it played. Back, it's snatched at once (an
+ * old steal isn't live), at the hold if it hadn't got there yet. Hidden, not just slow: a long frame (a
+ * phone building the cutscene's figures, say) still leaves the thief their snatch.
+ */
+export function tugAway(s: TugState) {
+    if (s.yankAt === null) s.away = true;
+}
+
+/**
  * Moves it on to `now` (`revealMs`: the splash's own clock, unheld; `dt` since the last step). Returns
  * true the frame it's snatched.
  */
@@ -124,9 +130,9 @@ export function tugStep(s: TugState, revealMs: number, now: number, dt: number):
         if (revealMs < CUT.arrive) return false;
         s.at = now;
         s.touchedAt = now;
-        if (s.heardYank || revealMs > CUT.arrive + TUG.lateMs || dt > TUG.lateMs) { tugYank(s, now); return true; }
+        if (s.heardYank) { tugYank(s, now); return true; }
     }
-    if (dt > TUG.lateMs) { tugYank(s, now); return true; }
+    if (s.away) { s.away = false; tugYank(s, now); return true; }
     const t = now - s.at, step = Math.max(0, dt) / 1000;
     if (s.keeper) {
         if (!s.held) s.x = Math.max(0, s.x - TUG.springBack * step);

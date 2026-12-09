@@ -21,7 +21,7 @@ import { PLAIN_FLAIR, type StealFlair } from '../../shared/stealFlair';
 import { STEALS_PER_GIFT } from '../../shared/protocol';
 import { TUG_SHIFT, type CutTug } from './cutsceneBeats';
 import { FuseSpark, Sting, type StingCue } from './Microgame';
-import { TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
+import { TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugAway, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank } from './stealTug';
 
 export type StealGift = Pick<Gift, 'id' | 'description' | 'icon' | 'photo'>;
 /**
@@ -271,6 +271,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             const e = now - t0;
             const dt = now - last;
             const was = st.at;
+            if (document.hidden) tugAway(st);
             tugStep(st, e, now, dt);
             last = now;
             if (was === null && st.at !== null && st.yankAt === null) { setTugging(true); share(now, true); }
@@ -315,8 +316,14 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
             try { step(); } catch (e) { console.error('steal splash frame', e); sayTakenRef.current(); finish(); }
         };
         raf = requestAnimationFrame(frame);
+        // In the background (no frames): back, it's snatched at once (tugAway). Already hidden as it
+        // starts (a steal that came in while you were away): that too.
+        const onHidden = () => { if (document.hidden) tugAway(st); };
+        onHidden();
+        document.addEventListener('visibilitychange', onHidden);
         return () => {
             cancelAnimationFrame(raf);
+            document.removeEventListener('visibilitychange', onHidden);
             // Gone for good, not just run again (development runs every effect twice at first, and the second
             // puts its own sayTaken in): only then is it said, or the thief's screen would say it at once.
             const say = sayTakenRef.current;

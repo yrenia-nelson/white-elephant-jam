@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LET_GO_ENOUGH, TUG, TUG_GAME, TUG_WORDS, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank, type TugGame, type TugState } from '../src/components/stealTug';
+import { LET_GO_ENOUGH, TUG, TUG_GAME, TUG_WORDS, tugAway, tugCountdown, tugDragPull, tugHeard, tugLetGo, tugMs, tugPull, tugStart, tugStep, tugYank, type TugGame, type TugState } from '../src/components/stealTug';
 import { GETAWAYS } from '../shared/stealFlair';
 import { CUT } from '../src/components/cutsceneBeats';
 
@@ -97,13 +97,31 @@ describe("the steal's snatch, by hand", () => {
     });
 
     it("a page that was in the background (no frames) doesn't start an old steal's snatch: it's snatched at once", () => {
+        // Hidden on the way to the hold: snatched as it gets there.
         const late = tugStart(true);
-        expect(tugStep(late, CUT.arrive + TUG.lateMs + 100, 5000, 16)).toBe(true);
+        tugStep(late, 100, 100, 16);
+        tugAway(late);
+        expect(tugStep(late, CUT.arrive - 10, 400, 300)).toBe(false);
+        expect(tugStep(late, CUT.arrive + 3000, 5000, 4600)).toBe(true);
         expect(late.yankAt).toBe(5000);
+        // Hidden while held: snatched on the first frame back.
         const gap = tugStart(true);
         tugStep(gap, CUT.arrive, 1000, 16);
-        expect(gap.yankAt).toBeNull();
+        tugAway(gap);
         expect(tugStep(gap, CUT.arrive + 3000, 4000, 3000)).toBe(true);
+    });
+
+    it('a slow page (a long frame, still in view) keeps the snatch for the thief', () => {
+        // Slow to get to the hold (frames over a second apart): it holds there all the same.
+        const slow = tugStart(true);
+        expect(tugStep(slow, CUT.arrive + 1500, 1500, 1500)).toBe(false);
+        expect(slow.yankAt).toBeNull();
+        // ...and a long frame while it's held doesn't take it either; the thief still pulls it free.
+        expect(tugStep(slow, CUT.arrive + 3000, 3000, 1500)).toBe(false);
+        tugPull(slow, 0.5, 3100);
+        expect(slow.yankAt).toBeNull();
+        tugPull(slow, 1, 3200);
+        expect(slow.yankAt).toBe(3200);
     });
 });
 
