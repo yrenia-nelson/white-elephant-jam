@@ -251,9 +251,11 @@ test('table: Escape closes one thing at a time (host tools, a chosen gift, the d
 type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-test('table on a phone: the latest moves keep clear of the name tags and the empty-pile note', async ({ browser }) => {
+// On a phone the feed sits under the table; on a big screen it's on the table, at the bottom right.
+for (const [where, VIEW] of [['a phone', PHONE], ['a big screen', { width: 1100, height: 800 }]] as const)
+test(`table on ${where}: the latest moves keep clear of the name tags and the empty-pile note`, async ({ browser }) => {
     test.setTimeout(90_000);
-    const contexts = [await browser.newContext({ viewport: PHONE }), await browser.newContext({ viewport: PHONE })];
+    const contexts = [await browser.newContext({ viewport: VIEW }), await browser.newContext({ viewport: VIEW })];
     const [host, guest] = await Promise.all(contexts.map(c => c.newPage()));
     try {
         await createGame(host, 'Hosty');
@@ -295,13 +297,52 @@ test('table on a phone: the latest moves keep clear of the name tags and the emp
                 const box = (await item.boundingBox())!;
                 // On screen, and nothing hangs off the left (long lines are cut short, not spilled).
                 expect(box.x).toBeGreaterThanOrEqual(0);
-                expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+                expect(box.x + box.width).toBeLessThanOrEqual(VIEW.width);
                 for (const other of others) {
                     const b = (await other.boundingBox())!;
                     expect(overlaps(box, b), `${await item.textContent()} vs ${await other.textContent()}`).toBe(false);
                 }
             }
         }
+    } finally {
+        for (const c of contexts) await c.close();
+    }
+});
+
+test('a short window: choosing a gift lifts its Steal button clear of the floating Activity button', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const VIEW = { width: 800, height: 700 };
+    const contexts = [await browser.newContext({ viewport: VIEW }), await browser.newContext({ viewport: VIEW })];
+    const [host, guest] = await Promise.all(contexts.map(c => c.newPage()));
+    try {
+        await createGame(host, 'Hosty');
+        await guest.goto(host.url());
+        await guest.fill(NAME_INPUT, 'Guesty');
+        await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
+        await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
+        for (const [page, gift] of [[host, 'A lava lamp'], [guest, 'A tiny cactus']] as const) {
+            await page.fill(GIFT_INPUT, gift);
+            await page.click('button:has-text("Add to Pile")');
+            await readyUp(page);
+        }
+        await startGame(host);
+        await expect.poll(async () => {
+            for (const p of [host, guest]) if ((await p.getByTestId('turn-label').textContent()) === 'Your Turn!') return true;
+            return false;
+        }).toBe(true);
+        const [first, second] = (await host.getByTestId('turn-label').textContent()) === 'Your Turn!' ? [host, guest] : [guest, host];
+        await unwrapFromTable(first);
+        await expect(second.getByTestId('turn-label')).toHaveText('Your Turn!', { timeout: 20_000 });
+        await expect(second.getByTestId('unwrap-reveal')).toHaveCount(0, { timeout: 15_000 });
+        await second.evaluate(() => window.scrollTo(0, 0));
+        await second.getByTestId('table-opened-gift').first().dispatchEvent('click');
+        const steal = second.getByTestId('table-steal');
+        await expect(steal).toBeVisible();
+        const fab = second.getByTestId('drawer-open');
+        await expect.poll(async () => {
+            const [a, b] = [(await steal.boundingBox())!, (await fab.boundingBox())!];
+            return overlaps(a, b);
+        }, { timeout: 5000 }).toBe(false);
     } finally {
         for (const c of contexts) await c.close();
     }

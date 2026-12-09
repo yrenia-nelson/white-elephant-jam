@@ -24,10 +24,14 @@ function table(n: number, boomerang = true, steals = 3) {
     return g;
 }
 const held = (g: GameLogic, p: string) => g.gifts.find(x => x.ownerId === p)!;
-/** Everyone opens a wrapped gift in turn (the forward pass, no steals). */
+/**
+ * Everyone opens a wrapped gift in turn (the forward pass, no steals): the one they brought, so that
+ * every swap on the way back is open (none hands anyone their own gift: see ownGiftRule.test.ts).
+ */
 function openAll(g: GameLogic) {
     while (g.status === 'PLAYING') {
-        const w = g.gifts.find(x => !x.isUnwrapped && !x.ownerId)!;
+        const w = g.gifts.find(x => !x.isUnwrapped && !x.ownerId && x.submittedById === g.activePlayerId)
+            ?? g.gifts.find(x => !x.isUnwrapped && !x.ownerId)!;
         g.unwrapGift(g.activePlayerId!, w.id);
     }
 }
@@ -254,7 +258,7 @@ describe('a boomerang demo', () => {
                 if (s.activePlayerId === me) {
                     const wrapped = s.gifts.find((g: any) => !g.isUnwrapped);
                     const swapFor = s.reversePass && s.gifts.find((g: any) => g.ownerId && g.ownerId !== me && g.stealsLeft > 0
-                        && !(s.reversePass.swappedAway[me] ?? []).includes(g.id));
+                        && !(s.reversePass.swappedAway[me] ?? []).includes(g.id) && !(s.noHandBack ?? []).includes(g.id));
                     if (s.status === 'FINAL_STEAL' && swapFor && s.gifts.find((g: any) => g.ownerId === me).stealsLeft > 0) {
                         mySwap = true;
                         ws.send(JSON.stringify({ type: 'STEAL', giftId: swapFor.id }));

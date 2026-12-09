@@ -5,6 +5,11 @@
 // can only keep it. Whoever was swapped with doesn't move again (no chains), and can't later take
 // back the gift that was swapped away from them. Someone with no swap to make is passed over.
 //
+// The own-gift rule: a swap never hands anyone the gift they brought, and with the host's "never your
+// own" (noOwnGift) nobody swaps for theirs either. Who brought what is any arrangement of the four
+// gifts (whoever holds what), and either setting. (The forward pass's side of it: spec/ownGift.qnt.)
+// @code worker/gameLogic.ts: if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
+//
 // Modelled from where the forward pass ends: every gift open, one each, any steals left (0 to 4: with
 // four moves on the way back, 4 or more is as good as unlimited, so this covers every steals-per-gift
 // setting). One deal is enough: gifts differ only in their steals, and every mix of those is tried.
@@ -22,7 +27,7 @@
 // Checked against the code on 2026-12-08.
 //
 // The witnesses show the invariants aren't vacuous (each should be seen in some traces):
-//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnSwapLast wBlockedByAway wLockedByMove
+//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnSwapLast wBlockedByAway wLockedByMove wHandBackBlocked wSwapOwnBack
 //
 // Each part names the code it models in an `@code <file>: <exact snippet>` line; test/specRefs.test.ts
 // fails if a snippet is no longer in its file.
@@ -50,6 +55,8 @@ module boomerang {
   // Every swap so far, who took which gift from whom: kept apart from swappedAway, so the no-take-backs
   // check doesn't lean on the bookkeeping it checks.
   var swaps: List[{ who: str, from: str, gift: int }]
+  var brought: int -> str              // who brought each gift
+  var never: bool                      // the host's "never your own"
 
   // The way back: the forward order reversed, with the first player (ann) last.
   // @code worker/gameLogic.ts: private startReversePass(firstPlayerId: string | undefined): boolean {
@@ -59,16 +66,20 @@ module boomerang {
   def giftOf(p: str): int = giftIn(owner, p)
 
   // isStealable on the way back: someone else's gift with steals left; yours isn't locked; it wasn't
-  // swapped away from you.
+  // swapped away from you; the swap wouldn't hand its holder the gift they brought; and with "never
+  // your own", it isn't the one you brought.
   // @code worker/gameLogic.ts: isStealable(playerId: string, gift: Gift): boolean {
-  pure def canTakeIn(own: int -> str, sl: int -> int, away: str -> Set[int], p: str, g: int): bool =
+  // @code worker/gameLogic.ts: if (this.noOwnGift && gift.submittedById === playerId) return false;
+  pure def canTakeIn(own: int -> str, sl: int -> int, away: str -> Set[int], br: int -> str, nv: bool, p: str, g: int): bool =
     own.get(g) != p and sl.get(g) > 0
     and sl.get(giftIn(own, p)) > 0
     and not(g.in(away.get(p)))
-  def canTake(p: str, g: int): bool = canTakeIn(owner, stealsLeft, swappedAway, p, g)
+    and br.get(giftIn(own, p)) != own.get(g)
+    and not(nv and br.get(g) == p)
+  def canTake(p: str, g: int): bool = canTakeIn(owner, stealsLeft, swappedAway, brought, never, p, g)
   // The first one from `from` on the way back with a swap to make (4: nobody, it's over).
-  pure def firstAble(own: int -> str, sl: int -> int, away: str -> Set[int], from: int): int =
-    Set(0, 1, 2, 3).filter(i => i >= from and GIFTS.exists(g => canTakeIn(own, sl, away, PASS[i], g)))
+  pure def firstAble(own: int -> str, sl: int -> int, away: str -> Set[int], br: int -> str, nv: bool, from: int): int =
+    Set(0, 1, 2, 3).filter(i => i >= from and GIFTS.exists(g => canTakeIn(own, sl, away, br, nv, PASS[i], g)))
       .fold(4, (a, i) => if (i < a) i else a)
 
   // nextReverseTurn: on to the next one, passing over anyone with no swap to make; after the last, it's over.
@@ -76,7 +87,7 @@ module boomerang {
   action goOn(nextFrom: int, own: int -> str, sl: int -> int, away: str -> Set[int], who: str, got: int): bool = {
     val from = if (got == 0) NONE else owner.get(got)
     // Computed on the state after the move (owner and steals as they now are).
-    val nxt = firstAble(own, sl, away, nextFrom)
+    val nxt = firstAble(own, sl, away, brought, never, nextFrom)
     all {
       owner' = own,
       stealsLeft' = sl,
@@ -90,14 +101,18 @@ module boomerang {
       prevAway' = swappedAway,
       taken' = { who: who, gift: got },
       swaps' = if (got == 0) swaps else swaps.append({ who: who, from: from, gift: got }),
+      brought' = brought, never' = never,
     }
   }
 
   action init = {
     nondet sl = GIFTS.setOfMaps(Set(0, 1, 2, 3, 4)).oneOf()
     val deal = Map(1 -> "ann", 2 -> "bob", 3 -> "cat", 4 -> "dan")
+    // Who brought which: any arrangement (one each).
+    nondet br = GIFTS.setOfMaps(PLAYERS).filter(m => PLAYERS.forall(p => GIFTS.exists(g => m.get(g) == p))).oneOf()
+    nondet nv = Set(false, true).oneOf()
     val away0 = PLAYERS.mapBy(p => Set())
-    val first = firstAble(deal, sl, away0, 0)
+    val first = firstAble(deal, sl, away0, br, nv, 0)
     all {
       owner' = deal,
       stealsLeft' = sl,
@@ -111,6 +126,7 @@ module boomerang {
       prevAway' = away0,
       taken' = { who: NONE, gift: 0 },
       swaps' = [],
+      brought' = br, never' = nv,
     }
   }
 
@@ -145,6 +161,7 @@ module boomerang {
     owner' = owner, stealsLeft' = stealsLeft, swappedAway' = swappedAway, index' = index,
     active' = active, status' = status, moved' = moved, prevOwner' = owner, prevSteals' = stealsLeft,
     prevAway' = swappedAway, taken' = { who: NONE, gift: 0 }, swaps' = swaps,
+    brought' = brought, never' = never,
   }
 
   action step = any { swap, keep, done }
@@ -188,8 +205,15 @@ module boomerang {
   // @code worker/gameLogic.ts: for (const gift of this.gifts) gift.stealsLeft = this.stealsPerGift;
   val noRefund: bool = GIFTS.forall(g => stealsLeft.get(g) <= prevSteals.get(g))
 
+  // No swap hands anyone the gift they brought: a gift only comes to its bringer by their own move.
+  val noHandBack: bool = GIFTS.forall(g =>
+    (owner.get(g) != prevOwner.get(g) and owner.get(g) == brought.get(g)) implies owner.get(g) == taken.who)
+  // With "never your own", nobody comes to hold the gift they brought on the way back at all.
+  val neverOwn: bool = not(never) or GIFTS.forall(g =>
+    (owner.get(g) != prevOwner.get(g)) implies owner.get(g) != brought.get(g))
+
   val inv: bool = oneEach and stealsOk and frozenStays and oneMoveEach and oneForOne and noTakeBacks and ends and finalWord
-    and swapCost and neverTakenBack and passOrder and upCanSwap and noRefund
+    and swapCost and neverTakenBack and passOrder and upCanSwap and noRefund and noHandBack and neverOwn
 
   // ---- witnesses (each should be seen: the checks above aren't vacuous) ----
   // Everyone moved and it's over.
@@ -205,4 +229,10 @@ module boomerang {
     and owner.get(g) != active and stealsLeft.get(g) > 0 and stealsLeft.get(giftOf(active)) > 0)
   // A swap used a gift's last steal (it's locked now).
   val wLockedByMove: bool = GIFTS.exists(g => prevSteals.get(g) == 1 and stealsLeft.get(g) == 0)
+  // The player up can't swap for a gift only because it would hand its holder the gift they brought.
+  val wHandBackBlocked: bool = status == "FINAL_STEAL" and GIFTS.exists(g => owner.get(g) != active
+    and stealsLeft.get(g) > 0 and stealsLeft.get(giftOf(active)) > 0 and not(g.in(swappedAway.get(active)))
+    and brought.get(giftOf(active)) == owner.get(g))
+  // Without "never your own", someone swapped to get back the gift they brought.
+  val wSwapOwnBack: bool = not(never) and taken.gift != 0 and brought.get(taken.gift) == taken.who
 }

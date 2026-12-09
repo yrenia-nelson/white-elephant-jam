@@ -1763,7 +1763,7 @@ export class GameState extends DurableObject<Env> {
                     botId: activePlayerId,
                     gifts: this.game.gifts,
                     stealable: this.game.gifts.filter(g => this.game.isStealable(activePlayerId, g)),
-                    wrapped: final ? [] : this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId),
+                    wrapped: final ? [] : this.game.unwrappable(activePlayerId),
                     final,
                     wayBack: final && !!this.game.reversePass,
                     nameOf: id => this.game.players.get(id ?? "")?.name ?? "someone",
@@ -1815,7 +1815,7 @@ export class GameState extends DurableObject<Env> {
                     this.game.passFinalSteal(activePlayerId);
                 } else {
                     // Its pick went away somehow: any wrapped gift, else anything it may steal.
-                    const wrapped = this.game.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+                    const wrapped = this.game.unwrappable(activePlayerId);
                     const target = wrapped.find(g => g.id === d.giftId) ?? (wrapped.length ? this.randomItem(wrapped) : undefined);
                     if (target) this.game.unwrapGift(activePlayerId, target.id);
                     else {
@@ -1872,6 +1872,7 @@ export class GameState extends DurableObject<Env> {
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
                 "SET_BOOMERANG",
+                "SET_NO_OWN_GIFT",
                 "SET_STEALS_PER_GIFT",
                 "EXPORT_BACKUP",
                 "IMPORT_BACKUP",
@@ -2424,6 +2425,11 @@ export class GameState extends DurableObject<Env> {
                 case "SET_BOOMERANG":
                     if (playerId) {
                         if (!this.game.setBoomerang(action.on === true, playerId)) return;
+                    }
+                    break;
+                case "SET_NO_OWN_GIFT":
+                    if (playerId) {
+                        if (!this.game.setNoOwnGift(action.on === true, playerId)) return;
                     }
                     break;
                 case "SET_GIVERS_ON_OPEN":

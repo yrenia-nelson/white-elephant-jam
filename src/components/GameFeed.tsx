@@ -25,6 +25,10 @@ function lineFor(e: GameEvent, newest: boolean, state: GameState): string {
     const known = named.get(e.id);
     if (known) return known;
     if (!newest || !e.actorId) return plain(e.message);
+    return namedLine(e, state) ?? plain(e.message);
+}
+
+function namedLine(e: GameEvent, state: GameState): string | null {
     const held = state.gifts.find(g => g.ownerId === e.actorId && g.isUnwrapped);
     const who = state.players.find(p => p.id === e.actorId)?.name;
     let line: string | null = null;
@@ -33,9 +37,19 @@ function lineFor(e: GameEvent, newest: boolean, state: GameState): string {
         const from = /from (.+)\.$/.exec(e.message)?.[1];
         line = `${who} stole ${giftPhrase(displayGiftText(held.description))}${from ? ` from ${from}` : ''}`;
     }
-    if (!line) return plain(e.message);
-    named.set(e.id, line);
+    if (line) named.set(e.id, line);
     return line;
+}
+
+/** Your own moves read "You …" (and "from you"), as the turn order and the seats call you. */
+function asYou(line: string, e: GameEvent, state: GameState, playerId: string | null | undefined): string {
+    if (!playerId) return line;
+    const me = state.players.find(p => p.id === playerId)?.name;
+    if (!me) return line;
+    let out = line;
+    if (e.actorId === playerId && out.startsWith(`${me} `)) out = `You ${out.slice(me.length + 1)}`;
+    if (out.endsWith(` from ${me}`)) out = `${out.slice(0, -me.length)}you`;
+    return out;
 }
 
 /**
@@ -46,10 +60,10 @@ function lineFor(e: GameEvent, newest: boolean, state: GameState): string {
  * lighter grey there, not faded: faded text on the page is too faint to read). `className` places it
  * from `sm` up.
  */
-export const GameFeed = ({ gameState, className = '' }: { gameState: GameState; className?: string }) => {
+export const GameFeed = ({ gameState, playerId, className = '' }: { gameState: GameState; playerId?: string | null; className?: string }) => {
     const moves = (gameState.events ?? []).filter(e => FEED_TYPES.has(e.type)).slice(-GAME_FEED_MAX);
     const newestId = moves.at(-1)?.id;
-    const items = moves.map(e => ({ e, text: lineFor(e, e.id === newestId, gameState) })).reverse();
+    const items = moves.map(e => ({ e, text: asYou(lineFor(e, e.id === newestId, gameState), e, gameState, playerId) })).reverse();
     if (items.length === 0) return null;
     return (
         <ol data-testid="game-feed" aria-hidden className={`flex flex-col items-start sm:items-end gap-1 max-w-full sm:max-w-[60%] pointer-events-none ${className}`}>

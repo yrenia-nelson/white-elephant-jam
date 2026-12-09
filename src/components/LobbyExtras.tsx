@@ -8,7 +8,7 @@ import { WrapPicker } from './WrapPicker';
 import type { Wrap } from '../../shared/wrap';
 import type { GameAction } from '../context/GameContext';
 import { BOOMERANG } from './boomerangMode';
-import { GameModeNote, GameModeSwitch } from './GameModeSwitch';
+import { GameModeNote, GameModeSwitch, OwnGiftNote, OwnGiftSwitch } from './GameModeSwitch';
 
 const SYNC_DELAY_MS = 300;
 const FIELD_LABELS: Record<DetailsField, string> = { budget: "Budget", notes: "How gifts get handed over", topic: "Topic" };
@@ -63,6 +63,17 @@ export const GameRulesSettings = ({ gameState, disabled, sendAction }: { gameSta
                 />
             </div>
             <GameModeNote boomerang={boomerang} testId="game-mode-note" className="max-w-sm text-center" />
+            <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-bold text-gray-600">
+                <span>Your own gift</span>
+                <OwnGiftSwitch
+                    never={!!gameState.noOwnGift}
+                    onPick={on => sendAction({ type: "SET_NO_OWN_GIFT", on })}
+                    disabled={disabled || locked}
+                    label="Can players end up with the gift they brought?"
+                    testIdPrefix="own-gift"
+                />
+            </div>
+            <OwnGiftNote never={!!gameState.noOwnGift} testId="own-gift-note" className="max-w-sm text-center" />
             <StealLimitSelect gameState={gameState} disabled={disabled} sendAction={sendAction} />
         </div>
     );
@@ -96,12 +107,13 @@ export const GiftDetailsCard = ({ gameState, playerId, canManage, disabled, send
     if (!canManage) {
         const steals = stealsPerGiftOf(gameState);
         const unusualSteals = steals !== STEALS_PER_GIFT;
-        if (!saved.budget && !saved.notes && !unusualSteals && !gameState.boomerang) return null;
+        if (!saved.budget && !saved.notes && !unusualSteals && !gameState.boomerang && !gameState.noOwnGift) return null;
         return (
             <div className="section-flat space-y-2" data-testid="gift-details">
                 <h3 className="font-bold text-lg flex items-center gap-2">Game details</h3>
                 {unusualSteals && <p className="text-sm text-gray-700" data-testid="details-steals"><span className="font-bold">Steals:</span> gifts lock after {stealsWord(steals)}.</p>}
                 {gameState.boomerang && <p className="text-sm text-gray-700" data-testid="details-boomerang"><span className="font-bold">🪃 {BOOMERANG.name}:</span> {BOOMERANG.oneLine}</p>}
+                {gameState.noOwnGift && <p className="text-sm text-gray-700" data-testid="details-own-gift"><span className="font-bold">Your own gift:</span> nobody opens, steals or swaps for the gift they brought.</p>}
                 {saved.budget && <p className="text-sm text-gray-700"><span className="font-bold">Budget:</span> {saved.budget}</p>}
                 {saved.notes && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-bold">Handing gifts over:</span> {saved.notes}</p>}
             </div>

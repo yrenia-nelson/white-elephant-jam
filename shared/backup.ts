@@ -58,6 +58,8 @@ export type GameBackup = {
         stealsPerGift: number;
         /** Boomerang mode (absent: off), and its way back once it's begun. */
         boomerang?: boolean;
+        /** The own-gift rule: nobody opens, steals or swaps for their own gift (absent: off). */
+        noOwnGift?: boolean;
         reversePass?: ReversePass;
         events: { timestamp: number; type: GameEventType; actorId: string | null; message: string }[];
     };

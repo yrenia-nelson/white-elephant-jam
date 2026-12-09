@@ -32,7 +32,8 @@ describe('boomerang mode, as the spec says it should behave', () => {
         g.addPlayer('p2', 'P2'); g.addGift('Gift 2', 'p2');
         g.setBoomerang(true, 'p1');
         g.startGame(['p1', 'p2'], 'p1');
-        g.unwrapGift('p1', g.gifts.find(x => !x.ownerId)!.id);
+        // Each opens their own: had they opened each other's, any swap would hand both back, so no way back.
+        g.unwrapGift('p1', g.gifts.find(x => x.submittedById === 'p1')!.id);
         const p2Start = g.turnStartedAt;
         await wait(5);
         expect(Date.now()).toBeGreaterThan(p2Start!); // (the clock does move on here)
@@ -77,7 +78,8 @@ describe('boomerang mode, as the spec says it should behave', () => {
         let clock = Date.now();
         await runInDurableObject(stub, async (inst: GameState) => { (inst as any).now = () => clock; });
 
-        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(host.msgs).gifts[0].id }));
+        // The host opens his own (opening Bob's would leave no swap on the way back: it would hand both back).
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(host.msgs).gifts.find((g: any) => g.submittedById === host.id).id }));
         await until(() => latest(bob.msgs)?.activePlayerId === bob.id);
         // Bob takes his time over the last gift (55 s of his 60), then opens it.
         clock += 55_000;

@@ -93,6 +93,8 @@ export const GAME_EVENT_TYPES = [
     "BOOMERANG",
     /** A host turned boomerang mode on or off (lobby only). */
     "BOOMERANG_SET",
+    /** A host picked the own-gift rule (lobby only). */
+    "OWN_GIFT_SET",
 ] as const;
 export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 
@@ -184,6 +186,13 @@ export type GameState = {
     boomerang?: boolean;
     /** While (and after) boomerang mode's reverse pass runs. Status is FINAL_STEAL while it's on. */
     reversePass?: ReversePass | null;
+    /** Host setting: nobody opens, steals or swaps for the gift they brought (see GameLogic.noOwnGift). */
+    noOwnGift?: boolean;
+    /**
+     * This viewer only, on a final turn or the way back: opened gifts they can't swap for, because the
+     * swap would hand the gift they hold back to the person who brought it.
+     */
+    noHandBack?: string[];
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
 };

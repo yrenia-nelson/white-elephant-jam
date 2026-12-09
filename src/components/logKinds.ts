@@ -37,6 +37,7 @@ export const KINDS: Record<GameEventType, Kind> = {
     STAND_IN_HOST: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
     SEAT_RELEASED: { icon: KeyRound, tone: "text-gray-500 bg-gray-100", move: false },
     BOOMERANG_SET: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
+    OWN_GIFT_SET: { icon: Settings2, tone: "text-gray-500 bg-gray-100", move: false },
     TIMER_CHANGED: { icon: Hourglass, tone: "text-gray-500 bg-gray-100", move: false },
     DEMO_STOPPED: { icon: Flag, tone: "text-gray-500 bg-gray-100", move: false },
     RENAMED: { icon: UserPen, tone: "text-gray-500 bg-gray-100", move: false },

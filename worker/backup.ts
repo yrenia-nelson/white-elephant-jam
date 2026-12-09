@@ -75,6 +75,7 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
             hostPlays: g.hostPlays,
             stealsPerGift: g.stealsPerGift,
             ...(g.boomerang ? { boomerang: true } : {}),
+            ...(g.noOwnGift ? { noOwnGift: true } : {}),
             ...(g.reversePass ? { reversePass: structuredClone(g.reversePass) } : {}),
             events: g.events.map(e => ({ timestamp: e.timestamp, type: e.type, actorId: e.actorId, message: e.message })),
         },
@@ -104,6 +105,7 @@ export type RestoredBackup = {
         hostPlays: boolean;
         stealsPerGift: number;
         boomerang?: boolean;
+        noOwnGift?: boolean;
         reversePass?: ReversePass | null;
     };
     details: GameDetails;
@@ -288,6 +290,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
             hostPlays,
             stealsPerGift,
             ...(game.boomerang === true ? { boomerang: true } : {}),
+            ...(game.noOwnGift === true ? { noOwnGift: true } : {}),
             ...(reversePass ? { reversePass } : {}),
         },
         details: { budget: sanitizeBudget(settings.budget), notes: sanitizeNotes(settings.notes), topic: sanitizeTopic(settings.topic) },

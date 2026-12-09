@@ -60,6 +60,12 @@ export class GameLogic {
      */
     boomerang = false;
     reversePass: ReversePass | null = null;
+    /**
+     * Who can end up with the gift they brought (a host's choice in the lobby). Always: no swap hands
+     * someone the gift they brought. With `noOwnGift` on, nobody opens, steals or swaps for their own
+     * gift either (unless it's the only move left, so the game can't get stuck).
+     */
+    noOwnGift = false;
 
     turnOrder: string[] = [];
     currentPlayerIndex: number = 0;
@@ -331,6 +337,19 @@ export class GameLogic {
         return true;
     }
 
+    /** A host picks whether anyone may open, steal or swap for their own gift, in the lobby only. Returns whether it changed. */
+    setNoOwnGift(on: boolean, requesterId: string): boolean {
+        if (!this.canManage(requesterId)) throw new Error("Only a host or co-host can change the own-gift rule.");
+        if (this.status !== "LOBBY") throw new Error("The own-gift rule can't change once the game has started.");
+        if (on === this.noOwnGift) return false;
+        this.noOwnGift = on;
+        const name = this.players.get(requesterId)?.name ?? "The host";
+        this.recordEvent("OWN_GIFT_SET", on
+            ? `${name} set the own-gift rule: nobody opens, steals or swaps for the gift they brought.`
+            : `${name} set the own-gift rule: you may take your own gift back, but nobody can hand it to you.`, requesterId);
+        return true;
+    }
+
     /** `waitingOn`: names of players who haven't said they're ready yet (only Force Start skips them). */
     startGame(customOrder?: string[], requesterId?: string, force = false, opts: { waitingOn?: string[]; /** Log it as a plain start (a demo skips the checks, but nobody forced anything). */ plainStart?: boolean } = {}) {
         if (this.status !== "LOBBY") return;
@@ -486,7 +505,7 @@ export class GameLogic {
             this.passFinalSteal(targetId);
             return;
         }
-        const wrapped = this.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+        const wrapped = this.unwrappable(targetId);
         if (wrapped.length > 0) {
             this.unwrapGift(targetId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
             return;
@@ -503,7 +522,7 @@ export class GameLogic {
         if (!playerId || (this.status !== "PLAYING" && this.status !== "FINAL_STEAL")) return [];
         const options: MoveOption[] = [];
         if (this.status === "FINAL_STEAL") options.push({ id: "keep", kind: "keep" });
-        else if (this.gifts.some(g => !g.isUnwrapped && !g.ownerId)) options.push({ id: "unwrap", kind: "unwrap" });
+        else if (this.unwrappable(playerId).length > 0) options.push({ id: "unwrap", kind: "unwrap" });
         for (const g of this.gifts) {
             if (this.isStealable(playerId, g)) options.push({ id: `steal:${g.id}`, kind: "steal", giftId: g.id });
         }
@@ -518,7 +537,7 @@ export class GameLogic {
         if (option.kind === "keep") this.passFinalSteal(playerId);
         else if (option.kind === "steal") this.stealGift(playerId, option.giftId!, false);
         else {
-            const wrapped = this.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
+            const wrapped = this.unwrappable(playerId);
             this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
         }
         return true;
@@ -629,6 +648,9 @@ export class GameLogic {
 
         const gift = this.gifts.find(g => g.id === giftId);
         if (!gift || gift.ownerId || gift.isUnwrapped) return;
+        if (!this.canUnwrap(playerId, gift)) {
+            throw new Error("That's the gift you brought. Open a different one, or steal one.");
+        }
 
         this.firstMoverId ??= playerId;
         gift.ownerId = playerId;
@@ -641,11 +663,29 @@ export class GameLogic {
         this.advanceTurn();
     }
 
+    /**
+     * True when `playerId` may open this wrapped gift (ignores whose turn it is). With `noOwnGift`, not
+     * the gift they brought, unless there's nothing else to open and nothing to steal.
+     */
+    canUnwrap(playerId: string, gift: Gift): boolean {
+        if (gift.isUnwrapped || gift.ownerId) return false;
+        if (!this.noOwnGift || gift.submittedById !== playerId) return true;
+        const otherWrapped = this.gifts.some(g => !g.isUnwrapped && !g.ownerId && g.submittedById !== playerId);
+        return !otherWrapped && !this.gifts.some(g => this.isStealable(playerId, g));
+    }
+
+    /** The wrapped gifts `playerId` may open right now. */
+    unwrappable(playerId: string): Gift[] {
+        return this.gifts.filter(g => this.canUnwrap(playerId, g));
+    }
+
     /** True when `playerId` may steal `gift` right now (ignores whose turn it is). */
     isStealable(playerId: string, gift: Gift): boolean {
         if (!gift.isUnwrapped || !gift.ownerId || gift.ownerId === playerId || gift.stealsLeft <= 0) {
             return false;
         }
+        // With the own-gift rule on, nobody takes back the gift they brought.
+        if (this.noOwnGift && gift.submittedById === playerId) return false;
         if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === playerId) {
             return false;
         }
@@ -653,6 +693,8 @@ export class GameLogic {
             // A final swap needs a gift to hand over.
             const mine = this.gifts.find(g => g.ownerId === playerId);
             if (!mine) return false;
+            // A swap never hands someone the gift they brought.
+            if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
             if (this.reversePass) {
                 // Frozen stays frozen: a locked gift stays with whoever holds it.
                 if (mine.stealsLeft <= 0) return false;
@@ -757,7 +799,7 @@ export class GameLogic {
 
     /** True when `playerId` could unwrap or steal something right now. */
     hasLegalMove(playerId: string): boolean {
-        if (this.gifts.some(g => !g.isUnwrapped && !g.ownerId)) return true;
+        if (this.gifts.some(g => !g.isUnwrapped && !g.ownerId)) return true; // (one of them is always openable: see canUnwrap)
         return this.gifts.some(g => this.isStealable(playerId, g));
     }
 
@@ -875,6 +917,11 @@ export class GameLogic {
     getState(viewerId: string | null = null, opts: { giversOnOpen?: boolean } = {}): Omit<PublicGameState, "connectedPlayerIds" | "demoMode" | "demoStopReason"> {
         const revealAll = this.status === "ENDED";
         const inLobby = this.status === "LOBBY";
+        // The gifts this viewer can't swap for because the swap would hand its holder the gift they brought.
+        const held = viewerId && this.status === "FINAL_STEAL" ? this.gifts.find(g => g.ownerId === viewerId) : undefined;
+        const handBack = held?.submittedById
+            ? this.gifts.filter(g => g.isUnwrapped && g.ownerId && g.ownerId !== viewerId && g.ownerId === held.submittedById).map(g => g.id)
+            : [];
         const gifts = this.gifts.map((g, index) => {
             const isMine = viewerId !== null && g.submittedById === viewerId;
             return {
@@ -920,6 +967,8 @@ export class GameLogic {
             stealsPerGift: this.stealsPerGift,
             ...(this.boomerang ? { boomerang: true } : {}),
             ...(this.reversePass ? { reversePass: this.reversePass } : {}),
+            ...(this.noOwnGift ? { noOwnGift: true } : {}),
+            ...(handBack.length ? { noHandBack: handBack } : {}),
             ...(revealAll ? {
                 endStats: {
                     steals: { ...this.tally.steals },
@@ -954,6 +1003,7 @@ export class GameLogic {
             stealsPerGift: this.stealsPerGift,
             ...(this.boomerang ? { boomerang: true } : {}),
             ...(this.reversePass ? { reversePass: this.reversePass } : {}),
+            ...(this.noOwnGift ? { noOwnGift: true } : {}),
         };
     }
 
@@ -1006,6 +1056,7 @@ export class GameLogic {
         // Games saved before hosts could pick it lock gifts after the default number of steals.
         this.stealsPerGift = sanitizeStealsPerGift(source.stealsPerGift) ?? STEALS_PER_GIFT;
         this.boomerang = source.boomerang === true;
+        this.noOwnGift = source.noOwnGift === true;
         this.reversePass = sanitizeReversePass(source.reversePass, id => this.players.has(id));
         const rawLastSteal = source.lastSteal;
         this.lastSteal = rawLastSteal && typeof rawLastSteal.giftId === "string" && typeof rawLastSteal.victimId === "string"

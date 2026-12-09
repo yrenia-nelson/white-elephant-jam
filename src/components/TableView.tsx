@@ -107,10 +107,29 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const wrapped = gameState.gifts.filter(g => !g.isUnwrapped && !g.ownerId);
     const opened = gameState.gifts.filter(g => g.isUnwrapped && g.ownerId);
     const selected = gameState.gifts.find(g => g.id === selectedId) ?? null;
+    // Below a big screen the Activity button floats at the bottom right, and can sit right on the
+    // chosen gift's Steal or Unwrap button: scroll just enough to lift the bar above it.
+    const actionsRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!selectedId) return;
+        const frame = requestAnimationFrame(() => {
+            const bar = actionsRef.current?.getBoundingClientRect();
+            const fab = document.querySelector('[data-testid="drawer-open"]')?.getBoundingClientRect();
+            if (!bar || !fab || fab.width === 0) return;
+            const covered = bar.bottom > fab.top - 8 && bar.top < fab.bottom && bar.right > fab.left;
+            if (covered) window.scrollBy({ top: bar.bottom - (fab.top - 12), behavior: 'smooth' });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [selectedId]);
     // Open or Steal, chosen under the table on your turn: the gifts you can do it to light up on the table.
     const [pick, setPick] = useState<'open' | 'steal' | null>(null);
-    const canOpen = isMyTurn && !isFinal && !actionsDisabled && wrapped.length > 0;
     const stealable = isMyTurn ? opened.filter(g => g.ownerId !== playerId && stealCheck(g).can) : [];
+    // With the host's "never your own" rule, the gift you brought isn't yours to open, unless it's the only
+    // move left (nothing else in the pile, nothing to steal), as the server has it (GameLogic.canUnwrap).
+    const ownBlocked = (g: Gift) => !!gameState.noOwnGift && !!playerId && g.submittedById === playerId;
+    const onlyOwnLeft = wrapped.length > 0 && wrapped.every(ownBlocked);
+    const openable = wrapped.filter(g => !ownBlocked(g) || (onlyOwnLeft && stealable.length === 0));
+    const canOpen = isMyTurn && !isFinal && !actionsDisabled && openable.length > 0;
     const stealIds = stealable.map(g => g.id);
     // (Your turn over, or nothing left to pick: the lights go off.)
     const picking = pick === 'open' ? (canOpen ? 'open' : null) : pick === 'steal' ? (stealIds.length ? 'steal' : null) : null;
@@ -120,7 +139,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!isMyTurn) setPick(null);
     }
     /** Lit up on the table (not while a gift is chosen: its own actions are up then). */
-    const litIds = selectedId ? [] : picking === 'open' ? wrapped.map(g => g.id) : picking === 'steal' ? stealIds : [];
+    const litIds = selectedId ? [] : picking === 'open' ? openable.map(g => g.id) : picking === 'steal' ? stealIds : [];
     const litKey = litIds.join(',');
     const selectedOwn = selected ? ownGiftNotes(selected, playerId) : null;
 
@@ -769,6 +788,18 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         follow();
         return () => cancelAnimationFrame(raf);
     }, [ready, noGl, myGiftId]);
+    // The tag lets taps through (pointer-events-none) but hides the gifts behind it, so it fades
+    // while the pointer is over it, letting you see what you'd be picking.
+    const seeThroughMine = (clientX?: number, clientY?: number) => {
+        const el = mineRef.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const over = clientX !== undefined && clientY !== undefined && el.style.visibility !== 'hidden'
+            && clientX > r.left - 8 && clientX < r.right + 8 && clientY > r.top - 8 && clientY < r.bottom + 8;
+        if ((el.dataset.faded === 'true') === over) return;
+        el.dataset.faded = over ? 'true' : 'false';
+        el.style.opacity = over ? '0.15' : '';
+    };
 
     // The tapped wrapped gift's actions pop up right beside it on the table (on a tablet the panel
     // under the table can be below the fold). Gifts tumble, get shaken and the camera moves in to look
@@ -940,6 +971,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 ref={boxRef}
                 // Hover cards are for a mouse; on a phone, tapping a gift shows its details below the table.
                 onPointerMove={e => {
+                    seeThroughMine(e.clientX, e.clientY);
                     if (e.pointerType !== 'mouse') return;
                     if (e.buttons) { if (hover) setHover(null); return; }
                     const r = e.currentTarget.getBoundingClientRect();
@@ -950,7 +982,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         setHover(hit ? { ...hit, x, y } : null);
                     });
                 }}
-                onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
+                onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); seeThroughMine(); }}
                 onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[max(18rem,calc(100svh-var(--header-h,0px)-9rem))] select-none rounded-3xl overflow-hidden bg-room`}
             >
@@ -1260,7 +1292,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         data-testid="table-mine"
                         data-gift-id={myGiftId}
                         aria-hidden
-                        className="absolute z-10 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce"
+                        className="absolute z-10 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-none animate-bounce transition-opacity duration-150"
                         style={{ visibility: 'hidden' }}
                     >
                         <span className="whitespace-nowrap rounded-full bg-festive-gold px-2 py-0.5 text-xs sm:text-sm font-bold text-on-gold shadow">You brought this</span>
@@ -1327,22 +1359,30 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     </div>
                 )}
 
-                {/* At the bottom, in the middle: Point is at the left, the latest moves at the right (a big screen). */}
-                {wrapped.length === 0 && (
+                {/* At the bottom, in the middle: Point is at the left. On a big screen the latest moves are at
+                    the bottom right and their long lines reach past the middle, so there it sits on top of them. */}
+                {wrapped.length === 0 && !(wideTable && !noGl) && (
                     <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-14"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow`}>The pile is empty.</p>
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
-                {wideTable && <GameFeed gameState={gameState} className="absolute right-3 bottom-3 !mt-0 z-30" />}
+                {wideTable && (
+                    <div className="absolute right-3 bottom-3 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
+                        {wrapped.length === 0 && !noGl && (
+                            <p role="status" className="rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow">The pile is empty.</p>
+                        )}
+                        <GameFeed gameState={gameState} playerId={playerId} className="!mt-0 sm:!max-w-full" />
+                    </div>
+                )}
             </div>
 
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
                 z-30: under the table's own z-40 layers (a bot's thought, quick actions), as when it was inside. */}
             {/* Bottom right, on a big screen: along the top are the far seats (their figures, name tags and thoughts). */}
-            {!wideTable && <GameFeed gameState={gameState} />}
+            {!wideTable && <GameFeed gameState={gameState} playerId={playerId} />}
             <p className="sr-only">Tab to a gift and press Enter to choose it. Then use Unwrap, Shake, or Steal.</p>
             {/* What you can do with the gift you tapped */}
-            <div className="min-h-[3.25rem]" aria-live="polite">
+            <div ref={actionsRef} className="min-h-[3.25rem]" aria-live="polite">
                 <AnimatePresence mode="wait">
                     {selected ? (
                         <motion.div
@@ -1382,11 +1422,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                         <button
                                             type="button"
                                             data-testid="table-unwrap"
-                                            disabled={!isMyTurn || isFinal || actionsDisabled}
+                                            disabled={!isMyTurn || isFinal || actionsDisabled || !openable.includes(selected)}
                                             onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
                                             className="btn-primary !py-2 !px-4 text-base disabled:opacity-50"
                                         >
-                                            {isMyTurn && !isFinal ? "Unwrap" : wayBack ? "All open" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
+                                            {isMyTurn && !isFinal && !openable.includes(selected) ? "You brought it" : isMyTurn && !isFinal ? "Unwrap" : wayBack ? "All open" : isFinal ? "Final turn" : iPlay ? "Not your turn" : "Players only"}
                                         </button>
                                     </div>
                                 </>
@@ -1403,6 +1443,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 stealable={stealable.length}
                                 anyOpened={opened.some(g => g.ownerId !== playerId)}
                                 pileEmpty={wrapped.length === 0}
+                                onlyOwnLeft={onlyOwnLeft && !canOpen}
                                 dense={layout.dense}
                                 outOfView={noGl ? 0 : stealable.filter(g => { const at = giftSpot(g.id, g.ownerId); return !(at && inView(at, 0)); }).length}
                                 onPick={setPick}
@@ -1428,8 +1469,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
  * a gift, Steal a gift; at the final turn, Swap). Pressing one lights up the gifts you can do it to on
  * the table and says to tap one. Tapping a gift on the table works as ever, without them.
  */
-function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, dense, outOfView, onPick }: {
+function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, onlyOwnLeft, dense, outOfView, onPick }: {
     isFinal: boolean; wayBack: boolean; picking: 'open' | 'steal' | null; canOpen: boolean; stealable: number; anyOpened: boolean; pileEmpty: boolean;
+    /** "Never your own": the only gift left in the pile is the one you brought, so you steal. */
+    onlyOwnLeft: boolean;
     /** A big table: opened gifts aren't on it, each is a little picture by whoever holds it. */
     dense: boolean;
     /** How many of the gifts you could steal are out of view right now (turn the table to see them). */
@@ -1483,7 +1526,7 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                 </button>
             </div>
             <p className="text-sm text-gray-600" data-testid="turn-choices-note">
-                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : dense ? "Or tap a gift in the pile, or the little picture by a player." : "Or tap a gift: one in the pile, or one in front of a player."}
+                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : onlyOwnLeft && !isFinal ? "The only gift left in the pile is the one you brought: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : dense ? "Or tap a gift in the pile, or the little picture by a player." : "Or tap a gift: one in the pile, or one in front of a player."}
             </p>
         </motion.div>
     );

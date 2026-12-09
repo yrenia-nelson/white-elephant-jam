@@ -151,6 +151,9 @@ export const GameBoard = () => {
     const actionsDisabled = !isConnected;
     const turnLabel = actionsDisabled
         ? "Reconnecting..."
+        // The last move's animation still plays over the table after the game ends.
+        : gameState.status === "ENDED"
+            ? "That's the game!"
         : !gameState.activePlayerId
             ? "Waiting for turn..."
             : onTheWayBack(gameState)
@@ -265,8 +268,12 @@ export const GameBoard = () => {
         const pass = gameState.reversePass && isFinalTurn ? gameState.reversePass : null;
         const swappedFromMe = !!pass && !!playerId && (pass.swappedAway[playerId] ?? []).includes(gift.id);
         const mineLocked = !!pass && gameState.gifts.some(g => g.ownerId === playerId && g.stealsLeft <= 0);
+        // No swap hands anyone the gift they brought (the server lists the ones that would), and with the
+        // host's "never your own" rule, nobody takes back the one they brought.
+        const handsBack = isFinalTurn && (gameState.noHandBack ?? []).includes(gift.id);
+        const ownBack = !!gameState.noOwnGift && !!playerId && gift.submittedById === playerId;
         const can = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
-            && !justTakenFromMe && !swappedFromMe && !mineLocked && (!isFinalTurn || iHoldAGift);
+            && !justTakenFromMe && !swappedFromMe && !mineLocked && !handsBack && !ownBack && (!isFinalTurn || iHoldAGift);
         const why = !isMyTurn ? "Not your turn"
             : actionsDisabled ? "Reconnecting..."
             : gift.ownerId === playerId ? "Yours"
@@ -274,6 +281,8 @@ export const GameBoard = () => {
             : justTakenFromMe ? "Just taken from you"
             : swappedFromMe ? "Swapped away from you"
             : mineLocked ? "Yours is locked"
+            : ownBack ? "You brought it"
+            : handsBack ? "They brought yours"
             : "Not available";
         return { can, why };
     };
@@ -607,7 +616,7 @@ export const GameBoard = () => {
                                 )}
                             </div>
                         )}
-                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} boomerang={!!gameState.boomerang} demo={!!gameState.demoMode} quiet />
+                        <HowItWorksButton details={gameState.details} turnLimitMs={gameState.turnTimer?.limitMs} stealsPerGift={stealsPerGiftOf(gameState)} boomerang={!!gameState.boomerang} noOwnGift={!!gameState.noOwnGift} demo={!!gameState.demoMode} quiet />
                         <ThemeToggle quiet />
                         <SoundToggle quiet />
                         <button

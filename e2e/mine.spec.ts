@@ -151,3 +151,23 @@ test('hovering or tapping the gift you brought tells you what it is and how it f
         await close();
     }
 });
+
+test('"You brought this" fades while the mouse is over it, so the gifts behind it show', async ({ browser }) => {
+    const { a, close } = await twoPlayers(browser, 'light');
+    try {
+        await expectOverItsGift(a);
+        const mine = a.getByTestId('table-mine');
+        const pill = mine.locator('span').first();
+        const box = (await pill.boundingBox())!;
+        await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(mine).toHaveAttribute('data-faded', 'true');
+        await expect.poll(() => mine.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(0.3);
+        // Away from it, it's back.
+        const table = (await a.getByTestId('table-view').boundingBox())!;
+        await a.mouse.move(table.x + 10, table.y + 10);
+        await expect(mine).toHaveAttribute('data-faded', 'false');
+        await expect.poll(() => mine.evaluate(el => Number(getComputedStyle(el).opacity))).toBe(1);
+    } finally {
+        await close();
+    }
+});

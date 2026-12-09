@@ -654,6 +654,8 @@ test.describe('White Elephant Game Flow', () => {
             for (const page of pages) {
                 await expect(page.getByTestId('steal-reveal')).toBeVisible({ timeout: 8000 });
                 await expect(page.getByText('The Exchange is Complete!')).toBeHidden();
+                // Nobody's turn is coming: the header says it's over, not "Waiting for turn...".
+                await expect(page.getByTestId('turn-label')).toHaveText("That's the game!");
             }
             for (const page of pages) {
                 await expect(page.getByText('The Exchange is Complete!')).toBeVisible({ timeout: 15000 });

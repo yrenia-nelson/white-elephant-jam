@@ -10,15 +10,16 @@ const CLOSED_KEY = 'white_elephant_lobby_rules_closed';
 const OLD_HIDDEN_KEY = 'white_elephant_lobby_rules_hidden';
 
 /** The rules, short, while everyone waits in the lobby. It folds away, and opens again with one click. */
-const shortRules = (stealsPerGift: number, boomerang = false): Array<[string, string]> => [
+const shortRules = (stealsPerGift: number, boomerang = false, noOwnGift = false): Array<[string, string]> => [
     ["Take turns", "Open a wrapped gift, or steal one that's already open."],
     ["Robbed?", "You go again right away. You can't take that gift straight back."],
     ["Locked", stealsPerGift === 1 ? "After 1 steal, a gift stays where it is." : `After ${stealsPerGift} steals, a gift stays where it is.`],
     // Boomerang mode: the way back takes the place of the first player's last word (they get it at its end).
     ...(boomerang ? boomerangRules() : [["Last word", "At the end, the first player can swap once, or keep their gift."] as [string, string]]),
+    ...(noOwnGift ? [["Not your own", "Nobody opens, steals or swaps for the gift they brought."] as [string, string]] : []),
 ];
 
-export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT, boomerang = false }: { stealsPerGift?: number; boomerang?: boolean }) => {
+export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT, boomerang = false, noOwnGift = false }: { stealsPerGift?: number; boomerang?: boolean; noOwnGift?: boolean }) => {
     const [open, setOpen] = useState(() => {
         try { return localStorage.getItem(CLOSED_KEY) !== '1' && localStorage.getItem(OLD_HIDDEN_KEY) !== '1'; } catch { return true; }
     });
@@ -40,7 +41,7 @@ export const LobbyRules = ({ stealsPerGift = STEALS_PER_GIFT, boomerang = false 
             </summary>
             <div className="px-4 pb-4">
                 <ol className="space-y-1.5 text-sm text-gray-700">
-                    {shortRules(stealsPerGift, boomerang).map(([title, body], i) => (
+                    {shortRules(stealsPerGift, boomerang, noOwnGift).map(([title, body], i) => (
                         <li key={title} className="flex gap-2">
                             <span className="w-5 h-5 shrink-0 mt-px rounded-full bg-festive-red text-white text-xs font-bold flex items-center justify-center" aria-hidden>{i + 1}</span>
                             <p><span className="font-bold text-gray-900">{title}</span> {body}</p>

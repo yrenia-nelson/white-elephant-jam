@@ -145,6 +145,9 @@ test('the table keeps a feed of the last few moves in its corner, naming the gif
     // Never more than a few lines, and no housekeeping ("started demo mode").
     expect(await feed.getByTestId('game-feed-item').count()).toBeLessThanOrEqual(4);
     await expect(feed).not.toContainText('demo mode');
+    // Your own moves read "You …", as the turn order calls you (not the demo's "Defacto").
+    await expect(feed.getByTestId('game-feed-item').filter({ hasText: 'started the game' })).toHaveText(/^You started the game/);
+    await expect(feed).not.toContainText('Defacto');
 });
 
 test('Try being a host: you run a real lobby while bots walk in ready, then the countdown starts the round', async ({ page }, testInfo) => {
