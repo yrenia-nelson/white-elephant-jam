@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { readyUp, startGame, answerOnPage } from './lobby';
-import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
+import { haveItOpenedForYou, tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = 'input[placeholder="e.g. Jolly Nick"]';
 const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
@@ -634,11 +634,20 @@ test.describe('White Elephant Game Flow', () => {
             await addGift(guestPage, 'Guest Gift');
             await startAdventure(hostPage, pages);
 
+            // Each opens the gift they brought: had each opened the other's, the only swap would hand
+            // both back, and a swap never hands anyone their own gift (own-gift.spec.ts covers that).
+            const openMine = async (page: Page) => {
+                const mine = await page.getByTestId('table-mine').getAttribute('data-gift-id');
+                await page.locator(`[data-testid="table-wrapped-gift"][data-gift-id="${mine}"]`).dispatchEvent('click');
+                await page.getByTestId('table-unwrap').click();
+                haveItOpenedForYou(page);
+            };
             const firstActive = await getActionableTurnPage(pages);
-            expect(await takeTurn(firstActive, false, 6000)).not.toBe('none');
+            await openMine(firstActive);
             const secondActive = firstActive === hostPage ? guestPage : hostPage;
             await expect(secondActive.getByText('Your Turn!')).toBeVisible({ timeout: 8000 });
-            expect(await takeTurn(secondActive, false, 6000)).not.toBe('none');
+            await expect(secondActive.getByTestId('unwrap-reveal')).toHaveCount(0, { timeout: 15_000 });
+            await openMine(secondActive);
 
             // Whoever has the last word swaps (they're the one offered "Keep My Gift").
             const keep = (page: Page) => page.getByRole('button', { name: /Keep My Gift/i });

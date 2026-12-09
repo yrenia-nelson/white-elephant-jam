@@ -57,8 +57,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Headless Firefox on Linux has no WebGL at all ("Exhausted GL driver options"), so every 3D
+      # table fell back to the flat view and ~90 tests failed. With a window, on a virtual screen,
+      # it draws WebGL in software (llvmpipe) like the others do.
       - name: Browser tests (Playwright, ${{ matrix.browser }})
-        run: npm run test:e2e
+        run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a npm run test:e2e -- --headed' || 'npm run test:e2e' }}
         env:
           CI: "true"
           E2E_BROWSER: ${{ matrix.browser }}
