@@ -60,18 +60,23 @@ jobs:
       # Firefox plays no sound without a sound server (its AudioContext never starts running; Chromium
       # fakes an output instead), so the tests that listen for the game's sounds heard nothing. A
       # PulseAudio sink that goes nowhere is enough.
-      - name: A sound server for Firefox
+      - name: A sound server and a window manager for Firefox
         if: ${{ matrix.browser == 'firefox' }}
         run: |
-          sudo apt-get install -y pulseaudio
+          sudo apt-get install -y pulseaudio openbox
           pulseaudio -D --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=nowhere
           pactl set-default-sink nowhere
       # Headless Firefox on Linux has no WebGL at all ("Exhausted GL driver options"), so every 3D
       # table fell back to the flat view and ~90 tests failed. With a window, on a virtual screen,
-      # it draws WebGL in software (llvmpipe) like the others do.
+      # it draws WebGL in software (llvmpipe) like the others do. But Firefox on Linux stops drawing a
+      # window that another one fully covers, and with no window manager every window opens in the
+      # same spot, so in a test with two or more players the page underneath stalled (a click there
+      # waits forever for the button to hold still). A screen big enough for ~25 windows side by side,
+      # and Openbox, which puts each new window where it overlaps the others least, keep them all
+      # in view. (The sound-server step installs Openbox.)
       - name: Browser tests (Playwright, ${{ matrix.browser }})
-        run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a npm run test:e2e -- --headed' || 'npm run test:e2e' }}
+        run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a -s "-screen 0 7680x4320x24" sh -c "openbox & sleep 1; npm run test:e2e -- --headed"' || 'npm run test:e2e' }}
         env:
           CI: "true"
           E2E_BROWSER: ${{ matrix.browser }}
