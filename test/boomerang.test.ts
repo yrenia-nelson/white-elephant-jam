@@ -112,8 +112,10 @@ describe('boomerang mode', () => {
 
     it('frozen stays frozen: a locked gift can\'t be taken, and its holder can only keep it', () => {
         const g = table(3, true, 1);
-        // p1 opens, p2 steals it (it locks), p1 opens again, p3 opens.
-        g.unwrapGift('p1', g.gifts[0].id);
+        // p1 opens p3's gift, p2 steals it (it locks), p1 opens their own, p3 opens p2's. (Which gift
+        // p1 opens first is pinned: startGame shuffles the pile, and in some orders p1's only swap on the
+        // way back would hand p3 their own gift, so p1 would be passed over too.)
+        g.unwrapGift('p1', g.gifts.find(x => x.submittedById === 'p3')!.id);
         const locked = held(g, 'p1');
         g.stealGift('p2', locked.id);
         expect(locked.stealsLeft).toBe(0);

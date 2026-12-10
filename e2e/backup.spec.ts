@@ -29,13 +29,18 @@ test('a host downloads a backup, restores it over the game and into a new game',
     const gameId = new URL(host.page.url()).searchParams.get('game')!;
     const guest = await player(browser, 'Guest', gameId);
     try {
+        // Headed Firefox (CI) stops drawing a window that another one covers, so a click there waits
+        // forever for the button to hold still: put the window we act in up front first.
+        await host.page.bringToFront();
         await host.page.fill(GIFT_INPUT, 'Lava lamp');
         await host.page.click('button:has-text("Add to Pile")');
+        await guest.page.bringToFront();
         await guest.page.fill(GIFT_INPUT, 'Wool socks');
         await guest.page.click('button:has-text("Add to Pile")');
 
         // Only hosts see the backup tools, and they say what the file holds.
         await expect(guest.page.getByTestId('backup-tools')).toHaveCount(0);
+        await host.page.bringToFront();
         await openHostTools(host.page);
         await expect(host.page.getByTestId('backup-privacy')).toContainText('no personal links');
 
@@ -63,6 +68,7 @@ test('a host downloads a backup, restores it over the game and into a new game',
         expect(warning).toContain('Everyone else is signed out');
 
         // The guest is signed out, told why, and gets their seat back by typing their name .
+        await guest.page.bringToFront();
         await expect(guest.page.getByText(/restored this game from a backup/)).toBeVisible();
         await guest.page.fill('input[placeholder="e.g. Jolly Nick"]', 'Guest');
         await guest.page.click('button:has-text("Join Game")');
@@ -84,6 +90,7 @@ test('a host downloads a backup, restores it over the game and into a new game',
         await fresh.close();
 
         // A file that isn't a backup is refused with a clear message, before anything is sent.
+        await host.page.bringToFront();
         const [chooser2] = await Promise.all([host.page.waitForEvent('filechooser'), host.page.getByTestId('backup-restore-here').click()]);
         await chooser2.setFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'white-elephant-jam-backup', version: 99 })) });
         await expect(host.page.getByTestId('backup-error')).toContainText('newer version');
@@ -99,8 +106,10 @@ test('a host backs up during play and after the end; a restore mid-game carries 
     const gameId = new URL(host.page.url()).searchParams.get('game')!;
     const guest = await player(browser, 'Guest', gameId);
     try {
+        await host.page.bringToFront(); // see the first test
         await host.page.fill(GIFT_INPUT, 'Lava lamp');
         await host.page.click('button:has-text("Add to Pile")');
+        await guest.page.bringToFront();
         await guest.page.fill(GIFT_INPUT, 'Wool socks');
         await guest.page.click('button:has-text("Add to Pile")');
         // Once everyone is ready, the game starts by itself.
@@ -119,6 +128,7 @@ test('a host backs up during play and after the end; a restore mid-game carries 
         await expect(host.page.getByTestId('table-opened-gift')).toHaveCount(1);
 
         // Download from the in-game host tools.
+        await host.page.bringToFront();
         await host.page.getByRole('button', { name: 'Host tools' }).click();
         await expect(host.page.getByTestId('backup-privacy')).toBeVisible();
         const [download] = await Promise.all([host.page.waitForEvent('download'), host.page.getByTestId('backup-download').click()]);
