@@ -12,6 +12,18 @@ function browsers(): Browser[] {
     return [want as Browser];
 }
 
+/**
+ * WebKit on CI (Linux, no GPU) draws through Mesa's llvmpipe, painting and compositing included: with the
+ * "Desktop Safari" preset's 2 pixels per CSS pixel a demo table runs at about 10 frames a second, the dev
+ * room's under 2, and anything paced by frames (the film's clock, a steal's tug, a thief's run) crawls.
+ * One pixel per CSS pixel, as the Chromium and Firefox presets have, and Skia painting on the CPU
+ * (WebKit's own switch) bring it to 30-60. Safari's own drawing isn't what's tested here, the page is.
+ */
+const WEBKIT_CI = {
+    deviceScaleFactor: 1,
+    launchOptions: { env: { ...process.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1' } },
+};
+
 export default defineConfig({
     testDir: './e2e',
     fullyParallel: true,
@@ -34,7 +46,7 @@ export default defineConfig({
     },
     // Chromium by default. E2E_BROWSER picks another (firefox, webkit: Safari's engine, and every
     // browser on an iPhone) or all three; CI runs each in its own job. (--project only picks among these.)
-    projects: browsers().map(name => ({ name, use: { ...devices[DEVICE[name]] } })),
+    projects: browsers().map(name => ({ name, use: { ...devices[DEVICE[name]], ...(name === 'webkit' && process.env.CI ? WEBKIT_CI : {}) } })),
     // One dev server runs both the React app and the Worker (Cloudflare Vite plugin).
     webServer: {
         command: `npm run dev -- --port ${port} --strictPort`,

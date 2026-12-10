@@ -155,7 +155,12 @@ async function takeTurn(
         if (await tryClick('Keep My Gift')) return 'keep';
         const order: Array<'steal' | 'unwrap'> = preferSteal ? ['steal', 'unwrap'] : ['unwrap', 'steal'];
         for (const kind of order) {
-            if (kind === 'steal' ? await tryStealFromTable(page) : await tryUnwrapFromTable(page)) return kind;
+            if (kind === 'steal' ? await tryStealFromTable(page) : await tryUnwrapFromTable(page)) {
+                // "Just take it": left alone, the thief's snatch waits 5 s before it's taken for them, and a
+                // game of steals spends minutes on that (steal-reveal.spec.ts snatches by hand).
+                if (kind === 'steal') void page.getByTestId('steal-tug-take').click({ timeout: 8000 }).catch(() => undefined);
+                return kind;
+            }
         }
         await page.waitForTimeout(100);
     }

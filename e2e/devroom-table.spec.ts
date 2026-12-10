@@ -497,9 +497,15 @@ test("a thief runs over toward their cursor (where they went for it), round the 
     const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 2 });
     await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
     const body = frame.locator('body');
-    await expect.poll(() => body.evaluate(() => typeof (window as { __pawnAt?: unknown }).__pawnAt)).toBe('function');
     type XZ = { x: number; z: number };
-    const seats = await body.evaluate(() => [0, 1, 2, 3, 4].map(i => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(i)));
+    // Everyone seated: __pawnAt comes with the table, and a figure once the table has drawn its seat (a
+    // slow page, WebKit drawing in software, has the first and not yet all five of the second).
+    const pawns = () => body.evaluate(() => {
+        const at = (window as unknown as { __pawnAt?: (w: number) => XZ | null }).__pawnAt;
+        return at ? [0, 1, 2, 3, 4].map(i => at(i)) : null;
+    });
+    await expect.poll(async () => (await pawns())?.every(Boolean) ?? false, { timeout: 15_000 }).toBe(true);
+    const seats = (await pawns()) as XZ[];
     // Between two seats (no one's there): your cursor, out over the table that way.
     const a1 = Math.atan2(seats[1].z, seats[1].x), a2 = Math.atan2(seats[2].z, seats[2].x);
     let mid = (a1 + a2) / 2;

@@ -81,7 +81,12 @@ test('phone: an Activity button counts new moves and opens a drawer with players
     const handle = (await drawer.boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 10);
     await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + 400, { steps: 8 });
+    // A frame between moves, as a finger's drag has: the sheet's drag only starts on a frame, and on a
+    // page drawing a few frames a second (WebKit in CI) all eight moves would land within one.
+    for (let i = 1; i <= 8; i++) {
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + 10 + i * 49);
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r(null))));
+    }
     await page.mouse.up();
     await expect(drawer).toHaveCount(0, { timeout: 10000 });
 });
