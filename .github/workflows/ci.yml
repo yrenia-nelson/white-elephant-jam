@@ -57,6 +57,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Firefox plays no sound without a sound server (its AudioContext never starts running; Chromium
+      # fakes an output instead), so the tests that listen for the game's sounds heard nothing. A
+      # PulseAudio sink that goes nowhere is enough.
+      - name: A sound server for Firefox
+        if: ${{ matrix.browser == 'firefox' }}
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio -D --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere
+          pactl set-default-sink nowhere
       # Headless Firefox on Linux has no WebGL at all ("Exhausted GL driver options"), so every 3D
       # table fell back to the flat view and ~90 tests failed. With a window, on a virtual screen,
       # it draws WebGL in software (llvmpipe) like the others do.
