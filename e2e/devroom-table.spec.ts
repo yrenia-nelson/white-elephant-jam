@@ -329,8 +329,10 @@ test('ripping a box open yourself, live: grab the paper and pull, and it tears t
         w.__longTasks = [];
         new PerformanceObserver(list => { for (const e of list.getEntries()) w.__longTasks.push(e.duration); }).observe({ type: 'longtask' });
     });
-    // Pull it up and away: it tears, and some of it comes off.
-    for (let i = 1; i <= 24; i++) {
+    // Pull it up and away: it tears, and some of it comes off. (Stop pulling once some has: on a slow
+    // machine the full pull sometimes tore all of it off, and it went on to the lid.)
+    const torn = async () => Number(await frame.getByTestId('unwrap-3d').getAttribute('data-rip'));
+    for (let i = 1; i <= 24 && (await torn()) <= 0.05; i++) {
         await page.mouse.move(...yank(browserName, at!, i * 9, -i * 6));
         await page.waitForTimeout(30);
     }
