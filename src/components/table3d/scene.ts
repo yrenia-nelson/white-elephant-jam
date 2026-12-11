@@ -26,6 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { makeStealFx } from './stealFx';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
+import { iouTexture } from '../iouTexture';
 
 export type SceneGift = {
     id: string;
@@ -742,20 +743,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     const iouMat = (color: string) => {
         let m = iouMats.get(color);
         if (m) return m;
-        const c = document.createElement('canvas');
-        c.width = 128; c.height = 96;
-        const ctx = c.getContext('2d');
-        if (ctx) {
-            ctx.fillStyle = '#fffdf5';
-            ctx.fillRect(0, 0, 128, 96);
-            ctx.fillStyle = color;
-            ctx.font = 'bold 44px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('IOU', 64, 46);
-            ctx.fillRect(16, 78, 96, 5);
-        }
-        m = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+        m = new THREE.MeshLambertMaterial({ map: iouTexture(color) });
         iouMats.set(color, m);
         return m;
     };

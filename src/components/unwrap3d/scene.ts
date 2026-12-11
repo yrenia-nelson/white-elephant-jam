@@ -12,6 +12,7 @@ import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
 import { OPEN, UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
 import { antialias, pixelRatio } from '../gpuBudget';
+import { iouTexture } from '../iouTexture';
 
 /**
  * The 3D unwrap: the gift, built like the table's (flat-shaded, a dark outline), its paper cut into
@@ -108,22 +109,9 @@ const OUTLINE = '#2b2118';
 const KRAFT = '#cf9d63', KRAFT_DARK = '#b8864f', KRAFT_LID = '#e3b77e', PRODUCT_WHITE = '#f2eee6';
 /** A paper sack, as the table draws it (closed, its top folded over). */
 const CARD = SHAPE_DIMS.card;
-/** An IOU card's face: the letters in the ribbon's color on cream. */
+/** An IOU card's face (iouTexture.ts). */
 const iouFace = (color: string) => {
-    const c = document.createElement('canvas');
-    c.width = 128; c.height = 96;
-    const ctx = c.getContext('2d');
-    if (ctx) {
-        ctx.fillStyle = '#fffdf5';
-        ctx.fillRect(0, 0, 128, 96);
-        ctx.fillStyle = color;
-        ctx.font = 'bold 44px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('IOU', 64, 46);
-        ctx.fillRect(16, 78, 96, 5);
-    }
-    const map = new THREE.CanvasTexture(c);
+    const map = iouTexture(color);
     return { material: new THREE.MeshLambertMaterial({ map }), map };
 };
 const SACK_W = SHAPE_DIMS.sack.w, SACK_D = SHAPE_DIMS.sack.d, SACK_H = SHAPE_DIMS.sack.h;
