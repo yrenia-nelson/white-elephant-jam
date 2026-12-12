@@ -7,7 +7,7 @@ import { LUMP, POSTER, ROUND, RT, RW, TUBE, TUBE_CAN, boxDims, buildFromRecipe, 
 import type { InsideKind, WrapShape } from '../../../shared/wrap';
 import { SHAPE_DIMS, isBoxy, type RibbonTie } from '../../../shared/wrapDims';
 import { curlGeometries } from '../ribbonCurls';
-import { boxProjectUVs, paperTexture, restUVs } from '../paperTexture';
+import { boxProjectUVs, paperTexture, projectCloth } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissueGeometry, type SackPose } from '../sackShape';
 import { OPEN, UNTIE, FLAP_STARTS, FLIP, bobAt, flipAt, bowAt, boxGoneAt, flapAt, flyAt, lidAt, pushInAt, ribbonAt, shardAt, type Shard } from './timeline';
@@ -574,17 +574,22 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
     // The simulating, and building a box's wrap, happen in a worker (clothRunner.ts), never on the
     // page: until the results are back, the gift just stays wrapped, and if they're late (a slow
     // device) the tearing starts that much later rather than the page freezing for it.
-    type Track = { pos: THREE.BufferAttribute; frames: Float32Array[] | null; buf: Float32Array };
+    type Track = { pos: THREE.BufferAttribute; copies: number[]; frames: Float32Array[] | null; buf: Float32Array };
+    const moveSheet = (track: Track, points: Float32Array) => {
+        const { pos, copies } = track;
+        (pos.array as Float32Array).set(points);
+        for (let i = 0; i < copies.length; i++) pos.copyAt(points.length / 3 + i, pos, copies[i]);
+        pos.needsUpdate = true;
+    };
     type Part = { plan: ClothPlan; tracks: Track[]; offset: number; ready: boolean };
     const parts: Part[] = [];
     const cloth: Track[] = [];
     const ribbonCloth: Track[] = [];
-    // The paper's pattern rides on it as it tears: each point keeps the spot it started on (restUVs).
+    // The paper's pattern rides on it as it tears: each point keeps the spot it started on.
     const clothFront = keep(new THREE.MeshLambertMaterial(paperMap ? { map: paperMap, flatShading: true, transparent: true } : { color: opts.paper, flatShading: true, transparent: true }));
-    /** The middle and half-size of what the paper's wrapped round, for laying its pattern out. */
-    const wrapCenter: [number, number, number] = shape === 'lumpy' ? [0, LUMP.cy, 0] : shape === 'poster' ? [0, POSTER.r, 0] : shape === 'tube' ? [0, TUBE.top / 2, 0] : shape === 'round' ? [0, ROUND.h / 2, 0] : [0, h / 2, 0];
-    const wrapHalf: [number, number, number] = shape === 'lumpy' ? [LUMP.rx, LUMP.ry, LUMP.rz] : shape === 'poster' ? [POSTER.len / 2 + POSTER.ends, POSTER.r, POSTER.r] : shape === 'tube' ? [TUBE.r, TUBE.top / 2, TUBE.r]
-        : shape === 'round' ? [ROUND.r, ROUND.h / 2, ROUND.r] : [w / 2, h / 2, d / 2];
+    const roundWrap = shape === 'poster' ? { radius: POSTER.r, horizontal: true }
+        : shape === 'tube' ? { radius: TUBE.r } : shape === 'round' ? { radius: ROUND.r }
+        : shape === 'lumpy' ? { radius: (LUMP.rx + LUMP.rz) / 2 } : undefined;
     const clothBack = keep(new THREE.MeshLambertMaterial({ color: '#fbf8f1', flatShading: true, side: THREE.BackSide, transparent: true }));
     // A gift bag's tissue is thin, so it shows the same both sides.
     const tissueMat = keep(new THREE.MeshLambertMaterial({ color: '#fffdf8', flatShading: true, side: THREE.DoubleSide, transparent: true }));
@@ -608,19 +613,19 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
         if (part.tracks.length) return fronts;
         sheets.forEach((sh, n) => {
             const geo = keep(new THREE.BufferGeometry());
-            const pos = new THREE.BufferAttribute(Float32Array.from(sh.rest), 3);
-            pos.setUsage(THREE.DynamicDrawUsage);
-            geo.setAttribute('position', pos);
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(sh.rest, 3));
             geo.setIndex(indexOf(sh));
+            const copies = paperMap && part.plan.part === 'paper' && shape !== 'bag' ? projectCloth(geo, roundWrap) : [];
+            const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+            pos.setUsage(THREE.DynamicDrawUsage);
             if (part.plan.part === 'ribbon') body.add(new THREE.Mesh(geo, ribbonMat));
             else if (shape === 'bag') body.add(new THREE.Mesh(geo, n === 1 ? tissuePink : tissueMat));
             else {
-                if (paperMap) geo.setAttribute('uv', new THREE.BufferAttribute(restUVs(sh.rest, wrapCenter, wrapHalf), 2));
                 const front = new THREE.Mesh(geo, clothFront);
                 fronts.push(front);
                 body.add(front, new THREE.Mesh(geo, clothBack));
             }
-            const track: Track = { pos, frames: null, buf: new Float32Array(sh.rest.length) };
+            const track: Track = { pos, copies, frames: null, buf: new Float32Array(sh.rest.length) };
             part.tracks.push(track);
             (part.plan.part === 'ribbon' ? ribbonCloth : cloth).push(track);
         });
@@ -693,7 +698,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 return;
             }
             const track = l.part.tracks[0];
-            if (track) { (track.pos.array as Float32Array).set(m.pos); track.pos.needsUpdate = true; }
+            if (track) moveSheet(track, m.pos);
             l.pending = false;
             l.info.progress = m.progress;
             l.info.torn += m.torn;
@@ -941,8 +946,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             lastMs = ms;
             for (const r of ribbonCloth) {
                 if (!r.frames) continue;
-                (r.pos.array as Float32Array).set(clothAt(r.frames, partMs(r, ms), r.buf, RIBBON_WINDOW_FROM));
-                r.pos.needsUpdate = true;
+                moveSheet(r, clothAt(r.frames, partMs(r, ms), r.buf, RIBBON_WINDOW_FROM));
             }
             ribbonMat.opacity = ribbonFadeAt(ms);
 
@@ -960,8 +964,7 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
             if (cloth.length || standIn.parent) {
                 for (const c of cloth) {
                     if (!c.frames) continue;
-                    (c.pos.array as Float32Array).set(clothAt(c.frames, partMs(c, ms), c.buf));
-                    c.pos.needsUpdate = true;
+                    moveSheet(c, clothAt(c.frames, partMs(c, ms), c.buf));
                 }
                 const fade = live ? Math.min(clothFadeAt(ms), live.info.fade) : clothFadeAt(ms);
                 clothFront.opacity = clothBack.opacity = tissueMat.opacity = tissuePink.opacity = fade;
@@ -1178,6 +1181,9 @@ export function createUnwrap3D(opts: Unwrap3DOptions): Unwrap3DScene {
                 // Pulled away from the box as it's dragged, so it peels off instead of sliding over it.
                 const out = outFrom(from);
                 const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(np).negate(), hit.point);
+                // A vertex split at a texture seam still pulls its original cloth point.
+                const { copies } = l.part.tracks[0];
+                if (idx >= pos.count - copies.length) idx = copies[idx - (pos.count - copies.length)];
                 l.grab = { idx, plane, from, out, target: [from.x, from.y, from.z] };
                 return true;
             },

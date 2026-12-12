@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PatternKind } from './giftLook';
+import { pixelRatio } from './gpuBudget';
 
 /**
  * Wrapping paper for the 3D table and the 3D unwrap: the same six patterns the 2D art draws
@@ -11,12 +12,11 @@ import type { PatternKind } from './giftLook';
 /** How much of a size-1 gift one repeat of the pattern covers (world units). */
 export const PATTERN_TILE = 0.34;
 
-const TILE_PX = 128;
 const textures = new Map<string, THREE.CanvasTexture>();
 
 /** One repeat of a pattern, drawn on a canvas: the paper's color with the pattern's color on it. */
 function drawTile(ctx: CanvasRenderingContext2D, kind: PatternKind, bg: string, fg: string) {
-    const s = TILE_PX;
+    const s = ctx.canvas.width;
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, s, s);
     ctx.fillStyle = fg;
@@ -93,7 +93,9 @@ export function paperTexture(kind: PatternKind, bg: string, fg: string): THREE.C
     let t = textures.get(key);
     if (t) return t;
     const c = document.createElement('canvas');
-    c.width = c.height = TILE_PX;
+    // A repeat on a close-up box spans about 135 pixels at 2x, more at the near edge.
+    // Keep the smaller tile at the weak-device cap (1.5x) and below.
+    c.width = c.height = pixelRatio() > 1.5 ? 256 : 128;
     const ctx = c.getContext('2d');
     if (ctx) drawTile(ctx, kind, bg, fg);
     t = new THREE.CanvasTexture(c);
@@ -130,20 +132,76 @@ export function boxProjectUVs(src: THREE.BufferGeometry, tile = PATTERN_TILE): T
     return geo;
 }
 
+/** A round gift stands up, except for a poster tube lying on its side. */
+type RoundWrap = { radius: number; horizontal?: boolean };
+
 /**
- * Texture coordinates for a sheet of paper that moves (the 3D unwrap's cloth): taken from where each
- * point starts, wrapped round the gift, so the pattern rides along as it tears off. Each point goes
- * by the side it's on (the largest of its distances from the middle, as on a box).
+ * The unwrap's cloth keeps its starting UVs as it tears. At a fold the same cloth point
+ * needs different coordinates on each face. Split only those vertices for drawing, keeping
+ * the simulation's original point numbers and recording which point each extra vertex follows.
  */
-export function restUVs(rest: Float32Array, center: [number, number, number], half: [number, number, number], tile = PATTERN_TILE): Float32Array {
-    const n = rest.length / 3;
-    const uv = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) {
-        const x = rest[i * 3], y = rest[i * 3 + 1], z = rest[i * 3 + 2];
-        const dx = Math.abs(x - center[0]) / half[0], dy = Math.abs(y - center[1]) / half[1], dz = Math.abs(z - center[2]) / half[2];
-        const [u, v] = dy >= dx && dy >= dz ? [x, z] : dx >= dz ? [z, y] : [x, y];
-        uv[i * 2] = u / tile;
-        uv[i * 2 + 1] = v / tile;
+export function projectCloth(geo: THREE.BufferGeometry, round?: RoundWrap): number[] {
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const index = geo.index!;
+    const copies: number[] = [];
+    const uv: number[] = [];
+    const vertices = new Int32Array(pos.count * 3).fill(-1);
+    const corner = (i: number, face: number, u: number, v: number) => {
+        const point = index.getX(i);
+        const key = point * 3 + face;
+        let vertex = vertices[key];
+        if (vertex === -1) {
+            vertex = point;
+            if (uv[point * 2] !== undefined) {
+                vertex = pos.count + copies.length;
+                copies.push(point);
+            }
+            vertices[key] = vertex;
+            uv[vertex * 2] = u;
+            uv[vertex * 2 + 1] = v;
+        }
+        index.setX(i, vertex);
+    };
+
+    if (round) {
+        // Whole repeats around the body. A triangle straddling the circular seam must take
+        // the short way around it, or all the stripes get squeezed into that one triangle.
+        const repeats = Math.round(2 * Math.PI * round.radius / PATTERN_TILE);
+        const turns = new Float32Array(pos.count);
+        for (let p = 0; p < pos.count; p++) {
+            const across = round.horizontal ? pos.getY(p) - round.radius : pos.getX(p);
+            turns[p] = Math.atan2(across, pos.getZ(p)) / (2 * Math.PI);
+        }
+        for (let i = 0; i < index.count; i += 3) {
+            const a = turns[index.getX(i)], b = turns[index.getX(i + 1)], c = turns[index.getX(i + 2)];
+            const seam = Math.max(a, b, c) - Math.min(a, b, c) > 0.5;
+            for (let k = i; k < i + 3; k++) {
+                const p = index.getX(k);
+                const offset = seam && turns[p] < 0 ? 1 : 0;
+                const along = round.horizontal ? pos.getX(p) : pos.getY(p);
+                corner(k, offset, (turns[p] + offset) * repeats, along / PATTERN_TILE);
+            }
+        }
+    } else {
+        // Each box triangle lies in one plane. Choose that plane for all three corners.
+        for (let i = 0; i < index.count; i += 3) {
+            const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+            const side = pos.getX(a) === pos.getX(b) && pos.getX(a) === pos.getX(c);
+            const top = pos.getY(a) === pos.getY(b) && pos.getY(a) === pos.getY(c);
+            for (let k = i; k < i + 3; k++) {
+                const p = index.getX(k);
+                const u = side ? pos.getZ(p) : pos.getX(p);
+                const v = top ? pos.getZ(p) : pos.getY(p);
+                corner(k, side ? 0 : top ? 1 : 2, u / PATTERN_TILE, v / PATTERN_TILE);
+            }
+        }
     }
-    return uv;
+    if (copies.length) {
+        const expanded = new THREE.BufferAttribute(new Float32Array((pos.count + copies.length) * 3), 3);
+        expanded.copyArray(pos.array);
+        copies.forEach((point, i) => expanded.copyAt(pos.count + i, pos, point));
+        geo.setAttribute('position', expanded);
+    }
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return copies;
 }
