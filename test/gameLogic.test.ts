@@ -287,6 +287,28 @@ describe('GameLogic', () => {
         expect(game.activePlayerId).toBe('p1');
     });
 
+    it('the last word cannot hand over a locked gift', () => {
+        game.addPlayer('p1', 'Player 1');
+        game.addPlayer('p2', 'Player 2');
+        const g1 = game.addGift('G1');
+        const g2 = game.addGift('G2');
+        game.startGame();
+        game.turnOrder = ['p1', 'p2'];
+        game.activePlayerId = 'p1';
+        game.currentPlayerIndex = 0;
+        game.unwrapGift('p1', g1.id);
+        game.unwrapGift('p2', g2.id);
+        expect(game.status).toBe('FINAL_STEAL');
+        expect(game.isStealable('p1', g2)).toBe(true);
+
+        g1.stealsLeft = 0; // p1's gift is locked
+        expect(game.isStealable('p1', g2)).toBe(false);
+        expect(game.moveOptions().map(o => o.kind)).toEqual(['keep']);
+        try { game.stealGift('p1', g2.id); } catch { /* refused */ }
+        expect(g1.ownerId).toBe('p1');
+        expect(g2.ownerId).toBe('p2');
+    });
+
     it('should end game after passing final steal', () => {
         game.status = 'FINAL_STEAL';
         game.activePlayerId = 'p1';

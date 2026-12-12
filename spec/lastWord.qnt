@@ -34,14 +34,13 @@ module lastWord {
     else "ENDED"
 
   // canSteal includes the target's lock and the host's own-gift setting. The outgoing gift
-  // cannot go back to its giver. Only a reverse pass checks the outgoing gift's lock.
+  // cannot go back to its giver, and a locked outgoing gift cannot be handed over at all.
   // @code worker/gameLogic.ts: isStealable(playerId: string, gift: Gift): boolean {
   // @code worker/gameLogic.ts: if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
-  // @code worker/gameLogic.ts: if (this.reversePass) {
   // @code worker/gameLogic.ts: if (mine.stealsLeft <= 0) return false;
   val mine: int = f::GIFTS.filter(g => f::owner.get(g) == FIRST).fold(0, (a, g) => g)
   val targets: Set[int] = f::GIFTS.filter(g => f::canSteal(FIRST, g)
-    and mine != 0 and f::brought.get(mine) != f::owner.get(g))
+    and mine != 0 and f::stealsLeft.get(mine) > 0 and f::brought.get(mine) != f::owner.get(g))
 
   // @code worker/gameLogic.ts: passFinalSteal(playerId: string, chosen = true) {
   // @code worker/gameLogic.ts: if (this.status === "FINAL_STEAL") options.push({ id: "keep", kind: "keep" });
@@ -78,11 +77,12 @@ module lastWord {
 
   // Exactly the two partners trade. Only the taken gift pays, even if this uses its last steal.
   // Neither player receives their own under the strict rule. The passive partner never does.
+  // A locked gift never leaves the first mover.
   val exchanged: bool = result.kind != "swap" or {
     val g = result.taken
     val partner = f::owner.get(g)
     partner != FIRST and result.owner.get(g) == FIRST and result.owner.get(mine) == partner
-      and f::brought.get(mine) != partner and (f::never implies f::brought.get(g) != FIRST)
+      and f::stealsLeft.get(mine) > 0 and f::brought.get(mine) != partner and (f::never implies f::brought.get(g) != FIRST)
       and f::GIFTS.filter(h => result.owner.get(h) != f::owner.get(h)) == Set(g, mine)
       and f::GIFTS.forall(h => result.stealsLeft.get(h) >= 0
         and result.stealsLeft.get(h) == f::stealsLeft.get(h) - (if (g == h) 1 else 0))
@@ -93,5 +93,5 @@ module lastWord {
   val wNoLastWord: bool = phase == "ENDED" and f::GIFTS.size() > 0 and result.kind == ""
   val wKeepOnly: bool = result.kind == "keep" and targets.size() == 0
   val wSwapLocks: bool = result.kind == "swap" and result.stealsLeft.get(result.taken) == 0
-  val wGaveLocked: bool = result.kind == "swap" and f::stealsLeft.get(mine) == 0
+  val wLockedKeeps: bool = phase == "ENDED" and result.kind == "keep" and f::stealsLeft.get(mine) == 0
 }

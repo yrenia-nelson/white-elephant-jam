@@ -704,9 +704,9 @@ export class GameLogic {
             if (!mine) return false;
             // A swap never hands someone the gift they brought.
             if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
+            // Frozen stays frozen: a locked gift stays with whoever holds it, last word included.
+            if (mine.stealsLeft <= 0) return false;
             if (this.reversePass) {
-                // Frozen stays frozen: a locked gift stays with whoever holds it.
-                if (mine.stealsLeft <= 0) return false;
                 // No taking back a gift that was swapped away from you on the way back.
                 if (this.reversePass.swappedAway[playerId]?.includes(gift.id)) return false;
             }
