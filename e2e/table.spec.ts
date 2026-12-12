@@ -85,22 +85,25 @@ test('play a round from the table: unwrap from the pile, then steal across the t
         await expect(first.getByTestId('shake-feel')).toBeVisible();
         await expect(ring).toHaveCount(0);
         await expect(target).toHaveAttribute('aria-pressed', 'false');
-        // The panel under the table still works too.
+        // Let the panel close and the first result go away, so we know the panel shake got its
+        // own reply (the server ignores rapid repeats). table-layers covers overlapping results.
+        await expect(first.getByTestId('table-actions')).toHaveCount(0);
+        await expect(first.getByTestId('shake-feel')).toHaveCount(0);
         await target.dispatchEvent('click');
         await first.getByTestId('table-shake').click();
         await expect(first.getByTestId('table-feel')).not.toHaveText(/Shake it/);
-        // Shaken from the panel, the ring stays open while "You shook it" shows: its buttons keep clear of it.
-        // (The newest banner: the first shake's can still be fading out.)
-        const feelBanner = first.getByTestId('shake-feel').last();
-        await expect(feelBanner).toBeVisible();
-        const feel = (await feelBanner.boundingBox())!;
-        for (const key of ['quick-shake', 'quick-unwrap']) {
-            await expect(first.getByTestId(key)).toBeVisible();
-            await expect.poll(async () => {
-                const b = (await first.getByTestId(key).boundingBox())!;
-                return b.y > feel.y + feel.height || b.y + b.height < feel.y || b.x > feel.x + feel.width || b.x + b.width < feel.x;
-            }, { message: `${key} clear of the shake banner` }).toBe(true);
-        }
+        // Compare all three live rectangles in one frame, while the banner is still on screen.
+        await first.waitForFunction(() => {
+            const rect = (id: string) => {
+                const el = document.querySelector(`[data-testid="${id}"]`);
+                return el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect();
+            };
+            const feel = rect('shake-feel');
+            return feel && ['quick-shake', 'quick-unwrap'].every(id => {
+                const b = rect(id);
+                return b && (b.top > feel.bottom || b.bottom < feel.top || b.left > feel.right || b.right < feel.left);
+            });
+        }, null, { timeout: 15_000 });
         await first.getByTestId('table-unwrap').click();
         await expect(second.getByTestId('table-opened-gift')).toHaveCount(1);
         await expect(second.getByTestId('table-wrapped-gift')).toHaveCount(1);

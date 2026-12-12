@@ -851,14 +851,22 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const [feelBox, setFeelBox] = useState<Rect | null>(null);
     const feelObserver = useRef<ResizeObserver | null>(null);
     const feelRef = useCallback((el: HTMLDivElement | null) => {
+        if (!el) return;
+        // AnimatePresence keeps the last banner mounted while the next one springs in.
+        // Its eventual cleanup mustn't clear the new banner's box or stop observing it.
         feelObserver.current?.disconnect();
-        feelObserver.current = null;
-        if (!el) { setFeelBox(null); return; }
         // Layout offsets, not the bounding box: the banner springs in with a scale, which shouldn't count.
         const measure = () => setFeelBox({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
         measure();
-        feelObserver.current = new ResizeObserver(measure);
-        feelObserver.current.observe(el);
+        const observer = new ResizeObserver(measure);
+        feelObserver.current = observer;
+        observer.observe(el);
+        return () => {
+            if (feelObserver.current !== observer) return;
+            observer.disconnect();
+            feelObserver.current = null;
+            setFeelBox(null);
+        };
     }, []);
     useEffect(() => {
         if (!shakeFeel?.line) return;
