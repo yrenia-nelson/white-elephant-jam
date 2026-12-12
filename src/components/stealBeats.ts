@@ -100,6 +100,13 @@ export function pickStealReveal(
 }
 
 /**
+ * An empty reverse pass and automatic practice shutdown can both follow the last unwrap.
+ * Skip those announcements, but keep an explicit host stop or a player's Keep.
+ */
+export const newestGameEvent = <E extends { type: string; actorId: string | null }>(events: E[] | undefined) =>
+    [...(events ?? [])].reverse().find(e => e.type !== "BOOMERANG" && !(e.type === "DEMO_STOPPED" && !e.actorId));
+
+/**
  * Whether the game ended on a move that plays out on the board (an unwrap, a steal, the final swap),
  * so the end screen waits for it. A host's End Game, or keeping your gift, has nothing to play: any
  * reveal still open then is from an earlier move and doesn't hold the results back.

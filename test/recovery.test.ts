@@ -175,13 +175,14 @@ describe('drop-out recovery (server)', () => {
         const joined = msgs.find(m => m.type === 'JOINED');
         return { ws, msgs, closes, id: joined?.playerId as string, token: joined?.playerToken as string };
     };
-    const startThree = async (name: string) => {
+    const startThree = async (name: string, rule?: 'SET_NO_OWN_GIFT' | 'SET_BOOMERANG') => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName(name));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
         const cat = await open(stub, 'Cat');
         for (const p of [host, bob, cat]) { p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: `from ${p.id}` })); p.ws.send(JSON.stringify({ type: 'SET_READY' })); }
         await until(() => latest(host.msgs)?.gifts.length === 3);
+        if (rule) host.ws.send(JSON.stringify({ type: rule, on: true }));
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [bob.id, cat.id, host.id] }));
         await until(() => [host, bob, cat].every(p => latest(p.msgs)?.status === 'PLAYING'));
         return { stub, host, bob, cat };
@@ -216,6 +217,84 @@ describe('drop-out recovery (server)', () => {
         await until(() => host.msgs.some(m => m.type === 'ERROR'));
         expect(host.msgs.filter(m => m.type === 'ERROR').at(-1)?.message).toMatch(/vote is closed/);
         expect(s.vote ?? null).toBeNull(); // Cat is up now and plays for themselves
+    });
+
+    it('a rejected or ignored move leaves the away vote running until the alarm plays for them', async () => {
+        const { stub, host, bob, cat } = await startThree('away-rejected', 'SET_NO_OWN_GIFT');
+        const mine = (p: typeof host) => latest(p.msgs).gifts.find((g: any) => g.submittedById === p.id).id;
+        cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true }));
+        await until(() => latest(host.msgs).players.find((p: any) => p.id === cat.id).autoPlay);
+        bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: mine(host) }));
+        await until(() => latest(cat.msgs).vote);
+        const voteId = latest(cat.msgs).vote.id;
+        cat.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: mine(cat) }));
+        await until(() => cat.msgs.some(m => m.type === 'ERROR'));
+        expect(cat.msgs.find(m => m.type === 'ERROR')?.message).toMatch(/gift you brought/);
+        await runInDurableObject(stub, async (instance: GameState) => {
+            expect(instance.game.players.get(cat.id)?.autoPlay).toBe(true);
+        });
+        const seen = cat.msgs.length;
+        cat.ws.send(JSON.stringify({ type: 'PASS' })); // ignored outside the final turn
+        await until(() => cat.msgs.length > seen);
+        expect(latest(cat.msgs).vote?.id).toBe(voteId);
+        await runInDurableObject(stub, async (instance: GameState) => {
+            (instance as any).vote.endsAt = Date.now() - 1;
+            (instance as any).revealUntil = 0;
+        });
+        await runDurableObjectAlarm(stub);
+        await until(() => latest(host.msgs).activePlayerId === host.id);
+        expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === cat.id)).toBe(true);
+        expect(latest(host.msgs).players.find((p: any) => p.id === cat.id).autoPlay).toBe(true);
+    });
+
+    it('hidden final vote options reach voters but not other away players, and a personal keep cancels the vote', async () => {
+        const { host, bob, cat } = await startThree('hidden-vote');
+        host.ws.send(JSON.stringify({ type: 'SET_GIVERS_ON_OPEN', on: false }));
+        await until(() => latest(bob.msgs).giversOnOpen === false);
+        for (const [p, giver] of [[bob, cat], [cat, host], [host, bob]]) {
+            await until(() => latest(p.msgs).activePlayerId === p.id);
+            const giftId = latest(giver.msgs).gifts.find((g: any) => g.submittedById === giver.id).id;
+            p.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        }
+        await until(() => latest(host.msgs).status === 'FINAL_STEAL');
+        for (const p of [cat, bob]) host.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: p.id, enabled: true }));
+        await until(() => latest(host.msgs).vote && latest(bob.msgs).vote && latest(cat.msgs).players.find((p: any) => p.id === bob.id).autoPlay);
+        expect(latest(host.msgs).vote.options.map((o: any) => o.id)).toEqual(['keep', `steal:${latest(bob.msgs).swapTargets[0]}`]);
+        expect(latest(cat.msgs).vote).toBeNull();
+        expect(latest(cat.msgs).swapTargets).toBeUndefined();
+        bob.ws.send(JSON.stringify({ type: 'PASS' }));
+        await until(() => latest(host.msgs).status === 'ENDED');
+        const end = latest(host.msgs);
+        expect(end.events.at(-1).type).toBe('PASSED_FINAL');
+        expect(end.players.find((p: any) => p.id === bob.id).autoPlay).toBeUndefined();
+        expect(end.vote).toBeNull();
+    });
+
+    it('a host confirmation cannot cross into the same player’s reverse turn without a timer', async () => {
+        const { host, bob, cat } = await startThree('stale-pick', 'SET_BOOMERANG');
+        for (const p of [bob, cat]) {
+            await until(() => latest(p.msgs).activePlayerId === p.id);
+            p.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(p.msgs).gifts.find((g: any) => g.submittedById === p.id).id }));
+        }
+        await until(() => latest(host.msgs).activePlayerId === host.id);
+        const s = latest(host.msgs);
+        const pick = { type: 'PICK_NOW', targetPlayerId: host.id };
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: s.gifts.find((g: any) => !g.isUnwrapped).id }));
+        await until(() => latest(host.msgs).status === 'FINAL_STEAL');
+        const reverse = latest(host.msgs);
+        expect(reverse.activePlayerId).toBe(host.id);
+        expect(reverse.turnTimer?.current).toBeFalsy();
+        expect(reverse.turnStartedAt).toBeGreaterThan(s.turnStartedAt);
+        host.ws.send(JSON.stringify({ ...pick, turnStartedAt: s.turnStartedAt }));
+        host.ws.send(JSON.stringify(pick));
+        await until(() => host.msgs.filter(m => m.type === 'ERROR').length === 2);
+        expect(host.msgs.filter(m => m.type === 'ERROR').map(m => m.message)).toEqual([
+            expect.stringMatching(/turn changed/), expect.stringMatching(/turn changed/),
+        ]);
+        expect(latest(host.msgs).activePlayerId).toBe(host.id);
+        host.ws.send(JSON.stringify({ ...pick, turnStartedAt: reverse.turnStartedAt }));
+        await until(() => latest(host.msgs).activePlayerId === cat.id);
+        expect(latest(host.msgs).events.at(-1).type).toBe('PASSED_FINAL');
     });
 
     it('the group can vote to steal for an away player, and the most votes wins', async () => {
@@ -253,7 +332,17 @@ describe('drop-out recovery (server)', () => {
         // Bob's gift is still opening on everyone's screen: no move yet.
         expect(latest(host.msgs).vote?.tally?.unwrap).toBe(2);
         expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === cat.id)).toBe(false);
-        await runInDurableObject(stub, async (instance: GameState) => { (instance as any).revealUntil = 0; });
+        await runInDurableObject(stub, async (instance: GameState, state) => {
+            const room = instance as any;
+            expect(await state.storage.getAlarm()).toBe(room.revealEndsAt());
+            room.revealUntil += 2000; // the opener is still ripping at the first wake
+        });
+        await runDurableObjectAlarm(stub);
+        await runInDurableObject(stub, async (instance: GameState, state) => {
+            const room = instance as any;
+            expect(await state.storage.getAlarm()).toBe(room.revealEndsAt());
+            room.revealUntil = 0;
+        });
         await runDurableObjectAlarm(stub);
         await until(() => latest(host.msgs)?.gifts.some((g: any) => g.ownerId === cat.id));
         expect(latest(host.msgs).events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
@@ -694,11 +783,11 @@ describe('drop-out recovery (server)', () => {
         it('"pick for them now" moves the game on, and only for the current player', async () => {
             const { host, bob, cat } = await startThree('timer-pick-now');
             const seen19 = host.msgs.length;
-            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: cat.id }));
+            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: cat.id, turnStartedAt: latest(host.msgs).turnStartedAt }));
             await until(() => host.msgs.length > seen19);
             expect(errorOf(host.msgs)).toMatch(/turn changed before your action arrived/);
             const seen20 = host.msgs.length;
-            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: bob.id }));
+            host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: bob.id, turnStartedAt: latest(host.msgs).turnStartedAt }));
             await until(() => host.msgs.length > seen20);
             const s = latest(host.msgs);
             expect(s.gifts.filter((g: any) => g.ownerId === bob.id)).toHaveLength(1);

@@ -120,7 +120,7 @@ module ownGift {
     }
   }
 
-  // @code worker/gameLogic.ts: unwrapGift(playerId: string, giftId: string) {
+  // @code worker/gameLogic.ts: unwrapGift(playerId: string, giftId: string, chosen = true) {
   // @code worker/gameLogic.ts: if (!this.canUnwrap(playerId, gift)) {
   action unwrap = {
     nondet g = GIFTS.oneOf()

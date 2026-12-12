@@ -44,10 +44,10 @@ module demo {
 
   // ---- the page ----
   pure def endedOnAMove(e: Event): bool = e.t == "move"
-  // @code src/components/GameBoard.tsx: [...(events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
+  // @code src/components/stealBeats.ts: e.type !== "BOOMERANG" && !(e.type === "DEMO_STOPPED" && !e.actorId)
   // @code src/components/GameBoard.tsx: const lastGameEvent = newestGameEvent(gameState?.events);
   pure def lastGameEvent(es: List[Event]): Event =
-    es.foldl({ t: "", actor: false }, (a, e) => if (e.t == "demoStopped" and not(e.actor)) a else e)
+    es.foldl({ t: "", actor: false }, (a, e) => if (e.t == "boomerang" or (e.t == "demoStopped" and not(e.actor))) a else e)
   // @code src/components/GameBoard.tsx: const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);
   def gameOver: bool = status == "ENDED" and not(endedOnAMove(lastGameEvent(events)) and revealUp)
 
@@ -72,12 +72,14 @@ module demo {
     val ends = c >= order.length()
     val st = if (ends) "ENDED" else "PLAYING"
     val stops = stopsItself(st, demoMode)
+    nondet emptyReverse = Set(true, false).oneOf()
+    val moved = events.append({ t: "move", actor: true })
+    val played = if (ends and emptyReverse) moved.append({ t: "boomerang", actor: false }) else moved
     all {
       status' = st, cur' = c, order' = order,
       undo' = { has: true, status: status, order: order, cur: cur, keepsDemo: stops },
       demoMode' = (demoMode and not(stops)),
-      events' = if (stops) events.append({ t: "move", actor: true }).append({ t: "demoStopped", actor: false })
-                else events.append({ t: "move", actor: true }),
+      events' = if (stops) played.append({ t: "demoStopped", actor: false }) else played,
       revealUp' = true, endedByMove' = ends,
       jumped' = (jumped and not(ends) and order[c] != HOST),
       lastAction' = name,

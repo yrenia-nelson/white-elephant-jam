@@ -98,7 +98,9 @@ export class GameLogic {
     private setActive(playerId: string | null, newTurn = false) {
         const same = playerId === this.activePlayerId;
         if (!same || playerId === null || newTurn) {
-            this.turnStartedAt = playerId ? Date.now() : null;
+            // Turn starts also identify confirmations, timers and votes, even for two
+            // consecutive turns taken in the same millisecond.
+            this.turnStartedAt = playerId ? Math.max(Date.now(), (this.turnStartedAt ?? 0) + 1) : null;
             if (this.activePlayerId && (!same || newTurn)) this.turnEnded = { playerId: this.activePlayerId, at: Date.now() };
         }
         this.activePlayerId = playerId;
@@ -502,12 +504,12 @@ export class GameLogic {
         const targetId = this.activePlayerId;
         if (!targetId || (this.status !== "PLAYING" && this.status !== "FINAL_STEAL")) return;
         if (this.status === "FINAL_STEAL") {
-            this.passFinalSteal(targetId);
+            this.passFinalSteal(targetId, false);
             return;
         }
         const wrapped = this.unwrappable(targetId);
         if (wrapped.length > 0) {
-            this.unwrapGift(targetId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
+            this.unwrapGift(targetId, wrapped[Math.floor(Math.random() * wrapped.length)].id, false);
             return;
         }
         const stealable = this.gifts.filter(g => this.isStealable(targetId, g));
@@ -534,11 +536,11 @@ export class GameLogic {
         const playerId = this.activePlayerId;
         const option = this.moveOptions().find(o => o.id === optionId);
         if (!playerId || !option) return false;
-        if (option.kind === "keep") this.passFinalSteal(playerId);
+        if (option.kind === "keep") this.passFinalSteal(playerId, false);
         else if (option.kind === "steal") this.stealGift(playerId, option.giftId!, false);
         else {
             const wrapped = this.unwrappable(playerId);
-            this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id);
+            this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id, false);
         }
         return true;
     }
@@ -641,7 +643,13 @@ export class GameLogic {
         this.recordEvent("PLAYER_REMOVED", `${requesterName} removed ${target.name}.`, requesterId);
     }
 
-    unwrapGift(playerId: string, giftId: string) {
+    // Only an accepted move of their own brings an away player back. Do this before
+    // recording the move so it stays the newest event, even when it ends the game.
+    private returnIfAway(playerId: string) {
+        if (this.players.get(playerId)?.autoPlay) this.setAutoPlay(playerId, playerId, false);
+    }
+
+    unwrapGift(playerId: string, giftId: string, chosen = true) {
         // During the final turn the first player already holds a gift: they may only swap or keep.
         if (this.status !== "PLAYING") return;
         if (playerId !== this.activePlayerId) return;
@@ -652,6 +660,7 @@ export class GameLogic {
             throw new Error("That's the gift you brought. Open a different one, or steal one.");
         }
 
+        if (chosen) this.returnIfAway(playerId);
         this.firstMoverId ??= playerId;
         gift.ownerId = playerId;
         gift.isUnwrapped = true;
@@ -748,6 +757,7 @@ export class GameLogic {
         }
         if (!this.isStealable(thiefId, gift)) return;
 
+        if (chosen) this.returnIfAway(thiefId);
         const victimId = gift.ownerId!;
         this.firstMoverId ??= thiefId;
         const thiefName = this.players.get(thiefId)?.name ?? "A player";
@@ -871,9 +881,10 @@ export class GameLogic {
         this.setActive(null);
     }
 
-    passFinalSteal(playerId: string) {
+    passFinalSteal(playerId: string, chosen = true) {
         if (this.status !== "FINAL_STEAL") return;
         if (this.activePlayerId !== playerId) return;
+        if (chosen) this.returnIfAway(playerId);
 
         if (this.reversePass) {
             // On the way back: keeping is a move too, and play goes on.
@@ -917,11 +928,10 @@ export class GameLogic {
     getState(viewerId: string | null = null, opts: { giversOnOpen?: boolean } = {}): Omit<PublicGameState, "connectedPlayerIds" | "demoMode" | "demoStopReason"> {
         const revealAll = this.status === "ENDED";
         const inLobby = this.status === "LOBBY";
-        // The gifts this viewer can't swap for because the swap would hand its holder the gift they brought.
-        const held = viewerId && this.status === "FINAL_STEAL" ? this.gifts.find(g => g.ownerId === viewerId) : undefined;
-        const handBack = held?.submittedById
-            ? this.gifts.filter(g => g.isUnwrapped && g.ownerId && g.ownerId !== viewerId && g.ownerId === held.submittedById).map(g => g.id)
-            : [];
+        // Never send the giver-specific reason. The decision maker needs only legal moves.
+        const swapTargets = viewerId && viewerId === this.activePlayerId && this.status === "FINAL_STEAL"
+            ? this.gifts.filter(g => this.isStealable(viewerId, g)).map(g => g.id)
+            : undefined;
         const gifts = this.gifts.map((g, index) => {
             const isMine = viewerId !== null && g.submittedById === viewerId;
             return {
@@ -968,7 +978,7 @@ export class GameLogic {
             ...(this.boomerang ? { boomerang: true } : {}),
             ...(this.reversePass ? { reversePass: this.reversePass } : {}),
             ...(this.noOwnGift ? { noOwnGift: true } : {}),
-            ...(handBack.length ? { noHandBack: handBack } : {}),
+            ...(swapTargets ? { swapTargets } : {}),
             ...(revealAll ? {
                 endStats: {
                     steals: { ...this.tally.steals },

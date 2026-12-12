@@ -14,7 +14,7 @@ import { BAG_TISSUE, sackBody, sackFrontAt, sackLean, sackPose, sackRoll, tissue
 import { EMOTES, FIDGETS, REST, poseAt, type EmoteKind, type Pose } from './emotes';
 import { THEFT_GRAB, THEFT_MS, aroundTable, besideVictim, cursorReach, easeStep, theftAt, turnBetween } from './theft';
 import { SPOT_IN, litterOnTable } from './layout';
-import { buildFigure, placeEyes } from './pawn';
+import { buildFigure, disposeFigureScene, figureAssets, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
 import { PAWN, figureLook, figureTop, type FigureLook } from './figureLook';
 import { buildShock, buildTears, shockFace, shockPose, tearsGone, tearsPose, type Shock, type Tears } from './shockMarks';
@@ -23,6 +23,7 @@ import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { antialias, pixelRatio } from '../gpuBudget';
+import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
@@ -295,7 +296,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return m;
     };
     /** The figures are drawn with the scene's own shapes and outlines (pawn.ts). */
-    const kit = { mesh: (shape: THREE.BufferGeometry, color: string, outline?: number, grounded?: boolean) => mesh(shape, color, outline, grounded), mat };
+    const kit = { mesh, mat, assets: figureAssets() };
     /**
      * A gift's shadow follows its footprint: a soft rounded rectangle under a box, a flat gift or a
      * bag; a soft oval under a tube or a lumpy one. Sizes are for a size-1 gift (scale by k).
@@ -1076,12 +1077,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         home: THREE.Vector3;
         rotY: number;
     };
-    type Opened = {
+    type Opened = FlyingGift & {
         kind: 'opened';
-        group: THREE.Group;
         target: THREE.Vector3;
-        /** Moving to its place: an arc over (`arc` high); `swerve`, a curve out to the side as well (a boomerang swap's), and `twirl` turns as it goes. */
-        anim: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; arc: number; swerve?: number; twirl?: number; baseY?: number } | null;
         key: string;
     };
     const wrapped = new Map<string, Wrapped>();
@@ -1533,11 +1531,11 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const was = shocks.get(playerId);
         was?.group.removeFromParent();
         if (was?.tears) tearsGone(was.tears);
-        const s = buildShock(figureTop(p.figure));
+        const s = buildShock(kit.assets, figureTop(p.figure));
         p.group.add(s.group);
         // And tears, on their face (the eyes' group).
         const face = p.eyes[0]?.parent;
-        shocks.set(playerId, { ...s, t0: performance.now(), tears: face ? buildTears(face) : null, pawn: p });
+        shocks.set(playerId, { ...s, t0: performance.now(), tears: face ? buildTears(kit.assets, face) : null, pawn: p });
     };
     const drawShocks = (t: number) => {
         for (const [id, s] of shocks) {
@@ -2529,25 +2527,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         for (const o of opened.values()) {
             if (!o.anim) continue;
-            const p = Math.min(1, (t - o.anim.t0) / o.anim.dur);
-            const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-            o.group.position.lerpVectors(o.anim.from, o.anim.to, e);
-            o.group.position.y += Math.sin(Math.PI * p) * o.anim.arc;
-            if (o.anim.swerve) {
-                // Out to the side of the straight line between, and back: two of them swerve opposite ways and pass.
-                const dx = o.anim.to.x - o.anim.from.x, dz = o.anim.to.z - o.anim.from.z, len = Math.hypot(dx, dz) || 1;
-                const side = Math.sin(Math.PI * p) * o.anim.swerve;
-                o.group.position.x += (-dz / len) * side;
-                o.group.position.z += (dx / len) * side;
-            }
-            if (o.anim.twirl) o.group.rotation.y = (o.anim.baseY ?? 0) + o.anim.twirl * e;
+            stepGift(o, t);
             viewChanged = true; // the item over it rides along
-            if (p >= 1) {
-                if (o.anim.twirl) o.group.rotation.y = o.anim.baseY ?? 0;
-                o.group.position.copy(o.anim.to);
-                o.anim = null;
-                viewChanged = true;
-            }
         }
         if (trashMoving) trashMoving = drawTrash(t);
         if (strains.size) drawStrains(t);
@@ -2757,12 +2738,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         swapArcs(giftA, giftB) {
             if (reducedMotion) return;
-            [giftA, giftB].forEach((id, i) => {
-                const o = opened.get(id);
-                if (!o?.anim) return;
-                const far = o.anim.from.distanceTo(o.anim.to);
-                o.anim = { ...o.anim, dur: Math.max(o.anim.dur, 1100), arc: Math.max(0.8, o.anim.arc * 0.6), swerve: (i ? -1 : 1) * Math.min(2.5, 0.6 + far * 0.3), twirl: Math.PI * 4, baseY: o.group.rotation.y };
-            });
+            if (!swapArcs(opened.get(giftA), opened.get(giftB))) {
+                delete canvas.dataset.swapArcs;
+                return;
+            }
             canvas.dataset.swapArcs = `${giftA} ${giftB}`;
             dirty = true;
         },
@@ -2882,11 +2861,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             window.removeEventListener('blur', onBlur);
             window.clearTimeout(longPress);
             cancelAnimationFrame(moveFrame);
-            scene.traverse(o => {
-                const m = o as THREE.Mesh;
-                if (m.geometry) m.geometry.dispose();
-            });
-            for (const m of mats.values()) m.dispose();
+            disposeFigureScene(scene, kit, [...mats.values(), ...patternMats.values(), outlineMat, selectedMat, shadowMat, hitMat]);
             renderer.dispose();
             // And give the browser its WebGL context back now (it holds only so many; past that it drops the oldest).
             renderer.forceContextLoss();

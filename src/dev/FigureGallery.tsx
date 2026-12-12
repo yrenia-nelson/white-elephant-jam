@@ -85,7 +85,7 @@ function Panel({ s, dark }: { s: GallerySettings; dark: boolean }) {
                 renderer.render(scene, camera);
             });
             canvas.dataset.ready = 'true';
-            stop = () => { renderer.setAnimationLoop(null); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss(); };
+            stop = () => { renderer.setAnimationLoop(null); ro.disconnect(); pawn.disposeFigureScene(scene, kit); renderer.dispose(); renderer.forceContextLoss(); };
         });
         return () => { alive = false; stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt when the settings change (key)

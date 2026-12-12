@@ -7,7 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
  * the Boomerang! window the same way when it comes up.
  */
 
-type StateLite = { status: string; activePlayerId: string | null; events: unknown[] };
+type StateLite = { status: string; activePlayerId: string | null; turnStartedAt: number; events: unknown[] };
 type WejWindow = Window & { __wejNet: { send: (m: unknown) => void; lastState?: StateLite; me?: string } };
 const lastState = (page: Page) => page.evaluate(() => (window as unknown as WejWindow).__wejNet.lastState ?? null);
 
@@ -38,7 +38,7 @@ test('other players\' pointers and taps stay under the "You shook it" card', asy
             const key = `${s.activePlayerId}:${s.events.length}`;
             if (s.activePlayerId && key !== picked) {
                 picked = key;
-                await page.evaluate(m => (window as unknown as WejWindow).__wejNet.send(m), { type: 'PICK_NOW', targetPlayerId: s.activePlayerId });
+                await page.evaluate(m => (window as unknown as WejWindow).__wejNet.send(m), { type: 'PICK_NOW', targetPlayerId: s.activePlayerId, turnStartedAt: s.turnStartedAt });
             }
             return false;
         }, { timeout: 90_000, intervals: [500] }).toBe(true);

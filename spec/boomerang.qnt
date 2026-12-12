@@ -19,7 +19,7 @@
 // see test/boomerang.test.ts's demo game). Timeouts, auto-play, Force Next and the host's Pick all
 // keep (playForActivePlayer -> passFinalSteal), and a vote picks a keep or a swap, so they're the
 // same two moves. Players can't leave or be removed once the game starts (leaveLobby, removePlayer).
-// @code worker/gameLogic.ts: this.passFinalSteal(targetId);
+// @code worker/gameLogic.ts: this.passFinalSteal(targetId, false);
 // @code worker/gameLogic.ts: if (this.status === "FINAL_STEAL") this.playForActivePlayer();
 // @code worker/gameState.ts: this.game.playForActivePlayer();
 // @code worker/gameLogic.ts: if (this.status !== "LOBBY" || playerId === this.adminId) return;
@@ -160,7 +160,7 @@ module boomerang {
   }
 
   // Keep: a move too, and play goes on.
-  // @code worker/gameLogic.ts: passFinalSteal(playerId: string) {
+  // @code worker/gameLogic.ts: passFinalSteal(playerId: string, chosen = true) {
   action keep = all {
     status == "FINAL_STEAL",
     goOn(index + 1, owner, stealsLeft, swappedAway, active, 0),

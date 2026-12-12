@@ -12,7 +12,7 @@ import { tryStealFromTable, tryUnwrapFromTable } from './tableActions';
 type GiftLite = { id: string; ownerId: string | null; isUnwrapped: boolean; stealsLeft: number };
 type StateLite = {
     status: string;
-    activePlayerId: string | null;
+    activePlayerId: string | null; turnStartedAt: number;
     gifts: GiftLite[];
     events: { type: string; actorId: string | null; steal?: { wayBack?: true; swap?: true } }[];
     players: { id: string; name: string; isBot?: boolean }[];
@@ -109,7 +109,7 @@ for (const boomerang of [true, false]) {
                     const key = `${s.activePlayerId}:${s.events.length}`;
                     if (key !== lastPick) {
                         lastPick = key;
-                        await rawSend(page, { type: 'PICK_NOW', targetPlayerId: s.activePlayerId });
+                        await rawSend(page, { type: 'PICK_NOW', targetPlayerId: s.activePlayerId, turnStartedAt: s.turnStartedAt });
                     }
                 }
                 await page.waitForTimeout(300);

@@ -1,7 +1,61 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { buildTears, tearsGone } from '../src/components/table3d/shockMarks';
+import { makeStealFx } from '../src/components/table3d/stealFx';
+import { buildFigure, disposeFigureScene, simpleKit } from '../src/components/table3d/pawn';
 import { HAT_RISE, HEIGHT_RANGE, WIDTH_RANGE, figureLook, figureTop, nameTagY } from '../src/components/table3d/figureLook';
 
 const ids = (n: number, prefix = 'player-') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+
+describe('steal scene lifetimes', () => {
+    it('disposes smoke even if the last puff already expired, without affecting another table', () => {
+        const smoke = () => {
+            const scene = new THREE.Scene();
+            const fx = makeStealFx(scene);
+            fx.puff('smoke', new THREE.Vector3(), () => 0.5, 0);
+            const sphere = (scene.children[0] as THREE.Mesh).geometry;
+            const disposed = { count: 0 };
+            sphere.addEventListener('dispose', () => disposed.count++);
+            return { fx, sphere, disposed };
+        };
+        const other = smoke();
+        for (let i = 0; i < 3; i++) {
+            const { sphere, fx, disposed } = smoke();
+            expect(sphere).not.toBe(other.sphere);
+            fx.step(1500);
+            fx.clear();
+            expect(disposed.count).toBe(1);
+            expect(other.disposed.count).toBe(0);
+        }
+        other.fx.clear();
+        expect(other.disposed.count).toBe(1);
+    });
+
+    it('shares body and face assets only within one renderer', () => {
+        const kit = simpleKit();
+        const build = (k: typeof kit) => buildFigure(k, '#ffffff', figureLook('a'), true, true);
+        const a = build(kit), b = build(kit), other = build(simpleKit());
+        const body = (f: typeof a) => (f.rig.children[0] as THREE.Mesh).geometry;
+        const face = (f: typeof a) => (f.face.children[1] as THREE.Mesh).material;
+        expect(body(a)).toBe(body(b));
+        expect(face(a)).toBe(face(b));
+        expect(body(a)).not.toBe(body(other));
+        expect(face(a)).not.toBe(face(other));
+
+        const scene = new THREE.Scene();
+        scene.add(a.facing, b.facing);
+        const tears = buildTears(kit.assets, a.face);
+        const tear = (tears.drops[0].children[0] as THREE.Mesh).geometry;
+        tearsGone(tears);
+        const disposed: string[] = [];
+        body(a).addEventListener('dispose', () => disposed.push('body'));
+        (face(a) as THREE.Material).addEventListener('dispose', () => disposed.push('face'));
+        tear.addEventListener('dispose', () => disposed.push('tear'));
+        body(other).addEventListener('dispose', () => disposed.push('other'));
+        disposeFigureScene(scene, kit);
+        expect(disposed.sort()).toEqual(['body', 'face', 'tear']);
+    });
+});
 
 describe("each player's figure", () => {
     it('is the same for the same id, every time (so every screen draws them alike)', () => {

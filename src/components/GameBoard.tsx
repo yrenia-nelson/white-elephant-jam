@@ -12,7 +12,7 @@ import { loadUnwrapScene, prepareWrappedGifts } from './unwrap3d/prepare';
 import { StealSplash } from './StealSplash';
 import { flairFromEvents } from '../../shared/stealFlair';
 import type { StealTug } from './StealReveal';
-import { endedOnAMove, pickStealReveal, type StolenMoment } from './stealBeats';
+import { endedOnAMove, newestGameEvent, pickStealReveal, type StolenMoment } from './stealBeats';
 import { giftLookAt, giftLookIndex } from './giftLook';
 import { displayGiftText } from '../../shared/text';
 import { AddSeatForm } from './LobbyExtras';
@@ -40,13 +40,6 @@ import { onTheWayBack } from './boomerangMode';
 const NO_GIFTS: never[] = [];
 /** The longest the board waits for the game's last reveal before showing the end screen anyway. */
 const END_HOLD_MAX_MS = 15000;
-
-/**
- * The newest event, past a demo's own "The practice game ended." line (no actor), which follows the
- * move that ended it. (One with an actor is the host pressing "End practice game": that one counts.)
- */
-const newestGameEvent = <E extends { type: string; actorId: string | null }>(events: E[] | undefined) =>
-    [...(events ?? [])].reverse().find(e => !(e.type === "DEMO_STOPPED" && !e.actorId));
 
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel, onPresence, sendPresence } = useGame();
@@ -79,8 +72,8 @@ export const GameBoard = () => {
     // The newest steal gets one too (only a real steal in play: see pickStealReveal).
     const stolenMoments: StolenMoment[] = [];
     for (const [giftId, m] of giftMoments) if (m.kind === 'stolen' && m.from && m.to) stolenMoments.push({ giftId, key: m.key, from: m.from, to: m.to });
-    // (Past a demo's own "The practice game ended." line, which comes after the swap that ended it.)
-    const newestSteal = pickStealReveal(stolenMoments, newestGameEvent(gameState?.events));
+    const lastGameEvent = newestGameEvent(gameState?.events);
+    const newestSteal = pickStealReveal(stolenMoments, lastGameEvent);
     // One reveal at a time: whichever happened last replaces the other.
     const [reveal, setReveal] = useState<{ giftId: string; key: number } | null>(null);
     const [stealShow, setStealShow] = useState<StolenMoment | null>(null);
@@ -104,8 +97,8 @@ export const GameBoard = () => {
     // Each closes only its own: one fading out (still mounted for its exit, its timers live) mustn't
     // close a newer one that's just come up. (One per key, so it's the same function while it plays.)
     const revealKey = reveal?.key, stealKey = stealShow?.key;
-    const closeReveal = useMemo(() => () => setReveal(r => r?.key === revealKey ? null : r), [revealKey]);
-    const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey]);
+    const closeReveal = useMemo(() => () => setReveal(r => r?.key === revealKey ? null : r), [revealKey, setReveal]);
+    const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey, setStealShow]);
     // A steal's splash and its sound: StealSplash (shared with the dev room's table).
     const reducedMotion = !!useReducedMotion();
     // The 3D unwrap: fetch its scene now, and work out each still-wrapped gift's paper ahead of time
@@ -123,7 +116,6 @@ export const GameBoard = () => {
     // screen takes over. Reopening a finished game has no move to play, and a host's End Game (or keeping
     // your gift) isn't one, so those go straight there.
     const ended = gameState?.status === "ENDED";
-    const lastGameEvent = newestGameEvent(gameState?.events);
     const finishingLastMove = ended && endedOnAMove(lastGameEvent) && (!!stealShow || !!reveal);
     const gameOver = ended && !finishingLastMove;
     // Never stuck on the board: if a reveal doesn't report back, the end screen comes anyway.
@@ -258,7 +250,8 @@ export const GameBoard = () => {
     const robbedBy = gameState.lastSteal?.victimId === playerId
         ? gameState.players.find(p => p.id === [...gameState.events].reverse().find(e => e.type === "STOLEN")?.actorId)?.name
         : undefined;
-    const iHoldAGift = gameState.gifts.some(g => g.ownerId === playerId);
+    const myGift = gameState.gifts.find(g => g.ownerId === playerId);
+    const iHoldAGift = !!myGift;
     const connectedPlayers = new Set(gameState.connectedPlayerIds ?? []);
 
     /** Whether you can steal (or, on the final turn, swap for) this opened gift, and if not, why. */
@@ -267,13 +260,11 @@ export const GameBoard = () => {
         // Boomerang mode's way back: no taking back what was swapped away from you, and a locked gift stays put.
         const pass = gameState.reversePass && isFinalTurn ? gameState.reversePass : null;
         const swappedFromMe = !!pass && !!playerId && (pass.swappedAway[playerId] ?? []).includes(gift.id);
-        const mineLocked = !!pass && gameState.gifts.some(g => g.ownerId === playerId && g.stealsLeft <= 0);
-        // No swap hands anyone the gift they brought (the server lists the ones that would), and with the
-        // host's "never your own" rule, nobody takes back the one they brought.
-        const handsBack = isFinalTurn && (gameState.noHandBack ?? []).includes(gift.id);
+        const mineLocked = !!pass && !!myGift && myGift.stealsLeft <= 0;
+        const eligible = !isFinalTurn || gameState.swapTargets?.includes(gift.id) === true;
         const ownBack = !!gameState.noOwnGift && !!playerId && gift.submittedById === playerId;
         const can = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
-            && !justTakenFromMe && !swappedFromMe && !mineLocked && !handsBack && !ownBack && (!isFinalTurn || iHoldAGift);
+            && !justTakenFromMe && !swappedFromMe && !mineLocked && eligible && !ownBack && (!isFinalTurn || iHoldAGift);
         const why = !isMyTurn ? "Not your turn"
             : actionsDisabled ? "Reconnecting..."
             : gift.ownerId === playerId ? "Yours"
@@ -282,7 +273,7 @@ export const GameBoard = () => {
             : swappedFromMe ? "Swapped away from you"
             : mineLocked ? "Yours is locked"
             : ownBack ? "You brought it"
-            : handsBack ? "They brought yours"
+            : isFinalTurn && gameState.giversOnOpen && myGift?.submittedById === gift.ownerId ? "They brought yours"
             : "Not available";
         return { can, why };
     };

@@ -116,15 +116,15 @@ module turns {
       if (timer.state == "due") { ...timer, state: "running" } else timer, vote, undoTo, "join"),
   }
 
-  // The socket closes. If everyone left who can vote has voted, the vote is settled now.
+  // The socket closes. A full vote settles as soon as the reveal is over.
   // @code worker/gameState.ts: async webSocketClose(ws: WebSocket, code: number, reason: string) {
   // @code worker/gameState.ts: private async resolveVoteIfEveryoneVoted(): Promise<boolean> {
-  action close(p: str): bool = {
+  action close(p: str, revealing: bool): bool = {
     val conn = connected.exclude(Set(p))
     val voters = conn.filter(q => not(q.in(autoPlay)) and q != vote.forP)
     all {
       p.in(connected),
-      if (vote.open and voters.size() > 0 and voters.subseteq(vote.ballots))
+      if (vote.open and voters.size() > 0 and voters.subseteq(vote.ballots) and not(revealing))
         resolveWith(conn, "close+resolveVote")
       else all {
         connected' = conn,
@@ -136,7 +136,8 @@ module turns {
   }
 
   // UNWRAP / STEAL / PASS by the player whose turn it is (an away player who moves is back).
-  // @code worker/gameState.ts: // An away player who makes their own move is back.
+  // Only accepted moves reach this step. Rejected requests leave the vote and presence unchanged.
+  // @code worker/gameLogic.ts: if (chosen) this.returnIfAway(playerId);
   action ownMove(p: str): bool = all {
     p.in(connected), inPlay, p == active,
     finish(afterMoveStatus(movesLeft), afterMoveActive(active, movesLeft), turnId + 1, movesLeft - 1,
@@ -153,15 +154,16 @@ module turns {
       connected, timerOn, timer, vote, undoTo, "setAway"),
   }
 
-  // VOTE on the away player's move; when everyone who can has voted, it's settled straight away.
+  // A full vote during a reveal waits for the alarm at reveal end (time is abstract).
+  // @code worker/gameState.ts: else at = this.everyoneVoted(this.vote, voters) ? now : this.vote.endsAt;
   // @code worker/gameState.ts: case "VOTE":
-  action castVote(p: str): bool = {
+  action castVote(p: str, revealing: bool): bool = {
     val v = syncVote(status, active, turnId, autoPlay, vote)
     val voters = eligibleVoters(v)
     all {
       p.in(connected), v.open, p.in(voters),
       val v2 = { ...v, ballots: v.ballots.union(Set(p)) }
-      if (voters.subseteq(v2.ballots)) resolveWith(connected, "castVote+resolveVote")
+      if (voters.subseteq(v2.ballots) and not(revealing)) resolveWith(connected, "castVote+resolveVote")
       else finish(status, active, turnId, movesLeft, autoPlay, connected, timerOn, timer, v2, undoTo, "castVote"),
     }
   }
@@ -169,8 +171,9 @@ module turns {
   // ---- the host ----
   // PICK_NOW: settle an away player's vote now, or move for a present player.
   // @code worker/gameState.ts: case "PICK_NOW":
-  action pickNow(req: str): bool = all {
-    req.in(connected), req == HOST, inPlay,
+  // @code worker/gameState.ts: || action.turnStartedAt !== this.game.turnStartedAt) {
+  action pickNow(req: str, confirmedTurn: int): bool = all {
+    req.in(connected), req == HOST, inPlay, confirmedTurn == turnId,
     if (vote.open) resolveWith(connected, "pickNow+resolveVote")
     else finish(afterMoveStatus(movesLeft), afterMoveActive(active, movesLeft), turnId + 1, movesLeft - 1,
       autoPlay, connected, timerOn, timer, vote, active, "pickNow"),
@@ -236,7 +239,7 @@ module turns {
   // @code worker/gameState.ts: async alarm() {
   // @code worker/gameState.ts: private async expireTurn() {
   // @code worker/gameState.ts: private async runAutoTurnFromAlarm() {
-  action alarm: bool = {
+  action alarm(revealing: bool): bool = {
     val v = syncVote(status, active, turnId, autoPlay, vote)
     all {
       alarmFor.size() > 0,
@@ -244,7 +247,7 @@ module turns {
         finish(afterMoveStatus(movesLeft), afterMoveActive(active, movesLeft), turnId + 1, movesLeft - 1,
           autoPlay, connected, timerOn, NO_TIMER, vote, active, "alarm:expireTurn")
       else if (shouldDriveAutoTurn(status, active, autoPlay))
-        if (v.open and not(v.ended) and eligibleVoters(v).size() > 0)
+        if (revealing or (v.open and not(v.ended) and not(eligibleVoters(v).subseteq(v.ballots))))
           finish(status, active, turnId, movesLeft, autoPlay, connected, timerOn, timer, v, undoTo, "alarm:waitForVote")
         else resolveWith(connected, "alarm:resolveVote")
       else finish(status, active, turnId, movesLeft, autoPlay, connected, timerOn, timer, vote, undoTo, "alarm:rebook"),
@@ -257,9 +260,9 @@ module turns {
     nondet flag = Set(true, false).oneOf()
     nondet stuck = Set(true, false).oneOf()
     any {
-      join(p), close(p), ownMove(p), setAway(p, q, flag, stuck), castVote(p),
-      pickNow(p), defer(p, stuck), undo(p), setTimer(p, flag), pause(p, flag),
-      timerRunsOut, voteTimeUp, alarm,
+      join(p), close(p, flag), ownMove(p), setAway(p, q, flag, stuck), castVote(p, flag),
+      pickNow(p, if (flag) turnId else turnId - 1), defer(p, stuck), undo(p), setTimer(p, flag), pause(p, flag),
+      timerRunsOut, voteTimeUp, alarm(flag),
     }
   }
 

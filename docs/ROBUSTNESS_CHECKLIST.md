@@ -25,7 +25,7 @@
 - [x] Wrapped gift contents are only sent to the gift's giver until the gift is opened (or the game ends).
 - [x] No instant steal-backs: a victim can't immediately re-steal the gift just taken from them.
 - [x] Final turn is a swap (or keep) that ends the game; every player finishes with exactly one gift.
-- [x] Nobody is told who brought another player's gift; the pile is shuffled at start.
+- [x] The pile is shuffled at start. With givers hidden, other players' giver IDs and giver-specific swap explanations stay private until results. The active player and eligible voters still need the legal choices. They may infer a giver when the only possible reason for a missing swap is the hand-back rule.
 - [x] A robbed player is never left without a legal move (steal-back block is waived, or the turn is skipped).
 - [x] Malformed or duplicate custom turn orders can't half-start a game.
 

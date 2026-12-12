@@ -45,6 +45,7 @@ const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode
     gift: p => <Gift {...p} aria-hidden />,
     ready: p => <Check {...p} aria-hidden />,
     start: p => <Play {...p} aria-hidden />,
+    keep: p => <Check {...p} aria-hidden />,
     turn: p => <ChevronDown {...p} aria-hidden />,
     shake: p => <Vibrate {...p} aria-hidden />,
     open: p => <PackageOpen {...p} aria-hidden />,

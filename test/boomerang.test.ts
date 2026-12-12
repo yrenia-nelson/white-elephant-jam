@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
+import { endedOnAMove, newestGameEvent } from '../src/components/stealBeats';
 import { GameLogic } from '../worker/gameLogic';
 import { buildBackup, parseBackup } from '../worker/backup';
 import { PROTOCOL } from '../shared/version';
@@ -131,6 +132,19 @@ describe('boomerang mode', () => {
         expect(held(g, 'p2').id).toBe(locked.id);
     });
 
+    it('an empty reverse pass leaves the final unwrap as the board reveal, even in a demo', () => {
+        const g = table(2);
+        g.unwrapGift('p1', g.gifts.find(x => x.submittedById === 'p2')!.id);
+        g.unwrapGift('p2', g.gifts.find(x => x.submittedById === 'p1')!.id);
+        expect(g.status).toBe('ENDED');
+        expect(g.events.at(-1)?.type).toBe('BOOMERANG');
+        expect(endedOnAMove(newestGameEvent(g.events))).toBe(true);
+        g.recordEvent('DEMO_STOPPED', 'Practice over', null);
+        expect(newestGameEvent(g.events)?.type).toBe('UNWRAPPED');
+        g.recordEvent('DEMO_STOPPED', 'Host stopped', 'p1');
+        expect(endedOnAMove(newestGameEvent(g.events))).toBe(false);
+    });
+
     it('a game where nobody can swap ends without a reverse turn', () => {
         const g = table(2, true, 1);
         g.unwrapGift('p1', g.gifts[0].id);
@@ -259,8 +273,7 @@ describe('a boomerang demo', () => {
                 const n = msgs.length;
                 if (s.activePlayerId === me) {
                     const wrapped = s.gifts.find((g: any) => !g.isUnwrapped);
-                    const swapFor = s.reversePass && s.gifts.find((g: any) => g.ownerId && g.ownerId !== me && g.stealsLeft > 0
-                        && !(s.reversePass.swappedAway[me] ?? []).includes(g.id) && !(s.noHandBack ?? []).includes(g.id));
+                    const swapFor = s.reversePass && s.gifts.find((g: any) => s.swapTargets?.includes(g.id));
                     if (s.status === 'FINAL_STEAL' && swapFor && s.gifts.find((g: any) => g.ownerId === me).stealsLeft > 0) {
                         mySwap = true;
                         ws.send(JSON.stringify({ type: 'STEAL', giftId: swapFor.id }));

@@ -74,10 +74,13 @@ test('a host picks "Never" for your own gift in the lobby; then nobody can open 
         await wrappedGift(up, mine).dispatchEvent('click');
         await expect(up.getByTestId('table-unwrap')).toBeDisabled();
         await expect(up.getByTestId('table-unwrap')).toHaveText('You brought it');
+        await expect(up.getByTestId('quick-shake')).toBeVisible();
+        await expect(up.getByTestId('quick-unwrap')).toHaveCount(0);
         // The other one opens.
         const other = (await up.locator('[data-testid="table-wrapped-gift"]').evaluateAll((els, m) => els.map(e => e.getAttribute('data-gift-id')).find(id => id !== m), mine))!;
         await wrappedGift(up, other).dispatchEvent('click');
         await expect(up.getByTestId('table-unwrap')).toBeEnabled();
+        await expect(up.getByTestId('quick-unwrap')).toBeVisible();
         await up.getByTestId('table-unwrap').click();
         haveItOpenedForYou(up);
         await expect(up.getByTestId('table-opened-gift')).toHaveCount(1);
@@ -86,9 +89,16 @@ test('a host picks "Never" for your own gift in the lobby; then nobody can open 
     }
 });
 
-test('the last word never hands someone back the gift they brought (the button says why)', async ({ browser }) => {
+for (const mode of ['visible', 'hidden', 'boomerang']) test(`no hand-back with two players (${mode})`, async ({ browser }) => {
     test.setTimeout(90_000);
-    const { host, guest, close } = await twoPlayers(browser);
+    const { host, guest, close } = await twoPlayers(browser, async host => {
+        if (mode === 'hidden') {
+            // The box follows the server's setting, so it clears once the server agrees.
+            await host.getByTestId('givers-on-open').click();
+            await expect(host.getByTestId('givers-on-open')).not.toBeChecked();
+        }
+        if (mode === 'boomerang') await host.locator('label').filter({ has: host.getByTestId('game-mode-boomerang') }).click();
+    });
     try {
         // Each opens the other's gift, so on the last word a swap would hand both back.
         const [first, second] = await upFirst(host, guest);
@@ -101,6 +111,15 @@ test('the last word never hands someone back the gift they brought (the button s
         await expect(second.getByTestId('unwrap-reveal')).toHaveCount(0, { timeout: 15_000 });
         await wrappedGift(second, firstMine).dispatchEvent('click');
         await second.getByTestId('table-unwrap').click();
+        if (mode === 'boomerang') {
+            // Both swaps are illegal. Even with no reverse turns the last gift gets its reveal.
+            await expect(second.getByTestId('unwrap-reveal')).toBeVisible();
+            await expect(second.getByTestId('end-mascot')).toHaveCount(0);
+            haveItOpenedForYou(second);
+            await expect(second.getByTestId('end-mascot')).toBeVisible({ timeout: 20_000 });
+            await expect(second.getByTestId('unwrap-reveal')).toHaveCount(0);
+            return;
+        }
         haveItOpenedForYou(second);
 
         // The first player's last word: nothing to swap for, only Keep.
@@ -110,7 +129,7 @@ test('the last word never hands someone back the gift they brought (the button s
         await expect(first.getByTestId('turn-choices-note')).toContainText('Nothing to swap for');
         await first.locator(`[data-testid="table-opened-gift"][data-gift-id="${firstMine}"]`).dispatchEvent('click');
         await expect(first.getByTestId('table-steal')).toBeDisabled();
-        await expect(first.getByTestId('table-steal')).toHaveText('They brought yours');
+        await expect(first.getByTestId('table-steal')).toHaveText(mode === 'hidden' ? 'Not available' : 'They brought yours');
     } finally {
         await close();
     }

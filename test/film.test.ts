@@ -4,10 +4,49 @@ import { describe, expect, it } from 'vitest';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, LINES, START, captionAt, chapterAt, clock, lineAt, unTag, play, tableAt } from '../src/components/film/script';
 import narration from '../src/components/film/narration.json';
 import { BAR, LOOP_SECONDS, SCORE } from '../src/audio/filmScore';
+import { GameLogic } from '../worker/gameLogic';
 import { STEALS_PER_GIFT } from '../shared/protocol';
 
 describe('the orientation film', () => {
-    it('plays the whole game by the rules, start to end (every move is one the game allows)', () => {
+    for (const boomerang of [false, true]) it(`replays the opener and the full game through GameLogic (boomerang: ${boomerang})`, () => {
+        let game = new GameLogic();
+        let t = START;
+        for (const chapter of CHAPTERS) {
+            // Two endings for the same forward game.
+            if (chapter.title === (boomerang ? 'The end' : 'Boomerang mode')) continue;
+            for (const beat of chapter.beats) {
+                if (beat.shake) game.shakeGift(beat.shake.who, beat.shake.gift);
+                const m = beat.move;
+                if (!m) continue;
+                t = play(t, m);
+                if (m.kind === 'reset') game = new GameLogic();
+                else if (m.kind === 'join') game.addPlayer(m.who, m.who);
+                else if (m.kind === 'gift') {
+                    const prop = t.gifts.find(g => g.submittedById === m.who)!;
+                    game.addGift(prop.description, m.who, prop.icon, prop.wrap).id = prop.id;
+                } else if (m.kind === 'pile') {
+                    game.setBoomerang(boomerang, 'a');
+                    game.startGame([...t.seated], 'a');
+                } else if (m.kind !== 'ready') {
+                    expect(game.activePlayerId, JSON.stringify(m)).toBe(m.who);
+                    if (m.kind === 'turn') continue;
+                    if (m.kind === 'open') game.unwrapGift(m.who, m.gift);
+                    else if (m.kind === 'keep') game.passFinalSteal(m.who);
+                    else {
+                        expect(game.status).toBe(m.kind === 'swap' ? 'FINAL_STEAL' : 'PLAYING');
+                        expect(game.moveOptions().map(o => o.id)).toContain(`steal:${m.gift}`);
+                        game.stealGift(m.who, m.gift);
+                    }
+                    for (const { id, ownerId, stealsLeft, isUnwrapped } of t.gifts) {
+                        expect(game.gifts.find(g => g.id === id)).toMatchObject({ ownerId, stealsLeft, isUnwrapped });
+                    }
+                }
+            }
+        }
+        expect(game.status).toBe('ENDED');
+    });
+
+    it('ends with one open gift per player', () => {
         const end = tableAt(FILM_MS);
         expect(end.gifts.every(g => g.isUnwrapped && g.ownerId)).toBe(true);
         // Everyone ends up holding exactly one gift.
@@ -39,8 +78,8 @@ describe('the orientation film', () => {
         expect(i).toBeGreaterThan(CHAPTERS.findIndex(c => c.title === 'The end'));
         const c = CHAPTERS[i];
         expect(c.beats.filter(b => b.fling)).toHaveLength(1);
-        // Turns go D, C, B, then A: the first gifter has the final word.
-        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['d', 'c', 'b', 'a']);
+        // D is skipped. The first gifter has the final word.
+        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['c', 'b', 'a']);
         const swaps = c.beats.flatMap(b => (b.move?.kind === 'swap' ? [b.move.who] : []));
         expect(new Set(swaps).size).toBe(swaps.length); // one move each
         // D holds the locked pickle, so D keeps it; nobody's swap takes it.
@@ -60,6 +99,8 @@ describe('the orientation film', () => {
         // The locked pickle can't be taken, and its holder can't swap it away.
         expect(() => play(play(t, { kind: 'turn', who: 'c' }), { kind: 'swap', who: 'c', gift: 'g1' })).toThrow(/locked/);
         expect(() => play(play(t, { kind: 'turn', who: 'd' }), { kind: 'swap', who: 'd', gift: 'g2' })).toThrow(/locked/);
+        // B's skillet came from A, so it can't be handed back to A.
+        expect(() => play(play(t, { kind: 'turn', who: 'b' }), { kind: 'swap', who: 'b', gift: 'g2' })).toThrow(/own gift/);
         // A one-for-one trade: C's LEGO goes to A, who can't then take the Chia Pet back.
         const swapped = play(play(t, { kind: 'turn', who: 'c' }), { kind: 'swap', who: 'c', gift: 'g2' });
         expect(swapped.gifts.find(g => g.id === 'g2')!.ownerId).toBe('c');

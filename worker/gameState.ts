@@ -816,15 +816,19 @@ export class GameState extends DurableObject<Env> {
         // and resume when someone rejoins.
         await this.checkHostPresence();
         if (await this.resolveVoteIfEveryoneVoted()) return;
+        // A departure can leave a fully cast vote waiting only for the reveal.
+        if (this.vote) await this.scheduleAlarm();
         this.broadcastState();
+    }
+
+    private everyoneVoted(vote: VoteState, voters: string[]): boolean {
+        return voters.length > 0 && voters.every(id => vote.ballots[id]);
     }
 
     /** Ends a vote early once every remaining voter has voted (e.g. after a non-voter leaves). */
     private async resolveVoteIfEveryoneVoted(): Promise<boolean> {
         const vote = this.vote;
-        if (!vote) return false;
-        const voters = this.eligibleVoters();
-        if (voters.length === 0 || !voters.every(id => vote.ballots[id])) return false;
+        if (!vote || !this.everyoneVoted(vote, this.eligibleVoters())) return false;
         // Not while a gift is still opening on everyone's screen: the alarm settles it once it's open.
         if (this.now() < this.revealEndsAt() - 50) return false;
         await this.resolveVote();
@@ -1056,9 +1060,12 @@ export class GameState extends DurableObject<Env> {
             if (this.botActs(this.game.activePlayerId)) {
                 const plan = this.botPlan?.turnKey === this.botTurnKey() ? this.botPlan : null;
                 at = plan ? plan.at : now + DEMO_STEP_DELAY_MS;
+            } else {
+                const voters = this.eligibleVoters();
+                // Nobody around to vote: a short pause. All ballots in: only wait for the reveal.
+                if (!this.vote || !voters.length) at = now + AUTO_PLAY_DELAY_MS;
+                else at = this.everyoneVoted(this.vote, voters) ? now : this.vote.endsAt;
             }
-            // Nobody around to vote: just a short pause so people can follow along.
-            else at = this.vote && this.eligibleVoters().length > 0 ? this.vote.endsAt : now + AUTO_PLAY_DELAY_MS;
             // Not while everyone is still watching a gift being opened.
             candidates.push(Math.max(at, this.revealEndsAt()));
         }
@@ -2487,7 +2494,8 @@ export class GameState extends DurableObject<Env> {
                 case "PICK_NOW":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can pick for a player.");
-                        if (typeof action.targetPlayerId !== "string" || action.targetPlayerId !== this.game.activePlayerId) {
+                        if (typeof action.targetPlayerId !== "string" || action.targetPlayerId !== this.game.activePlayerId
+                            || action.turnStartedAt !== this.game.turnStartedAt) {
                             throw new Error("The turn changed before your action arrived.");
                         }
                         if (this.vote) {
@@ -2646,10 +2654,6 @@ export class GameState extends DurableObject<Env> {
                 case "UNWRAP":
                 case "STEAL":
                 case "PASS":
-                    // An away player who makes their own move is back.
-                    if (playerId && this.game.players.get(playerId)?.autoPlay && this.game.activePlayerId === playerId) {
-                        this.game.setAutoPlay(playerId, playerId, false);
-                    }
                     if (action.type === "STEAL") {
                         if (playerId) {
                             const id = playerId;
@@ -2939,6 +2943,9 @@ export class GameState extends DurableObject<Env> {
         const tally: Record<string, number> = {};
         for (const choice of Object.values(this.vote.ballots)) tally[choice] = (tally[choice] ?? 0) + 1;
         const voters = this.eligibleVoters();
+        const canVote = !!viewerId && voters.includes(viewerId);
+        // Vote options and tallies can also disclose which swaps are possible.
+        if (!this.giversOnOpen && this.game.status === "FINAL_STEAL" && !canVote && viewerId !== this.vote.forPlayerId) return null;
         return {
             id: this.voteId(this.vote),
             forPlayerId: this.vote.forPlayerId,
@@ -2947,7 +2954,7 @@ export class GameState extends DurableObject<Env> {
             tally,
             voterCount: voters.length,
             myBallot: viewerId ? this.vote.ballots[viewerId] ?? null : null,
-            canVote: !!viewerId && voters.includes(viewerId),
+            canVote,
         };
     }
 

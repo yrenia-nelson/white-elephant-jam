@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { Group, Vector3 } from 'three';
+import { stepGift, swapArcs, type FlyingGift } from '../src/components/table3d/giftFlight';
 import { aroundTable, besideVictim, cursorReach, easeStep, turnBetween } from '../src/components/table3d/theft';
+
+describe('swapping two gifts', () => {
+    const gift = (from: Vector3, to: Vector3): FlyingGift => ({
+        group: new Group(), anim: { from, to, t0: 0, dur: 710, arc: 1.6 },
+    });
+
+    it('passes on opposite sides at halfway and lands on the other seat', () => {
+        for (const from of [new Vector3(-2, 0, 0), new Vector3(0, 0, -2), new Vector3(1, 0, 2)]) {
+            const to = from.clone().negate();
+            const a = gift(from, to), b = gift(to, from);
+            expect(swapArcs(a, b)).toBe(true);
+            for (const o of [a, b]) stepGift(o, 550);
+            const p = a.group.position, q = b.group.position;
+            expect(p.distanceTo(q)).toBeGreaterThan(3);
+            expect(p.x).toBeCloseTo(-q.x);
+            expect(p.z).toBeCloseTo(-q.z);
+            for (const o of [a, b]) stepGift(o, 1100);
+            expect(p.equals(to) && q.equals(from)).toBe(true);
+            expect(swapArcs(a, b)).toBe(false);
+        }
+    });
+});
 
 // The table for a few (layout.ts's tableSize), its seats 0.85 out, and the thief's clearance.
 const hw = 5, hd = 2.3, OUT = 0.85, clear = 0.55;

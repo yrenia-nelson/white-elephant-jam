@@ -59,6 +59,18 @@ describe('the own-gift rule setting', () => {
 });
 
 describe('always: no swap hands anyone the gift they brought', () => {
+    it('hidden givers: only the acting player gets legal targets, nobody gets a giver-specific exclusion', () => {
+        const g = table(4);
+        for (const [who, from] of ['12', '23', '34', '41']) g.unwrapGift('p' + who, brought(g, 'p' + from).id);
+        for (const viewer of ['p1', 'p2', 'p3', 'p4', null]) {
+            const s = g.getState(viewer, { giversOnOpen: false });
+            expect(s).not.toHaveProperty('noHandBack');
+            if (viewer === 'p1') expect(s.swapTargets?.sort()).toEqual([held(g, 'p3').id, held(g, 'p4').id].sort());
+            else expect(s).not.toHaveProperty('swapTargets');
+            if (viewer) expect(s.gifts.find(x => x.ownerId === viewer)?.submittedById).toBeNull();
+        }
+    });
+
     it("on the final turn, the first player can't swap with whoever brought the gift they hold", () => {
         const g = table(2);
         g.unwrapGift('p1', brought(g, 'p2').id);
@@ -66,7 +78,7 @@ describe('always: no swap hands anyone the gift they brought', () => {
         expect(g.status).toBe('FINAL_STEAL');
         // p1 holds p2's gift: swapping with p2 would hand it straight back.
         expect(g.isStealable('p1', held(g, 'p2'))).toBe(false);
-        expect(g.getState('p1').noHandBack).toEqual([held(g, 'p2').id]);
+        expect(g.getState('p1').swapTargets).toEqual([]);
         g.stealGift('p1', held(g, 'p2').id);
         expect(g.status).toBe('FINAL_STEAL'); // nothing happened
         expect(g.moveOptions().map(o => o.kind)).toEqual(['keep']);
@@ -83,7 +95,7 @@ describe('always: no swap hands anyone the gift they brought', () => {
         // p3 holds p1's gift: no swap with p1. p2 holds p3's own gift: taking it back is allowed (it hands p1's to p2).
         expect(g.isStealable('p3', held(g, 'p1'))).toBe(false);
         expect(g.isStealable('p3', held(g, 'p2'))).toBe(true);
-        expect(g.getState('p3').noHandBack).toEqual([held(g, 'p1').id]);
+        expect(g.getState('p3').swapTargets).toEqual([held(g, 'p2').id]);
     });
 
     it('opening or stealing back your own gift is still allowed (the light rule)', () => {

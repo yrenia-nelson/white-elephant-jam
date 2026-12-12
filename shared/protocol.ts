@@ -188,11 +188,8 @@ export type GameState = {
     reversePass?: ReversePass | null;
     /** Host setting: nobody opens, steals or swaps for the gift they brought (see GameLogic.noOwnGift). */
     noOwnGift?: boolean;
-    /**
-     * This viewer only, on a final turn or the way back: opened gifts they can't swap for, because the
-     * swap would hand the gift they hold back to the person who brought it.
-     */
-    noHandBack?: string[];
+    /** Legal gift IDs for the acting player's final swap. An empty list means keep only. */
+    swapTargets?: string[];
     /** Hosts only: the last move, which they can undo (e.g. "Bob stole from Alice."). */
     undoLabel?: string | null;
 };

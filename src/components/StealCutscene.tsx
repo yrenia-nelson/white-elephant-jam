@@ -61,19 +61,20 @@ export function StealCutscene({ thief, victim, onlookers = [], reachPx, fromMs, 
             // collected: a few steals' worth pile up, and past the browser's limit it drops the oldest, the
             // table's). Set now, so it's given back even if building the figures below throws.
             let ro: ResizeObserver | null = null;
+            const scene = new THREE.Scene();
+            const kit = pawn.simpleKit();
             stop = () => {
                 renderer.setAnimationLoop(null);
                 ro?.disconnect();
+                pawn.disposeFigureScene(scene, kit);
                 renderer.dispose();
                 renderer.forceContextLoss();
             };
             renderer.setPixelRatio(gpu.pixelRatio());
-            const scene = new THREE.Scene();
             scene.add(new THREE.HemisphereLight('#fffaf0', '#d6d4ec', 1.7));
             const sun = new THREE.DirectionalLight('#ffffff', 1.9);
             sun.position.set(-3, 8, 7);
             scene.add(sun);
-            const kit = pawn.simpleKit();
             const build = (p: CutPerson, fallbackId: string) => {
                 const f = pawn.buildFigure(kit, p.color ?? '#4b5563', looks.figureLook(p.id ?? fallbackId), true, true);
                 scene.add(f.facing);
@@ -129,7 +130,7 @@ export function StealCutscene({ thief, victim, onlookers = [], reachPx, fromMs, 
             const aboveHead = looks.figureTop(V.f.look) + 0.32 - (looks.PAWN.neckY * V.f.look.height + looks.PAWN.headUp);
             let shockAt: number | null = null;
             // And tears well up in their eyes and run down their face (on it, in 3D).
-            const tears = marks.buildTears(V.f.face);
+            const tears = marks.buildTears(kit.assets, V.f.face);
             const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
             // Where the "!" can go, side to side (px, on the canvas): inside the splash, which clips (on a
             // phone, the one robbed goes flying off the edge of it).

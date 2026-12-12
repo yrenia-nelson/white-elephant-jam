@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EYE, FACE, onHead } from './pawn';
+import { EYE, FACE, onHead, type MeshKit } from './pawn';
 
 /**
  * Shocked (the one being robbed, as it's snatched): a big comic "!" pops up over their head, a burst of
@@ -9,22 +9,23 @@ import { EYE, FACE, onHead } from './pawn';
  */
 export type Shock = { group: THREE.Group; bang: THREE.Group; lines: THREE.Mesh[] };
 
-// Shared, made once (a steal makes a "!" and tears each time: new ones each time would pile up on the GPU).
-const flats = new Map<string, THREE.MeshBasicMaterial>();
-const flat = (color: string) => {
-    let m = flats.get(color);
-    if (!m) flats.set(color, (m = new THREE.MeshBasicMaterial({ color })));
-    return m;
-};
-const geos = new Map<string, THREE.BufferGeometry>();
-const geo = <T extends THREE.BufferGeometry>(key: string, make: () => T): T => {
-    let g = geos.get(key) as T | undefined;
-    if (!g) {
-        geos.set(key, (g = make()));
-        g.userData.shared = true;
-    }
-    return g;
-};
+// A new mark for each steal, with shapes and colors cached only for this scene.
+function markKit({ markShapes: geos, markColors: flats }: MeshKit['assets']) {
+    const flat = (color: string) => {
+        let m = flats.get(color);
+        if (!m) flats.set(color, (m = new THREE.MeshBasicMaterial({ color })));
+        return m;
+    };
+    const geo = <T extends THREE.BufferGeometry>(key: string, make: () => T): T => {
+        let g = geos.get(key) as T | undefined;
+        if (!g) {
+            geos.set(key, (g = make()));
+            g.userData.shared = true;
+        }
+        return g;
+    };
+    return { flat, geo };
+}
 const INK = '#1f1813', GOLD = '#ffd23f', SWEAT = '#8fd3ff';
 
 /**
@@ -32,7 +33,8 @@ const INK = '#1f1813', GOLD = '#ffd23f', SWEAT = '#8fd3ff';
  * that side of the head (screen units, - is left), level with it, instead of over it (for a figure holding
  * something up over its head).
  */
-export function buildShock(top: number, aside = 0): Shock {
+export function buildShock(assets: MeshKit['assets'], top: number, aside = 0): Shock {
+    const { flat, geo } = markKit(assets);
     const group = new THREE.Group();
     group.position.y = top + 0.05;
     group.scale.setScalar(1.5);
@@ -84,7 +86,8 @@ export type Tears = { drops: THREE.Group[] };
  * Tears for a figure's face (`face`: the group its eyes are in, pawn.ts), sitting on it, so they turn
  * and go with the head. Each a little drop, pointed end up, with a dark edge.
  */
-export function buildTears(face: THREE.Object3D): Tears {
+export function buildTears(assets: MeshKit['assets'], face: THREE.Object3D): Tears {
+    const { flat, geo } = markKit(assets);
     const drops = [-1, 1].map(side => {
         const d = new THREE.Group();
         d.userData.side = side;

@@ -173,7 +173,7 @@ module stealTug {
   }
   // A splash ends (its timer, its frame loop, Skip): onDone is the game's closeSteal, made for that
   // splash's key, which closes it only if it's still the one shown (it once closed whichever was).
-  // @code src/components/GameBoard.tsx: const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey]);
+  // @code src/components/GameBoard.tsx: const closeSteal = useMemo(() => () => setStealShow(s => s?.key === stealKey ? null : s), [stealKey, setStealShow]);
   action splashDone(key: int): bool = all {
     key == shown or key.in(fading),
     key != 0,

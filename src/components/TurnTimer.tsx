@@ -142,7 +142,7 @@ export const HostTurnControls = ({ gameState, disabled, sendAction }: { gameStat
             message: `The game opens a random gift for them${gameState.status === "FINAL_STEAL" ? " (on the final turn, they keep their gift)" : ""}.`,
             confirmLabel: "Pick for them",
         })) return;
-        sendAction({ type: "PICK_NOW", targetPlayerId: active.id });
+        sendAction({ type: "PICK_NOW", targetPlayerId: active.id, turnStartedAt: gameState.turnStartedAt });
     };
     return (
         <>

@@ -11,7 +11,6 @@ export type PuffKind = 'smoke' | 'spark' | 'flash';
 type Puff = { mesh: THREE.Mesh; t0: number; life: number; vel: THREE.Vector3; grow: number; from: number; kind: PuffKind };
 type Prop = { group: THREE.Group; t0: number; until: number; flashes: number[]; flashed: number };
 
-const ball = new THREE.SphereGeometry(1, 10, 8);
 const STYLE: Record<PuffKind, { color: string; life: number; size: number; opacity: number }> = {
     smoke: { color: '#9a9a9a', life: 1300, size: 0.14, opacity: 0.55 },
     spark: { color: '#ffd23f', life: 420, size: 0.05, opacity: 1 },
@@ -19,6 +18,7 @@ const STYLE: Record<PuffKind, { color: string; life: number; size: number; opaci
 };
 
 export function makeStealFx(scene: THREE.Scene) {
+    const ball = new THREE.SphereGeometry(1, 10, 8);
     const puffs: Puff[] = [];
     const props: Prop[] = [];
 
@@ -113,6 +113,7 @@ export function makeStealFx(scene: THREE.Scene) {
         puffs.length = 0;
         for (const p of props) drop(p.group);
         props.length = 0;
+        ball.dispose();
     };
 
     return { puff, prop, step, clear, get count() { return puffs.length + props.length; } };

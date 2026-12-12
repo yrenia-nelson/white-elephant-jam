@@ -140,7 +140,7 @@ describe('turns on the real Durable Object (the turns and seats specs\' invarian
                     const i = inst as any;
                     const g = i.game;
                     return {
-                        active: g.activePlayerId as string | null, status: g.status as string,
+                        active: g.activePlayerId as string | null, turnStartedAt: g.turnStartedAt, status: g.status as string,
                         wrapped: g.gifts.filter((x: any) => !x.isUnwrapped && !x.ownerId).map((x: any) => x.id) as string[],
                         stealable: g.activePlayerId ? g.gifts.filter((x: any) => g.isStealable(g.activePlayerId, x)).map((x: any) => x.id) as string[] : [],
                         voteId: i.vote ? i.voteId(i.vote) as string : null, options: g.moveOptions().map((o: any) => o.id) as string[],
@@ -163,7 +163,7 @@ describe('turns on the real Durable Object (the turns and seats specs\' invarian
                         break;
                     case 'away': await send(c, { type: 'SET_AUTO_PLAY', targetPlayerId: people[cmd.t].id, enabled: cmd.on }); break;
                     case 'vote': if (view.voteId) await send(c, { type: 'VOTE', voteId: view.voteId, optionId: view.options[cmd.h % Math.max(1, view.options.length)] }); break;
-                    case 'pick': await send(host, { type: 'PICK_NOW', targetPlayerId: view.active }); break;
+                    case 'pick': await send(host, { type: 'PICK_NOW', targetPlayerId: view.active, turnStartedAt: view.turnStartedAt }); break;
                     case 'defer': await send(host, { type: 'DEFER_TURN', targetPlayerId: view.active }); break;
                     case 'undo': if (view.undo) await send(host, { type: 'UNDO', expectLabel: view.undo }); break;
                     case 'timer': await send(host, { type: 'SET_TURN_TIMER', limitMs: cmd.on ? 60_000 : 0 }); break;

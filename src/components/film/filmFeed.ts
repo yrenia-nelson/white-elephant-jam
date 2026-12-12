@@ -6,7 +6,7 @@ import { BEATS, CAST, PROPS, type CastId, tableAt } from './script';
  * shakes, opens, steals; a gift locks), the way a game's HUD lists events as they happen. Worked out
  * from the beats, so it is right after a jump too.
  */
-export type FeedKind = 'join' | 'gift' | 'ready' | 'start' | 'turn' | 'shake' | 'open' | 'steal' | 'swap' | 'boomerang' | 'lock';
+export type FeedKind = 'join' | 'gift' | 'ready' | 'start' | 'turn' | 'keep' | 'shake' | 'open' | 'steal' | 'swap' | 'boomerang' | 'lock';
 export type FeedItem = { t: number; kind: FeedKind; who: CastId | null; text: string };
 
 /** How long a line stays up, and how many show at once. */
@@ -27,6 +27,7 @@ export const FEED: FeedItem[] = BEATS.flatMap((b): FeedItem[] => {
         case 'ready': return [{ t: b.t, kind: 'ready', who: m.who, text: `${name(m.who)} is ready` }];
         case 'pile': return [{ t: b.t, kind: 'start', who: null, text: 'The game started' }];
         case 'turn': return [{ t: b.t, kind: 'turn', who: m.who, text: `${name(m.who)}'s turn` }];
+        case 'keep': return [{ t: b.t, kind: 'keep', who: m.who, text: `${name(m.who)} kept their gift` }];
         case 'open': return [{ t: b.t, kind: 'open', who: m.who, text: `${name(m.who)} opened ${what(m.gift)}` }];
         case 'steal': {
             const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)!.ownerId!;

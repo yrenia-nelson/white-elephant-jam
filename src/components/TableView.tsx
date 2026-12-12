@@ -130,6 +130,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const onlyOwnLeft = wrapped.length > 0 && wrapped.every(ownBlocked);
     const openable = wrapped.filter(g => !ownBlocked(g) || (onlyOwnLeft && stealable.length === 0));
     const canOpen = isMyTurn && !isFinal && !actionsDisabled && openable.length > 0;
+    const canOpenSelected = canOpen && !!selected && openable.includes(selected);
     const stealIds = stealable.map(g => g.id);
     // (Your turn over, or nothing left to pick: the lights go off.)
     const picking = pick === 'open' ? (canOpen ? 'open' : null) : pick === 'steal' ? (stealIds.length ? 'steal' : null) : null;
@@ -493,7 +494,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 for (const id of others(to, from)) scene.emote(id, 'gasp', to);
             }
         }
-    }, [ready, gameState.gifts, gameState.activePlayerId, layout]);
+    }, [ready, gameState.gifts, gameState.activePlayerId, gameState.events, layout]);
     // Boomerang!: it flies round the table and back, the camera swings with it, and everyone cheers.
     useEffect(() => {
         const scene = sceneRef.current;
@@ -1132,7 +1133,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         if (isMyTurn && check.can) actions.push({ key: "steal", label: wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
                     } else {
                         if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { onShake(selected.id); setSelectedId(null); } });
-                        if (isMyTurn && !isFinal && !actionsDisabled) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
+                        if (canOpenSelected) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
                     }
                     if (!actions.length) return null;
                     // Opened gifts float as a round photo bubble: the ring goes around it, clear of it.
@@ -1422,7 +1423,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                         <button
                                             type="button"
                                             data-testid="table-unwrap"
-                                            disabled={!isMyTurn || isFinal || actionsDisabled || !openable.includes(selected)}
+                                            disabled={!canOpenSelected}
                                             onClick={() => { onUnwrap(selected.id); setSelectedId(null); }}
                                             className="btn-primary !py-2 !px-4 text-base disabled:opacity-50"
                                         >

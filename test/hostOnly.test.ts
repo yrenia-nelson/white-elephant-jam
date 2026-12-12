@@ -213,7 +213,7 @@ describe('host who only hosts (server)', () => {
         await until(() => latest(host.msgs)?.status === 'PLAYING');
 
         // Ann is stuck: the host picks for her, and a gift is opened for her.
-        host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: ann.id }));
+        host.ws.send(JSON.stringify({ type: 'PICK_NOW', targetPlayerId: ann.id, turnStartedAt: latest(host.msgs).turnStartedAt }));
         await until(() => latest(host.msgs)?.activePlayerId === bob.id);
         expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === ann.id)).toBe(true);
 

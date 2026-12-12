@@ -26,9 +26,9 @@ export type CastId = (typeof CAST)[number]['id'];
 const amazonPhoto = (id: string) => `https://m.media-amazon.com/images/I/${id}`;
 export const PROPS: Array<{ id: string; from: CastId; emoji: string; what: string; photo: string; wrap: NonNullable<Gift['wrap']> }> = [
     { id: 'g1', from: 'c', emoji: '😂', what: 'A Yodeling Pickle', photo: amazonPhoto('71pXbbhMzCL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'tube', weight: 'light', sound: 'thud' } },
-    { id: 'g2', from: 'd', emoji: '🪴', what: 'A Bob Ross Chia Pet', photo: amazonPhoto('81NQMackslL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'sack' } },
+    { id: 'g2', from: 'b', emoji: '🪴', what: 'A Bob Ross Chia Pet', photo: amazonPhoto('81NQMackslL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'sack' } },
     { id: 'g3', from: 'a', emoji: '🍳', what: 'A cast iron skillet', photo: amazonPhoto('71iH2iNxTZL._AC_SL1500_.jpg'), wrap: { size: 'shoebox', shape: 'flat', weight: 'heavy', sound: 'thud' } },
-    { id: 'g4', from: 'b', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box', weight: 'medium', sound: 'rattle' } },
+    { id: 'g4', from: 'd', emoji: '🧱', what: 'A LEGO sunflower bouquet', photo: amazonPhoto('81PF+AqeRdL._AC_SL1500_.jpg'), wrap: { size: 'big', shape: 'box', weight: 'medium', sound: 'rattle' } },
 ];
 
 /** Gifter A hosts the film's game (and plays too). */
@@ -41,6 +41,7 @@ export type Move =
     | { kind: 'ready'; who: CastId } // they press I'm ready once their gift is in (the host too: the game starts once everyone is)
     | { kind: 'pile' } // the host starts: the gifts land on the table
     | { kind: 'turn'; who: CastId }
+    | { kind: 'keep'; who: CastId }
     | { kind: 'open'; who: CastId; gift: string }
     // `look`: how it plays (stealFlair.ts), set by hand here so the film shows a few of them, the same each time.
     | { kind: 'steal'; who: CastId; gift: string; look?: Partial<StealFlair> }
@@ -267,6 +268,7 @@ export const CHAPTERS: Chapter[] = [
         beats: [
             { at: 0, move: { kind: 'turn', who: 'a' } },
             { at: 8054, emote: { who: 'a', kind: 'think' } },
+            { at: 14118, move: { kind: 'keep', who: 'a' } },
             { at: 14118, emote: { who: 'others', kind: 'cheer' } },
             { at: 17318, emote: { who: 'b', kind: 'lookAround' } },
         ],
@@ -286,11 +288,12 @@ export const CHAPTERS: Chapter[] = [
         beats: [
             { at: 0, fling: true },
             { at: 1200, emote: { who: 'others', kind: 'cheer' } },
-            { at: 17000, move: { kind: 'turn', who: 'd' } },
+            // The locked pickle skips D automatically. Only show D's reaction.
             { at: 19500, emote: { who: 'd', kind: 'think' } },
             { at: 26000, move: { kind: 'turn', who: 'c' } },
             { at: 28000, move: { kind: 'swap', who: 'c', gift: 'g2', look: { getaway: 'sprint', reaction: 'faint', arcs: true } } },
             { at: 38000, move: { kind: 'turn', who: 'b' } },
+            { at: 41200, move: { kind: 'keep', who: 'b' } },
             { at: 44300, move: { kind: 'turn', who: 'a' } },
             { at: 45800, emote: { who: 'a', kind: 'think' } },
             { at: 52500, move: { kind: 'swap', who: 'a', gift: 'g3', look: { getaway: 'skid', reaction: 'cling', crowd: 'popcorn', arcs: true } } },
@@ -396,6 +399,10 @@ export function play(t: FilmTable, m: Move): FilmTable {
     if (!t.onTable) throw new Error('the game has not started');
     if (m.kind === 'turn') return { ...t, activeId: m.who };
     if (t.activeId !== m.who) throw new Error(`${m.who} moved on ${t.activeId}'s turn`);
+    if (m.kind === 'keep') {
+        if (!t.gifts.every(g => g.ownerId)) throw new Error('keep is only a final move');
+        return { ...t, activeId: null };
+    }
     const gift = t.gifts.find(g => g.id === m.gift);
     if (!gift) throw new Error(`no gift ${m.gift}`);
     if (m.kind === 'swap') {
@@ -407,6 +414,7 @@ export function play(t: FilmTable, m: Move): FilmTable {
         if (gift.ownerId === m.who) throw new Error(`${m.gift} is already ${m.who}'s`);
         if (gift.stealsLeft <= 0) throw new Error(`${m.gift} is locked`);
         if (t.swappedAway?.[m.who]?.includes(m.gift)) throw new Error(`${m.gift} was swapped away from ${m.who}: no taking it back`);
+        if (mine.submittedById === gift.ownerId) throw new Error("a swap can't hand someone their own gift");
         const from = gift.ownerId as CastId;
         return {
             ...t,

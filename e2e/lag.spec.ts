@@ -22,7 +22,7 @@ type GiftLite = { id: string; ownerId: string | null; isUnwrapped: boolean; stea
 type EventLite = { type: string; message: string; actorId: string | null };
 type StateLite = {
     status: string;
-    activePlayerId: string | null;
+    activePlayerId: string | null; turnStartedAt: number;
     turnOrder: string[];
     gifts: GiftLite[];
     events: EventLite[];
@@ -191,7 +191,7 @@ test.describe('Under real-network lag', () => {
             const movesBefore = countEvents(s, 'UNWRAPPED') + countEvents(s, 'STOLEN');
             await Promise.all([
                 tryStealFromTable(upPage).then(ok => ok || tryUnwrapFromTable(upPage)),
-                rawSend(t.pages[0], { type: 'PICK_NOW', targetPlayerId: up }),
+                rawSend(t.pages[0], { type: 'PICK_NOW', targetPlayerId: up, turnStartedAt: s.turnStartedAt }),
             ]);
             const after = await settledAfterMove(t, movesBefore);
             expect(countEvents(after, 'UNWRAPPED') + countEvents(after, 'STOLEN') - movesBefore).toBe(1);
@@ -213,7 +213,7 @@ test.describe('Under real-network lag', () => {
 
             // Their screen hears nothing for 4 seconds, while the host picks for them.
             await hold(latePage, 4000);
-            await rawSend(t.pages[0], { type: 'PICK_NOW', targetPlayerId: late });
+            await rawSend(t.pages[0], { type: 'PICK_NOW', targetPlayerId: late, turnStartedAt: s.turnStartedAt });
             await expect.poll(async () => (await lastState(t.pages[0]))?.activePlayerId, { timeout: 10000 }).not.toBe(late);
             // Still their turn on their screen: they unwrap, too late.
             await expect(latePage.getByText('Your Turn!')).toBeVisible();

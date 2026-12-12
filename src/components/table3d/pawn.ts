@@ -16,6 +16,7 @@ export const HEAD_R = PAWN.headR;
 
 /** What a figure is drawn with: a coloured, flat-shaded shape with an outline, and plain materials. */
 export type MeshKit = {
+    assets: ReturnType<typeof figureAssets>;
     mesh: (shape: THREE.BufferGeometry, color: string, outline?: number, grounded?: boolean) => THREE.Mesh;
     mat: (color: string) => THREE.Material;
 };
@@ -47,7 +48,7 @@ export function simpleKit(): MeshKit {
         }
         return m;
     };
-    return { mesh, mat };
+    return { mesh, mat, assets: figureAssets() };
 }
 
 /** A point on the head's surface: `yaw` right of the middle, `pitch` up, `out` times the radius. */
@@ -84,10 +85,9 @@ export const FACE = { a: 0.66, b: 0.42, pitch: 0.06 };
 /** The eyes sit this far either side of the middle of the face, and this far up. */
 export const EYE = { yaw: 0.22, pitch: 0.12 };
 
-// Shared geometry and the face's materials (made once, on first use).
-let shared: ReturnType<typeof makeShared> | null = null;
-function makeShared() {
-    return {
+/** One set per renderer. A pawn can leave the table while its siblings still need these. */
+export function figureAssets() {
+    const assets = {
         body: new THREE.CapsuleGeometry(0.4, 0.34, 3, 9),
         head: new THREE.IcosahedronGeometry(HEAD_R, 1),
         face: facePanel(FACE.a, FACE.b, FACE.pitch, 1.03),
@@ -100,13 +100,29 @@ function makeShared() {
         blushMat: new THREE.MeshBasicMaterial({ color: '#ff8fa3', transparent: true, opacity: 0.75 }),
         // A dome over the top of the head (a beanie or a cap's crown), down to `deep` radians from the top.
         dome: (deep: number) => new THREE.SphereGeometry(HEAD_R * 1.07, 12, 6, 0, Math.PI * 2, 0, deep),
+        // A stolen gift's shock marks and tears also come and go between frames.
+        markShapes: new Map<string, THREE.BufferGeometry>(),
+        markColors: new Map<string, THREE.MeshBasicMaterial>(),
     };
+    for (const v of Object.values(assets)) if (v instanceof THREE.BufferGeometry) v.userData.shared = true;
+    return assets;
 }
-const geo = () => (shared ??= markShared(makeShared()));
-/** Shared by every figure: never freed with one (see disposeTree in scene.ts). */
-function markShared<T extends object>(kit: T): T {
-    for (const v of Object.values(kit)) if (v instanceof THREE.BufferGeometry) v.userData.shared = true;
-    return kit;
+
+/** Release each shape and material once, including cached ones no longer in the scene. */
+export function disposeFigureScene(scene: THREE.Scene, { assets }: MeshKit, cached: Iterable<THREE.Material> = []) {
+    const resources = new Set<THREE.BufferGeometry | THREE.Material>(cached);
+    for (const v of Object.values(assets)) {
+        if (v instanceof THREE.BufferGeometry || v instanceof THREE.Material) resources.add(v);
+    }
+    for (const g of assets.markShapes.values()) resources.add(g);
+    for (const m of assets.markColors.values()) resources.add(m);
+    scene.traverse(o => {
+        if (!(o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points)) return;
+        resources.add(o.geometry);
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) resources.add(m);
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+    });
+    for (const r of resources) r.dispose();
 }
 
 export type Figure = {
@@ -123,7 +139,7 @@ export type Figure = {
  * parts of it are named for the scene to pose.
  */
 export function buildFigure(kit: MeshKit, color: string, look: FigureLook, faces = true, withHands = false): Figure {
-    const G = geo();
+    const G = kit.assets;
     const { height: h, width: w } = look;
     const facing = new THREE.Group();
     const rig = new THREE.Group();
@@ -217,7 +233,7 @@ function onFace(m: THREE.Object3D, yaw: number, pitch: number, out: number) {
 }
 
 function faceDetail(kit: MeshKit, look: FigureLook): THREE.Object3D[] {
-    const G = geo();
+    const G = kit.assets;
     const out: THREE.Object3D[] = [];
     const dot = (yaw: number, pitch: number, sx: number, sy: number, material: THREE.Material, out2 = 1.04) => {
         const m = new THREE.Mesh(G.ball, material);
@@ -253,7 +269,7 @@ function faceDetail(kit: MeshKit, look: FigureLook): THREE.Object3D[] {
 
 /** The hat, in the head's frame (y 0 at the middle of the head), or null for none. */
 function hatOf(kit: MeshKit, look: FigureLook, bodyColor: string): THREE.Group | null {
-    const G = geo();
+    const G = kit.assets;
     const c = look.hatColor;
     const g = new THREE.Group();
     const pompom = (y: number, color = '#fdfdfd', r = 0.085) => {
@@ -375,7 +391,7 @@ function hatOf(kit: MeshKit, look: FigureLook, bodyColor: string): THREE.Group |
 
 /** Scarves and bow ties, on the body (in the rig's frame). */
 function neckwear(kit: MeshKit, look: FigureLook): THREE.Object3D[] {
-    const G = geo();
+    const G = kit.assets;
     const { height: h, width: w } = look;
     const out: THREE.Object3D[] = [];
     // The capsule's top: its round end is centred at 0.74 h, radius 0.4 w across.
@@ -413,7 +429,7 @@ function neckwear(kit: MeshKit, look: FigureLook): THREE.Object3D[] {
 /** Earmuffs, in the neck's frame (they move with the head). */
 function earmuffs(kit: MeshKit, look: FigureLook): THREE.Object3D[] {
     if (look.accessory !== 'earmuffs') return [];
-    const G = geo();
+    const G = kit.assets;
     const band = kit.mesh(new THREE.TorusGeometry(HEAD_R * 1.08, 0.028, 5, 14, Math.PI), '#4a4a4a', 1.1);
     band.position.y = PAWN.headUp;
     const muffs: THREE.Object3D[] = [band];
