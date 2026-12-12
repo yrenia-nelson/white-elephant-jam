@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readyUp, startGame } from './lobby';
-import { tryUnwrapFromTable } from './tableActions';
+import { labGame, steal } from '../src/dev/labGame';
+import { scriptedTable } from './scriptedTable';
 import { mkdirSync } from 'node:fs';
 
 // Eyeing gifts: whoever hovers over a gift (their turn or not), their avatar on everyone else's
@@ -184,31 +185,29 @@ test("a demo bot looks where its pointer goes, not just at a gift it's holding",
 });
 
 test("a demo bot's own hand does its stealing: it keeps hold of the gift as its figure runs over and back", async ({ page }) => {
-    test.setTimeout(200_000);
     await page.setViewportSize({ width: 1100, height: 900 });
-    await page.goto('/');
-    await page.fill('#player-name', 'Alex');
-    await page.getByTestId('demo-play').click();
-    await expect(page.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 20000 });
-    const canvas = page.getByTestId('table-canvas');
-    // Bots play on (yours too: auto-play) until one of them steals.
-    let thief: string | null = null, holding = 0, looked = 0;
-    for (const start = Date.now(); Date.now() - start < 120_000 && looked < 12;) {
-        const r = await page.evaluate(() => {
-            const reactions = document.querySelector('[data-testid="table-canvas"]')?.getAttribute('data-reactions') ?? '';
-            const steals = reactions.split(' ').filter(x => x.endsWith(':steal')).map(x => x.slice(0, -':steal'.length));
-            const held = Array.from(document.querySelectorAll('[data-testid="remote-cursor"][data-holding="true"]')).map(c => c.getAttribute('data-player-id'));
-            return { steals, held };
-        });
-        const newest = r.steals.at(-1) ?? null;
-        if (newest && newest !== thief) { thief = newest; holding = 0; looked = 0; }
-        if (thief) { looked++; if (r.held.includes(thief)) holding++; }
-        // My own turn: unwrap one (a person playing along), so the game goes on.
-        if (!thief && await page.getByText('Your Turn!').isVisible().catch(() => false)) await tryUnwrapFromTable(page);
-        await page.waitForTimeout(100);
+    await page.clock.install();
+    const game = labGame(5, 1);
+    game.activePlayerId = 'p1';
+    game.players[1].isBot = true;
+    const move = steal(game, 'p1', 'p4')!;
+    const send = await scriptedTable(page, game);
+    const hand = page.locator('[data-testid="remote-cursor"][data-player-id="p1"]');
+    await expect(hand).toHaveAttribute('data-holding', 'false');
+
+    // Hold the page clock so a slow trip to the browser can't skip the two-second run.
+    await page.clock.pauseAt(new Date(Date.now() + 5000));
+    send({ type: 'BOT_THINKING', playerId: 'p1', giftId: move.giftId, line: 'Mine!', act: 'steal', nextMs: 2200 });
+    await expect(page.getByTestId('bot-thought')).toHaveText(/Mine!/);
+    await page.clock.fastForward(2200);
+    send({ type: 'STATE_UPDATE', state: move.game });
+    await expect(page.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /p1:steal\b/);
+
+    // Outbound, grabbing it and on the way home, then letting go.
+    for (const ms of [400, 600, 600]) {
+        await page.clock.fastForward(ms);
+        await expect(hand).toHaveAttribute('data-holding', 'true');
     }
-    await expect(canvas).toHaveAttribute('data-reactions', /:steal\b/);
-    expect(thief).toBeTruthy();
-    // Right after the steal (about a second of it): the thief's hand has hold of the gift.
-    expect(holding).toBeGreaterThan(4);
+    await page.clock.fastForward(600);
+    await expect(hand).toHaveAttribute('data-holding', 'false');
 });

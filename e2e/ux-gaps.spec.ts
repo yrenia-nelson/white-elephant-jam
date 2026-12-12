@@ -26,8 +26,9 @@ async function createGame(page: Page, name: string) {
 
 const big = async (page: Page, testId: string) => {
     const box = await page.getByTestId(testId).boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(36);
-    expect(box!.height).toBeGreaterThanOrEqual(36);
+    // A translated 36px button can measure 35.999996px in Chromium.
+    expect(box!.width).toBeGreaterThanOrEqual(36 - 0.001);
+    expect(box!.height).toBeGreaterThanOrEqual(36 - 0.001);
 };
 
 test('lobby: the pickers, dialogs and the gift form all have a way back', async ({ browser }) => {

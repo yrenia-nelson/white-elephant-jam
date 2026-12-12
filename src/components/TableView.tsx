@@ -911,11 +911,19 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const thoughtPinned = !!thoughtAt && !thoughtAt.behind && !inView(thoughtAt, 0);
     const thoughtBeside = thoughtPinned || (!!thoughtAt && thoughtAt.y - 28 < 40);
     const thoughtLeft = thoughtBeside && (thoughtAt?.x ?? 0) > size.w / 2;
-    const thoughtStyle = !thoughtAt ? undefined
-        : thoughtPinned ? { left: Math.max(8, Math.min(size.w - 8, thoughtAt.x)), top: Math.max(40, Math.min(size.h - 24, thoughtAt.y)) }
-        : thoughtBeside ? { left: thoughtAt.x + (thoughtLeft ? -52 : 52), top: thoughtAt.y }
-        // (Centred over the tag: the whole bubble, up to 12rem across, kept on the canvas, not just its middle.)
-        : { left: Math.max(Math.min(100, size.w / 2), Math.min(size.w - Math.min(100, size.w / 2), thoughtAt.x)), top: thoughtAt.y - 28 };
+    // A side bubble grows from its tail toward the opposite edge. On a phone there can
+    // be much less than 14rem left there, even when the name tag itself fits.
+    const thoughtStyle = (() => {
+        if (!thoughtAt) return;
+        if (!thoughtBeside) {
+            const half = Math.min(120, size.w / 2); // half of 14rem plus the gutter
+            return { left: Math.max(half, Math.min(size.w - half, thoughtAt.x)), top: thoughtAt.y - 28 };
+        }
+        const left = thoughtPinned ? Math.max(8, Math.min(size.w - 8, thoughtAt.x)) : thoughtAt.x + (thoughtLeft ? -52 : 52);
+        const top = thoughtPinned ? Math.max(40, Math.min(size.h - 24, thoughtAt.y)) : thoughtAt.y;
+        const room = (thoughtLeft ? left : size.w - left) - 8;
+        return { left, top, maxWidth: `min(14rem, ${room}px)` };
+    })();
     const thoughtBy = botThought && thoughtPinned ? gameState.players.find(p => p.id === botThought.playerId)?.name : undefined;
     const showName = (id: string) => !layout.dense || id === playerId || id === gameState.activePlayerId;
     // An opened gift floats in front of its holder; at the side seats that is right where the holder's
@@ -1038,7 +1046,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             // pinned to the edge, pointing out toward the seat, when the seat is out of frame.
                             // (w-max: a box placed near the right edge would otherwise shrink to the room left
                             // there, a word a line, tall enough to cover the figures.)
-                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none w-max max-w-[min(14rem,calc(100%-16px))] rounded-2xl bg-paper px-3 py-1.5 text-sm font-semibold text-gray-800 shadow-lg ring-1 ring-black/5 italic`}
+                            className={`absolute z-40 ${thoughtBeside ? `-translate-y-1/2 ${thoughtLeft ? "-translate-x-full" : ""}` : "-translate-x-1/2 -translate-y-full"} pointer-events-none w-max max-w-[min(14rem,calc(100%-16px))] [overflow-wrap:anywhere] rounded-2xl bg-paper px-3 py-1.5 text-sm font-semibold text-gray-800 shadow-lg ring-1 ring-black/5 italic`}
                             style={thoughtStyle}
                         >
                             {thoughtBy && <span className="not-italic font-bold text-gray-900">{thoughtBy}: </span>}

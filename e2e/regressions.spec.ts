@@ -1,13 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openDev } from './devRoom';
 
 // Regression tests for bugs found in review: each failed before its fix.
-
-const openDev = async (page: Page, settings: object) => {
-    await page.goto('/dev');
-    await page.evaluate(s => localStorage.setItem('white_elephant_devroom', JSON.stringify(s)), settings);
-    await page.reload();
-    return page.frameLocator('[data-testid="dev-frame"]');
-};
 
 /** A practice game with bots, with you put next in line; resolves once it's your turn. */
 const demoOnMyTurn = async (page: Page) => {
@@ -30,8 +24,9 @@ test('dev room: Replay sets the table up again, without re-running the last comm
     await page.getByTestId('dev-lab-open-1').click();
     await expect(lab).toHaveAttribute('data-opened', '3');
     await page.getByTestId('dev-replay').click();
-    // The fresh table (give a re-run command time to land, if one is coming).
-    await page.waitForTimeout(1500);
+    // Wait for the new scene, past the mount effect that queues an Open command.
+    await expect(lab).toHaveAttribute('data-opened', '2');
+    await expect(lab.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 20_000 });
     await expect(lab).toHaveAttribute('data-opened', '2');
 });
 

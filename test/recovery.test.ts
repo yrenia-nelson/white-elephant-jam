@@ -320,17 +320,26 @@ describe('drop-out recovery (server)', () => {
         expect(s.activePlayerId).toBe(bob.id); // robbed, so Bob goes next
     });
 
-    it("a vote everyone's cast while a gift is still opening waits for it to open, then goes through", async () => {
-        const { stub, host, bob, cat } = await startThree('recovery-vote-during-reveal');
+    it.each(['votes', 'leaves'])("the last voter %s during a reveal, and the vote goes through as soon as it ends", async action => {
+        const { stub, host, bob, cat } = await startThree(`recovery-vote-during-reveal-${action}`);
         bob.ws.send(JSON.stringify({ type: 'UNWRAP', giftId: latest(bob.msgs).gifts.find((g: any) => !g.isUnwrapped).id }));
         await until(() => latest(cat.msgs)?.gifts.some((g: any) => g.ownerId === bob.id));
         cat.ws.send(JSON.stringify({ type: 'SET_AUTO_PLAY', targetPlayerId: cat.id, enabled: true }));
         await until(() => latest(host.msgs)?.vote && latest(bob.msgs)?.vote);
         const voteId = latest(host.msgs).vote.id;
-        for (const p of [host, bob]) p.ws.send(JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' }));
-        await until(() => latest(host.msgs)?.vote?.tally?.unwrap === 2);
+        const ballot = JSON.stringify({ type: 'VOTE', voteId, optionId: 'unwrap' });
+        host.ws.send(ballot);
+        await until(() => latest(host.msgs)?.vote?.tally?.unwrap === 1);
+        await runInDurableObject(stub, async (instance: GameState, state) => {
+            // One ballot is still missing. No reason to wake at the end of this reveal yet.
+            expect(await state.storage.getAlarm()).toBeGreaterThan((instance as any).revealUntil);
+        });
+        if (action === 'leaves') bob.ws.close();
+        else bob.ws.send(ballot);
+        const count = action === 'leaves' ? 1 : 2;
+        await until(() => latest(host.msgs)?.vote?.voterCount === count && latest(host.msgs)?.vote?.tally?.unwrap === count);
         // Bob's gift is still opening on everyone's screen: no move yet.
-        expect(latest(host.msgs).vote?.tally?.unwrap).toBe(2);
+        expect(latest(host.msgs).vote?.tally?.unwrap).toBe(count);
         expect(latest(host.msgs).gifts.some((g: any) => g.ownerId === cat.id)).toBe(false);
         await runInDurableObject(stub, async (instance: GameState, state) => {
             const room = instance as any;
@@ -345,7 +354,7 @@ describe('drop-out recovery (server)', () => {
         });
         await runDurableObjectAlarm(stub);
         await until(() => latest(host.msgs)?.gifts.some((g: any) => g.ownerId === cat.id));
-        expect(latest(host.msgs).events.some((e: any) => e.type === 'VOTED_FOR' && /2 of 2 votes/.test(e.message))).toBe(true);
+        expect(latest(host.msgs).events.some((e: any) => e.type === 'VOTED_FOR' && e.message.includes(`${count} of ${count} vote`))).toBe(true);
     });
 
     it('with nobody voting, the game opens a gift for the away player when time is up', async () => {

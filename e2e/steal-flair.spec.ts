@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openDev } from './devRoom';
 
 // Steals that don't all look the same (shared/stealFlair.ts), in the dev room: each show on the splash,
 // the kicker line, the quick-fire steals (the snatch as a tiny game: the getaway picks which), and the table
@@ -6,10 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 const open = async (page: Page, settings: object) => {
     await page.setViewportSize({ width: 1280, height: 1150 });
-    await page.goto('/dev');
-    await page.evaluate(s => localStorage.setItem('white_elephant_devroom', JSON.stringify(s)), settings);
-    await page.reload();
-    return page.frameLocator('[data-testid="dev-frame"]');
+    return openDev(page, settings);
 };
 const shot = async (page: Page, name: string) => {
     const dir = process.env.STEAL_SHOTS;
@@ -18,11 +16,13 @@ const shot = async (page: Page, name: string) => {
 
 test('a revenge steal says so; a hot one smokes', async ({ page }) => {
     const frame = await open(page, { screen: 'steal', stealKicker: 'revenge', stealHeat: 3, stealCrowd: 'popcorn', startAt: 1700 });
-    await expect(frame.getByTestId('steal-reveal-kicker')).toHaveText("It's personal.", { timeout: 4000 });
+    await expect(frame.getByTestId('steal-reveal-kicker')).toHaveText("It's personal.");
     await expect(frame.getByTestId('steal-reveal-heat')).toHaveAttribute('data-heat', '3');
     await expect(frame.getByTestId('steal-crowd')).toHaveAttribute('data-crowd', 'popcorn');
-    await page.waitForTimeout(900);
-    await shot(page, 'kicker-revenge-hot');
+    if (process.env.STEAL_SHOTS) {
+        await expect(frame.getByTestId('steal-reveal-kicker')).toHaveCSS('opacity', '1');
+        await shot(page, 'kicker-revenge-hot');
+    }
 });
 
 // The onlookers are in the splash too, in the back row: each doing their own thing (the steal's crowd thing

@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readyUp, startGame, answerOnPage } from './lobby';
+import { labGame } from '../src/dev/labGame';
+import { scriptedTable } from './scriptedTable';
 import { unwrapFromTable } from './tableActions';
 
 const PLAYER_NAME_INPUT = '#player-name';
@@ -849,15 +851,29 @@ test('Nothing sticks out past the edge of a 320px phone: lobby, icon picker, gam
     await page.getByTestId('icon-search').fill('waffle');
     expect(await elementsPastEdge(page)).toEqual([]);
 
-    await page.goto('/');
-    await page.fill(PLAYER_NAME_INPUT, 'Robin');
-    await page.getByTestId('demo-play').click();
-    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
-    await page.waitForTimeout(3000); // a few bot moves
-    // Settled layout, not a frame mid-animation (a gift popping open can overshoot for an instant).
-    await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
+    // A long thought beside the far left seat used to run off the right edge. Check it
+    // while it's on screen, before it fades out or another bot gets a turn.
+    const game = labGame(5, 0);
+    game.activePlayerId = 'p2';
+    game.currentPlayerIndex = 2;
+    game.players[0].name = 'Robin';
+    for (const bot of game.players.slice(1)) bot.isBot = true;
+    game.demoMode = true;
+    game.practice = { botIds: game.turnOrder.slice(1), afkIds: [] };
+    const send = await scriptedTable(page, game);
+    send({ type: 'BOT_THINKING', playerId: 'p2', giftId: 'g0', line: "What's in the little box…" });
+    const thought = page.getByTestId('bot-thought');
+    await expect(thought).toHaveCSS('opacity', '1');
+    const margins = await thought.evaluate(el => {
+        const bubble = el.getBoundingClientRect(), table = el.parentElement!.getBoundingClientRect();
+        return { left: bubble.left - table.left, right: table.right - bubble.right };
+    });
+    expect(margins.left).toBeGreaterThanOrEqual(0);
+    expect(margins.right).toBeGreaterThanOrEqual(0);
+    await expect.poll(() => elementsPastEdge(page)).toEqual([]);
     await page.getByTestId('drawer-open').click();
-    await expect.poll(() => elementsPastEdge(page), { timeout: 3000 }).toEqual([]);
+    await expect(page.getByTestId('drawer-close')).toBeVisible();
+    await expect.poll(() => elementsPastEdge(page)).toEqual([]);
 });
 
 test('How it works in the lobby folds away and opens again, and remembers which', async ({ page }) => {

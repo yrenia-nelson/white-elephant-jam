@@ -11,12 +11,12 @@ const BOARD_TITLE = 'h2:has-text("White Elephant")';
 
 type Table = { contexts: BrowserContext[]; pages: Page[]; names: string[] };
 
-async function openLobby(browser: Browser, names: string[], opts: { fakeHostClock?: boolean } = {}): Promise<Table> {
+async function openLobby(browser: Browser, names: string[], opts: { fakeHostClock?: boolean; reducedMotion?: "reduce" } = {}): Promise<Table> {
     const contexts: BrowserContext[] = [];
     const pages: Page[] = [];
     let gameId = '';
     for (const [i, name] of names.entries()) {
-        const ctx = await browser.newContext();
+        const ctx = await browser.newContext({ reducedMotion: opts.reducedMotion });
         const page = await ctx.newPage();
         contexts.push(ctx);
         pages.push(page);
@@ -80,7 +80,8 @@ test.describe('Drop-out recovery', () => {
     // locally; on CI's software graphics every click takes 2-3 s, and one took 62 s.
     test.describe.configure({ timeout: 90_000 });
     test('host marks a player away and the others vote on their move', async ({ browser }) => {
-        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat']);
+        // We're testing the vote, so the away guest needn't rip the paper by hand.
+        const t = await openLobby(browser, ['Robin', 'Bob', 'Cat'], { reducedMotion: 'reduce' });
         try {
             await startGame(t);
             const idx = await guestUp(t);
@@ -102,8 +103,14 @@ test.describe('Drop-out recovery', () => {
             // drawing three 3D tables, where the move reached the host's log after more than 5 s.
             await expect(host.getByText(`${name} unwrapped a gift.`).first()).toBeVisible({ timeout: 15000 });
             await expect(host.getByText(/The group voted for .*2 of 2 votes/).first()).toBeVisible();
-            await t.pages[idx].getByTestId('autoplay-notice').getByRole('button', { name: "I'm back" }).click();
-            await expect(t.pages[idx].getByTestId('autoplay-notice')).toHaveCount(0);
+            // The host's log can update before the guest gets the move. Wait there too, then let
+            // the vote panel and the full-screen unwrap clear before clicking the moving button.
+            const away = t.pages[idx];
+            await away.bringToFront();
+            await expect(away.getByTestId('away-vote')).toHaveCount(0);
+            await expect(away.getByTestId('unwrap-reveal')).toHaveCount(0);
+            await away.getByTestId('autoplay-notice').getByRole('button', { name: "I'm back" }).click();
+            await expect(away.getByTestId('autoplay-notice')).toHaveCount(0);
         } finally {
             await closeAll(t);
         }

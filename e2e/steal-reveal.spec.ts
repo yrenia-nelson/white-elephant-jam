@@ -31,11 +31,12 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         await watcher.goto(a.url());
         await watcher.getByTestId('watch-game').click();
         await expect(watcher.getByTestId('watching-banner')).toBeVisible();
-        for (const [p, g] of [[a, 'A yodeling pickle'], [b, 'A yodeling pickle']] as const) {
-            await p.fill(GIFT_INPUT, g);
+        for (const p of [a, b]) {
+            await p.fill(GIFT_INPUT, 'A yodeling pickle');
             await p.click('button:has-text("Add to Pile")');
-            await readyUp(p);
         }
+        // Let startGame ready the host last, so the countdown can't finish before it runs.
+        await readyUp(b);
         await startGame(a);
         await expect.poll(async () => (await myTurn(a)) || (await myTurn(b)), { timeout: 15000 }).toBe(true);
         const [opener, thief] = (await myTurn(a)) ? [a, b] : [b, a];
@@ -49,62 +50,61 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
         await expect.poll(() => myTurn(thief), { timeout: 10000 }).toBe(true);
         await expect.poll(() => tryStealFromTable(thief), { timeout: 10000 }).toBe(true);
 
-        // On the table first: the thief runs over and grabs it, and the one robbed topples.
-        for (const p of [thief, opener, watcher]) {
-            await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-reactions', /:steal\b.*:(robbed|faint|fist|chase|knees|cling)\b/, { timeout: 5000 });
-        }
-        // Every screen plays the same look (stealFlair.ts: dealt from the steal's event), at the table and on the splash.
-        const looks = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('table-canvas').getAttribute('data-steal-flair')));
-        expect(looks[0]).toBeTruthy();
-        expect(new Set(looks).size).toBe(1);
-        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveAttribute('data-getaway', /\w/, { timeout: 8000 });
-        const getaways = await Promise.all([thief, opener, watcher].map(p => p.getByTestId('steal-reveal').getAttribute('data-getaway')));
-        expect(new Set(getaways).size).toBe(1);
-        // Then the splash, everyone's worded for them; the newest reveal replaces the unwrap's.
-        const headline = (p: Page) => p.getByTestId('steal-reveal-headline');
-        const robbed = (p: Page) => p.getByTestId('steal-reveal-robbed');
-        await expect(headline(thief)).toHaveText('You stole a yodeling pickle.', { timeout: 8000 });
-        // The gift's round frame stays round as it lands (a squash would stretch a shop photo), and after.
-        const shapes: number[] = [];
-        for (let i = 0; i < 20; i++) {
-            const b = await thief.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
-            if (b) shapes.push(b.width / b.height);
-            await thief.waitForTimeout(25);
-        }
-        expect(shapes.length).toBeGreaterThan(5);
-        for (const r of shapes) expect(r).toBeCloseTo(1, 1);
-        for (const p of [thief, opener, watcher]) {
-            // (The steal reaches the other two a moment later: on CI, over 6 s once.)
-            await expect(p.getByTestId('steal-reveal-gift')).toBeVisible({ timeout: 15000 });
-            await expect.poll(async () => {
-                const box = await p.getByTestId('steal-reveal-gift').locator('> div').boundingBox();
-                return box ? Math.round((box.width / box.height) * 100) / 100 : 0;
-            }, { timeout: 6000 }).toBe(1);
-        }
-        await expect(robbed(thief)).toHaveText(`${openerName} has been robbed.`);
-        await expect(headline(opener)).toHaveText(`${thiefName} stole a yodeling pickle.`, { timeout: 8000 });
-        await expect(robbed(opener)).toHaveText("You've been robbed!");
-        await expect(headline(watcher)).toHaveText(`${thiefName} stole a yodeling pickle.`, { timeout: 8000 });
-        await expect(robbed(watcher)).toHaveText(`${openerName} has been robbed.`);
-        for (const p of [thief, opener, watcher]) await expect(p.getByTestId('unwrap-reveal')).toHaveCount(0);
-        await expect(watcher.getByTestId('steal-reveal-thief')).toHaveText(thiefName);
-        await expect(watcher.getByTestId('steal-reveal-victim')).toHaveText(openerName);
+        // Watch all three splashes concurrently. Twenty trips to WebKit for the thief's
+        // bounding box alone could take longer than the other two players' entire reveals.
+        const views = await Promise.all([thief, opener, watcher].map(async p => {
+            const canvas = p.getByTestId('table-canvas');
+            const splash = p.getByTestId('steal-reveal');
+            const gift = p.getByTestId('steal-reveal-gift');
+            await expect(canvas).toHaveAttribute('data-reactions', /:steal\b.*:(robbed|faint|fist|chase|knees|cling)\b/);
+            await expect(splash).toHaveAttribute('data-getaway', /\w/);
+            const flair = await canvas.getAttribute('data-steal-flair');
+            const getaway = await splash.getAttribute('data-getaway');
 
-        // The ring counts down one: three steals became two (not locked).
-        for (const p of [thief, opener, watcher]) {
-            await expect(p.getByTestId('steal-reveal-left')).toHaveText('2 steals left', { timeout: 6000 });
-            await expect(p.getByTestId('steal-reveal').getByTestId('steal-ring')).toHaveAttribute('data-steals-left', '2');
-        }
-        await expect(watcher.getByTestId('steal-reveal-locked')).toHaveCount(0);
-        await watcher.screenshot({ path: test.info().outputPath('steal-reveal-watcher-dark.png') });
-        await opener.screenshot({ path: test.info().outputPath('steal-reveal-victim.png') });
+            const who = p === thief ? 'You' : thiefName;
+            await expect(p.getByTestId('steal-reveal-headline')).toHaveText(`${who} stole a yodeling pickle.`, { timeout: 15_000 });
+            // Measure the gift every frame as it lands, in the page's own clock. The thief's
+            // frame must stay round throughout the landing, and everyone's must end round.
+            const shapes = await gift.locator('> div').evaluate(async el => {
+                const ratios: number[] = [];
+                const start = performance.now();
+                do {
+                    await new Promise(requestAnimationFrame);
+                    if (!el.isConnected) break;
+                    const box = el.getBoundingClientRect();
+                    ratios.push(box.width / box.height);
+                } while (ratios.length < 6 || performance.now() - start < 500);
+                return ratios;
+            });
+            expect(shapes.length).toBeGreaterThan(5);
+            for (const ratio of shapes) expect(ratio).toBeCloseTo(1, 1);
+            expect(shapes.at(-1)).toBeCloseTo(1, 2);
+            await expect(gift).toBeVisible();
+            await expect(p.getByTestId('steal-reveal-robbed')).toHaveText(p === opener ? "You've been robbed!" : `${openerName} has been robbed.`);
+            await expect(p.getByTestId('unwrap-reveal')).toHaveCount(0);
 
-        // Skip clears it at once; otherwise it clears itself, quickly (it never holds up the game).
-        // (A click straight on the button: it's still moving, and Playwright would wait for it to hold
-        // still, by which time on a slow machine the reveal has ended on its own and the button is gone.)
-        await thief.getByTestId('steal-reveal-skip').evaluate(b => (b as HTMLButtonElement).click(), undefined, { timeout: 1000 }).catch(() => {});
-        await expect(thief.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 1500 });
-        for (const p of [opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 8000 });
+            // The ring counts down one: three steals became two (not locked).
+            await expect(p.getByTestId('steal-reveal-left')).toHaveText('2 steals left');
+            await expect(splash.getByTestId('steal-ring')).toHaveAttribute('data-steals-left', '2');
+            if (p === watcher) {
+                await expect(p.getByTestId('steal-reveal-thief')).toHaveText(thiefName);
+                await expect(p.getByTestId('steal-reveal-victim')).toHaveText(openerName);
+                await expect(p.getByTestId('steal-reveal-locked')).toHaveCount(0);
+            }
+            if (p === thief) {
+                // Skip while the splash is still up, without waiting for the screenshots.
+                await p.getByTestId('steal-reveal-skip').dispatchEvent('click');
+                await expect(splash).toHaveCount(0, { timeout: 1500 });
+            } else {
+                const role = p === watcher ? 'watcher-dark' : 'victim';
+                await p.screenshot({ path: test.info().outputPath(`steal-reveal-${role}.png`) });
+                await expect(splash).toHaveCount(0, { timeout: 8000 });
+            }
+            return { flair, getaway };
+        }));
+        // Every screen plays the same look, at the table and on the splash.
+        expect(views[0].flair).toBeTruthy();
+        for (const view of views) expect(view).toEqual(views[0]);
         // And it plays once: it doesn't come back.
         await opener.waitForTimeout(1000);
         for (const p of [thief, opener, watcher]) await expect(p.getByTestId('steal-reveal')).toHaveCount(0);
