@@ -30,6 +30,7 @@ import { EndAwards } from './EndAwards';
 import { ResultsExport } from './ResultsExport';
 import { TopicBanner, TopicEditor } from './TopicBanner';
 import { EndDelivery, GiftThumb, ShopLink } from './EndDelivery';
+import { RoomPicker } from './RoomPicker';
 import { GiversOnOpenToggle, HostTurnControls, TurnCountdown, TurnTimerSelect } from './TurnTimer';
 import { BackupTools } from './BackupTools';
 import { askConfirm } from './confirm';
@@ -564,6 +565,7 @@ export const GameBoard = () => {
                                         <HostTurnControls gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                <RoomPicker gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                 <BackupTools gameState={gameState} disabled={actionsDisabled} compact />
                                 {gameState.status === "PLAYING" && !gameState.demoMode && (
                                     <div className="w-full sm:w-80"><AddSeatForm late disabled={actionsDisabled} sendAction={sendAction} /></div>

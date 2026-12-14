@@ -687,6 +687,31 @@ describe('drop-out recovery (server)', () => {
         expect(latest(guest.msgs).details.notes).toBe('Bring it');
     });
 
+    it('only hosts can change the room, and a change leaves the current move intact', async () => {
+        const { stub, host, bob, cat } = await startThree('room-style');
+        const before = latest(bob.msgs);
+        expect(before.roomStyle).toBe('winter');
+        cat.ws.send(JSON.stringify({ type: 'SET_ROOM_STYLE', style: 'classic' }));
+        host.ws.send(JSON.stringify({ type: 'SET_ROOM_STYLE', style: ['classic'] }));
+        const error = (msgs: any[]) => msgs.find(m => m.type === 'ERROR')?.message;
+        await until(() => error(cat.msgs) && error(host.msgs));
+        expect(error(cat.msgs)).toMatch(/Only a host or co-host/);
+        expect(error(host.msgs)).toMatch(/available table backgrounds/);
+
+        host.ws.send(JSON.stringify({ type: 'SET_CO_ADMIN', targetPlayerId: cat.id, enabled: true }));
+        await until(() => latest(cat.msgs).coAdminIds.includes(cat.id));
+        expect(latest(cat.msgs).roomStyle).toBe('winter');
+        cat.ws.send(JSON.stringify({ type: 'SET_ROOM_STYLE', style: 'classic' }));
+        await until(() => latest(bob.msgs).roomStyle === 'classic');
+        expect(latest(bob.msgs)).toMatchObject({
+            roomStyle: 'classic', activePlayerId: bob.id, turnStartedAt: before.turnStartedAt, gifts: before.gifts,
+        });
+        await runInDurableObject(stub, async (instance: GameState) => {
+            expect(await (instance as any).ctx.storage.get('game_state')).toMatchObject({ roomStyle: 'classic' });
+            expect(instance.stateFor(null).roomStyle).toBe('classic');
+        });
+    });
+
     it('names each gift\'s giver once it\'s opened, unless a host turns that off', async () => {
         const { stub, host, bob, cat } = await startThree('givers-on-open');
         expect(latest(cat.msgs).giversOnOpen).toBe(true);

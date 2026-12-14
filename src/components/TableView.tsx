@@ -348,8 +348,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const holder = new Map(open.map(g => [g.id, g.ownerId ? seatAt.get(g.ownerId) : undefined]));
             trash = trashHeaps(open.map(g => ({ id: g.id, size: g.wrap?.size ?? 'shoebox' })), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
         }
-        return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
-    }, [layout, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
+        return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
+    }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });

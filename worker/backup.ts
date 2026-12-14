@@ -7,7 +7,7 @@
  * parts contradict each other is refused rather than repaired: a real backup always passes.
  */
 import { sanitizeReversePass } from "./gameLogic";
-import type { ReversePass } from "../shared/protocol";
+import { isRoomStyle, type RoomStyle, type ReversePass } from "../shared/protocol";
 import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_PLAYERS, backupVersionError, type BackupGift, type GameBackup } from "../shared/backup";
 import { GAME_EVENT_TYPES, STEALS_PER_GIFT, TURN_TIMER_OPTIONS_MS, sanitizeStealsPerGift, type GameEventType, type GameStatus } from "../shared/protocol";
 import { sanitizeBudget, sanitizeEventMessage, sanitizeGiftDescription, sanitizeNotes, sanitizePlayerName, sanitizeTopic } from "../shared/text";
@@ -26,6 +26,7 @@ export type BackupSource = {
     details: GameDetails;
     turnTimerMs: number;
     giversOnOpen: boolean;
+    roomStyle?: RoomStyle;
     sentGiftIds: Set<string>;
 };
 
@@ -79,13 +80,14 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
             ...(g.reversePass ? { reversePass: structuredClone(g.reversePass) } : {}),
             events: g.events.map(e => ({ timestamp: e.timestamp, type: e.type, actorId: e.actorId, message: e.message })),
         },
-        settings: { turnTimerMs: src.turnTimerMs, giversOnOpen: src.giversOnOpen, budget: src.details.budget, notes: src.details.notes, topic: src.details.topic },
+        settings: { roomStyle: src.roomStyle, turnTimerMs: src.turnTimerMs, giversOnOpen: src.giversOnOpen, budget: src.details.budget, notes: src.details.notes, topic: src.details.topic },
         delivery: { sentGiftIds: [...src.sentGiftIds].filter(id => g.gifts.some(x => x.id === id)) },
     };
 }
 
 /** A backup, read and cleaned, ready for GameLogic.fromState and the server's own fields. */
 export type RestoredBackup = {
+    roomStyle: RoomStyle;
     /** In GameLogic.toState()'s shape. */
     state: {
         players: [string, { id: string; name: string }][];
@@ -295,6 +297,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
         },
         details: { budget: sanitizeBudget(settings.budget), notes: sanitizeNotes(settings.notes), topic: sanitizeTopic(settings.topic) },
         turnTimerMs: (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(settings.turnTimerMs as number) ? settings.turnTimerMs as number : 0,
+        roomStyle: isRoomStyle(settings.roomStyle) ? settings.roomStyle : "classic",
         giversOnOpen: settings.giversOnOpen !== false,
         sentGiftIds,
         importerSeatName: mine.name,

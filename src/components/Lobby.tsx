@@ -13,6 +13,7 @@ import * as sfx from '../audio/sfx';
 import { HowItWorksButton } from './HowItWorks';
 import { BackupTools } from './BackupTools';
 import { PracticeControls } from './PracticeControls';
+import { RoomPicker } from './RoomPicker';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GameRulesSettings, GiftDetailsCard } from './LobbyExtras';
 import { askToRename } from './renamePrompt';
@@ -768,6 +769,7 @@ export const Lobby = () => {
                                     <div className="flex flex-col items-center gap-2 border-t border-gray-100 pt-3 pb-1">
                                         <TurnTimerSelect gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                         <GiversOnOpenToggle gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
+                                        <RoomPicker gameState={gameState} disabled={actionsDisabled} sendAction={sendAction} />
                                     </div>
                                         <BackupTools gameState={gameState} disabled={actionsDisabled} />
                                         {canForceStart && (

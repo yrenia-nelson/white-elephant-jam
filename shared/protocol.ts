@@ -6,6 +6,11 @@ import type { VisibleWrap, Wrap, WrapHint, WrapSound, WrapWeight } from "./wrap"
  * Wire format between the Worker and the browser. The Worker builds these shapes
  * (worker/gameLogic.ts, worker/gameState.ts) and the React app consumes them.
  */
+export const ROOM_STYLES = ["classic", "winter", "hearthside", "midnight"] as const;
+export type RoomStyle = typeof ROOM_STYLES[number];
+export const DEFAULT_ROOM: RoomStyle = "winter";
+export const isRoomStyle = (value: unknown): value is RoomStyle => typeof value === "string" && (ROOM_STYLES as readonly string[]).includes(value);
+
 export type Player = {
     id: string;
     name: string;
@@ -177,6 +182,8 @@ export type GameState = {
     turnTimer?: TurnTimerState;
     /** Host setting: each gift's giver (submittedById) is shown once it's opened, not only at the end. */
     giversOnOpen?: boolean;
+    /** The host picks the 3D room. Light or dark is still personal. */
+    roomStyle?: RoomStyle;
     /** Which host is typing in which gift-details field right now (shown as "Ann is editing…"). */
     detailsEditors?: Partial<Record<DetailsField, DetailsEditor>>;
     /**

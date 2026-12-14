@@ -101,6 +101,15 @@ describe('backups (reading and writing the file)', () => {
         expect(asCat.state.players.find(([id]) => id === 'me')![1].name).toBe('Cat');
     });
 
+    it('keeps the room style and uses Classic for older files or unknown rooms', () => {
+        const file = buildBackup({ ...midGame(), roomStyle: 'winter' });
+        const importer = { importerId: 'me', importerName: 'Ann' };
+        expect(parseBackup(file, importer).roomStyle).toBe('winter');
+        delete file.settings.roomStyle;
+        expect(parseBackup(file, importer).roomStyle).toBe('classic');
+        expect(parseBackup({ ...file, settings: { ...file.settings, roomStyle: 'other' } }, importer).roomStyle).toBe('classic');
+    });
+
     it('remaps sold counts and reads pre-ping backups', () => {
         const src = midGame();
         const lamp = src.game.gifts.find(g => g.ownerId === 'bob')!;
@@ -296,6 +305,7 @@ describe('backups (in a live game)', () => {
         expect(s.details).toEqual({ budget: '$25', notes: 'Bring it to the party.', topic: 'Call: https://meet.example.com/party' });
         expect(s.stealsPerGift).toBe(2);
         expect(s.giversOnOpen).toBe(false);
+        expect(s.roomStyle).toBe('classic');
         expect(s.turnTimer.limitMs).toBe(120_000);
         expect(s.turnTimer.current?.pausedRemaining).toBe(120_000); // nobody else is back yet
         expect(s.events.at(-1).message).toMatch(/^Ann restored the game from a backup/);

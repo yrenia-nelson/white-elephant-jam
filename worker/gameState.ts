@@ -16,7 +16,7 @@ import { hashString, seededRandom } from "../shared/stealFlair";
 import { botThoughtLine, planBotPing, planBotTurn, type BotDecision } from "./demoBot";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
-import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
+import { DEFAULT_ROOM, isRoomStyle, type RoomStyle, DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
 import { MAX_BACKUP_BYTES } from "../shared/backup";
 import { buildBackup, parseBackup, type RestoredBackup } from "./backup";
 
@@ -324,6 +324,7 @@ export class GameState extends DurableObject<Env> {
     sentGiftIds = new Set<string>();
     /** Host setting (on unless a host turns it off): say who brought each gift as soon as it's opened, not only at the end. */
     giversOnOpen = true;
+    roomStyle: RoomStyle = DEFAULT_ROOM;
     timer: NonNullable<TurnTimerState["current"]> | null = null;
     undo: UndoState | null = null;
     /** Where wrapped gifts came to rest (kept apart from the game: it changes often and matters little). */
@@ -398,6 +399,8 @@ export class GameState extends DurableObject<Env> {
                     this.lobbyStartsAt = typeof stored.lobbyStartsAt === "number" && Number.isFinite(stored.lobbyStartsAt) ? stored.lobbyStartsAt : null;
                     this.vote = stored.vote ?? null;
                     this.turnTimerMs = (TURN_TIMER_OPTIONS_MS as readonly number[]).includes(stored.turnTimerMs) ? stored.turnTimerMs : 0;
+                    // Existing parties keep the room they started in.
+                    this.roomStyle = isRoomStyle(stored.roomStyle) ? stored.roomStyle : "classic";
                     this.giversOnOpen = stored.giversOnOpen !== false;
                     // (Games stored before had players' addresses as `deliveries`: they're no longer read, and go at the next save.)
                     this.letKnow = new Set(Array.isArray(stored.letKnow) ? stored.letKnow.filter((k: unknown) => typeof k === "string") : []);
@@ -1166,6 +1169,7 @@ export class GameState extends DurableObject<Env> {
         this.undo = null;
         this.turnTimerMs = 0;
         this.giversOnOpen = true;
+        this.roomStyle = DEFAULT_ROOM;
         this.letKnow.clear();
         this.sentGiftIds.clear();
         this.timer = null;
@@ -1756,6 +1760,7 @@ export class GameState extends DurableObject<Env> {
             undo: this.undo,
             turnTimerMs: this.turnTimerMs,
             giversOnOpen: this.giversOnOpen,
+            roomStyle: this.roomStyle,
             letKnow: Array.from(this.letKnow),
             sentGiftIds: Array.from(this.sentGiftIds),
             timer: this.timer,
@@ -1929,6 +1934,7 @@ export class GameState extends DurableObject<Env> {
                 "EDIT_DETAILS",
                 "SET_TURN_TIMER",
                 "SET_GIVERS_ON_OPEN",
+                "SET_ROOM_STYLE",
                 "SET_BOOMERANG",
                 "SET_NO_OWN_GIFT",
                 "SET_STEALS_PER_GIFT",
@@ -2490,6 +2496,13 @@ export class GameState extends DurableObject<Env> {
                         if (!this.game.setNoOwnGift(action.on === true, playerId)) return;
                     }
                     break;
+                case "SET_ROOM_STYLE":
+                    if (!playerId || !this.game.canManage(playerId)) throw new Error("Only a host or co-host can change the room.");
+                    if (this.game.status === "ENDED") throw new Error("The game has ended.");
+                    if (!isRoomStyle(action.style)) throw new Error("Choose one of the available table backgrounds.");
+                    if (action.style === this.roomStyle) return;
+                    this.roomStyle = action.style;
+                    break;
                 case "SET_GIVERS_ON_OPEN":
                     if (playerId) {
                         if (!this.game.canManage(playerId)) throw new Error("Only a host or co-host can change when givers are named.");
@@ -2804,6 +2817,7 @@ export class GameState extends DurableObject<Env> {
         this.undo = null;
         this.turnTimerMs = restored.turnTimerMs;
         this.giversOnOpen = restored.giversOnOpen;
+        this.roomStyle = restored.roomStyle;
         // Who let whom know isn't in backups: after a restore, they can say so again.
         this.letKnow = new Set();
         this.sentGiftIds = new Set(restored.sentGiftIds);
@@ -2931,6 +2945,7 @@ export class GameState extends DurableObject<Env> {
             detailsEditors: this.publicDetailsEditors(),
             turnTimer: { limitMs: this.turnTimerMs, current: this.timer ? { ...this.timer } : null },
             giversOnOpen: this.giversOnOpen,
+            roomStyle: this.roomStyle,
             delivery: this.deliveryFor(viewerId),
             vote: this.publicVote(viewerId),
             undoLabel: viewerId && this.game.canManage(viewerId) ? this.undo?.label ?? null : null,

@@ -6,7 +6,7 @@
  * It holds private things: who brought which gift, and what's inside the gifts still wrapped. It never
  * holds personal links or any other seat secret, so it can't sign anyone in.
  */
-import type { GameEventType, GameStatus, ReversePass } from "./protocol";
+import type { GameEventType, GameStatus, ReversePass, RoomStyle } from "./protocol";
 import type { Wrap } from "./wrap";
 import { sanitizePlayerName } from "./text";
 
@@ -63,7 +63,7 @@ export type GameBackup = {
         reversePass?: ReversePass;
         events: { timestamp: number; type: GameEventType; actorId: string | null; message: string }[];
     };
-    settings: { turnTimerMs: number; giversOnOpen: boolean; budget: string; notes: string; topic: string };
+    settings: { roomStyle?: RoomStyle; turnTimerMs: number; giversOnOpen: boolean; budget: string; notes: string; topic: string };
     /** Only which gifts their giver has marked as sent. */
     delivery: { sentGiftIds: string[] };
 };

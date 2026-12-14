@@ -206,6 +206,15 @@ audio after the first click or key press on the page.
   they type (no save button) and other hosts see "Ann is editing…" next to the field. Everyone sees them in the
   lobby, under "How it works" and on the results screen ("What happens next").
 
+## Table backgrounds
+
+In the lobby or during play, a host or co-host can open **Host tools** and pick Classic, Winter,
+Hearthside or Midnight under **Table background for everyone**. The 3D room changes for players
+and watchers together. Each person keeps their own light or dark mode and camera angle.
+
+New games start in Winter. The room is saved with the game and included in backups. Games and
+backups from before this setting keep the Classic table.
+
 ## Gift icons
 
 The giver picks the icon everyone sees once their gift is opened (any emoji, searchable). It's

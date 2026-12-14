@@ -1,10 +1,10 @@
 /**
  * The 3D table, drawn like a cheap, low-spec game: chunky flat-shaded low-poly shapes in a few strong
- * colours, dark outlines for legibility, blob shadows instead of shadow maps, no textures. Imperative
+ * colours, dark outlines for legibility, blob shadows instead of shadow maps. Imperative
  * three.js behind a tiny API; TableView owns the React side (name tags, buttons, the action bar).
  */
 import * as THREE from 'three';
-import { MAX_POSES_PER_MESSAGE, type GiftPose, type PresenceKind } from '../../../shared/protocol';
+import { DEFAULT_ROOM, MAX_POSES_PER_MESSAGE, type GiftPose, type RoomStyle, type PresenceKind } from '../../../shared/protocol';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { WRAP_SHAPES, type InsideKind, type WrapShape } from '../../../shared/wrap';
@@ -23,6 +23,7 @@ import { isDarkTheme, subscribeTheme } from '../../theme';
 import { boxProjectUVs, paperTexture } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { antialias, pixelRatio } from '../gpuBudget';
+import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
@@ -60,6 +61,7 @@ export type SceneModel = {
     hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null;
     /** 'room': frame everyone round the table too (the film), not just the table top. */
     framing?: 'table' | 'room';
+    roomStyle?: RoomStyle;
     /**
      * A big party's opened gifts' emptied boxes, in heaps on the floor past the crowd (trash.ts; each
      * drawn from its gift in `gifts`). `fromX`, `fromZ`: where a new one is tossed from (its holder's seat).
@@ -341,19 +343,19 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         return b;
     };
 
-    // The room: a rug, and a plastic folding table (the kind you borrow from the church hall): an
-    // off-white speckled top with rounded corners and a moulded edge, a grey steel frame under it, and
-    // folding legs at each end.
+    // A folding table with a moulded edge, steel frame and legs. Classic shows the speckled
+    // plastic top. The other rooms pair a patterned rug with an ivory cloth.
     let staticGroup = new THREE.Group();
     scene.add(staticGroup);
     let builtTable = '';
+    let roomStyle: RoomStyle = DEFAULT_ROOM;
     const steelMat = new THREE.MeshLambertMaterial({ color: '#7f848b', flatShading: true });
     const underMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.1, depthWrite: false });
     // The dark theme is an evening room: the rug, which fills most of the view, goes dark green.
     // The table, pawns and gifts keep their colours, so they read the same.
     const buildRoom = (hw: number, hd: number) => {
         const dark = isDarkTheme();
-        const key = `${hw.toFixed(3)}|${hd.toFixed(3)}|${dark}`;
+        const key = `${hw.toFixed(3)}|${hd.toFixed(3)}|${dark}|${roomStyle}`;
         if (key === builtTable) return;
         builtTable = key;
         drop(staticGroup);
@@ -364,9 +366,15 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             m.position.y = y;
             return m;
         };
-        // A rug with a border, and the table's shadow on it.
-        const border = flat(2 * hw + 7, 2 * hd + 6, dark ? '#26331f' : '#b4cda6', FLOOR);
-        const rug = flat(2 * hw + 6.4, 2 * hd + 5.4, dark ? '#334530' : '#cfe0c3', FLOOR + 0.002);
+        const w = 2 * hw + 7, d = 2 * hd + 6;
+        if (roomStyle !== 'classic') {
+            const span = 200;
+            staticGroup.add(flat(span, span, floorboards(dark, span), FLOOR - 0.04), flat(w, d, wovenRug(roomStyle, w, d, dark), FLOOR));
+        } else {
+            staticGroup.add(flat(w, d, dark ? '#26331f' : '#b4cda6', FLOOR),
+                flat(w - 0.6, d - 0.6, dark ? '#334530' : '#cfe0c3', FLOOR + 0.002));
+        }
+        canvas.dataset.roomStyle = roomStyle;
         const under = flat(2 * hw - 0.4, 2 * hd - 0.4, underMat, FLOOR + 0.006);
 
         // The top: rounded corners, bevelled edges; its upper face is the table top (y = 0).
@@ -384,20 +392,24 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         outline.quadraticCurveTo(x0, z0, x0 + c, z0);
         const slab = new THREE.ExtrudeGeometry(outline, { depth: THICK, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2, curveSegments: 4 });
         slab.rotateX(Math.PI / 2); // the shape lies flat; the extrusion goes down from the top face
-        const top = new THREE.Mesh(slab, mat('#f2f0ea'));
+        const plastic = mat('#f2f0ea');
+        const top = new THREE.Mesh(slab, roomStyle !== 'classic' ? [tablecloth(roomStyle, 2 * hw, 2 * hd), plastic] : plastic);
         top.position.y = TABLE_TOP - BEVEL;
-        // The speckle moulded into the plastic (one draw call for all of it).
-        const dots = Math.round(hw * hd * 16);
-        const speckleMat = new THREE.MeshBasicMaterial({ color: '#c8c4b8' });
-        speckleMat.userData.own = true;
-        const speckle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), speckleMat, dots);
-        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), v = new THREE.Vector3(), sc = new THREE.Vector3();
-        let seed = 7;
-        const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-        for (let i = 0; i < dots; i++) {
-            const size = 0.015 + rand() * 0.025;
-            v.set((rand() * 2 - 1) * (hw - 0.15), TABLE_TOP + 0.002, (rand() * 2 - 1) * (hd - 0.15));
-            speckle.setMatrixAt(i, m4.compose(v, q, sc.set(size, size, size)));
+        if (roomStyle === 'classic') {
+            // The speckle moulded into the plastic (one draw call for all of it).
+            const dots = Math.round(hw * hd * 16);
+            const speckleMat = new THREE.MeshBasicMaterial({ color: '#c8c4b8' });
+            speckleMat.userData.own = true;
+            const speckle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), speckleMat, dots);
+            const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), v = new THREE.Vector3(), sc = new THREE.Vector3();
+            let seed = 7;
+            const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+            for (let i = 0; i < dots; i++) {
+                const size = 0.015 + rand() * 0.025;
+                v.set((rand() * 2 - 1) * (hw - 0.15), TABLE_TOP + 0.002, (rand() * 2 - 1) * (hd - 0.15));
+                speckle.setMatrixAt(i, m4.compose(v, q, sc.set(size, size, size)));
+            }
+            staticGroup.add(speckle);
         }
 
         // Underneath: a steel frame just in from the edge, and a folding leg frame near each end
@@ -425,7 +437,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             legs.push(tube(new THREE.Vector3(lx + side * 0.12, foot, -(fz - 0.05)), new THREE.Vector3(lx + side * 0.12, foot, fz - 0.05), 0.05));
             legs.push(tube(new THREE.Vector3(lx + side * 0.1, FLOOR + 0.25, 0), new THREE.Vector3(side * (hw * 0.25), frameY, 0), 0.03));
         }
-        staticGroup.add(border, rug, under, top, speckle, ...frame, ...legs);
+        staticGroup.add(under, top, ...frame, ...legs);
         scene.add(staticGroup);
     };
 
@@ -1585,6 +1597,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const resized = tableHW !== model.hw || tableHD !== model.hd || framing !== (model.framing ?? 'table');
         framing = model.framing ?? 'table';
         if (resized || first) buildTableBodies(model.hw, model.hd);
+        roomStyle = model.roomStyle ?? DEFAULT_ROOM;
         buildRoom(model.hw, model.hd);
         const now = performance.now();
         setTrash(model.trash ?? [], new Map(model.gifts.map(g => [g.id, g])), now, !first);
@@ -2861,7 +2874,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             window.removeEventListener('blur', onBlur);
             window.clearTimeout(longPress);
             cancelAnimationFrame(moveFrame);
-            disposeFigureScene(scene, kit, [...mats.values(), ...patternMats.values(), outlineMat, selectedMat, shadowMat, hitMat]);
+            drop(staticGroup);
+            disposeFigureScene(scene, kit, [...mats.values(), ...patternMats.values(), steelMat, underMat, outlineMat, selectedMat, shadowMat, hitMat]);
             renderer.dispose();
             // And give the browser its WebGL context back now (it holds only so many; past that it drops the oldest).
             renderer.forceContextLoss();
