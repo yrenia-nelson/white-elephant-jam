@@ -63,7 +63,7 @@ const median = (xs: number[]) => xs.length ? [...xs].sort((a, b) => a - b)[Math.
 /** One move by whoever is up (unwrap first, so the game stays short); the name of who moved. */
 async function playOneMove(people: { page: Page; name: string }[]): Promise<string | null> {
     for (const p of people) {
-        const up = await p.page.getByText(/Your Turn!|Final Choice!/).first().isVisible().catch(() => false);
+        const up = await p.page.getByTestId('turn-label').filter({ hasText: /Your Turn!|Final Choice!/ }).isVisible();
         if (!up) continue;
         const keep = p.page.getByRole('button', { name: /Keep My Gift/i });
         if (await keep.isVisible().catch(() => false)) {
@@ -110,8 +110,8 @@ test('three people play a whole game on staging, with a shop link, a reconnect a
         const ai = ben.frames.messages.filter(m => m.data.type === 'ICON_SUGGESTION' || m.data.type === 'WRAP_SUGGESTION');
         console.log(`[smoke] Workers AI answers: ${ai.map(m => `${m.data.type}=${JSON.stringify(m.data.icons ?? m.data.wrap ?? null)}`).join(' ') || 'none'}`);
 
-        await expect(ana.page.getByTestId('start-game')).toBeEnabled();
-        await ana.page.getByTestId('start-game').click();
+        // A real lobby starts automatically after everyone is ready.
+        await expect(ana.page.getByTestId('lobby-countdown')).toBeVisible();
         for (const p of people) await expect(p.page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
 
         // Two moves, then Cy reloads mid-game (a real reconnect: the seat comes back from storage).
@@ -139,8 +139,11 @@ test('three people play a whole game on staging, with a shop link, a reconnect a
         const reloadAt = Date.now();
         await cy.page.reload();
         await expect(cy.page.getByTestId('table-view')).toBeVisible({ timeout: 45_000 });
-        await expect(cy.page.locator('[data-testid="player-row"]', { hasText: '(You)' }).first()).toBeVisible();
-        await expect(cy.page.locator('[data-testid="player-row"][data-player-name="Cy"]').first()).toBeVisible();
+        // The rail initially lists only upcoming players. Cy may already have played.
+        const rail = cy.page.getByTestId('rail-players');
+        const expand = rail.getByTestId('rail-players-toggle');
+        if (await expand.isVisible()) await expand.click();
+        await expect(rail.locator('[data-testid="player-row"][data-player-name="Cy"]', { hasText: '(You)' })).toBeVisible();
         console.log(`[smoke] reconnect after reload: back at the table in ${Date.now() - reloadAt}ms`);
 
         // A quiet spell: nobody acts. Heartbeats are answered without waking the Durable Object; only
@@ -194,7 +197,7 @@ test('a practice game on staging: the countdown and the bots run on Durable Obje
         const deadline = tableAt + 90_000;
         while ((await page.getByTestId('table-opened-gift').count()) < 2) {
             expect(Date.now(), 'the bots keep playing').toBeLessThan(deadline);
-            if (await page.getByText('Your Turn!').isVisible().catch(() => false)) await tryUnwrapFromTable(page);
+            if (await page.getByTestId('turn-label').filter({ hasText: 'Your Turn!' }).isVisible()) await tryUnwrapFromTable(page);
             await page.waitForTimeout(500);
         }
         console.log(`[smoke] practice: two gifts open ${Date.now() - tableAt}ms after the table appeared`);
