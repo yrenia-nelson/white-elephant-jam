@@ -483,3 +483,13 @@
         scroll-behavior: auto !important;
     }
 }
+
+/* The opened gift is the floating photo or emoji, even at a crowded table without boxes. */
+@media (prefers-reduced-motion: no-preference) {
+    .ping-hop { animation: ping-hop 540ms ease-out; }
+    @keyframes ping-hop {
+        0%, 60%, 100% { margin-top: 0; }
+        28% { margin-top: -18px; }
+        78% { margin-top: -6px; }
+    }
+}

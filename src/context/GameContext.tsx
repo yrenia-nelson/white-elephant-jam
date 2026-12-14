@@ -13,7 +13,7 @@ import { CloseCode, JOIN_REFUSALS, type ErrorCode } from '../../shared/errors';
 import { clearSeatToken, getSeatToken, isDemoGame, markDemoGame, setSeatToken, usingTabToken } from './seatToken';
 import { PROTOCOL } from '../../shared/version';
 import { forgetLastGame, rememberLastGame, updateLastGame } from './lastGame';
-import type { BotAct, GiftPose, PresenceKind, ReactionId, RipShare, TugShare } from '../../shared/protocol';
+import type { BotAct, GiftPose, PresenceOut } from '../../shared/protocol';
 const BOT_ACTS: unknown[] = ["unwrap", "steal", "keep"] satisfies BotAct[];
 /** A demo bot's thought on its turn (see BOT_THINKING): what it looks at and says, and what comes next. */
 export type BotThought = { playerId: string; giftId: string | null; line: string; key: number; nextMs?: number; shake?: true; heavy?: true; act?: BotAct };
@@ -75,7 +75,7 @@ export interface GameContextType {
     botThought: BotThought | null;
     /** What I felt when I last shook a gift. */
     shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
-    /** Live presence from other players (cursors, taps, gifts in hand). Not React state: it's many a second. */
+    /** Live presence from other players, plus our own accepted gift pings. Not React state: it's many a second. */
     onPresence: (listener: (msg: PresenceIn) => void) => () => void;
     /** Share where your pointer is / what you're doing (dropped if not connected; never queued or retried). */
     sendPresence: (msg: PresenceOut) => void;
@@ -89,7 +89,7 @@ export interface GameContextType {
     restoreIntoNewGame: (name: string, backup: unknown) => Promise<void>;
 }
 
-export type PresenceOut = { kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare; emote?: ReactionId };
+export type { PresenceOut };
 export type PresenceIn = PresenceOut & { playerId: string };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);

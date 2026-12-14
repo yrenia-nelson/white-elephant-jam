@@ -38,6 +38,11 @@ export function endAwards(state: GameState, playerId: string | null): { awards: 
     if (stats) {
         const thief = leaders(stats.steals);
         if (thief.n > 0) awards.push({ key: 'thief', emoji: '🦝', title: 'Sneakiest hands', who: joinNames(thief.ids.map(nameOf)), detail: `Stole ${thief.n === 1 ? 'a gift' : `${thief.n} gifts`}${thief.ids.length > 1 ? ' each' : ''}` });
+        const seller = leaders(stats.sold ?? {});
+        if (seller.n > 0) awards.push({
+            key: 'seller', emoji: '📣', title: 'Best salesperson', who: joinNames(seller.ids.map(nameOf)),
+            detail: `Talked ${seller.n === 1 ? 'a gift' : `${seller.n} gifts`} off their hands`,
+        });
         const robbed = leaders(stats.robbed);
         if (robbed.n > 0) awards.push({ key: 'robbed', emoji: '🥲', title: 'Most robbed', who: joinNames(robbed.ids.map(nameOf)), detail: `Lost a gift ${times(robbed.n)}` });
     }

@@ -2,7 +2,9 @@ import { shopHref } from '../../shared/product';
 import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronDown, Megaphone, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
+import { GiftPing, TableTags, type TagTarget } from './GiftPing';
+import { canPing, PING_SHOW_MS, PITCHES, type PitchId } from '../../shared/protocol';
 import { hoverShared, isReaction, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, REACTION_BURST, REACTION_PER_SECOND, REACTIONS, takeToken, stealsPerGiftOf, type GameState, type Gift, type ReactionId } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
@@ -48,6 +50,11 @@ type Props = {
 const FLOOR = -0.9;
 const TABLE_TOP = 0;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+type ScreenCursor = {
+    playerId: string; x: number; y: number; behind: boolean;
+    pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean;
+};
 
 type Overlay = {
     /** `head`: the middle of their face on screen and how big it is there (not worked out at a big party). */
@@ -201,7 +208,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const cursorWorld = useRef(new Map<string, Cursor>());
     // Your own pointer on the table, lately (your figure runs over toward it when you steal).
     const ownCursor = useRef<{ p: [number, number, number]; at: number } | null>(null);
-    const [cursors, setCursors] = useState<Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }>>([]);
+    const [cursors, setCursors] = useState<ScreenCursor[]>([]);
     const [ripples, setRipples] = useState<Array<{ key: number; playerId: string; x: number; y: number }>>([]);
     useEffect(() => {
         let alive = true;
@@ -396,7 +403,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const now = Date.now();
         const t = performance.now();
         let gliding = false;
-        const list: Array<{ playerId: string; x: number; y: number; pointer: 'mouse' | 'touch'; holding: boolean; pointing: boolean }> = [];
+        const list: ScreenCursor[] = [];
         for (const id of cursorShown.current.keys()) if (!cursorWorld.current.has(id)) cursorShown.current.delete(id);
         for (const [playerId, c] of cursorWorld.current) {
             if (now - c.at > 4000) { cursorWorld.current.delete(playerId); cursorShown.current.delete(playerId); continue; }
@@ -416,7 +423,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const pointing = c.pointAt !== undefined && now - c.pointAt < POINT_SHOW_MS;
             // Your own point, as everyone sees it (only while it's up).
             if (c.self && !pointing) { cursorWorld.current.delete(playerId); continue; }
-            if (!at.behind) list.push({ playerId, x: at.x, y: at.y, pointer: c.pointer, holding: c.holding, pointing });
+            if (!at.behind || pointing) list.push({ playerId, ...at, pointer: c.pointer, holding: c.holding, pointing });
         }
         setCursors(prev => (sameJson(prev, list) ? prev : list));
         // Still gliding: again next frame (the camera moving redraws them anyway).
@@ -696,6 +703,37 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         return true;
     };
 
+    // Only the server's echo spends the button. Keep that separate from the four-second display.
+    const turn = `${gameState.activePlayerId}:${gameState.turnStartedAt}`;
+    const [sentPing, setSentPing] = useState<string>();
+    const heldGift = opened.find(g => canPing(gameState, playerId, g));
+    const sent = !!heldGift && (gameState.pingedGiftId === heldGift.id || sentPing === `${turn}:${heldGift.id}`);
+    const sendPing = (pitch: PitchId) => {
+        if (heldGift && !sent) sendPresence({ kind: 'ping', pointer: coarse ? 'touch' : 'mouse', giftId: heldGift.id, pitch });
+    };
+    const choosing = !!playerId && (gameState.vote ? gameState.vote.canVote : isMyTurn);
+    const [pings, setPings] = useState<Array<{
+        turn: string; giftId: string; text: string; color: string; announcement: string;
+    }>>([]);
+    const visiblePings = pings.filter(p => p.turn === turn);
+    useEffect(() => onPresence(msg => {
+        if (msg.kind !== 'ping') return;
+        const gift = gameState.gifts.find(g => g.id === msg.giftId);
+        const index = gameState.players.findIndex(p => p.id === msg.playerId);
+        const line = PITCHES.find(p => p.id === msg.pitch)?.line;
+        if (!gift || !canPing(gameState, msg.playerId, gift) || index < 0 || !line) return;
+        const name = gameState.players[index].name;
+        const ping = {
+            turn, giftId: gift.id, color: playerColor(index), text: `${name}: ${line}`,
+            announcement: `${name} is pinging ${displayGiftText(gift.description)}: ${line}`,
+        };
+        if (msg.playerId === playerId) setSentPing(`${turn}:${gift.id}`);
+        setPings(list => [...list.slice(-2), ping]);
+        window.setTimeout(() => setPings(list => list.filter(p => p !== ping)), PING_SHOW_MS);
+        sceneRef.current?.emote(msg.playerId, 'pitch');
+        if (choosing) sfx.giftPing();
+    }), [onPresence, gameState, turn, playerId, choosing]);
+
     // A tap: a ring where it landed.
     const ripple = useCallback((playerId: string, p: [number, number, number]) => {
         const scene = sceneRef.current;
@@ -708,7 +746,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     useEffect(() => onPresence(msg => {
         const scene = sceneRef.current;
         // (Someone ripping their gift open is for the reveal, not the table.)
-        if (!scene || msg.playerId === playerId || msg.kind === 'rip') return;
+        if (!scene || msg.playerId === playerId || msg.kind === 'rip' || msg.kind === 'ping') return;
         if (msg.kind === 'emote') {
             if (isReaction(msg.emote)) showReaction(msg.playerId, msg.emote);
             return;
@@ -976,10 +1014,23 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
         return y === at.y && x === at.x ? at : { ...at, x, y };
     };
+    const tags: TagTarget[] = [];
+    for (const ping of visiblePings) {
+        const at = giftSpot(ping.giftId, gameState.gifts.find(g => g.id === ping.giftId)?.ownerId);
+        if (at) tags.push({ key: ping.giftId, at, text: ping.text, color: ping.color, kind: 'ping', allowArrow: choosing });
+    }
+    for (const c of cursors) {
+        if (!c.pointing || c.holding) continue;
+        const index = gameState.players.findIndex(p => p.id === c.playerId);
+        if (index >= 0) tags.push({ key: c.playerId, at: c, color: playerColor(index), text: gameState.players[index].name, kind: 'point', allowArrow: true });
+    }
     const ownerName = (g: Gift) => (g.ownerId === playerId ? "Your" : `${gameState.players.find(p => p.id === g.ownerId)?.name ?? "Someone"}'s`);
 
     return (
         <div ref={tableRef} data-testid="table-view" data-way-back={wayBack ? 'true' : undefined} className="relative space-y-3">
+            <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="ping-announcement">
+                {choosing && visiblePings.at(-1)?.announcement}
+            </div>
             <BoomerangBanner show={!!boomerangLive} firstName={(() => {
                 const last = gameState.reversePass?.order.at(-1);
                 return last === playerId ? "You" : gameState.players.find(p => p.id === last)?.name ?? null;
@@ -1094,6 +1145,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (noGl) return null;
                     const at = giftSpot(g.id, g.ownerId);
                     const shown = !!(at && inView(at, 0));
+                    const ping = visiblePings.find(p => p.giftId === g.id);
                     const locked = g.stealsLeft <= 0;
                     const label = `${ownerName(g)} gift: ${displayGiftText(g.description)}, ${locked ? "locked" : `${g.stealsLeft} ${g.stealsLeft === 1 ? "steal" : "steals"} left`}`;
                     if (!shown) {
@@ -1124,10 +1176,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
                             data-lit={litIds.includes(g.id) || undefined}
                             style={{ left: at.x, top: at.y }}
                         >
+                            {ping && <span aria-hidden data-testid="ping-ring" className="pointer-events-none absolute -inset-2 rounded-full border-4"
+                                style={{ borderColor: ping.color, boxShadow: `0 0 4px white, 0 0 16px 5px ${ping.color}` }} />}
                             {g.photo
                                 ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
@@ -1138,6 +1192,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     );
                 })}
 
+                {/* Above intentional points but under cards and quick actions. Never focus a pinged gift. */}
+                {!noGl && tags.length > 0 && <TableTags targets={tags} />}
+
                 {/* What you can do with the gift you tapped, right beside it */}
                 {selected && !noGl && (() => {
                     const at = selected.isUnwrapped ? giftSpot(selected.id, selected.ownerId) : undefined;
@@ -1145,6 +1202,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (!selected.isUnwrapped && !ready) return null;
                     const actions: QuickAction[] = [];
                     if (selected.isUnwrapped) {
+                        if (heldGift === selected && !sent) actions.push({ key: "ping", label: "Ping", icon: <Megaphone className="w-5 h-5" />, run: () => sendPing(PITCHES[0].id) });
                         const check = stealCheck(selected);
                         if (isMyTurn && check.can) actions.push({ key: "steal", label: wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
                     } else {
@@ -1233,6 +1291,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     // so another player's pointer never covers what those say.
                     // Pointing on purpose (hold P, long-press): big, pulsing, named, whoever's turn it is.
                     const faint = c.playerId !== gameState.activePlayerId && !c.pointing;
+                    if (c.pointing && !inView(c, 0)) return null;
                     if (c.pointing && !c.holding) return (
                         <div
                             key={c.playerId}
@@ -1357,6 +1416,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     <div className="absolute inset-x-0 bottom-0 h-1/2 overflow-y-auto border-t border-black/10 p-3 flex flex-wrap content-start gap-2" role="group" aria-label="Opened gifts">
                         {opened.map(g => {
                             const locked = g.stealsLeft <= 0;
+                            const ping = visiblePings.find(p => p.giftId === g.id);
                             const label = `${ownerName(g)} gift: ${displayGiftText(g.description)}, ${locked ? "locked" : `${g.stealsLeft} ${g.stealsLeft === 1 ? "steal" : "steals"} left`}`;
                             return (
                                 <button
@@ -1370,6 +1430,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                     className={`rounded-xl border-2 bg-paper px-3 py-2 text-left text-sm font-bold ${selectedId === g.id ? "border-amber-800" : litIds.includes(g.id) ? "border-festive-gold gift-glow" : "border-gray-200"}`}
                                 >
                                     <span aria-hidden>{giftEmoji(g)} </span>{label}
+                                    {ping && <span className="block rounded-lg border-2 p-1" style={{ borderColor: ping.color }}>{ping.text}</span>}
                                 </button>
                             );
                         })}
@@ -1383,7 +1444,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
                 {wideTable && (
-                    <div className="absolute right-3 bottom-3 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
+                    <div data-table-feed className="absolute right-3 bottom-3 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
                         {wrapped.length === 0 && !noGl && (
                             <p role="status" className="rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow">The pile is empty.</p>
                         )}
@@ -1392,6 +1453,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 )}
             </div>
 
+            {heldGift && <GiftPing key={turn} gift={heldGift} sent={sent} send={sendPing} />}
             {/* The last few moves. From sm up: top right, straight on the table (Reset view is top left, out of
                 its way). On a phone that corner is where the far seats' name tags are, so they go just under it.
                 z-30: under the table's own z-40 layers (a bot's thought, quick actions), as when it was inside. */}

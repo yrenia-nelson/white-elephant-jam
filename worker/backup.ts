@@ -70,7 +70,7 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
             activePlayerId: g.activePlayerId,
             firstMoverId: g.firstMoverId,
             lastSteal: g.lastSteal ? { giftId: g.lastSteal.giftId, victimId: g.lastSteal.victimId } : null,
-            tally: { steals: { ...g.tally.steals }, robbed: { ...g.tally.robbed } },
+            tally: { steals: { ...g.tally.steals }, robbed: { ...g.tally.robbed }, sold: { ...g.tally.sold } },
             startedAt: g.startedAt,
             hostPlays: g.hostPlays,
             stealsPerGift: g.stealsPerGift,
@@ -100,7 +100,7 @@ export type RestoredBackup = {
         standInIds: string[];
         lastSteal: { giftId: string; victimId: string } | null;
         firstMoverId: string | null;
-        tally: { steals: Record<string, number>; robbed: Record<string, number> };
+        tally: { steals: Record<string, number>; robbed: Record<string, number>; sold: Record<string, number> };
         startedAt: number | null;
         hostPlays: boolean;
         stealsPerGift: number;
@@ -242,7 +242,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
         }
         return out;
     };
-    const tally = isObj(game.tally) ? { steals: counts(game.tally.steals), robbed: counts(game.tally.robbed) } : { steals: {}, robbed: {} };
+    const tally = isObj(game.tally) ? { steals: counts(game.tally.steals), robbed: counts(game.tally.robbed), sold: counts(game.tally.sold) } : { steals: {}, robbed: {}, sold: {} };
 
     // The activity log: known kinds only, cleaned, the newest 250.
     const known = new Set<string>(GAME_EVENT_TYPES);

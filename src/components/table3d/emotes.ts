@@ -12,6 +12,7 @@
  */
 export type EmoteKind =
     | 'turn' // your turn starts: crouch, jump, spin, land
+    | 'pitch' // leans toward the gift in front of them and nods twice
     | 'cheer' // you opened a gift: three hops and a happy wiggle
     | 'robbed' // your gift was stolen: knocked over sideways, up again, a dazed head shake
     | 'sneak' // you stole one: a crouch, shifty looks, a smug hop
@@ -59,6 +60,16 @@ export const EMOTES: Record<EmoteKind, { ms: number; tracks: Partial<Record<Chan
             spin: [[0.16, 0], [0.5, TAU]],
             tilt: [[0.5, 0], [0.6, 0.12], [0.72, -0.08], [0.86, 0]],
             eyes: [[0, 1], [0.1, 0.2], [0.2, 1.4], [0.85, 1.4], [1, 1]],
+        },
+    },
+    pitch: {
+        ms: 1500,
+        tracks: {
+            step: [[0, 0], [0.2, 0.28], [0.82, 0.28], [1, 0]],
+            tilt: [[0, 0], [0.12, -0.28], [0.26, 0.26], [0.4, 0]],
+            lean: [[0.28, 0], [0.5, 0.35], [0.8, 0.35], [1, 0]],
+            nod: [[0.32, 0], [0.46, 0.42], [0.57, 0], [0.68, 0.42], [0.85, 0]],
+            eyes: [[0, 1], [0.24, 1.4], [0.8, 1.4], [1, 1]],
         },
     },
     cheer: {

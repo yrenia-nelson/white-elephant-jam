@@ -401,6 +401,7 @@ function Room() {
                             <button type="button" data-testid="dev-lab-open-5" onClick={() => cmd({ kind: 'open', count: 5 })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Open 5</button>
                             <button type="button" data-testid="dev-lab-turn" onClick={() => cmd({ kind: 'turn' })} className="px-1 bg-[#26324a] hover:bg-[#4296fa]">Next turn</button>
                             <button type="button" data-testid="dev-lab-point" onClick={() => cmd({ kind: 'point' })} className="col-span-3 px-1 bg-[#26324a] hover:bg-[#4296fa]">Someone points at a gift</button>
+                            <button type="button" data-testid="dev-lab-ping" onClick={() => cmd({ kind: 'ping' })} className="col-span-3 px-1 bg-[#26324a] hover:bg-[#4296fa]">Someone pings their gift</button>
                         </div>
                         <p className="text-[#a0a0b0]">// Replay (R) sets the table up again. Hold P (or long-press) on the table to point yourself.</p>
                     </> : s.screen === 'figures' ? <>

@@ -1,5 +1,5 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer, ReversePass } from "../shared/protocol";
-import { STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
+import { canPing, STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { hashString, soundsFragile, type StealFacts } from "../shared/stealFlair";
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
@@ -11,6 +11,8 @@ export { sanitizePlayerName };
 
 /** A player as stored on the server (the public view adds hasGift/isAdmin/isCoAdmin). */
 export type Player = Pick<PublicPlayer, "id" | "name" | "isBot" | "autoPlay">;
+
+type StealSource = "player" | "vote" | "auto";
 
 function shuffled<T>(items: T[]): T[] {
     const out = [...items];
@@ -78,7 +80,17 @@ export class GameLogic {
     /** When the current turn began; drives the host's "this turn is stuck" tools. */
     turnStartedAt: number | null = null;
     /** For the end-of-game awards: steals (final swaps included) made by and suffered by each player. */
-    tally: { steals: Record<string, number>; robbed: Record<string, number> } = { steals: {}, robbed: {} };
+    tally: { steals: Record<string, number>; robbed: Record<string, number>; sold: Record<string, number> } = { steals: {}, robbed: {}, sold: {} };
+    /** Gift -> holder, only until the next turn. The gesture and pitch are never replayed. */
+    readonly pinged = new Map<string, string>();
+
+    pingGift(playerId: string, giftId: string): boolean {
+        const gift = this.gifts.find(g => g.id === giftId);
+        if (!gift || !this.players.has(playerId) || !canPing(this, playerId, gift) || this.pinged.has(giftId)) return false;
+        this.pinged.set(giftId, playerId);
+        return true;
+    }
+
     /** When play began, for "the game took 14 minutes". */
     startedAt: number | null = null;
     private readonly maxEvents = 250;
@@ -98,6 +110,7 @@ export class GameLogic {
     private setActive(playerId: string | null, newTurn = false) {
         const same = playerId === this.activePlayerId;
         if (!same || playerId === null || newTurn) {
+            this.pinged.clear();
             // Turn starts also identify confirmations, timers and votes, even for two
             // consecutive turns taken in the same millisecond.
             this.turnStartedAt = playerId ? Math.max(Date.now(), (this.turnStartedAt ?? 0) + 1) : null;
@@ -403,7 +416,7 @@ export class GameLogic {
         this.lastUnwrappedGiftId = null;
         this.firstMoverId = null;
         this.reversePass = null;
-        this.tally = { steals: {}, robbed: {} };
+        this.tally = { steals: {}, robbed: {}, sold: {} };
         this.startedAt = Date.now();
         // Picks the first player who can actually move (with no gifts at all, the game just ends).
         this.advanceTurn();
@@ -514,7 +527,7 @@ export class GameLogic {
         }
         const stealable = this.gifts.filter(g => this.isStealable(targetId, g));
         if (stealable.length > 0) {
-            this.stealGift(targetId, stealable[Math.floor(Math.random() * stealable.length)].id, false);
+            this.stealGift(targetId, stealable[Math.floor(Math.random() * stealable.length)].id, "auto");
         }
     }
 
@@ -537,7 +550,7 @@ export class GameLogic {
         const option = this.moveOptions().find(o => o.id === optionId);
         if (!playerId || !option) return false;
         if (option.kind === "keep") this.passFinalSteal(playerId, false);
-        else if (option.kind === "steal") this.stealGift(playerId, option.giftId!, false);
+        else if (option.kind === "steal") this.stealGift(playerId, option.giftId!, "vote");
         else {
             const wrapped = this.unwrappable(playerId);
             this.unwrapGift(playerId, wrapped[Math.floor(Math.random() * wrapped.length)].id, false);
@@ -571,7 +584,7 @@ export class GameLogic {
         this.lastUnwrappedGiftId = snapshot.lastUnwrappedGiftId ?? null;
         this.firstMoverId = snapshot.firstMoverId ?? null;
         this.reversePass = snapshot.reversePass ? structuredClone(snapshot.reversePass) : null;
-        this.tally = structuredClone(snapshot.tally ?? { steals: {}, robbed: {} });
+        this.tally = structuredClone({ steals: snapshot.tally?.steals ?? {}, robbed: snapshot.tally?.robbed ?? {}, sold: snapshot.tally?.sold ?? {} });
         const active = snapshot.activePlayerId && this.players.has(snapshot.activePlayerId) ? snapshot.activePlayerId : null;
         this.setActive(null); // restart the turn clock
         this.setActive(active);
@@ -714,10 +727,12 @@ export class GameLogic {
         return true;
     }
 
-    /** `chosen` is false for a steal made on the thief's behalf (a table vote, the host's Pick now, auto-play):
-     *  the victim still lost a gift, but the thief gets no credit toward "Sneakiest hands". */
-    private countSteal(thiefId: string, victimId: string, chosen: boolean) {
-        if (chosen) this.tally.steals[thiefId] = (this.tally.steals[thiefId] ?? 0) + 1;
+    /** A vote can sell a gift without earning the absent player credit for choosing it. */
+    private countSteal(thiefId: string, victimId: string, giftId: string, source: StealSource) {
+        if (source !== "auto" && this.pinged.get(giftId) === victimId) {
+            this.tally.sold[victimId] = (this.tally.sold[victimId] ?? 0) + 1;
+        }
+        if (source === "player") this.tally.steals[thiefId] = (this.tally.steals[thiefId] ?? 0) + 1;
         this.tally.robbed[victimId] = (this.tally.robbed[victimId] ?? 0) + 1;
     }
 
@@ -745,8 +760,7 @@ export class GameLogic {
         };
     }
 
-    /** `chosen` is false when someone else picked this steal for the thief (see `countSteal`). */
-    stealGift(thiefId: string, giftId: string, chosen = true) {
+    stealGift(thiefId: string, giftId: string, source: StealSource = "player") {
         if (this.status !== "PLAYING" && this.status !== "FINAL_STEAL") return;
         if (thiefId !== this.activePlayerId) return;
 
@@ -757,7 +771,7 @@ export class GameLogic {
         }
         if (!this.isStealable(thiefId, gift)) return;
 
-        if (chosen) this.returnIfAway(thiefId);
+        if (source === "player") this.returnIfAway(thiefId);
         const victimId = gift.ownerId!;
         this.firstMoverId ??= thiefId;
         const thiefName = this.players.get(thiefId)?.name ?? "A player";
@@ -770,7 +784,7 @@ export class GameLogic {
             gift.ownerId = thiefId;
             gift.stealsLeft--;
             const facts = this.stealFacts(thiefId, victimId, gift, true);
-            this.countSteal(thiefId, victimId, chosen);
+            this.countSteal(thiefId, victimId, giftId, source);
             thiefGift.ownerId = victimId;
             this.lastSteal = null;
             this.lastUnwrappedGiftId = null;
@@ -790,7 +804,7 @@ export class GameLogic {
         gift.ownerId = thiefId;
         gift.stealsLeft--;
         const facts = this.stealFacts(thiefId, victimId, gift, false);
-        this.countSteal(thiefId, victimId, chosen);
+        this.countSteal(thiefId, victimId, giftId, source);
         this.lastSteal = { giftId: gift.id, victimId };
         this.lastUnwrappedGiftId = null;
         this.recordEvent("STOLEN", `${thiefName} stole from ${victimName}.`, thiefId, facts);
@@ -983,6 +997,7 @@ export class GameLogic {
                 endStats: {
                     steals: { ...this.tally.steals },
                     robbed: { ...this.tally.robbed },
+                    sold: { ...this.tally.sold },
                     startedAt: this.startedAt,
                     // The last move, not the last line in the log (someone coming back to the results, a rename).
                     endedAt: [...this.events].reverse().find(e => PLAY_EVENTS.has(e.type))?.timestamp ?? null,
@@ -1059,7 +1074,8 @@ export class GameLogic {
         this.turnStartedAt = typeof source.turnStartedAt === "number" && this.activePlayerId ? source.turnStartedAt : (this.activePlayerId ? Date.now() : null);
         const counts = (raw: unknown): Record<string, number> => Object.fromEntries(
             Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Record<string, number>;
-        this.tally = { steals: counts(source.tally?.steals), robbed: counts(source.tally?.robbed) };
+        this.pinged.clear();
+        this.tally = { steals: counts(source.tally?.steals), robbed: counts(source.tally?.robbed), sold: counts(source.tally?.sold) };
         this.startedAt = typeof source.startedAt === "number" ? source.startedAt : null;
         // Older games never had a host who only hosts.
         this.hostPlays = source.hostPlays !== false;

@@ -1,4 +1,7 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { appeal } from '../worker/demoBot';
+import { hashString, seededRandom } from '../shared/stealFlair';
+import { isPitch, PING_BURST, PING_PER_SECOND } from '../shared/protocol';
 import type { GameState } from '../worker/gameState';
 import { REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_KEEP_MS, STEAL_AFTER_YANK_MS, STEAL_MOMENT_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, UNWRAP_REVEAL_MS } from '../shared/protocol';
 import { PROTOCOL } from '../shared/version';
@@ -101,6 +104,109 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         expect(presence(host.msgs).some(m => m.emote === 'clap')).toBe(false);
         for (const p of [host, bob]) p.ws.close();
         watcher.ws.close();
+    });
+
+    it('relays just a validated pitch to everyone, and remembers the turn limit and sale across hibernation', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-ping'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        for (const p of [host, bob]) {
+            p.ws.send(JSON.stringify({ type: 'ADD_GIFT', description: 'A gift' }));
+            p.ws.send(JSON.stringify({ type: 'SET_READY' }));
+        }
+        await until(() => latest(host.msgs)?.gifts.length === 2);
+        host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: [host.id, bob.id] }));
+        await until(() => latest(host.msgs)?.status === 'PLAYING');
+        const giftId = latest(host.msgs).gifts[0].id;
+        const watcher = (await stub.fetch('http://localhost/', { headers: { Upgrade: 'websocket' } })).webSocket!;
+        watcher.accept();
+        const seen: any[] = [];
+        watcher.addEventListener('message', e => seen.push(JSON.parse(String(e.data))));
+        watcher.send(JSON.stringify({ type: 'WATCH', protocol: PROTOCOL }));
+        await until(() => seen.some(m => m.type === 'WATCHING'));
+        const ping = { type: 'PRESENCE', kind: 'ping', giftId, pitch: 'trust', pointer: 'touch' };
+        host.ws.send(JSON.stringify(ping)); // still wrapped
+        host.ws.send(JSON.stringify({ type: 'UNWRAP', giftId }));
+        await until(() => latest(bob.msgs)?.activePlayerId === bob.id);
+        watcher.send(JSON.stringify({ ...ping, playerId: host.id }));
+        bob.ws.send(JSON.stringify({ ...ping, playerId: host.id }));
+        for (const pitch of [undefined, 'anything', 1, ['trust']]) host.ws.send(JSON.stringify({ ...ping, pitch }));
+        host.ws.send(JSON.stringify({ ...ping, playerId: bob.id, text: 'free text', p: [2, 3, 4] }));
+        await until(() => presence(seen).length);
+        for (const msgs of [host.msgs, bob.msgs, seen]) expect(presence(msgs)).toEqual([{ ...ping, playerId: host.id }]);
+        await evictDurableObject(stub);
+        expect(await runInDurableObject(stub, async (inst: GameState) => inst.stateFor(host.id).pingedGiftId)).toBe(giftId);
+        host.ws.send(JSON.stringify(ping));
+        host.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'emote', emote: 'love' }));
+        await until(() => presence(seen).some(m => m.kind === 'emote'));
+        expect(presence(seen).map(m => m.kind)).toEqual(['ping', 'emote']);
+        bob.ws.send(JSON.stringify({ type: 'STEAL', giftId }));
+        await until(() => latest(host.msgs)?.activePlayerId === host.id);
+        expect(await runInDurableObject(stub, async (inst: GameState) => inst.game.tally.sold)).toEqual({ [host.id]: 1 });
+        for (const ws of [host.ws, bob.ws, watcher]) ws.close();
+    });
+
+    it('gives pings their own small budget, refilled with time', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-ping-rate'));
+        const host = await open(stub, 'Host');
+        const bob = await open(stub, 'Bob');
+        await runInDurableObject(stub, async (inst: GameState) => {
+            const g = inst.game;
+            for (const id of [host.id, bob.id]) g.addGift('A gift', id);
+            g.startGame([host.id, bob.id]);
+            g.unwrapGift(host.id, g.gifts[0].id);
+            const ws = inst.sessions.get(host.id)!.ws;
+            let now = Date.now();
+            (inst as any).now = () => now;
+            const ping = (giftId: string) => inst.relayPresence(ws, JSON.stringify({ type: 'PRESENCE', kind: 'ping', pitch: 'take', giftId }));
+            for (let i = 0; i < PING_BURST; i++) ping('not a gift');
+            ping(g.gifts[0].id);
+            expect(g.pinged.size).toBe(0);
+            now += 1000 / PING_PER_SECOND;
+            ping(g.gifts[0].id);
+            expect(g.pinged.size).toBe(1);
+        });
+        host.ws.close();
+        bob.ws.close();
+    });
+
+    it('a demo alarm offers one low-rated gift after the reveal, never repeats or moves for the human', async () => {
+        const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-ping-demo'));
+        const host = await open(stub, 'Host');
+        await runInDurableObject(stub, async (inst: GameState) => {
+            const g = inst.game;
+            inst.demoMode = true;
+            g.addPlayer('bot', 'Bean', true);
+            g.addGift('Wool socks', 'bot');
+            g.addGift('Toaster', host.id);
+            g.startGame(['bot', host.id]);
+            const gift = g.gifts[0];
+            // Pick a low-rated id and a turn seed that draws an offer.
+            for (let i = 0; i < 100; i++) {
+                gift.id = 'socks-' + i;
+                if (appeal('bot', gift) < 0.35) break;
+            }
+            g.unwrapGift('bot', gift.id);
+            const start = Date.now();
+            for (let i = 0; i < 100; i++) {
+                g.turnStartedAt = start + i;
+                if (seededRandom(hashString(`${host.id}:${g.turnStartedAt}`))() < 0.25) break;
+            }
+            let now = start;
+            (inst as any).now = () => now;
+            const before = structuredClone(g.toState());
+            await inst.alarm();
+            expect(g.pinged.size).toBe(0);
+            now += UNWRAP_REVEAL_MS + 2000;
+            await inst.alarm();
+            await inst.alarm();
+            expect(g.toState()).toEqual(before);
+            expect(g.pinged.get(gift.id)).toBe('bot');
+        });
+        await until(() => presence(host.msgs).length);
+        expect(presence(host.msgs)).toEqual([expect.objectContaining({ playerId: 'bot', kind: 'ping' })]);
+        expect(isPitch(presence(host.msgs)[0].pitch)).toBe(true);
+        host.ws.close();
     });
 
     it('at a big table plain hovering stays home, but pointing on purpose is shared (on its own, tighter budget)', async () => {

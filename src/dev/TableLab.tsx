@@ -16,7 +16,8 @@ export type LabCommand =
     | { kind: 'open'; count: number }
     | { kind: 'turn' }
     /** Someone at the table points at a gift (a big table's shared point; see TableView). */
-    | { kind: 'point' };
+    | { kind: 'point' }
+    | { kind: 'ping' };
 
 export type LabSettings = { players: number; opened: number; seat: 'player' | 'watcher' };
 
@@ -42,9 +43,12 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
     // Presence: nobody else is really here; the lab plays other people's pointers into the table.
     const listeners = useRef(new Set<PresenceListener>());
     const context = useMemo(() => ({
-        restPoses: [], botThought: null, sendPresence: noop,
+        restPoses: [], botThought: null,
+        sendPresence: (msg: Parameters<GameContextType['sendPresence']>[0]) => {
+            if (me && msg.kind === 'ping') for (const l of listeners.current) l({ ...msg, playerId: me });
+        },
         onPresence: (l: PresenceListener) => { listeners.current.add(l); return () => { listeners.current.delete(l); }; },
-    }) as unknown as GameContextType, []);
+    }) as unknown as GameContextType, [me]);
     const emit = useCallback((msg: Parameters<PresenceListener>[0]) => { for (const l of listeners.current) l(msg); }, []);
 
     // The command the panel last sent when this table was built belongs to the table before it (a
@@ -62,6 +66,13 @@ export function TableLab({ s, command }: { s: LabSettings; command: { c: LabComm
                     const i = (g.turnOrder.indexOf(g.activePlayerId ?? '') + 1) % g.turnOrder.length;
                     return { ...g, activePlayerId: g.turnOrder[i], currentPlayerIndex: i };
                 });
+                else if (c.kind === 'ping') {
+                    const g = gameRef.current;
+                    const target = g.gifts.find(x => x.isUnwrapped && x.ownerId && x.ownerId !== me && x.ownerId !== g.activePlayerId && x.stealsLeft > 0);
+                    if (!target?.ownerId) { setStatus('Open another gift first'); return; }
+                    emit({ playerId: target.ownerId, kind: 'ping', pointer: 'mouse', giftId: target.id, pitch: 'limited' });
+                    setStatus(`${g.players.find(p => p.id === target.ownerId)?.name} pitches ${target.description}`);
+                }
                 else if (c.kind === 'point') {
                     const g = gameRef.current;
                     const pointer = g.turnOrder.find(id => id !== me && id !== g.activePlayerId) ?? g.turnOrder[0];

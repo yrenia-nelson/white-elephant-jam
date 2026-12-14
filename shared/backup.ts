@@ -50,7 +50,7 @@ export type GameBackup = {
         firstMoverId: string | null;
         lastSteal: { giftId: string; victimId: string } | null;
         /** Steals made and suffered by each player (for the end-of-game awards). */
-        tally: { steals: Record<string, number>; robbed: Record<string, number> };
+        tally: { steals: Record<string, number>; robbed: Record<string, number>; sold?: Record<string, number> };
         startedAt: number | null;
         /** False when the host only ran the game (no gift, no turn). */
         hostPlays: boolean;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { appeal, botLines, planBotTurn, shortName, WAY_BACK_SWAP_MARGIN } from '../worker/demoBot';
+import { appeal, botLines, botThoughtLine, planBotPing, planBotTurn, shortName, WAY_BACK_SWAP_MARGIN } from '../worker/demoBot';
 import { ARRIVAL_LINES, LOBBY_ASIDES, lobbyGiftLines, lobbyRivalLines, lobbySmackLines } from '../worker/gameState';
-import type { Gift } from '../shared/protocol';
+import { isPitch, type Gift } from '../shared/protocol';
 
 // A seeded random, so the odds below are checked the same way every run.
 const seeded = (seed: number) => {
@@ -24,6 +24,28 @@ describe('demo bots', () => {
     const opened = [gift('vinyl', 'p1', true), gift('mug', 'p2', true), gift('socks', 'p3', true, 1)];
     const wrapped = [gift('w1', null, false), gift('w2', null, false), gift('w3', null, false)];
     const gifts = [...opened, ...wrapped];
+
+    it('only pitches a low-rated unlocked gift, at most occasionally for the whole table', () => {
+        const pool = Array.from({ length: 60 }, (_, i) => gift(String(i), `p${i}`, true));
+        const offers = pool.filter(g => appeal(g.ownerId!, g) < 0.35);
+        expect(offers.length).toBeGreaterThan(1);
+        expect(planBotPing(pool.filter(g => !offers.includes(g)), 3, () => 0)).toBeNull();
+        expect(planBotPing([{ ...offers[0], isUnwrapped: false }, { ...offers[1], stealsLeft: 0 }], 3, () => 0)).toBeNull();
+        const pitches = Array.from({ length: 500 }, (_, i) => planBotPing(pool, 3, seeded(i))).filter(p => !!p);
+        expect(pitches.length).toBeGreaterThan(60);
+        expect(pitches.length).toBeLessThan(170);
+        for (const p of pitches) {
+            expect(isPitch(p.pitch)).toBe(true);
+            expect(offers.some(g => g.id === p.giftId && g.ownerId === p.playerId)).toBe(true);
+        }
+    });
+
+    it('can mutter about a pitch during deliberation, leaving its last word and choice alone', () => {
+        const thought = { giftId: 'vinyl', line: 'Hmm…' };
+        expect(botThoughtLine(thought, 'Kai', false)).toContain('Kai really wants rid');
+        expect(botThoughtLine(thought, undefined, false)).toBe('Hmm…');
+        expect(botThoughtLine(thought, 'Kai', true)).toBe('Hmm…');
+    });
 
     it("never open the gift they brought, unless it's the only move left", () => {
         const mine = { ...gift('mine', null, false), submittedById: 'bot' };

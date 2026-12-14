@@ -1,6 +1,6 @@
 import type { Gift } from "../shared/protocol";
 import { knownShape, type WrapShape } from "../shared/wrap";
-import { STEALS_PER_GIFT } from "../shared/protocol";
+import { PITCHES, STEALS_PER_GIFT } from "../shared/protocol";
 import { displayGiftText } from "../shared/text";
 
 /**
@@ -68,6 +68,20 @@ const wrappedName = (g: Gift) => {
 };
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length) % items.length];
+
+/** Roll once for the whole table, even at a party of sixty. Only offer a low-rated gift. */
+export function planBotPing(gifts: Gift[], limit: number, random: () => number) {
+    if (random() >= 0.25) return null;
+    const offers = gifts.filter(g => g.ownerId && g.isUnwrapped && g.stealsLeft > 0 && appeal(g.ownerId, g, limit) < 0.35);
+    if (!offers.length) return null;
+    const gift = pick(offers, random);
+    return { playerId: gift.ownerId!, giftId: gift.id, pitch: pick(PITCHES, random).id };
+}
+
+/** Use the latest pitch at speaking time. The bot has already made its choice. */
+export function botThoughtLine(thought: BotThought, seller: string | undefined, last: boolean) {
+    return seller && !last ? `${seller} really wants rid of that…` : thought.line;
+}
 
 /**
  * What a bot mutters, one list per beat. Short on purpose: they show in a little speech bubble.

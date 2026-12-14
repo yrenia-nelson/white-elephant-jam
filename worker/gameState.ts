@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose, BOOMERANG_MOMENT_MS, REVERSE_PASS_TIMER_SHARE } from "../shared/protocol";
+import { isPitch, PING_BURST, PING_PER_SECOND, type PitchId, isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose, BOOMERANG_MOMENT_MS, REVERSE_PASS_TIMER_SHARE } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -12,7 +12,8 @@ import { fetchLinkPreview, type LinkPreview } from "./linkPreview";
 import { readLinkCache, writeLinkCache } from "./linkCache";
 import { sanitizeProductLink } from "../shared/product";
 import { MIN_CLIENT_PROTOCOL } from "../shared/version";
-import { planBotTurn, type BotDecision } from "./demoBot";
+import { hashString, seededRandom } from "../shared/stealFlair";
+import { botThoughtLine, planBotPing, planBotTurn, type BotDecision } from "./demoBot";
 import { sanitizeBudget, sanitizeGiftDescription, sanitizeNotes, sanitizeTopic } from "../shared/text";
 import type { DetailsField, DetailsEditor, GameDetails } from "../shared/protocol";
 import { DETAILS_EDITING_TTL_MS, DETAILS_FIELDS, TURN_TIMER_EXTEND_MS, TURN_TIMER_OPTIONS_MS, type TurnTimerState } from "../shared/protocol";
@@ -144,7 +145,7 @@ const PRESENCE_BURST = 45;
 /** A player away for less than this comes back without a "rejoined" line in the log. */
 const REJOIN_LOG_AFTER_MS = 2 * 60_000;
 const PRESENCE_PER_SECOND = 30; // a pointer and the gifts it moves, ~12 a second each
-const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug", "emote"]);
+const PRESENCE_KINDS = new Set(["move", "tap", "grab", "hold", "drop", "leave", "poses", "point", "rip", "tug", "emote", "ping"]);
 // Picking gifts up and moving them is for the player whose turn it is; everyone else only looks.
 const HANDLING_KINDS = new Set(["grab", "hold", "drop", "poses"]);
 // After a turn ends, the gift that player was holding (or knocked) can still land and be reported.
@@ -285,6 +286,8 @@ export class GameState extends DurableObject<Env> {
     presenceBuckets: WeakMap<WebSocket, { tokens: number; updatedAt: number }> = new WeakMap();
     /** Pointing on purpose has its own, tighter budget (it's shared at any table size). */
     pointBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
+    private hasStoredPings = false;
+    pingBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     reactionBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     ripBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
     tugBuckets: WeakMap<WebSocket, TokenBucket> = new WeakMap();
@@ -369,6 +372,12 @@ export class GameState extends DurableObject<Env> {
             if (stored) {
                 if (stored.game) {
                     this.game.fromState(stored.game);
+                    // A quiet turn can span hibernation. Restore only its limit/award markers, never a pitch.
+                    const pings = await this.ctx.storage.get<{ active: string; start: number; gifts: [string, string][] }>("turn_pings");
+                    this.hasStoredPings = !!pings;
+                    if (pings && pings.active === this.game.activePlayerId && pings.start === this.game.turnStartedAt) {
+                        for (const [giftId, holder] of pings.gifts) this.game.pingGift(holder, giftId);
+                    }
                     this.playerTokens = new Map(stored.playerTokens ?? []);
                     this.releasedSeatIds = new Set(Array.isArray(stored.releasedSeatIds) ? stored.releasedSeatIds : []);
                     this.reservedSeatIds = new Set(Array.isArray(stored.reservedSeatIds) ? stored.reservedSeatIds : []);
@@ -555,6 +564,15 @@ export class GameState extends DurableObject<Env> {
             this.relayRip(playerId, m);
             return;
         }
+        if (kind === "ping") {
+            if (!isPitch(m.pitch) || typeof m.giftId !== "string") return;
+            const bucket = this.pingBuckets.get(ws) ?? { tokens: PING_BURST, updatedAt: now };
+            this.pingBuckets.set(ws, bucket);
+            if (takeToken(bucket, now, PING_BURST, PING_PER_SECOND)) {
+                this.ping(playerId, m.giftId, m.pitch, m.pointer === "touch" ? "touch" : "mouse");
+            }
+            return;
+        }
         if (kind === "emote") {
             // A reaction from someone with a seat at the table (a host who's only hosting has no figure).
             if (!isReaction(m.emote) || !this.game.turnOrder.includes(playerId)) return;
@@ -635,8 +653,18 @@ export class GameState extends DurableObject<Env> {
         }
     }
 
-    /** A live presence message to everyone at the table but its sender, watchers included. */
-    private relayToOthers(playerId: string, msg: string) {
+    private ping(playerId: string, giftId: string, pitch: PitchId, pointer: "mouse" | "touch") {
+        if (!this.game.pingGift(playerId, giftId)) return;
+        this.hasStoredPings = true;
+        void this.ctx.storage.put("turn_pings", {
+            active: this.game.activePlayerId, start: this.game.turnStartedAt, gifts: [...this.game.pinged],
+        });
+        // Echo accepted pitches so the sender knows it went through, even after a reconnect.
+        this.relayToOthers(null, JSON.stringify({ type: "PRESENCE", kind: "ping", playerId, giftId, pitch, pointer } satisfies ServerMessage));
+    }
+
+    /** A live presence message to everyone at the table except the given player, watchers included. */
+    private relayToOthers(playerId: string | null, msg: string) {
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
             if (pid === playerId) continue;
@@ -885,6 +913,9 @@ export class GameState extends DurableObject<Env> {
             return;
         }
 
+        const offer = this.demoOffer();
+        if (offer && now >= offer.at) this.ping(offer.playerId, offer.giftId, offer.pitch, "mouse");
+
         if (this.shouldDriveAutoTurn()) {
             await this.runAutoTurnFromAlarm();
             return;
@@ -1049,12 +1080,26 @@ export class GameState extends DurableObject<Env> {
         return (this.demoMode && this.botActs(active.id)) || !!active.autoPlay;
     }
 
+    /** The same draw on every alarm (and wake) this turn. Wait until the reveal is out of the way. */
+    private demoOffer() {
+        const { activePlayerId, turnStartedAt, players, gifts, stealsPerGift } = this.game;
+        if (!this.demoMode || !activePlayerId || !turnStartedAt || !this.sessions.has(activePlayerId)
+            || this.isBotPlayer(activePlayerId) || players.get(activePlayerId)?.autoPlay) return null;
+        if ([...this.game.pinged.values()].some(id => this.isBotPlayer(id))) return null;
+        const random = seededRandom(hashString(`${activePlayerId}:${turnStartedAt}`));
+        const offer = planBotPing(gifts.filter(g => this.botActs(g.ownerId)), stealsPerGift, random);
+        if (!offer || !this.game.turnOrder.includes(offer.playerId)) return null;
+        return { ...offer, at: Math.max(turnStartedAt, this.revealEndsAt()) + 1_200 };
+    }
+
     private async scheduleAlarm() {
         // A single DO alarm drives auto-play turns (demo bots, away players), the stand-in host
         // check and TTL expiry.
         const now = this.now();
         const expiryAt = this.expiresAt > 0 ? this.expiresAt : now + this.currentTtlMs();
         const candidates = [expiryAt];
+        const offer = this.demoOffer();
+        if (offer) candidates.push(offer.at);
         if (this.shouldDriveAutoTurn()) {
             let at: number;
             if (this.botActs(this.game.activePlayerId)) {
@@ -1684,6 +1729,10 @@ export class GameState extends DurableObject<Env> {
 
     /** Writes the game to storage without touching the activity clock or the alarm. */
     private async persistMeta() {
+        if (this.hasStoredPings && !this.game.pinged.size) {
+            this.hasStoredPings = false;
+            void this.ctx.storage.delete("turn_pings");
+        }
         await this.ctx.storage.put("game_state", {
             game: this.game.toState(),
             playerTokens: Array.from(this.playerTokens.entries()),
@@ -1797,8 +1846,10 @@ export class GameState extends DurableObject<Env> {
                 if (shake) plan.at += BOT_SHAKE_MS;
                 // A heavy one: it strains at it, for everyone to see (as a person shaking it does).
                 const heavy = shake && thought.giftId ? (() => { try { return this.game.shakeGift(activePlayerId, thought.giftId).weight === "heavy"; } catch { return false; } })() : false;
+                const seller = thought.giftId && this.game.pinged.get(thought.giftId);
+                const line = botThoughtLine(thought, seller ? this.game.players.get(seller)?.name : undefined, last);
                 const msg = JSON.stringify({
-                    type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line: thought.line,
+                    type: "BOT_THINKING", playerId: activePlayerId, giftId: thought.giftId, line,
                     nextMs: Math.round(plan.at - this.now()),
                     ...(shake ? { shake: true as const } : {}),
                     ...(heavy ? { heavy: true as const } : {}),
@@ -2855,8 +2906,10 @@ export class GameState extends DurableObject<Env> {
     /** State as seen by one player (wrapped gift contents are hidden from everyone but their giver). */
     stateFor(viewerId: string | null): PublicGameState {
         const base = this.game.getState(viewerId, { giversOnOpen: this.giversOnOpen });
+        const pingedGiftId = viewerId && base.gifts.find(g => this.game.pinged.get(g.id) === viewerId)?.id;
         return {
             ...base,
+            ...(pingedGiftId ? { pingedGiftId } : {}),
             players: base.players.map(p => {
                 if (this.demoAfk.has(p.id)) {
                     const asPerson = { ...p };

@@ -305,6 +305,15 @@ export function yourTurn() {
     });
 }
 
+/** A quiet bell for the people choosing the next gift. */
+export function giftPing() {
+    const ac = audio();
+    if (!ac) return;
+    played('giftPing');
+    tone(ac, { freq: G5, duration: 0.48, type: 'sine', volume: 0.18 });
+    tone(ac, { freq: G5 * 2.01, duration: 0.18, type: 'sine', volume: 0.045 });
+}
+
 /** Soft pop: someone joined or added a gift. */
 export function pop() {
     const ac = audio();

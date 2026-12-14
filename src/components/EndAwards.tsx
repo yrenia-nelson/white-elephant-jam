@@ -6,7 +6,7 @@ export const EndAwards = ({ gameState, playerId }: { gameState: GameState; playe
     return (
         <section data-testid="end-awards" className="mb-8 mx-auto max-w-xl">
             {awards.length > 0 && (
-                <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                <ul className={`grid grid-cols-1 ${awards.length === 4 ? "sm:grid-cols-2" : "sm:grid-cols-3"} gap-3 mb-3`}>
                     {awards.map(a => (
                         <li key={a.key} data-testid={`award-${a.key}`} className="rounded-2xl border border-gray-200 bg-paper px-3 py-3 text-center">
                             <div className="text-2xl" aria-hidden>{a.emoji}</div>

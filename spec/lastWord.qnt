@@ -49,7 +49,7 @@ module lastWord {
     result' = { kind: "keep", taken: 0, owner: f::owner, stealsLeft: f::stealsLeft },
   }
 
-  // @code worker/gameLogic.ts: stealGift(thiefId: string, giftId: string, chosen = true) {
+  // @code worker/gameLogic.ts: stealGift(thiefId: string, giftId: string, source: StealSource = "player") {
   // @code worker/gameLogic.ts: gift.stealsLeft--;
   // @code worker/gameLogic.ts: thiefGift.ownerId = victimId;
   action swap = {

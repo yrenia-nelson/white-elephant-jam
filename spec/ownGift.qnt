@@ -140,7 +140,7 @@ module ownGift {
 
   // A steal: the one robbed goes next, and can't take it straight back (unless that leaves them with
   // nothing to do; if they still have nothing, turns move on).
-  // @code worker/gameLogic.ts: stealGift(thiefId: string, giftId: string, chosen = true) {
+  // @code worker/gameLogic.ts: stealGift(thiefId: string, giftId: string, source: StealSource = "player") {
   // @code worker/gameLogic.ts: // Nothing else to do (no wrapped gifts, nothing else stealable): waive the steal-back block.
   action steal = {
     nondet g = GIFTS.filter(h => canSteal(active, h)).oneOf()

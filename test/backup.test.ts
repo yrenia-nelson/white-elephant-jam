@@ -101,6 +101,18 @@ describe('backups (reading and writing the file)', () => {
         expect(asCat.state.players.find(([id]) => id === 'me')![1].name).toBe('Cat');
     });
 
+    it('remaps sold counts and reads pre-ping backups', () => {
+        const src = midGame();
+        const lamp = src.game.gifts.find(g => g.ownerId === 'bob')!;
+        src.game.pingGift('bob', lamp.id);
+        src.game.stealGift('cat', lamp.id);
+        const file = buildBackup(src);
+        const importer = { importerId: 'me', importerName: 'Bob' };
+        expect(parseBackup(file, importer).state.tally.sold).toEqual({ me: 1 });
+        delete file.game.tally.sold;
+        expect(parseBackup(file, importer).state.tally.sold).toEqual({});
+    });
+
     it('carries an ended game with its stats and sent marks', () => {
         const src = midGame();
         for (let i = 0; i < 20 && src.game.status !== 'ENDED'; i++) src.game.playForActivePlayer();
@@ -201,7 +213,7 @@ describe('backups (reading and writing the file)', () => {
         expect(s.stealsLeft).toBe(2); // capped at the game's steal limit
         expect(r.state.events).toHaveLength(250);
         expect(r.state.events.some(e => (e.type as string) === 'HACKED')).toBe(false);
-        expect(r.state.tally).toEqual({ steals: {}, robbed: {} });
+        expect(r.state.tally).toEqual({ sold: {}, steals: {}, robbed: {} });
         expect(json).not.toContain('Secret St');
         expect(r.sentGiftIds).toEqual([]);
         expect(r.turnTimerMs).toBe(0);

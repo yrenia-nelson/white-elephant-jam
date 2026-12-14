@@ -8,9 +8,9 @@
  */
 declare const __BUILD_ID__: string | undefined;
 export const BUILD_ID: string = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev";
-// 6: Pick now must identify its turn, and final turns use the server's legal swap targets.
-export const PROTOCOL = 6;
-export const MIN_CLIENT_PROTOCOL = 6;
+// 7: gift pings, including their preset pitch ids and end-of-game sales.
+export const PROTOCOL = 7;
+export const MIN_CLIENT_PROTOCOL = 7;
 
 /** What `/version` answers. */
 export type VersionInfo = { build: string; protocol: number; minProtocol: number };

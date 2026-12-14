@@ -22,7 +22,7 @@ function playedGame() {
 describe('end-of-game awards', () => {
     it('counts who stole and who was robbed, and only shares it once the game is over', () => {
         const g = playedGame();
-        expect(g.tally).toEqual({ steals: { b: 1, c: 1 }, robbed: { a: 2 } });
+        expect(g.tally).toEqual({ sold: {}, steals: { b: 1, c: 1 }, robbed: { a: 2 } });
         expect(g.getState('a').endStats).toBeUndefined();
         g.forceEndGame('a');
         const stats = g.getState('a').endStats!;
@@ -47,9 +47,9 @@ describe('end-of-game awards', () => {
         expect(g.activePlayerId).toBe('a');
         const snap = g.moveState();
         g.stealGift('a', g.gifts.find(x => x.ownerId === 'b')!.id);
-        expect(g.tally).toEqual({ steals: { a: 1, b: 1, c: 1 }, robbed: { a: 2, b: 1 } });
+        expect(g.tally).toEqual({ sold: {}, steals: { a: 1, b: 1, c: 1 }, robbed: { a: 2, b: 1 } });
         g.restoreMoveState(snap);
-        expect(g.tally).toEqual({ steals: { b: 1, c: 1 }, robbed: { a: 2 } });
+        expect(g.tally).toEqual({ sold: {}, steals: { b: 1, c: 1 }, robbed: { a: 2 } });
 
         const restored = new GameLogic();
         restored.fromState(JSON.parse(JSON.stringify(g.toState())));
@@ -61,7 +61,7 @@ describe('end-of-game awards', () => {
         delete old.startedAt;
         const legacy = new GameLogic();
         legacy.fromState(old);
-        expect(legacy.tally).toEqual({ steals: {}, robbed: {} });
+        expect(legacy.tally).toEqual({ sold: {}, steals: {}, robbed: {} });
         expect(legacy.startedAt).toBeNull();
     });
 
@@ -88,7 +88,7 @@ describe('end-of-game awards', () => {
         expect(g.applyMoveOption(`steal:${bGift.id}`)).toBe(true);
         expect(bGift.ownerId).toBe('a');
         // b still lost a gift, but a didn't choose that steal.
-        expect(g.tally).toEqual({ steals: { b: 1, c: 1 }, robbed: { a: 2, b: 1 } });
+        expect(g.tally).toEqual({ sold: {}, steals: { b: 1, c: 1 }, robbed: { a: 2, b: 1 } });
         g.forceEndGame('a');
         const { awards, summary } = endAwards({ ...g.getState('a'), connectedPlayerIds: [] } as unknown as GameState, 'a');
         expect(awards.find(x => x.key === 'thief')!.who).toBe('B and C');

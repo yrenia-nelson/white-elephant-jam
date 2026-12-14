@@ -149,11 +149,13 @@ export type GameState = {
     lastSteal?: LastSteal | null;
     /** When the current turn began (server clock). */
     turnStartedAt?: number | null;
+    /** On rejoining, hide the button for a gift you already pinged this turn. */
+    pingedGiftId?: string;
     /**
      * Once the game has ended: who stole most and who was stolen from most (final swaps count), and
      * when play started and finished. Each gift's steal count is stealsPerGift - stealsLeft.
      */
-    endStats?: { steals: Record<string, number>; robbed: Record<string, number>; startedAt: number | null; endedAt: number | null };
+    endStats?: { steals: Record<string, number>; robbed: Record<string, number>; sold?: Record<string, number>; startedAt: number | null; endedAt: number | null };
     /**
      * Getting the real gifts to their winners (this viewer's view only, once the game has ended).
      * `send` lists the gifts they brought that went to someone else; `receive` is the gift they took
@@ -295,10 +297,10 @@ export type ServerMessage =
     /** What the shaker felt. Sent only to them. */
     | { type: "SHAKE_RESULT"; giftId: string; weight: WrapWeight; sound?: WrapSound; line: string }
     /**
-     * Another player's pointer: hovering (`move`), a `tap`, pointing on purpose (`point`), or handling a
-     * wrapped gift (`grab`, `hold`, `drop`); `leave` when it leaves the table. World coordinates. Relayed live, never stored.
+     * Table gestures in world coordinates, relayed live. Accepted gift pings go back to their sender
+     * too. Only the per-turn limit and award eligibility survive hibernation, never the pitch.
      */
-    | { type: "PRESENCE"; playerId: string; kind: PresenceKind; pointer: "mouse" | "touch"; p?: [number, number, number]; giftId?: string; poses?: GiftPose[]; rip?: RipShare; tug?: TugShare; emote?: ReactionId }
+    | ({ type: "PRESENCE"; playerId: string } & PresenceOut)
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
     /**
@@ -337,7 +339,40 @@ export const AUTO_PLAY_DELAY_MS = 2_000;
 
 /** What a demo bot's turn ends in: open a wrapped gift, steal (or swap for) an opened one, keep its own. */
 export type BotAct = "unwrap" | "steal" | "keep";
-export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug" | "emote";
+export type PresenceOut = {
+    kind: PresenceKind;
+    pointer: "mouse" | "touch";
+    p?: [number, number, number];
+    giftId?: string;
+    poses?: GiftPose[];
+    rip?: RipShare;
+    tug?: TugShare;
+    emote?: ReactionId;
+    pitch?: PitchId;
+};
+export type PresenceKind = "move" | "tap" | "grab" | "hold" | "drop" | "leave" | "poses" | "point" | "rip" | "tug" | "emote" | "ping";
+
+/** A pitch travels as an id only. The first is the one-tap default. */
+export const PITCHES = [
+    { id: "take", line: "Take me!" },
+    { id: "limited", line: "Limited edition!" },
+    { id: "better", line: "Better than it looks" },
+    { id: "trust", line: "Trust me" },
+    { id: "treasure", line: "A real treasure" },
+] as const;
+export type PitchId = (typeof PITCHES)[number]["id"];
+export const isPitch = (v: unknown): v is PitchId => typeof v === "string" && PITCHES.some(p => p.id === v);
+export const PING_BURST = 2;
+export const PING_PER_SECOND = 0.5;
+export const PING_SHOW_MS = 4_000;
+
+/** Based only on public information. Never test the giver or reveal whether a swap is legal. */
+export function canPing(game: Pick<GameState, "status" | "turnOrder" | "activePlayerId">, playerId: string | null, gift: Gift) {
+    return !!playerId && !!game.activePlayerId && game.activePlayerId !== playerId
+        && (game.status === "PLAYING" || game.status === "FINAL_STEAL")
+        && gift.isUnwrapped && gift.ownerId === playerId && gift.stealsLeft > 0 && game.turnOrder.includes(playerId);
+}
+
 /**
  * The reactions a player can send from the table (an `emote` presence, with one of these as `emote`):
  * a big emoji over their head, and their figure acts it out, for everyone (watchers too). Players with a
