@@ -478,9 +478,22 @@ export const GameBoard = () => {
                 {/* One row: the game, whose turn it is, and a few quiet controls. */}
                 <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <div className="flex items-center gap-2 min-w-0">
-                        <ElephantMascot className="w-9 h-auto shrink-0 -rotate-3 drop-shadow-sm" />
-                        {/* Phones: just the mark, so the controls fit on the same row. */}
-                        <h2 className="text-lg font-black text-gray-800 tracking-tight whitespace-nowrap max-sm:sr-only">White Elephant <span className="text-festive-red">Jam</span></h2>
+                        {/* The mark goes home, the way Leave does (same warning; mid-game it steps you away). A new tab just opens the front page. */}
+                        <a
+                            href="/"
+                            data-testid="home-link"
+                            aria-label="White Elephant Jam home"
+                            onClick={e => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                                e.preventDefault();
+                                void handleLeave();
+                            }}
+                            className="flex items-center gap-2 min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-festive-red"
+                        >
+                            <ElephantMascot className="w-9 h-auto shrink-0 -rotate-3 drop-shadow-sm" />
+                            {/* Phones: just the mark, so the controls fit on the same row. */}
+                            <h2 className="text-lg font-black text-gray-800 tracking-tight whitespace-nowrap max-sm:sr-only">White Elephant <span className="text-festive-red">Jam</span></h2>
+                        </a>
                         {gameState.demoMode && (
                             <span
                                 data-testid="demo-tag"

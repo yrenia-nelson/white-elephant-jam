@@ -751,6 +751,26 @@ test('Leave from game board confirms (cancel stays, accept leaves)', async ({ pa
     await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
 });
 
+test('The logo goes home the way Leave does: it warns mid-game (cancel stays, accept leaves)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/');
+    await page.fill(PLAYER_NAME_INPUT, 'Alex');
+    await page.getByTestId('demo-play').click();
+    await expect(page.getByTestId('table-view')).toBeVisible({ timeout: 15000 });
+
+    const home = page.getByRole('link', { name: 'White Elephant Jam home' });
+    await expect(home).toHaveAttribute('href', '/');
+    await home.click();
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toContainText('Leave the game?');
+    await answerOnPage(page, false);
+    await expect(page.getByTestId('table-view')).toBeVisible();
+
+    await home.click();
+    await answerOnPage(page);
+    await expect(page.getByRole('button', { name: 'Create New Game' })).toBeVisible();
+});
+
 test('Leaving mid-game shows both ways back, each with Copy: the invite link and your personal link', async ({ browser, browserName }) => {
     const context = await browser.newContext({
         viewport: { width: 390, height: 700 },
