@@ -21,6 +21,22 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # Quint fetches its Rust evaluator from GitHub's API without a token, so a busy runner IP gets
+      # rate-limited ("Release v0.8.0 not found ... rate limit exceeded"). Keep it cached, and on a miss
+      # fetch it ourselves with the workflow's token.
+      - uses: actions/cache@v4
+        id: quint-evaluator
+        with:
+          path: ~/.quint/rust-evaluator-v0.8.0
+          key: quint-evaluator-v0.8.0-${{ runner.os }}-${{ runner.arch }}
+      - name: Quint evaluator (with the workflow's token)
+        if: steps.quint-evaluator.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.quint/rust-evaluator-v0.8.0
+          gh release download evaluator/v0.8.0 -R quint-co/quint -p 'quint_evaluator-x86_64-unknown-linux-gnu.tar.gz' -O - | tar -xz -C ~/.quint/rust-evaluator-v0.8.0
+          chmod +x ~/.quint/rust-evaluator-v0.8.0/quint_evaluator
       - name: Quint specs (the models of turns, seats, the steal tug, the table's 3D, demos, gift looks, live rips)
         run: npm run spec
       - name: Worker tests (Vitest in workerd)
