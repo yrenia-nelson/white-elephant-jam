@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { footfall, makeRoom, roundedEdge, RUN_FROM, RUN_SPEED, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
+import { footfall, headingRound, makeRoom, roundedEdge, RUN_FROM, RUN_SPEED, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
 
 const HW = 3, HD = 1.6, CLEAR = 0.55;
 
@@ -107,5 +107,30 @@ describe('the line round the table', () => {
             if (prev) expect(Math.hypot(x - prev.x, z - prev.z)).toBeLessThan(0.1);
             prev = { x, z };
         }
+    });
+});
+
+describe('a chase sets off round the table, not over it', () => {
+    const hw = 3, hd = 1.6, clear = 0.55, out = 0.9;
+    const seatAt = (a: number) => { const r = roundedEdge(a, hw, hd, out); return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };
+    const onTable = (p: { x: number; z: number }) => Math.abs(p.x) < hw && Math.abs(p.z) < hd;
+    it('a chase step (1.1 along its heading) never lands on the table, for anyone chasing anyone', () => {
+        for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
+            if (i === j) continue;
+            const seat = seatAt((i / 24) * 2 * Math.PI), them = seatAt((j / 24) * 2 * Math.PI);
+            const h = headingRound(seat, them, hw, hd, clear);
+            if (!h) continue; // a neighbour: straight at them
+            const n = Math.hypot(h.x, h.z);
+            for (const k of [0.25, 0.5, 0.75, 1]) expect(onTable({ x: seat.x + (h.x / n) * 1.1 * k, z: seat.z + (h.z / n) * 1.1 * k })).toBe(false);
+        }
+    });
+    it('straight across is the case it fixes: the straight line would cross the table', () => {
+        const seat = seatAt(Math.PI / 2), them = seatAt(-Math.PI / 2);
+        const n = Math.hypot(them.x - seat.x, them.z - seat.z);
+        expect(onTable({ x: seat.x + ((them.x - seat.x) / n) * 1.1, z: seat.z + ((them.z - seat.z) / n) * 1.1 })).toBe(true);
+        expect(headingRound(seat, them, hw, hd, clear)).not.toBeNull();
+    });
+    it('a neighbour gets no detour', () => {
+        expect(headingRound(seatAt(0), seatAt(0.15), hw, hd, clear)).toBeNull();
     });
 });

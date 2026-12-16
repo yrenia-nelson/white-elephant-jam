@@ -122,3 +122,16 @@ export const makeRoom = (d: number, reach: number) => {
 };
 /** How far a seated figure steps in toward the table, at most, and how much wider a walker swings round them. */
 export const STEP_ASIDE = 0.35, SWING_WIDE = 0.3;
+
+/**
+ * Which way to set off after someone round the table (a chase): along the edge, the shorter way round to
+ * them, as an unscaled x/z direction from `seat`. Null when they're close by round the table: then
+ * there's no table between, so straight at them is fine.
+ */
+export function headingRound(seat: XZ, them: XZ, hw: number, hd: number, clear: number): XZ | null {
+    const d = Math.atan2(them.z, them.x) - Math.atan2(seat.z, seat.x);
+    const turn = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(turn) <= 0.25) return null;
+    const ahead = walkAt(seat, Math.sign(turn) * Math.min(Math.abs(turn), 0.4), hw, hd, clear);
+    return { x: ahead.x - seat.x, z: ahead.z - seat.z };
+}

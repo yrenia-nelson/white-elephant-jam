@@ -26,7 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
-import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
+import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, headingRound, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 import { iouTexture } from '../iouTexture';
@@ -1512,11 +1512,19 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     let reactions: string[] = [];
     /** Shortest turn from angle a to b. */
     const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-    const applyPose = (p: Pawn, pose: Pose, toward?: string) => {
+    /** The reactions that take steps toward whoever they look at (a chase, dragged along clinging on). */
+    const STEPS_TOWARD: ReadonlySet<EmoteKind> = new Set(['chase', 'cling']);
+    const applyPose = (p: Pawn, pose: Pose, toward?: string, stepsToward = false) => {
         let yaw = p.yaw + pose.spin;
         const other = toward ? pawns.get(toward) : undefined;
         if (other && pose.look) {
-            const d = other.group.position.clone().sub(p.group.position);
+            let d = other.group.position.clone().sub(p.group.position);
+            if (stepsToward) {
+                // Off after them round the table, not straight at them over it: facing along the edge,
+                // the shorter way round to them (anyone close by: straight at them, there's no table between).
+                const h = headingRound(p.home, other.group.position, tableHW, tableHD, walkClear(p));
+                if (h) d = new THREE.Vector3(h.x, 0, h.z);
+            }
             yaw += turnTo(p.yaw, Math.atan2(d.x, d.z)) * pose.look;
         }
         p.facing.rotation.y = yaw;
@@ -1575,7 +1583,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     p.queued = null;
                 }
             }
-            if (p.emote) applyPose(p, poseAt(p.emote.kind, Math.max(0, (t - p.emote.t0) / EMOTES[p.emote.kind].ms), reducedMotion), p.emote.toward);
+            if (p.emote) applyPose(p, poseAt(p.emote.kind, Math.max(0, (t - p.emote.t0) / EMOTES[p.emote.kind].ms), reducedMotion), p.emote.toward, STEPS_TOWARD.has(p.emote.kind));
             else if (p.walk) applyPose(p, walkPose(p.stride ?? 0, t));
             else if (blinking || glancing || p.live || p.look || was) applyPose(p, REST);
             p.live = !!p.emote || blinking || glancing || !!p.look;
