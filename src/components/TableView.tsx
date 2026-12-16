@@ -91,7 +91,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     // What you felt when you shook each gift (this visit only), so you can compare without re-shaking.
     const [felt, setFelt] = useState<Record<string, string>>({});
     const isFinal = gameState.status === "FINAL_STEAL";
-    // Boomerang mode's way back: everyone's last move is Swap ⇄ or Keep.
+    // Boomerang mode's way back: everyone's last move is Steal (the robbed player gets theirs and goes next) or Keep.
     const wayBack = onTheWayBack(gameState);
     const boomerangLive = useBoomerangMoment(gameState, revealing);
     // Off your turn the table is look-only: tap and look around, but no picking up or shaking gifts.
@@ -1204,7 +1204,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     if (selected.isUnwrapped) {
                         if (heldGift === selected && !sent) actions.push({ key: "ping", label: "Ping", icon: <Megaphone className="w-5 h-5" />, run: () => sendPing(PITCHES[0].id) });
                         const check = stealCheck(selected);
-                        if (isMyTurn && check.can) actions.push({ key: "steal", label: wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
+                        if (isMyTurn && check.can) actions.push({ key: "steal", label: wayBack ? "Steal" : isFinal ? "Swap" : "Steal", icon: <HandGrab className="w-5 h-5" />, primary: true, run: () => { onSteal(selected.id); setSelectedId(null); } });
                     } else {
                         if (canHandle) actions.push({ key: "shake", label: "Shake", icon: <Vibrate className="w-5 h-5" />, run: () => { onShake(selected.id); setSelectedId(null); } });
                         if (canOpenSelected) actions.push({ key: "unwrap", label: "Unwrap", icon: <GiftIcon className="w-5 h-5" />, primary: true, run: () => { onUnwrap(selected.id); setSelectedId(null); } });
@@ -1531,7 +1531,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             // (On a phone, clear of the Activity button in the corner, which would cover its end.)
                             <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-sm text-gray-600 py-3 pr-36 sm:pr-0">
                                 {isMyTurn
-                                    ? wayBack ? "Your move on the way back: tap someone's gift to Swap ⇄, or keep yours."
+                                    ? wayBack ? "Your move on the way back: tap someone's gift to steal it (they get yours), or keep yours."
                                     : isFinal ? "Your final choice: tap someone's gift to swap, or keep yours." : "Your turn: tap a gift in the pile to unwrap it, or someone's gift to steal it."
                                     : iJustHost ? "You're hosting: tap any gift for a closer look." : playerId ? "Not your turn: tap any gift for a closer look." : "You're watching: tap any gift for a closer look."}
                             </motion.p>
@@ -1576,7 +1576,7 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                 {picking === 'open'
                     ? "Tap a glowing gift in the pile, then Unwrap."
                     : isFinal
-                        ? `Tap a glowing ${opened} to ${wayBack ? "Swap ⇄ yours for it" : "swap yours for it"}.${turnFor}`
+                        ? `Tap a glowing ${opened} to ${wayBack ? "steal it (they get yours)" : "swap yours for it"}.${turnFor}`
                         : `Tap a glowing ${opened} to steal it. ${stealable === 1 ? "1 can" : `${stealable} can`} be stolen.${turnFor}`}
             </p>
             <button type="button" data-testid="turn-invite-back" onClick={() => onPick(null)} className="py-2 -my-2 text-sm font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red">
@@ -1601,7 +1601,7 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                     </button>
                 )}
                 <button type="button" data-testid="choose-steal" disabled={!stealable} onClick={() => onPick('steal')} className={`${big} ${isFinal ? "btn-primary" : "btn-secondary"} !rounded-2xl`}>
-                    <HandGrab className="w-5 h-5" aria-hidden /> {wayBack ? "Swap ⇄" : isFinal ? "Swap with someone" : "Steal a gift"}
+                    <HandGrab className="w-5 h-5" aria-hidden /> {wayBack ? "Steal a gift" : isFinal ? "Swap with someone" : "Steal a gift"}
                 </button>
             </div>
             <p className="text-sm text-gray-600" data-testid="turn-choices-note">
@@ -1633,7 +1633,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, wayBack, onS
                 </div>
             </div>
             <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-2 !px-4 text-base disabled:opacity-50">
-                {check.can ? (wayBack ? "Swap ⇄" : isFinal ? "Swap" : "Steal") : check.why}
+                {check.can ? (wayBack ? "Steal" : isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
     );

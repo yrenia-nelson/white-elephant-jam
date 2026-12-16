@@ -26,6 +26,8 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
         : final ? null : turnOrder.slice(currentPlayerIndex).find(id => id !== activePlayerId && !holds(id)) ?? null;
     const activeIndex = activePlayerId ? turnOrder.indexOf(activePlayerId) : -1;
     const playingAgain = !final && !pass && activeIndex >= 0 && activeIndex < currentPlayerIndex;
+    // On the way back, a robbed player answers the steal out of turn (the order picks up after the thief).
+    const answering = !!pass && !!activePlayerId && pass.order[pass.index] !== activePlayerId;
 
     const rows = turnOrder.map((id, i) => {
         const now = id === activePlayerId;
@@ -49,7 +51,7 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
                     <li><button type="button" data-testid="turn-order-done" onClick={() => setExpanded(true)} className={pill}><Check className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden />{doneCount} done</button></li>
                 )}
                 {shown.map(({ id, i, now, next, done, state }) => {
-                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : pass ? "now (swap or keep)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
+                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : answering ? "now (robbed, steal or keep)" : pass ? "now (steal or keep)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
                     return (
                         <li
                             key={id}

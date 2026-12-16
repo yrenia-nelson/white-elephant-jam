@@ -40,7 +40,7 @@ export const REVEALS: Reveal[] = BEATS.flatMap((b): Reveal[] => {
     const m = b.move;
     const p = paceAt(b.t);
     if (m?.kind === 'open') return [{ kind: 'open', beat: b.t, start: b.t, end: b.t + unwrapFilmMs(b.t), speed: p.unwrap, gift: m.gift, who: m.who }];
-    // A swap on boomerang mode's way back gets the same moment, headed Swap ⇄.
+    // A steal on boomerang mode's way back gets the same moment (with the ⇄ badge).
     if (m?.kind === 'steal' || m?.kind === 'swap') {
         const from = tableAt(b.t - 1).gifts.find(g => g.id === m.gift)!.ownerId as CastId;
         const stealsLeft = tableAt(b.t).gifts.find(g => g.id === m.gift)!.stealsLeft;

@@ -73,15 +73,14 @@ describe('the orientation film', () => {
         expect(tableAt(FILM_MS).gifts.some(g => g.stealsLeft === 0)).toBe(true);
     });
 
-    it("plays boomerang mode's way back by its rules: reverse order ending on Gifter A, one move each, one for one", () => {
+    it("plays boomerang mode's way back by its rules: reverse order ending on Gifter A, and the robbed one goes next", () => {
         const i = CHAPTERS.findIndex(c => c.title === 'Boomerang mode');
         expect(i).toBeGreaterThan(CHAPTERS.findIndex(c => c.title === 'The end'));
         const c = CHAPTERS[i];
         expect(c.beats.filter(b => b.fling)).toHaveLength(1);
-        // D is skipped. The first gifter has the final word.
-        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['c', 'b', 'a']);
-        const swaps = c.beats.flatMap(b => (b.move?.kind === 'swap' ? [b.move.who] : []));
-        expect(new Set(swaps).size).toBe(swaps.length); // one move each
+        // D is skipped. C steals from A, so A answers; A steals from B, so B answers (keeps). Then B's own
+        // turn, and the first gifter goes last.
+        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['c', 'a', 'b', 'b', 'a']);
         // D holds the locked pickle, so D keeps it; nobody's swap takes it.
         const before = tableAt(CHAPTER_STARTS[i] - 1);
         const after = tableAt(CHAPTER_STARTS[i] + c.ms - 1);
@@ -90,7 +89,7 @@ describe('the orientation film', () => {
         expect(after.gifts.every(g => g.ownerId)).toBe(true);
         // The narrator uses the words the rules use.
         const said = c.captions.map(x => x.text).join(' ');
-        for (const words of ["play comes back the other way, and everyone gets one more move", 'The first pass is a mystery; the way back is a market.', 'Early pickers finally get a real choice.', "Freezes carry over: a gift that's been fought over stays close to locked.", 'Player 1 has the final word.']) expect(said).toContain(words);
+        for (const words of ["play comes back the other way, and everyone gets one more move", 'The first pass is a mystery; the way back is a market.', 'Early pickers finally get a real choice.', "Freezes carry over: a gift that's been fought over stays close to locked.", 'Player 1 goes last.', 'Robbed? You go next']) expect(said).toContain(words);
     });
 
     it('refuses a swap the way back would not allow', () => {
@@ -101,11 +100,11 @@ describe('the orientation film', () => {
         expect(() => play(play(t, { kind: 'turn', who: 'd' }), { kind: 'swap', who: 'd', gift: 'g2' })).toThrow(/locked/);
         // B's skillet came from A, so it can't be handed back to A.
         expect(() => play(play(t, { kind: 'turn', who: 'b' }), { kind: 'swap', who: 'b', gift: 'g2' })).toThrow(/own gift/);
-        // A one-for-one trade: C's LEGO goes to A, who can't then take the Chia Pet back.
+        // A steal hands over the thief's gift: C's LEGO goes to A, who can't take Bob Ross straight back.
         const swapped = play(play(t, { kind: 'turn', who: 'c' }), { kind: 'swap', who: 'c', gift: 'g2' });
         expect(swapped.gifts.find(g => g.id === 'g2')!.ownerId).toBe('c');
         expect(swapped.gifts.find(g => g.id === 'g4')!.ownerId).toBe('a');
-        expect(() => play(play(swapped, { kind: 'turn', who: 'a' }), { kind: 'swap', who: 'a', gift: 'g2' })).toThrow(/no taking it back/);
+        expect(() => play(play(swapped, { kind: 'turn', who: 'a' }), { kind: 'swap', who: 'a', gift: 'g2' })).toThrow(/no taking it straight back/);
     });
 
     it('refuses a move the game would not allow', () => {

@@ -105,11 +105,12 @@ export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 
 /**
  * Boomerang mode's reverse pass: once every gift is open, play comes back the other way and everyone
- * holding a gift gets one more move, Swap ⇄ or Keep, ending on the first player. `order` is that pass's
- * turn order, `index` whose turn it is in it (order.length once it's over). `swappedAway`: per player,
- * the gifts swapped away from them in this pass (they can't take those back).
+ * holding a gift gets one more move, Steal or Keep, ending on the first player. A steal hands the robbed
+ * player the thief's gift, and they move next, out of turn (not taking it straight back: lastSteal).
+ * `order` is that pass's turn order, `index` whose scheduled turn it is in it (order.length once it's
+ * over); a robbed player answering a steal doesn't move it.
  */
-export type ReversePass = { order: string[]; index: number; swappedAway: Record<string, string[]> };
+export type ReversePass = { order: string[]; index: number };
 
 export type LastSteal = {
     giftId: string;

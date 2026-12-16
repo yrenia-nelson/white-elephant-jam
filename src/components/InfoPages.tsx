@@ -155,7 +155,7 @@ export const HowToPlayPage = () => {
                     <li>{BOOMERANG.oneMove}</li>
                     <li>{BOOMERANG.freezes} {BOOMERANG.freezesHow}</li>
                     <li>{BOOMERANG.noTakeBacks}</li>
-                    <li>{BOOMERANG.finalWord} The way back ends on the first player, then the game is over.</li>
+                    <li>{BOOMERANG.finalWord} The way back ends on the first player (and whoever they rob answers it), then the game is over.</li>
                 </ul>
             </div>
         </Section>

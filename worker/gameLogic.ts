@@ -57,7 +57,8 @@ export class GameLogic {
     stealsPerGift: number = STEALS_PER_GIFT;
     /**
      * Boomerang mode (a host's choice in the lobby): once every gift is open, play comes back the
-     * other way and everyone gets one more move, Swap ⇄ or Keep, ending on the first player.
+     * other way and everyone gets one more move, Steal or Keep, ending on the first player. A steal on
+     * the way back hands the robbed player the thief's gift, and they move next (out of turn).
      * The pass runs under the FINAL_STEAL status, with `reversePass` set.
      */
     boomerang = false;
@@ -719,10 +720,6 @@ export class GameLogic {
             if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
             // Frozen stays frozen: a locked gift stays with whoever holds it, last word included.
             if (mine.stealsLeft <= 0) return false;
-            if (this.reversePass) {
-                // No taking back a gift that was swapped away from you on the way back.
-                if (this.reversePass.swappedAway[playerId]?.includes(gift.id)) return false;
-            }
         }
         return true;
     }
@@ -779,22 +776,24 @@ export class GameLogic {
 
         if (this.status === "FINAL_STEAL") {
             // Final turn: the first player swaps their gift for any eligible opened gift, then the game ends.
-            // In boomerang mode's reverse pass, it's one move each and play goes on to the next player.
+            // In boomerang mode's reverse pass, it's a steal: the robbed player gets the thief's gift and moves next.
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
             const facts = this.stealFacts(thiefId, victimId, gift, true);
             this.countSteal(thiefId, victimId, giftId, source);
             thiefGift.ownerId = victimId;
-            this.lastSteal = null;
             this.lastUnwrappedGiftId = null;
             if (this.reversePass) {
-                const away = this.reversePass.swappedAway;
-                away[victimId] = [...(away[victimId] ?? []), gift.id];
-                this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName}.`, thiefId, facts);
-                this.nextReverseTurn();
+                // The robbed player can't take it straight back (they can steal anything else, or keep).
+                this.lastSteal = { giftId: gift.id, victimId };
+                this.recordEvent("SWAPPED", `${thiefName} stole from ${victimName}, who gets ${thiefName}'s gift and goes next.`, thiefId, facts);
+                if (this.gifts.some(g => this.isStealable(victimId, g))) this.setActive(victimId, true);
+                // Nothing they could steal: keeping is their only move, so play goes on.
+                else this.nextReverseTurn();
                 return;
             }
+            this.lastSteal = null;
             this.status = "ENDED";
             this.setActive(null);
             this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId, facts);
@@ -871,14 +870,15 @@ export class GameLogic {
         if (order.length === 0) return false;
         this.status = "FINAL_STEAL";
         this.lastSteal = null;
-        this.reversePass = { order, index: -1, swappedAway: {} };
+        this.reversePass = { order, index: -1 };
         this.recordEvent("BOOMERANG", "Boomerang! After everyone's turn, play comes back the other way, and everyone gets one more move.");
         this.nextReverseTurn();
         return true;
     }
 
     /**
-     * The next player on the way back. Someone with no swap to make (only locked gifts, or theirs is
+     * The next player in the way back's order (after a steal's robbed player has answered it). Someone
+     * with no steal to make (only locked gifts, or theirs is
      * locked) is passed over: their only move is to keep. After the last one, the game is over.
      */
     private nextReverseTurn() {
@@ -1102,15 +1102,10 @@ export class GameLogic {
 /** A stored reverse pass, cleaned (null if it isn't one). `known` says which player ids still exist. */
 export function sanitizeReversePass(raw: unknown, known: (playerId: string) => boolean): ReversePass | null {
     if (!raw || typeof raw !== "object") return null;
-    const r = raw as { order?: unknown; index?: unknown; swappedAway?: unknown };
+    const r = raw as { order?: unknown; index?: unknown };
     if (!Array.isArray(r.order) || !Number.isInteger(r.index)) return null;
     const order = r.order.filter((id): id is string => typeof id === "string" && known(id));
     const index = Math.max(-1, Math.min(order.length, r.index as number));
-    const swappedAway: Record<string, string[]> = {};
-    if (r.swappedAway && typeof r.swappedAway === "object") {
-        for (const [id, gifts] of Object.entries(r.swappedAway)) {
-            if (known(id) && Array.isArray(gifts)) swappedAway[id] = gifts.filter((g): g is string => typeof g === "string");
-        }
-    }
-    return { order, index, swappedAway };
+    // (An older pass's swappedAway is dropped: the way back's steals use the steal-back block, lastSteal.)
+    return { order, index };
 }

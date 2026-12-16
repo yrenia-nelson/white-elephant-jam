@@ -3,7 +3,7 @@ import { useId } from 'react';
 /** What each game means, in one line: under the switch on the front page (the demos) and in the lobby (the host's game). */
 const GAME_MODE_NOTES: ReadonlyArray<readonly [boolean, string]> = [
     [false, "Everyone takes one turn. At the end of the game, the first player gets one last swap with anyone, then it's over."],
-    [true, "After everyone's turn, play comes back the other way: one more move each, Swap ⇄ or Keep, and the first player has the final word."],
+    [true, "After everyone's turn, play comes back the other way: one more move each, Steal or Keep (whoever's robbed goes next), and the first player goes last."],
 ];
 
 /** One of a pill switch's two choices. `lit` is the checked colors (Tailwind peer-checked classes). */
