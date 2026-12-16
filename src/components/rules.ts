@@ -16,7 +16,7 @@ export const rulesFor = (stealsPerGift?: number, boomerang = false, noOwnGift?: 
         ? `After ${STEALS_PER_GIFT} steals, a gift locks. It stays with the player who has it. The host can pick a different number before the game starts.`
         : `After ${stealsPerGift} steal${stealsPerGift === 1 ? "" : "s"}, a gift locks. It stays with the player who has it.`],
     boomerang
-        ? ["Boomerang", "After everyone's turn, play comes back the other way, and everyone gets one more move: Steal or Keep. Whoever you rob gets your gift and moves next, and can't steal theirs straight back. Freezes carry over: a gift that's been fought over stays close to locked. Player 1 goes last, then the game ends."]
+        ? ["Boomerang", "After everyone's turn, play comes back the other way, and everyone gets one more move: Steal or Keep. Whoever you rob gets your gift and moves next (that's their move, so their own turn is skipped), and can't steal theirs straight back. Freezes carry over: a gift that's been fought over stays close to locked. Player 1 has the final word: their steal ends the game, with no answer."]
         : ["Last word", "After every player plays once, the first player can swap their gift for any unlocked gift, or keep it. Then the game ends."],
     ["Your own gift", noOwnGift === undefined
         ? "A swap never hands you back the gift you brought. The host can also rule that nobody opens, steals or swaps for their own gift."

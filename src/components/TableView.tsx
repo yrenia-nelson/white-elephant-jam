@@ -1611,6 +1611,17 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
     );
 }
 
+/**
+ * Boomerang mode's way back: a steal hands over your own gift, so its button says which:
+ * "Steal (they get your Chia Pet)". A long name is cut short.
+ */
+function wayBackStealLabel(gameState: GameState, playerId: string | null): string {
+    const mine = gameState.gifts.find(g => g.ownerId === playerId && g.isUnwrapped);
+    if (!mine) return "Steal";
+    const name = displayGiftText(mine.description);
+    return `Steal (they get your ${name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name})`;
+}
+
 function OpenedActions({ gift, gameState, playerId, check, isFinal, wayBack, onSteal }: {
     gift: Gift; gameState: GameState; playerId: string | null; check: StealCheck; isFinal: boolean; wayBack: boolean; onSteal: () => void;
 }) {
@@ -1633,7 +1644,7 @@ function OpenedActions({ gift, gameState, playerId, check, isFinal, wayBack, onS
                 </div>
             </div>
             <button type="button" data-testid="table-steal" disabled={!check.can} onClick={onSteal} className="btn-primary !py-2 !px-4 text-base disabled:opacity-50">
-                {check.can ? (wayBack ? "Steal" : isFinal ? "Swap" : "Steal") : check.why}
+                {check.can ? (wayBack ? wayBackStealLabel(gameState, playerId) : isFinal ? "Swap" : "Steal") : check.why}
             </button>
         </>
     );

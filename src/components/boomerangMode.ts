@@ -14,17 +14,17 @@ export const BOOMERANG = {
     earlyPickers: "Early pickers finally get a real choice.",
     /** The move on the way back. */
     swap: "Steal",
-    oneMove: "On the way back it's one move each: Steal from anyone, or Keep. Whoever you rob gets your gift and goes next, so steals can chain.",
+    oneMove: "On the way back it's one move each: Steal from anyone, or Keep. Whoever you rob gets your gift and goes next, so steals can chain. Answering a steal is your move: your own turn is skipped.",
     freezes: "Freezes carry over: a gift that's been fought over stays close to locked.",
     freezesHow: "A steal uses one of the gift's steals, and a locked gift stays where it is.",
     noTakeBacks: "No steal-backs: whoever you rob can't steal that gift straight back.",
-    finalWord: "Player 1 goes last.",
+    finalWord: "Player 1 has the final word: their steal ends the game, with no answer.",
 } as const;
 
 /** The rules list's items for boomerang mode, in place of the standard "Last word". */
 export const boomerangRules = (): Array<[string, string]> => [
     ["Boomerang", `${BOOMERANG.oneLine} ${BOOMERANG.market}`],
-    ["Steal or Keep", `One move each, and whoever's robbed goes next. ${BOOMERANG.freezes} ${BOOMERANG.finalWord}`],
+    ["Steal or Keep", `One move each, and whoever's robbed goes next (that's their move). ${BOOMERANG.freezes} ${BOOMERANG.finalWord}`],
 ];
 
 /** Whether it's boomerang mode's way back right now (the reverse pass is on). */

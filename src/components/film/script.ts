@@ -282,8 +282,8 @@ export const CHAPTERS: Chapter[] = [
             { at: 17000, text: "Freezes carry over: a gift that's been fought over stays close to locked. The Yodeling Pickle is locked, so Gifter D keeps it.", say: "Freezes carry over: a gift that's been fought over stays close to locked. <short pause> The Yodeling Pickle is locked, so Gifter D keeps it.", note: 'clear, then a fond shrug' },
             { at: 26000, text: 'Your one move: steal any open gift that is not locked, and they get yours. Or keep yours. Gifter C steals Bob Ross, and Gifter A gets the LEGO sunflowers.', say: 'Your one move: steal any open gift that is not locked, and they get yours. <short pause> Or keep yours. <short pause> Gifter C steals Bob Ross, <short pause> and Gifter A gets the LEGO sunflowers.', note: 'clear and procedural, then amused' },
             { at: 39000, text: 'Robbed? You go next, just not straight back to Bob Ross. Gifter A steals the skillet, and Gifter B gets the sunflowers.', say: 'Robbed? You go next, <short pause> just not straight back to Bob Ross. <short pause> Gifter A steals the skillet, <short pause> and Gifter B gets the sunflowers.', note: 'brisk, then enjoying the chain' },
-            { at: 50000, text: 'Gifter B keeps flowers that never need watering, and keeps them again on their own turn.', say: 'Gifter B keeps flowers that never need watering, <short pause> and keeps them again on their own turn.', note: 'dry' },
-            { at: 58500, text: 'Player 1 goes last. Gifter A keeps the skillet, and the game ends.', say: 'Player 1 goes last. <short pause> Gifter A keeps the skillet, <short pause> and the game ends.', note: 'clear, then warm and final' },
+            { at: 50000, text: 'Gifter B keeps flowers that never need watering. Answering a steal is your move, so that was B\'s turn.', say: 'Gifter B keeps flowers that never need watering. <short pause> Answering a steal is your move, <short pause> so that was B\'s turn.', note: 'dry, then clear' },
+            { at: 57500, text: 'Player 1 has the final word: a steal now ends the game. Gifter A keeps the skillet, and the game ends.', say: 'Player 1 has the final word: <short pause> a steal now ends the game. <short pause> Gifter A keeps the skillet, <short pause> and the game ends.', note: 'clear, then warm and final' },
         ],
         beats: [
             { at: 0, fling: true },
@@ -296,17 +296,16 @@ export const CHAPTERS: Chapter[] = [
             { at: 39000, move: { kind: 'turn', who: 'a' } },
             { at: 40500, emote: { who: 'a', kind: 'think' } },
             { at: 43000, move: { kind: 'swap', who: 'a', gift: 'g3', look: { getaway: 'skid', reaction: 'cling', crowd: 'popcorn', arcs: true } } },
-            // B was robbed and keeps; then it's B's own turn on the way back, and B keeps again.
+            // B was robbed and keeps: that was B's move, so B's own turn is skipped.
             { at: 50000, move: { kind: 'turn', who: 'b' } },
-            { at: 52000, move: { kind: 'keep', who: 'b' } },
-            { at: 54500, move: { kind: 'turn', who: 'b' } },
-            { at: 56000, move: { kind: 'keep', who: 'b' } },
-            { at: 58500, move: { kind: 'turn', who: 'a' } },
-            { at: 60000, emote: { who: 'a', kind: 'think' } },
-            { at: 62000, move: { kind: 'keep', who: 'a' } },
-            { at: 64000, emote: { who: 'others', kind: 'cheer' } },
+            { at: 52500, move: { kind: 'keep', who: 'b' } },
+            // A answered a steal too, but the last word is still A's.
+            { at: 57500, move: { kind: 'turn', who: 'a' } },
+            { at: 59500, emote: { who: 'a', kind: 'think' } },
+            { at: 63000, move: { kind: 'keep', who: 'a' } },
+            { at: 65000, emote: { who: 'others', kind: 'cheer' } },
         ],
-        ms: 66000,
+        ms: 67000,
     },
     {
         title: 'If something goes wrong',

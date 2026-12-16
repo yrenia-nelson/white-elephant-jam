@@ -261,6 +261,9 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     const reversePass = reversePassRaw && status !== "LOBBY" && status !== "PLAYING" ? sanitizeReversePass({
         order: Array.isArray(reversePassRaw.order) ? reversePassRaw.order.map(pid) : [],
         index: reversePassRaw.index,
+        answering: reversePassRaw.answering,
+        answered: Array.isArray(reversePassRaw.answered) ? reversePassRaw.answered.map(pid) : [],
+        chain: Array.isArray(reversePassRaw.chain) ? reversePassRaw.chain.map(pid) : [],
     }, () => true) : null;
 
     const settings = isObj(file.settings) ? file.settings : {};

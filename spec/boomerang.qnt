@@ -4,10 +4,14 @@
 // them the thief's own (everyone still holds one gift), and the robbed player moves next, out of turn:
 // Steal (anything but the gift just taken from them) or Keep. So steals can chain; once someone keeps
 // (or a robbed player has nothing they could steal), play picks up after the one whose turn it was.
+// Answering a steal (a steal or a keep) is that player's move: their own turn later on is skipped,
+// unless it's the last turn. That's player 1's last word, and a steal on it ends the game with no answer.
+// @code worker/gameLogic.ts: if (pass.answered.includes(id) && pass.index < pass.order.length - 1) continue;
+// @code worker/gameLogic.ts: if (!pass.answering && pass.index === pass.order.length - 1) {
 // A steal uses one of the taken gift's steals; a locked gift (no steals left) can't be taken, and its
 // holder can only keep it. Someone with no steal to make is passed over.
 // @code worker/gameLogic.ts: this.lastSteal = { giftId: gift.id, victimId };
-// @code worker/gameLogic.ts: if (this.gifts.some(g => this.isStealable(victimId, g))) this.setActive(victimId, true);
+// @code worker/gameLogic.ts: if (this.gifts.some(g => this.isStealable(victimId, g))) {
 //
 // The own-gift rule: a steal never hands anyone the gift they brought, and with the host's "never your
 // own" (noOwnGift) nobody steals theirs either. Who brought what is any arrangement of the four
@@ -32,7 +36,7 @@
 // Checked against the code on 2026-12-16.
 //
 // The witnesses show the invariants aren't vacuous (each should be seen in some traces):
-//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnStealLast wAnswered wChain wAnswerAfterAnn wPassedOverRobbed wBlockedStraightBack wLockedByMove wHandBackBlocked wStealOwnBack
+//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnStealLast wAnswered wChain wSkippedAnswered wAnnAnsweredThenLast wPassedOverRobbed wBlockedStraightBack wLockedByMove wHandBackBlocked wStealOwnBack
 //
 // Replayed against the code: npm run spec writes runs of this spec (scripts/spec-traces.mjs), and
 // test/specReplay.test.ts plays each through GameLogic, checking the state after every step and what
@@ -57,6 +61,7 @@ module boomerang {
   var index: int                       // whose scheduled turn it is in PASS (4: it's over)
   var active: str                      // who's up: PASS[index], or a robbed player answering a steal
   var answering: bool                  // whoever's up was just robbed (out of turn)
+  var answered: Set[str]               // who has answered a steal (their own turn is used up)
   var block: { gift: int, victim: str }
   // Every move so far: who moved, who they took from and which gift (gift 0: they kept), and
   // whether it was their scheduled turn (not answering a steal).
@@ -93,10 +98,15 @@ module boomerang {
     and not(nv and br.get(g) == p)
   def canTake(p: str, g: int): bool = canTakeIn(owner, stealsLeft, block, brought, never, p, g)
   def ables: str -> Set[int] = PLAYERS.mapBy(p => GIFTS.filter(g => canTake(p, g)))
-  // The first one from `from` on the way back with a steal to make (4: nobody, it's over).
-  pure def firstAble(own: int -> str, sl: int -> int, blk: { gift: int, victim: str }, br: int -> str, nv: bool, from: int): int =
-    Set(0, 1, 2, 3).filter(i => i >= from and GIFTS.exists(g => canTakeIn(own, sl, blk, br, nv, PASS[i], g)))
+  // The first one from `from` on the way back with a steal to make, and who hasn't already answered a
+  // steal (unless it's the last turn) (4: nobody, it's over).
+  pure def firstAble(own: int -> str, sl: int -> int, blk: { gift: int, victim: str }, br: int -> str, nv: bool, ans: Set[str], from: int): int =
+    Set(0, 1, 2, 3).filter(i => i >= from and not(i < 3 and PASS[i].in(ans))
+      and GIFTS.exists(g => canTakeIn(own, sl, blk, br, nv, PASS[i], g)))
       .fold(4, (a, i) => if (i < a) i else a)
+
+  // Who has answered a steal, after `who` moves.
+  def ans(who: str): Set[str] = if (answering) answered.union(Set(who)) else answered
 
   // The parts every step sets the same way.
   action record(own: int -> str, sl: int -> int, blk: { gift: int, victim: str }, who: str, got: int): bool = {
@@ -106,6 +116,7 @@ module boomerang {
       stealsLeft' = sl,
       block' = blk,
       log' = log.append({ who: who, from: from, gift: got, sched: not(answering) }),
+      answered' = ans(who),
       prevOwner' = owner,
       prevSteals' = stealsLeft,
       prevBlock' = block,
@@ -122,7 +133,7 @@ module boomerang {
   // @code worker/gameLogic.ts: if (!this.gifts.some(g => this.isStealable(id, g))) continue;
   action goOn(own: int -> str, sl: int -> int, blk: { gift: int, victim: str }, who: str, got: int): bool = {
     // Computed on the state after the move (owner, steals and the block as they now are).
-    val nxt = firstAble(own, sl, blk, brought, never, index + 1)
+    val nxt = firstAble(own, sl, blk, brought, never, ans(who), index + 1)
     all {
       record(own, sl, blk, who, got),
       index' = nxt,
@@ -138,7 +149,7 @@ module boomerang {
     // Who brought which: any arrangement (one each).
     nondet br = GIFTS.setOfMaps(PLAYERS).filter(m => PLAYERS.forall(p => GIFTS.exists(g => m.get(g) == p))).oneOf()
     nondet nv = Set(false, true).oneOf()
-    val first = firstAble(deal, sl, NOBLOCK, br, nv, 0)
+    val first = firstAble(deal, sl, NOBLOCK, br, nv, Set(), 0)
     all {
       owner' = deal,
       stealsLeft' = sl,
@@ -146,6 +157,7 @@ module boomerang {
       index' = first,
       active' = if (first < 4) PASS[first] else NONE,
       answering' = false,
+      answered' = Set(),
       status' = if (first < 4) "FINAL_STEAL" else "ENDED",
       log' = [],
       prevOwner' = deal,
@@ -158,7 +170,8 @@ module boomerang {
   }
 
   // Steal: the active player takes `g` and its holder gets theirs; the robbed player moves next (not
-  // taking it straight back), unless there's nothing they could steal: then play goes on.
+  // taking it straight back), unless there's nothing they could steal: then play goes on. On the last
+  // turn (player 1's last word), it ends the game.
   // @code worker/gameLogic.ts: if (this.reversePass) {
   action steal = {
     nondet g = GIFTS.oneOf()
@@ -171,7 +184,13 @@ module boomerang {
     all {
       status == "FINAL_STEAL",
       canTake(p, g),
-      if (GIFTS.exists(h => canTakeIn(own, sl, blk, brought, never, victim, h))) all {
+      if (not(answering) and index == 3) all {
+        record(own, sl, NOBLOCK, p, g),
+        index' = 4,
+        active' = NONE,
+        answering' = false,
+        status' = "ENDED",
+      } else if (GIFTS.exists(h => canTakeIn(own, sl, blk, brought, never, victim, h))) all {
         record(own, sl, blk, p, g),
         index' = index,
         active' = victim,
@@ -191,7 +210,7 @@ module boomerang {
   action done = all {
     status == "ENDED",
     owner' = owner, stealsLeft' = stealsLeft, block' = block, index' = index, active' = active,
-    answering' = answering, status' = status, log' = log, prevOwner' = owner, prevSteals' = stealsLeft,
+    answering' = answering, answered' = answered, status' = status, log' = log, prevOwner' = owner, prevSteals' = stealsLeft,
     prevBlock' = block, taken' = { who: NONE, gift: 0 },
     brought' = brought, never' = never, ableBefore' = ables,
   }
@@ -223,9 +242,11 @@ module boomerang {
   pure def seat(p: str): int = Set(0, 1, 2, 3).filter(i => PASS[i] == p).fold(0, (a, i) => i)
   val passOrder: bool = log.indices().forall(i => log.indices().forall(j =>
     (i < j and log[i].sched and log[j].sched) implies seat(log[i].who) < seat(log[j].who)))
-  // Player 1 goes last: once ann has had her turn, the only moves left answer steals.
-  val annLast: bool = log.indices().forall(i => log.indices().forall(j =>
-    (i < j and log[i].sched and log[i].who == "ann") implies not(log[j].sched)))
+  // Player 1 has the final word: once ann has had her turn, nobody moves after her (her steal gets no answer).
+  val annLast: bool = log.indices().forall(i => (log[i].sched and log[i].who == "ann") implies i == log.length() - 1)
+  // Answering a steal is your move: nobody who answered one has a turn of their own after it (but ann's last word).
+  val answerUsesTurn: bool = log.indices().forall(i => log.indices().forall(j =>
+    (i < j and not(log[i].sched) and log[j].sched and log[j].who == log[i].who) implies log[j].who == "ann"))
   // It always ends: at most one keep per scheduled turn, and every other move uses up a steal.
   val keepsBound: bool = log.select(m => m.gift == 0).length() <= 4
 
@@ -248,7 +269,7 @@ module boomerang {
     (owner.get(g) != prevOwner.get(g)) implies owner.get(g) != brought.get(g))
 
   val inv: bool = oneEach and stealsOk and frozenStays and oneForOne and noStraightBack and neverStraightBack
-    and rightOneUp and answersOnly and passOrder and annLast and keepsBound and stealCost and upCanSteal
+    and rightOneUp and answersOnly and passOrder and annLast and answerUsesTurn and keepsBound and stealCost and upCanSteal
     and noRefund and noHandBack and neverOwn
 
   // ---- witnesses (each should be seen: the checks above aren't vacuous) ----
@@ -265,8 +286,11 @@ module boomerang {
   val wAnswered: bool = log.indices().exists(i => not(log[i].sched))
   // A chain: a robbed player's steal was answered in turn.
   val wChain: bool = log.indices().exists(i => i > 0 and not(log[i].sched) and not(log[i - 1].sched) and log[i - 1].gift != 0)
-  // Ann went last, and whoever she robbed answered it.
-  val wAnswerAfterAnn: bool = log.indices().exists(i => i > 0 and not(log[i].sched) and log[i - 1].who == "ann" and log[i - 1].sched)
+  // Someone who answered a steal was skipped when their own turn came (it was over, and they never had it).
+  val wSkippedAnswered: bool = status == "ENDED" and PLAYERS.exists(p => p != "ann" and p.in(answered)
+    and seat(p) > seat(log[0].who) and not(log.select(m => m.sched and m.who == p).length() > 0))
+  // Ann answered a steal, and still had her last word.
+  val wAnnAnsweredThenLast: bool = "ann".in(answered) and log.length() > 0 and log[log.length() - 1].who == "ann" and log[log.length() - 1].sched
   // A robbed player had nothing they could steal, so play went on.
   val wPassedOverRobbed: bool = taken.gift != 0 and not(answering) and status == "FINAL_STEAL"
   // The player up can't take back the gift just taken from them, though it's otherwise up for grabs.

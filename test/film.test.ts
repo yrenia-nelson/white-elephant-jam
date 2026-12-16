@@ -78,9 +78,9 @@ describe('the orientation film', () => {
         expect(i).toBeGreaterThan(CHAPTERS.findIndex(c => c.title === 'The end'));
         const c = CHAPTERS[i];
         expect(c.beats.filter(b => b.fling)).toHaveLength(1);
-        // D is skipped. C steals from A, so A answers; A steals from B, so B answers (keeps). Then B's own
-        // turn, and the first gifter goes last.
-        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['c', 'a', 'b', 'b', 'a']);
+        // D is skipped. C steals from A, so A answers; A steals from B, so B answers (keeps): that was B's
+        // move, so B's own turn is skipped. The first gifter has the final word.
+        expect(c.beats.flatMap(b => (b.move?.kind === 'turn' ? [b.move.who] : []))).toEqual(['c', 'a', 'b', 'a']);
         // D holds the locked pickle, so D keeps it; nobody's swap takes it.
         const before = tableAt(CHAPTER_STARTS[i] - 1);
         const after = tableAt(CHAPTER_STARTS[i] + c.ms - 1);
@@ -89,7 +89,7 @@ describe('the orientation film', () => {
         expect(after.gifts.every(g => g.ownerId)).toBe(true);
         // The narrator uses the words the rules use.
         const said = c.captions.map(x => x.text).join(' ');
-        for (const words of ["play comes back the other way, and everyone gets one more move", 'The first pass is a mystery; the way back is a market.', 'Early pickers finally get a real choice.', "Freezes carry over: a gift that's been fought over stays close to locked.", 'Player 1 goes last.', 'Robbed? You go next']) expect(said).toContain(words);
+        for (const words of ["play comes back the other way, and everyone gets one more move", 'The first pass is a mystery; the way back is a market.', 'Early pickers finally get a real choice.', "Freezes carry over: a gift that's been fought over stays close to locked.", 'Player 1 has the final word', 'Robbed? You go next', 'Answering a steal is your move']) expect(said).toContain(words);
     });
 
     it('refuses a swap the way back would not allow', () => {

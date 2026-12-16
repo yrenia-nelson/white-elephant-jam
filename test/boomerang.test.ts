@@ -125,6 +125,43 @@ describe('boomerang mode', () => {
         expect(g.activePlayerId).toBe('p3');
     });
 
+    it('answering a steal is your move: your own turn later on is skipped, and the feed sums up the chain', () => {
+        const g = table(4);
+        openAll(g);
+        // Way back: p4, p3, p2, p1. p4 steals from p2; p2 steals from p3; p3 keeps.
+        g.stealGift('p4', held(g, 'p2').id);
+        expect(g.activePlayerId).toBe('p2');
+        g.stealGift('p2', held(g, 'p3').id);
+        expect(g.activePlayerId).toBe('p3');
+        g.passFinalSteal('p3');
+        expect(g.events.at(-1)?.message).toBe('P3 kept their gift. Steal chain: P4 → P2 → P3.');
+        expect(g.reversePass?.answered.sort()).toEqual(['p2', 'p3']);
+        // p3 and p2 answered, so their own turns are skipped: on to p1's last word.
+        expect(g.activePlayerId).toBe('p1');
+        expect(g.reversePass?.index).toBe(3);
+    });
+
+    it("player 1's last word: their steal ends the game with no answer, even if they answered a steal before", () => {
+        const g = table(3);
+        openAll(g);
+        // Way back: p3, p2, p1. p3 steals from p1; p1 answers by stealing from p2; p2 keeps.
+        g.stealGift('p3', held(g, 'p1').id);
+        g.stealGift('p1', held(g, 'p2').id);
+        g.passFinalSteal('p2');
+        // p2 answered (skipped), and p1 answered but still has the last word.
+        expect(g.activePlayerId).toBe('p1');
+        const target = g.gifts.find(x => x.ownerId !== 'p1' && g.isStealable('p1', x))!;
+        const victim = target.ownerId!;
+        g.stealGift('p1', target.id);
+        expect(g.status).toBe('ENDED');
+        expect(g.activePlayerId).toBeNull();
+        expect(g.lastSteal).toBeNull();
+        expect(g.reversePass?.index).toBe(3);
+        expect(g.events.at(-1)?.message).toMatch(/to end the game/);
+        expect(held(g, 'p1').id).toBe(target.id);
+        expect(held(g, victim)).toBeTruthy();
+    });
+
     it('a robbed player with nothing they could steal is passed over, and play goes on', () => {
         // One steal a gift: p3 takes p1's (it locks). p1 now holds p3's and can't take the locked one;
         // p2's is the only other, unless taking it would hand p2 the gift they brought.
@@ -236,7 +273,8 @@ describe('boomerang mode', () => {
         expect(restored.state.boomerang).toBe(true);
         const pass = restored.state.reversePass!;
         expect(pass.order).toHaveLength(3);
-        expect(pass).toEqual({ order: pass.order, index: 1 });
+        // p1 answered p3's steal (by keeping): that's in the backup too, in the new player IDs.
+        expect(pass).toEqual({ order: pass.order, index: 1, answering: false, answered: [pass.order[2]], chain: [] });
         const back = new GameLogic();
         back.fromState(restored.state);
         expect(back.status).toBe('FINAL_STEAL');

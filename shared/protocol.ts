@@ -108,9 +108,12 @@ export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
  * holding a gift gets one more move, Steal or Keep, ending on the first player. A steal hands the robbed
  * player the thief's gift, and they move next, out of turn (not taking it straight back: lastSteal).
  * `order` is that pass's turn order, `index` whose scheduled turn it is in it (order.length once it's
- * over); a robbed player answering a steal doesn't move it.
+ * over); a robbed player answering a steal doesn't move it. `answering`: whoever's up is answering a
+ * steal. `answered`: who has answered one (that was their move: their own turn is skipped, unless it's
+ * the last one, player 1's last word, whose steal ends the game with no answer). `chain`: the steal
+ * chain so far this turn (the thief who began it, then each one robbed).
  */
-export type ReversePass = { order: string[]; index: number };
+export type ReversePass = { order: string[]; index: number; answering: boolean; answered: string[]; chain: string[] };
 
 export type LastSteal = {
     giftId: string;

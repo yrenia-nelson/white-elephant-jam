@@ -21,7 +21,7 @@ export const BoomerangBanner = ({ show, firstName }: { show: boolean; firstName:
                     </p>
                     <p className="mt-1 text-base font-semibold text-gray-800">{BOOMERANG.oneLine}</p>
                     <p className="mt-1 text-sm text-gray-600">{BOOMERANG.market} {BOOMERANG.earlyPickers}</p>
-                    <p className="mt-1 text-sm font-bold text-gray-700">{firstName ? `${firstName} goes last.` : BOOMERANG.finalWord}</p>
+                    <p className="mt-1 text-sm font-bold text-gray-700">{firstName ? `${firstName} has the final word.` : BOOMERANG.finalWord}</p>
                 </div>
             </motion.div>
         )}

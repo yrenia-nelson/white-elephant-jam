@@ -657,9 +657,11 @@ export const GameBoard = () => {
                 {isMyTurn && isFinalTurn && (
                     <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
                         {onTheWayBack(gameState) && gameState.lastSteal?.victimId === playerId
-                            ? `${robbedBy ?? "Someone"} stole your gift, and you got theirs! Steal a different opened gift that isn't locked (they get yours), or keep the one you have now. You cannot steal your gift straight back.`
+                            ? `${robbedBy ?? "Someone"} stole your gift, and you got theirs! Steal a different opened gift that isn't locked (they get yours), or keep the one you have now. This is your move on the way back. You cannot steal your gift straight back.`
+                            : onTheWayBack(gameState) && gameState.reversePass!.index === gameState.reversePass!.order.length - 1
+                            ? "The final word is yours: steal any opened gift that isn't locked (they get yours, and the game ends), or keep yours to end it."
                             : onTheWayBack(gameState)
-                            ? `Your move on the way back: steal any opened gift that isn't locked (they get yours, then they go next), or keep yours. ${gameState.reversePass!.order.at(-1) === playerId ? "You go last: once your move plays out, the game ends." : "Then play carries on back round the table."}`
+                            ? "Your move on the way back: steal any opened gift that isn't locked (they get yours, then they go next), or keep yours. Then play carries on back round the table."
                             : "Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends."}
                     </p>
                 )}

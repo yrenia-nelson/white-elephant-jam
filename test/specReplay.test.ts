@@ -161,6 +161,9 @@ describe("spec/boomerang.qnt, replayed through GameLogic (the way back)", () => 
         expect(seen(s => s['mbt::actionTaken'] === 'keep')).toBe(true);
         // A robbed player answered a steal, out of turn.
         expect(seen(s => s.answering)).toBe(true);
+        // Player 1's last-word steal ended it, and someone who answered a steal had their own turn skipped.
+        expect(seen(s => s.status === 'ENDED' && s.taken.who === 'ann' && s.taken.gift !== 0)).toBe(true);
+        expect(seen(s => s.status === 'ENDED' && [...s.answered].some((p: string) => p !== 'ann' && !s.log.some((m: State) => m.sched && m.who === p)))).toBe(true);
         // Nobody had a steal to make, and some were passed over.
         const sched = (s: State) => s.log.filter((m: State) => m.sched).length;
         expect(seen(s => s.status === 'ENDED' && s.log.length === 0)).toBe(true);
@@ -187,6 +190,8 @@ describe("spec/boomerang.qnt, replayed through GameLogic (the way back)", () => 
                 // The steal-back block: who can't take which gift straight back.
                 const block = game.lastSteal ? { gift: [...ids].find(([, x]) => x === game.lastSteal!.giftId)![0], victim: game.lastSteal.victimId } : { gift: 0, victim: NONE };
                 expect(block, `${at}: the steal-back block`).toEqual(s.block);
+                expect(game.reversePass?.answering, `${at}: answering a steal`).toBe(s.answering);
+                expect([...(game.reversePass?.answered ?? [])].sort(), `${at}: who answered a steal`).toEqual([...s.answered].sort());
             };
             check(ss[0], 0);
             for (let i = 1; i < ss.length; i++) {
