@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roundedEdge, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
+import { footfall, makeRoom, roundedEdge, RUN_FROM, RUN_SPEED, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
 
 const HW = 3, HD = 1.6, CLEAR = 0.55;
 
@@ -26,20 +26,50 @@ describe("whoever's up walking round the table after their cursor", () => {
 
     it('walks at an easy pace, eases in and out, and arrives without overshooting', () => {
         const r = 2.5;
-        let w: Walk = { turn: 0, v: 0, goal: 1.2 };
+        // (Not far: 2 along the rug, a walk.)
+        let w: Walk = { turn: 0, v: 0, goal: 0.8 };
         let fastest = 0, prev = 0;
         for (let i = 0; i < 400; i++) {
             w = stepWalk(w, 16, r);
             fastest = Math.max(fastest, Math.abs(w.v) * r);
-            expect(w.turn).toBeLessThanOrEqual(1.2 + 1e-9);
+            expect(w.turn).toBeLessThanOrEqual(0.8 + 1e-9);
+            expect(w.running).toBeFalsy();
             expect(w.turn).toBeGreaterThanOrEqual(prev); // never back and forth
             prev = w.turn;
         }
-        expect(w.turn).toBeCloseTo(1.2, 3);
+        expect(w.turn).toBeCloseTo(0.8, 3);
         expect(fastest).toBeLessThanOrEqual(WALK_SPEED + 1e-6);
         expect(fastest).toBeGreaterThan(WALK_SPEED * 0.6);
         // The first step is a gentle start, not full speed.
-        expect(Math.abs(stepWalk({ turn: 0, v: 0, goal: 1.2 }, 16, r).v) * r).toBeLessThan(WALK_SPEED * 0.2);
+        expect(Math.abs(stepWalk({ turn: 0, v: 0, goal: 0.8 }, 16, r).v) * r).toBeLessThan(WALK_SPEED * 0.2);
+    });
+
+    it('runs a long way round, slowing to a walk for the last of it', () => {
+        const r = 2.5;
+        let w: Walk = { turn: 0, v: 0, goal: -2.4 }; // 6 along the rug
+        let fastest = 0, ranAt = -1, walkedAt = -1;
+        for (let i = 0; i < 600 && w.turn !== w.goal; i++) {
+            w = stepWalk(w, 16, r);
+            fastest = Math.max(fastest, Math.abs(w.v) * r);
+            if (w.running && ranAt < 0) ranAt = i;
+            if (ranAt >= 0 && !w.running && walkedAt < 0) walkedAt = i;
+            expect(w.turn).toBeGreaterThanOrEqual(-2.4 - 1e-9);
+        }
+        expect(ranAt).toBe(0);
+        expect(fastest).toBeGreaterThan(WALK_SPEED * 1.5);
+        expect(fastest).toBeLessThanOrEqual(RUN_SPEED + 1e-6);
+        // A walk for the last stretch (under RUN_FROM to go), and there.
+        expect(walkedAt).toBeGreaterThan(0);
+        expect(w.turn).toBeCloseTo(-2.4, 3);
+        // Not far enough to run.
+        expect(stepWalk({ turn: 0, v: 0, goal: (RUN_FROM * 0.9) / r }, 16, r).running).toBe(false);
+    });
+
+    it('a seated figure makes room for someone going right past, and none for someone well away', () => {
+        expect(makeRoom(0, 1.5)).toBe(1);
+        expect(makeRoom(1.5, 1.5)).toBe(0);
+        expect(makeRoom(3, 1.5)).toBe(0);
+        expect(makeRoom(0.5, 1.5)).toBeGreaterThan(makeRoom(1, 1.5));
     });
 
     it('heads home and is done there', () => {
@@ -57,6 +87,11 @@ describe("whoever's up walking round the table after their cursor", () => {
         const going = walkPose(1, 85 * Math.PI);
         expect(going.y).toBeGreaterThan(0);
         expect(going.y).toBeLessThan(0.1); // calm: a bob, not a hop
+        // Running: bouncier, quicker steps, leaning in.
+        const run = RUN_SPEED / WALK_SPEED;
+        expect(walkPose(run, 85 * Math.PI).y).toBeGreaterThan(going.y);
+        expect(walkPose(run, 0).lean).toBeGreaterThan(walkPose(1, 0).lean);
+        expect(footfall(run, 1000)).toBeGreaterThan(footfall(1, 1000));
     });
 });
 

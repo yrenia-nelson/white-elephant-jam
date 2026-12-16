@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * geometry, each with its own material (they fade on their own); all gone by `clear()`.
  * Randomness comes from the caller's seeded generator, so a steal kicks up the same each time.
  */
-export type PuffKind = 'smoke' | 'spark' | 'flash';
+export type PuffKind = 'smoke' | 'spark' | 'flash' | 'dust';
 
 type Puff = { mesh: THREE.Mesh; t0: number; life: number; vel: THREE.Vector3; grow: number; from: number; kind: PuffKind };
 type Prop = { group: THREE.Group; t0: number; until: number; flashes: number[]; flashed: number };
@@ -15,6 +15,8 @@ const STYLE: Record<PuffKind, { color: string; life: number; size: number; opaci
     smoke: { color: '#9a9a9a', life: 1300, size: 0.14, opacity: 0.55 },
     spark: { color: '#ffd23f', life: 420, size: 0.05, opacity: 1 },
     flash: { color: '#ffffff', life: 220, size: 0.35, opacity: 0.9 },
+    // Kicked up at someone's heels as they scuttle off: a little white cloud that drifts up and thins out.
+    dust: { color: '#ffffff', life: 480, size: 0.1, opacity: 0.85 },
 };
 
 export function makeStealFx(scene: THREE.Scene) {
@@ -34,8 +36,9 @@ export function makeStealFx(scene: THREE.Scene) {
         const a = rnd() * Math.PI * 2;
         const vel = kind === 'spark' ? new THREE.Vector3(Math.cos(a) * 2.2, 1.5 + rnd() * 1.5, Math.sin(a) * 2.2)
             : kind === 'smoke' ? new THREE.Vector3((rnd() - 0.5) * 0.3, 0.9 + rnd() * 0.4, (rnd() - 0.5) * 0.3)
+            : kind === 'dust' ? new THREE.Vector3(Math.cos(a) * 0.35, 0.3 + rnd() * 0.25, Math.sin(a) * 0.35)
             : new THREE.Vector3();
-        puffs.push({ mesh, t0: t, life: st.life, vel, grow: kind === 'smoke' ? 2.2 : kind === 'flash' ? 1.8 : 1, from: size, kind });
+        puffs.push({ mesh, t0: t, life: st.life, vel, grow: kind === 'smoke' ? 2.2 : kind === 'flash' ? 1.8 : kind === 'dust' ? 2.4 : 1, from: size, kind });
     };
 
     /** A prop in someone's hands (on their rig, in front of them, about chest height) for `ms`; a phone flashes at `flashes` (ms in). */

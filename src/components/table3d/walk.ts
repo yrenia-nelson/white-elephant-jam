@@ -13,6 +13,11 @@ type XZ = { x: number; z: number };
 
 /** Walking pace along the rug (world units a second). */
 export const WALK_SPEED = 1.5;
+/** Running pace, for a long way round (a scuttle, kicking up dust). */
+export const RUN_SPEED = 3.4;
+/** How far there is to go (along the rug) before they break into a run, and how near they slow to a walk again. */
+export const RUN_FROM = 2.5;
+const RUN_UNTIL = 0.9;
 /** How much further out than their seat they walk, once they're away from it (behind the others' chairs). */
 export const WALK_OUT = 0.3;
 /** How far round (radians) before they're out at WALK_OUT. */
@@ -27,6 +32,8 @@ export type Walk = {
     turn: number; v: number;
     /** How far round they're heading. */
     goal: number;
+    /** Running (a long way to go), not walking. */
+    running?: boolean;
 };
 
 /**
@@ -36,14 +43,17 @@ export type Walk = {
 export function stepWalk(w: Walk, dt: number, r: number): Walk {
     const s = Math.max(0, dt) / 1000;
     const d = w.goal - w.turn;
-    const most = WALK_SPEED / Math.max(0.5, r);
+    // A long way to go: they run, till they're nearly there.
+    const far = Math.abs(d) * r;
+    const running = w.running ? far > RUN_UNTIL : far > RUN_FROM;
+    const most = (running ? RUN_SPEED : WALK_SPEED) / Math.max(0.5, r);
     // The pace they'd like: full speed, easing off as they near it.
     const want = Math.sign(d) * Math.min(most, Math.abs(d) / ARRIVE_S);
     const v = w.v + (want - w.v) * easeStep(dt, ACCEL_MS);
     let turn = w.turn + v * s;
     // Never past it.
     if ((w.goal - turn) * d < 0) turn = w.goal;
-    return { ...w, turn, v: turn === w.goal ? 0 : v };
+    return { ...w, turn, v: turn === w.goal ? 0 : v, running: running && turn !== w.goal };
 }
 
 /** Home and still: the walk is over. */
@@ -53,13 +63,13 @@ export const walkDone = (w: Walk) => w.goal === 0 && Math.abs(w.turn) < 0.002 &&
  * Where someone `turn` round the table from their `seat` stands: as far out from the edge (plus `clear`)
  * as the seat is, and WALK_OUT further once they're well away from it.
  */
-export function walkAt(seat: XZ, turn: number, hw: number, hd: number, clear: number): XZ {
+export function walkAt(seat: XZ, turn: number, hw: number, hd: number, clear: number, wide = 0): XZ {
     const W = hw + clear, D = hd + clear;
     // How far the seat is from the table's edge (plus the clearance): straight out along a side, or from a corner.
     const out0 = Math.hypot(Math.max(0, Math.abs(seat.x) - W), Math.max(0, Math.abs(seat.z) - D));
     const away = Math.min(1, Math.abs(turn) / OUT_BY);
     const a = Math.atan2(seat.z, seat.x) + turn;
-    const r = roundedEdge(a, W, D, out0 + WALK_OUT * away * away * (3 - 2 * away));
+    const r = roundedEdge(a, W, D, out0 + WALK_OUT * away * away * (3 - 2 * away) + wide);
     return { x: Math.cos(a) * r, z: Math.sin(a) * r };
 }
 
@@ -77,9 +87,35 @@ export function roundedEdge(a: number, w: number, d: number, out: number): numbe
     return b + Math.sqrt(Math.max(0, b * b - (w * w + d * d - out * out)));
 }
 
-/** The walk's sway: a gentle bob and lean as they go (`pace` 0..1 of walking speed; `t` ms keeps time). */
+/**
+ * The walk's sway: a gentle bob and lean as they go (`pace`: their speed over walking speed, so 1 is a
+ * walk and more is a run; `t` ms keeps time). Running, it's quicker, bouncier steps, leaning in.
+ */
 export function walkPose(pace: number, t: number): Pose {
     const k = Math.min(1, Math.max(0, pace));
-    const step = Math.abs(Math.sin(t / 170));
-    return { ...REST, y: step * 0.05 * k, squash: 1 - (1 - step) * 0.04 * k, lean: 0.12 * k, tilt: Math.sin(t / 170) * 0.05 * k };
+    const run = Math.min(1, Math.max(0, (pace - 1) / (RUN_SPEED / WALK_SPEED - 1)));
+    const ph = t / (170 - 60 * run);
+    const step = Math.abs(Math.sin(ph));
+    return {
+        ...REST,
+        y: step * (0.05 + 0.1 * run) * k,
+        squash: 1 - (1 - step) * (0.04 + 0.08 * run) * k,
+        lean: (0.12 + 0.28 * run) * k,
+        tilt: Math.sin(ph) * (0.05 + 0.04 * run) * k,
+        eyes: 1 + 0.3 * run,
+    };
 }
+
+/** When a runner's foot comes down (`t` ms, `pace` as for walkPose): every half stride. */
+export const footfall = (pace: number, t: number) => Math.floor(t / (Math.PI * (170 - 60 * Math.min(1, Math.max(0, (pace - 1) / (RUN_SPEED / WALK_SPEED - 1))))));
+
+/**
+ * How far someone sitting at `at` steps aside (in toward the table) for someone `d` away going past,
+ * and how wide the one going past swings round them: nothing at `reach` or further, most when right on them.
+ */
+export const makeRoom = (d: number, reach: number) => {
+    const k = Math.min(1, Math.max(0, 1 - d / reach));
+    return k * k * (3 - 2 * k);
+};
+/** How far a seated figure steps in toward the table, at most, and how much wider a walker swings round them. */
+export const STEP_ASIDE = 0.35, SWING_WIDE = 0.3;

@@ -513,20 +513,30 @@ test("a thief runs over toward their cursor (where they went for it), round the 
     let mid = (a1 + a2) / 2;
     if (Math.abs(a1 - a2) > Math.PI) mid += Math.PI;
     const cursor: [number, number, number] = [Math.cos(mid) * 1.5, 0.9, Math.sin(mid) * 1.5];
-    const place = () => body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(0, p), cursor);
-    await place();
-    await page.getByTestId('dev-lab-steal-to-me').click();
-    // Follow you (seat 0) as you go: the furthest you get from your seat is by the table that way.
+    // Follow you (seat 0) as you go, every frame, in the page (a steal's splash can stall the page a moment,
+    // and a test's look every so often can miss the grab): the furthest you get from your seat is by the table that way.
+    // (Your cursor stays live there all along, as if you were moving it.)
     const home = seats[0];
-    let far = home, farD = 0;
-    const until = Date.now() + 2200;
-    while (Date.now() < until) {
-        await place();
-        const at = await body.evaluate(() => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(0));
-        const d = Math.hypot(at.x - home.x, at.z - home.z);
-        if (d > farD) { far = at; farD = d; }
-        await page.waitForTimeout(40);
-    }
+    await body.evaluate((_, [c, h]) => {
+        const w = window as unknown as { __cursorAt: (w: number, p: number[]) => void; __pawnAt: (w: number) => XZ; __far?: { at: XZ; d: number }; __follow?: number };
+        w.__far = { at: h as XZ, d: 0 };
+        w.__follow = window.setInterval(() => w.__cursorAt(0, c as number[]), 40);
+        const f = () => {
+            const at = w.__pawnAt(0);
+            const d = Math.hypot(at.x - (h as XZ).x, at.z - (h as XZ).z);
+            if (d > w.__far!.d) w.__far = { at, d };
+            if (w.__follow) requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+    }, [cursor, home] as const);
+    await page.getByTestId('dev-lab-steal-to-me').click();
+    await page.waitForTimeout(3000);
+    const { at: far, d: farD } = await body.evaluate(() => {
+        const w = window as unknown as { __far: { at: XZ; d: number }; __follow?: number };
+        window.clearInterval(w.__follow);
+        w.__follow = 0;
+        return w.__far;
+    });
     expect(farD).toBeGreaterThan(1);
     let off = Math.atan2(far.z, far.x) - mid;
     off = Math.atan2(Math.sin(off), Math.cos(off));
@@ -556,6 +566,17 @@ test("whoever's up walks round the table after their cursor while they choose, a
     const angleOff = (at: XZ) => { const d = Math.atan2(at.z, at.x) - mid; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
     let last = home, lastT = 0, fastest = 0;
     const path: XZ[] = [];
+    // How far seat 2 (whom they go right past) steps aside, every frame (a runner goes by quickly).
+    await body.evaluate((_, s2) => {
+        const w = window as unknown as { __pawnAt: (w: number) => XZ; __aside: number };
+        w.__aside = 0;
+        const f = () => {
+            const at = w.__pawnAt(2);
+            w.__aside = Math.max(w.__aside, Math.hypot(at.x - s2.x, at.z - s2.z));
+            requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+    }, seats[2]);
     const until = Date.now() + 8000;
     while (Date.now() < until) {
         await place();
@@ -576,10 +597,15 @@ test("whoever's up walks round the table after their cursor while they choose, a
         expect(Math.abs(at.x) > hw + 0.3 || Math.abs(at.z) > hd + 0.3).toBe(true);
         expect(Math.hypot(at.x, at.z)).toBeGreaterThan(nearest - 0.05);
     }
-    expect(path.length).toBeGreaterThan(5);
-    expect(fastest).toBeLessThan(3);
-    // The others are left where they sit.
-    for (const i of [0, 2, 3, 4]) {
+    expect(path.length).toBeGreaterThan(2);
+    expect(fastest).toBeLessThan(5); // (a long way round, they run)
+    // Running, they kicked up dust; and nobody walked through anybody: seat 2 made room.
+    expect(Number(await frame.getByTestId('table-canvas').getAttribute('data-dust') ?? 0)).toBeGreaterThan(2);
+    const aside = await body.evaluate(() => (window as unknown as { __aside: number }).__aside);
+    expect(aside).toBeGreaterThan(0.1);
+    expect(aside).toBeLessThan(0.5);
+    // The others, well away, are left where they sit.
+    for (const i of [0, 4]) {
         const at = await body.evaluate((_, w) => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(w), i);
         expect(Math.hypot(at.x - seats[i].x, at.z - seats[i].z)).toBeLessThan(0.01);
     }
@@ -607,6 +633,13 @@ test("whoever's up walks round the table after their cursor while they choose, a
         const at = await body.evaluate(() => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(1));
         return Math.hypot(at.x - home.x, at.z - home.z);
     }, { timeout: 10_000 }).toBeLessThan(0.01);
+    // And everyone who made room is back in their seat.
+    for (const i of [0, 2, 3, 4]) {
+        await expect.poll(async () => {
+            const at = await body.evaluate((_, w) => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(w), i);
+            return Math.hypot(at.x - seats[i].x, at.z - seats[i].z);
+        }, { timeout: 5_000 }).toBeLessThan(0.01);
+    }
 });
 
 test("with reduced motion, whoever's up stays in their seat", async ({ page }) => {

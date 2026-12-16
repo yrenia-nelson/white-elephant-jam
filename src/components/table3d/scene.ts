@@ -26,7 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
-import { stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
+import { STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 import { iouTexture } from '../iouTexture';
@@ -1127,8 +1127,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         home: THREE.Vector3;
         /** Away from their seat after their cursor (walk.ts), or on their way back to it. */
         walk: Walk | null;
-        /** How fast they're walking (0..1 of walking pace): the walk's sway. */
+        /** How fast they're going (over walking pace: more than 1 is a run): the walk's sway. */
         stride?: number;
+        /** Which footfall last kicked up dust (running). */
+        dustStep?: number;
+        /** How far they've stepped in toward the table, out of the way of someone going past behind them. */
+        aside?: number;
     };
     const pawns = new Map<string, Pawn>();
     const looks = new Map<string, Gaze>();
@@ -1411,9 +1415,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             const was = p.group.position.clone();
             const r = Math.hypot(p.home.x, p.home.z);
             p.walk = stepWalk(p.walk, dt, r);
-            const at = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));
+            // Round anyone sitting in the way, a little wider (they step in, too: see below).
+            const base = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));
+            let wide = 0;
+            for (const [oid, o] of pawns) {
+                if (o === p || o.walk || thefts.has(oid)) continue;
+                wide = Math.max(wide, makeRoom(Math.hypot(base.x - o.home.x, base.z - o.home.z), ROOM_REACH * o.group.scale.x));
+            }
+            const at = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p), wide * SWING_WIDE * p.group.scale.x);
             p.group.position.set(at.x, FLOOR, at.z);
-            const pace = Math.min(1, Math.abs(p.walk.v) * r / 1.5);
+            const pace = Math.abs(p.walk.v) * r / WALK_SPEED;
             // Facing the way they're going, turning back to the table as they stop.
             const dx = at.x - was.x, dz = at.z - was.z;
             const face = pace > 0.15 && Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : tableYaw(at.x, at.z);
@@ -1423,6 +1434,16 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             p.stride = pace;
             const moved = Math.abs(dx) + Math.abs(dz) > 1e-5;
             if (moved || turning) p.live = true;
+            // Running: a little white cloud kicked up behind them at each footfall.
+            if (pace > 1.3 && moved) {
+                const step = footfall(pace, t);
+                if (step !== p.dustStep) {
+                    p.dustStep = step;
+                    const len = Math.hypot(dx, dz);
+                    fx.puff('dust', new THREE.Vector3(at.x - (dx / len) * 0.25, FLOOR + 0.08, at.z - (dz / len) * 0.25), Math.random, t);
+                    canvas.dataset.dust = String(Number(canvas.dataset.dust ?? 0) + 1); // (tests count them)
+                }
+            }
             if (walkDone(p.walk)) {
                 p.walk = null;
                 p.stride = 0;
@@ -1432,12 +1453,40 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             }
             if (moved || turning || !p.walk) any = true;
         }
+        // Anyone sitting near someone going past (walking, or off on a steal) steps in toward the table, out
+        // of their way, and back once they've gone by.
+        const movers: THREE.Vector3[] = [];
+        for (const [id, p] of pawns) if (p.walk || thefts.has(id)) movers.push(p.group.position);
+        for (const [id, p] of pawns) {
+            if (p.walk || thefts.has(id)) { p.aside = 0; continue; }
+            let k = 0;
+            for (const m of movers) k = Math.max(k, makeRoom(Math.hypot(m.x - p.home.x, m.z - p.home.z), ROOM_REACH * p.group.scale.x));
+            const goal = k * STEP_ASIDE * p.group.scale.x;
+            const was = p.aside ?? 0;
+            if (!goal && !was) continue;
+            let aside = was + (goal - was) * easeStep(dt, 110);
+            if (!goal && aside < 0.002) aside = 0;
+            p.aside = aside;
+            const [ix, iz] = inwardOf(p.home);
+            p.group.position.set(p.home.x + ix * aside, FLOOR, p.home.z + iz * aside);
+            any = true;
+        }
         if (any) {
             glanceAtUp();
             viewChanged = true; // name tags follow
             dirty = true;
         }
         return any;
+    };
+    /** How near someone going past has to come before a seated figure makes room (times their size). */
+    const ROOM_REACH = 1.5;
+    /** Straight in toward the table from a spot round it (a unit step: across a side, or in from a corner). */
+    const inwardOf = (h: THREE.Vector3): [number, number] => {
+        const nx = Math.max(0, Math.abs(h.x) - tableHW) * Math.sign(h.x), nz = Math.max(0, Math.abs(h.z) - tableHD) * Math.sign(h.z);
+        const n = Math.hypot(nx, nz);
+        if (n > 1e-6) return [-nx / n, -nz / n];
+        const r = Math.hypot(h.x, h.z) || 1;
+        return [-h.x / r, -h.z / r];
     };
     const startEmote = (playerId: string, kind: EmoteKind, toward?: string) => {
         const p = pawns.get(playerId);
