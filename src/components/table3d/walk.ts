@@ -42,12 +42,13 @@ export type Walk = {
  * One step of the walk (`dt` ms) toward its goal, at most WALK_SPEED along the rug at `r` from the
  * middle; slowing for the last stretch, so they arrive gently rather than stop dead.
  */
-export function stepWalk(w: Walk, dt: number, r: number): Walk {
+export function stepWalk(w: Walk, dt: number, r: number, walkOnly = false): Walk {
     const s = Math.max(0, dt) / 1000;
     const d = w.goal - w.turn;
     // A long way to go: they run, till they're nearly there.
     const far = Math.abs(d) * r;
-    const running = w.running ? far > RUN_UNTIL : far > RUN_FROM;
+    // (Going back to their seat they walk: no running, no dust.)
+    const running = !walkOnly && (w.running ? far > RUN_UNTIL : far > RUN_FROM);
     const most = (running ? RUN_SPEED : WALK_SPEED) / Math.max(0.5, r);
     // The pace they'd like: full speed, easing off as they near it.
     const want = Math.sign(d) * Math.min(most, Math.abs(d) / ARRIVE_S);

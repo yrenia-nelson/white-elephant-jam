@@ -1414,7 +1414,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!p.walk) continue;
             const was = p.group.position.clone();
             const r = Math.hypot(p.home.x, p.home.z);
-            p.walk = stepWalk(p.walk, dt, r);
+            p.walk = stepWalk(p.walk, dt, r, id !== walker);
             // Round anyone sitting in the way, a little wider (they step in, too: see below).
             const base = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));
             let wide = 0;
