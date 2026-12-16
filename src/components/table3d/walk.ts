@@ -15,6 +15,8 @@ type XZ = { x: number; z: number };
 export const WALK_SPEED = 1.5;
 /** Running pace, for a long way round (a scuttle, kicking up dust). */
 export const RUN_SPEED = 3.4;
+/** Dust only near a full run (85% of running pace, as a multiple of walking pace): never a walk or a jog. */
+export const DUST_PACE = 0.85 * RUN_SPEED / WALK_SPEED;
 /** How far there is to go (along the rug) before they break into a run, and how near they slow to a walk again. */
 export const RUN_FROM = 2.5;
 const RUN_UNTIL = 0.9;

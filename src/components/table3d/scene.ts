@@ -26,7 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
-import { STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
+import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 import { iouTexture } from '../iouTexture';
@@ -1434,8 +1434,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             p.stride = pace;
             const moved = Math.abs(dx) + Math.abs(dz) > 1e-5;
             if (moved || turning) p.live = true;
-            // Running: a little white cloud kicked up behind them at each footfall.
-            if (pace > 1.3 && moved) {
+            // Flat out only (not a walk, nor the speed-up into a run): a little white cloud kicked up behind them at each footfall.
+            if (pace >= DUST_PACE && moved) {
                 const step = footfall(pace, t);
                 if (step !== p.dustStep) {
                     p.dustStep = step;
