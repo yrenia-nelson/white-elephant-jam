@@ -348,8 +348,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             const holder = new Map(open.map(g => [g.id, g.ownerId ? seatAt.get(g.ownerId) : undefined]));
             trash = trashHeaps(open.map(g => ({ id: g.id, size: g.wrap?.size ?? 'shoebox' })), layout.hw, layout.hd, out, FLOOR, wideTable).map(b => ({ ...b, fromX: holder.get(b.giftId)?.x, fromZ: holder.get(b.giftId)?.z }));
         }
-        return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash };
-    }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, lookOf, selectedId, wideTable]);
+        // Whoever's up walks round the table after their cursor while they choose (not in a big party's
+        // crowd, nor at a table too big to share hovering: the others wouldn't see their cursor to follow).
+        const choosing = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
+        const walker = choosing && !layout.dense && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
+        return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash, walker };
+    }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, gameState.status, lookOf, selectedId, wideTable]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });
@@ -365,7 +369,9 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         if (!scene) return;
         const { layout: l, opened: o } = latest.current;
         const next: Overlay = {
-            seats: l.seats.map(s => {
+            seats: l.seats.map(seat => {
+                // Where their figure is (they may have walked off round the table, or be off stealing).
+                const s = l.dense ? seat : { ...seat, ...scene.pawnAt(seat.playerId) };
                 const look = figureLook(s.playerId);
                 const tag = { playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(look) * s.scale, s.z) };
                 if (l.dense) return tag;

@@ -27,7 +27,7 @@ const shortestTurn = (from: number, to: number) => {
 };
 
 /** How far the table's edge, `out` beyond it, is from the middle in the direction `a`. */
-const edgeAt = (a: number, hw: number, hd: number, out: number) =>
+export const edgeAt = (a: number, hw: number, hd: number, out: number) =>
     1 / Math.max(Math.abs(Math.cos(a)) / (hw + out), Math.abs(Math.sin(a)) / (hd + out), 1e-6);
 
 /** The furthest round the table a thief goes: a bit short of a whole lap. */

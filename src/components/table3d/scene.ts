@@ -26,6 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
+import { stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 import { iouTexture } from '../iouTexture';
@@ -67,6 +68,11 @@ export type SceneModel = {
      * drawn from its gift in `gifts`). `fromX`, `fromZ`: where a new one is tossed from (its holder's seat).
      */
     trash?: Array<TrashItem & { fromX?: number; fromZ?: number }>;
+    /**
+     * Whoever's up and choosing (their turn, before they open or steal): they walk round the table after
+     * their cursor (walk.ts). Null when nobody should (between turns, a big party). Not with reduced motion.
+     */
+    walker?: string | null;
 };
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
@@ -1117,6 +1123,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         queued: EmoteKind | null;
         /** Eyeing a gift (gaze.ts): how far to turn, nod and lean this frame. */
         look?: Look | null;
+        /** Their seat (where they stand, unless they're off walking or stealing). */
+        home: THREE.Vector3;
+        /** Away from their seat after their cursor (walk.ts), or on their way back to it. */
+        walk: Walk | null;
+        /** How fast they're walking (0..1 of walking pace): the walk's sway. */
+        stride?: number;
     };
     const pawns = new Map<string, Pawn>();
     const looks = new Map<string, Gaze>();
@@ -1256,6 +1268,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         grabbedAt?: number;
         /** Going by their cursor (else to beside the one robbed): settled as they set off. */
         byCursor: boolean;
+        /** Already off walking round the table when they stole (walk.ts): how far round from their seat they set off. */
+        fromTurn: number;
         /** Where they're heading now (reach follows it, eased). */
         goal: THREE.Vector3;
         /** How far round the table from their seat: to the goal, and where the reach has got to (signed; the way they set off). */
@@ -1346,6 +1360,85 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         placeReach(th);
     };
     const thefts = new Map<string, Theft>();
+    /** Facing the nearest stretch of table from (x, z): along the sides, straight across; at the ends, inward. */
+    const tableYaw = (x: number, z: number) => Math.atan2(Math.max(-tableHW + 1, Math.min(tableHW - 1, x)) - x, 0 - z);
+    /** Whoever's up, and whoever walks after their cursor (SceneModel's walker). */
+    let upId: string | null = null;
+    let walker: string | null = null;
+    /** Everyone glances at whoever's up (who looks at the pile), wherever they've walked to; a turn changing turns heads. */
+    const glanceAtUp = () => {
+        const up = upId ? pawns.get(upId)?.group.position : undefined;
+        for (const [id, p] of pawns) {
+            if (p.walk) continue; // the walker looks where they're going
+            let to = 0;
+            if (up && id !== upId) {
+                to = turnTo(p.yaw, Math.atan2(up.x - p.home.x, up.z - p.home.z));
+                to = Math.max(-0.9, Math.min(0.9, to));
+            }
+            if (Math.abs(to - p.gazeTo) > 0.002) { p.gazeTo = to; p.live = true; dirty = true; }
+        }
+    };
+    /** How far out from the table's edge a walker keeps (as a thief does). */
+    const walkClear = (p: Pawn) => 0.55 * p.group.scale.x;
+    /** Reactions (not fidgets, thinking or your turn's hop) stop a walker where they are. */
+    const STILL_FOR = (kind: EmoteKind) => !FIDGETS.includes(kind) && kind !== 'think' && kind !== 'turn';
+    /**
+     * Whoever's up walks after their cursor (round the table, never across it), and anyone who was walking
+     * when their turn ended heads back to their seat. True while anyone's on the move.
+     */
+    let lastWalkT = 0;
+    const walkPawns = (t: number) => {
+        const dt = Math.min(100, Math.max(0, t - (lastWalkT || t)));
+        lastWalkT = t;
+        let any = false;
+        for (const [id, p] of pawns) {
+            if (thefts.has(id)) continue;
+            if (id === walker && p.emote && STILL_FOR(p.emote.kind)) {
+                // Reacting to something: they stop where they are, in a step or two (and go on after it).
+                if (p.walk) p.walk = { ...p.walk, goal: p.walk.turn, v: p.walk.v * (1 - easeStep(dt, 60)) };
+            } else if (id === walker) {
+                const c = handlers.cursorOf?.(id);
+                const reach = c ? cursorReach({ x: c[0], z: c[2] }, tableHW, tableHD, SEAT_OUT) : null;
+                // Once it goes quiet (or sits over the middle), they stay where they got to.
+                if (reach) {
+                    const w = p.walk ?? { turn: 0, v: 0, goal: 0 };
+                    const goal = turnBetween(p.home, reach, w.goal);
+                    // Near enough their own seat: they stay put (no shuffling about for a cursor just in front of them).
+                    p.walk = { ...w, goal: Math.abs(goal) < 0.12 ? 0 : goal };
+                }
+            } else if (p.walk) p.walk.goal = 0;
+            if (!p.walk) continue;
+            const was = p.group.position.clone();
+            const r = Math.hypot(p.home.x, p.home.z);
+            p.walk = stepWalk(p.walk, dt, r);
+            const at = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));
+            p.group.position.set(at.x, FLOOR, at.z);
+            const pace = Math.min(1, Math.abs(p.walk.v) * r / 1.5);
+            // Facing the way they're going, turning back to the table as they stop.
+            const dx = at.x - was.x, dz = at.z - was.z;
+            const face = pace > 0.15 && Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : tableYaw(at.x, at.z);
+            const turning = Math.abs(turnTo(p.yaw, face)) > 0.002;
+            p.yaw += turnTo(p.yaw, face) * easeStep(dt, 140);
+            p.gazeTo = 0;
+            p.stride = pace;
+            const moved = Math.abs(dx) + Math.abs(dz) > 1e-5;
+            if (moved || turning) p.live = true;
+            if (walkDone(p.walk)) {
+                p.walk = null;
+                p.stride = 0;
+                p.live = true;
+                p.group.position.copy(p.home);
+                p.yaw = tableYaw(p.home.x, p.home.z);
+            }
+            if (moved || turning || !p.walk) any = true;
+        }
+        if (any) {
+            glanceAtUp();
+            viewChanged = true; // name tags follow
+            dirty = true;
+        }
+        return any;
+    };
     const startEmote = (playerId: string, kind: EmoteKind, toward?: string) => {
         const p = pawns.get(playerId);
         if (!p) return;
@@ -1430,6 +1523,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 }
             }
             if (p.emote) applyPose(p, poseAt(p.emote.kind, Math.max(0, (t - p.emote.t0) / EMOTES[p.emote.kind].ms), reducedMotion), p.emote.toward);
+            else if (p.walk) applyPose(p, walkPose(p.stride ?? 0, t));
             else if (blinking || glancing || p.live || p.look || was) applyPose(p, REST);
             p.live = !!p.emote || blinking || glancing || !!p.look;
             if (p.live) any = true;
@@ -1677,33 +1771,28 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                     emote: p?.emote ?? null, queued: p?.queued ?? null,
                     blinkAt: performance.now() + 800 + Math.random() * 4000, blinkT0: -1e9,
                     gaze: p?.gaze ?? 0, gazeTo: p?.gazeTo ?? 0, live: true,
+                    home: new THREE.Vector3(s.x, FLOOR, s.z), walk: p?.walk ?? null,
                 };
                 pawns.set(s.playerId, p);
             }
             const theft = thefts.get(s.playerId);
+            p.home.set(s.x, FLOOR, s.z);
             if (theft) theft.seat.set(s.x, FLOOR, s.z); // off stealing: they come back to their seat
-            else p.group.position.set(s.x, FLOOR, s.z);
+            else if (!p.walk) p.group.position.set(s.x, FLOOR, s.z); // (a walker is placed by the walk)
             // Facing the nearest stretch of table (along the sides, straight across; at the ends, inward).
-            const tx = Math.max(-tableHW + 1, Math.min(tableHW - 1, s.x));
-            p.yaw = Math.atan2(tx - s.x, 0 - s.z);
-            if (!p.emote) p.facing.rotation.y = p.yaw;
+            if (!p.walk) {
+                p.yaw = tableYaw(s.x, s.z);
+                if (!p.emote) p.facing.rotation.y = p.yaw;
+            }
             p.ring.visible = s.active;
             // Your turn starts: a jump and a spin (not on arrival, or everyone would hop as the page opens).
             if (s.active && !p.active && !first) startEmote(s.playerId, 'turn');
             p.active = s.active;
         }
         for (const [id, p] of pawns) if (!seatSeen.has(id)) { marksGone(id); drop(p.group); pawns.delete(id); }
-        // Everyone glances at whoever's up (who looks at the pile); a turn changing turns heads.
-        const up = model.seats.find(s => s.active);
-        for (const s of model.seats) {
-            const p = pawns.get(s.playerId)!;
-            let to = 0;
-            if (up && up.playerId !== s.playerId) {
-                to = turnTo(p.yaw, Math.atan2(up.x - s.x, up.z - s.z));
-                to = Math.max(-0.9, Math.min(0.9, to));
-            }
-            if (Math.abs(to - p.gazeTo) > 0.002) { p.gazeTo = to; p.live = true; dirty = true; }
-        }
+        walker = reducedMotion ? null : model.walker ?? null;
+        upId = model.seats.find(s => s.active)?.playerId ?? null;
+        glanceAtUp();
 
         selectedId = model.selectedId;
         outline();
@@ -1715,6 +1804,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (first || resized || seatsMoved || Math.abs(extentX - model.extentX) > 0.01 || Math.abs(extentZ - model.extentZ) > 0.01) {
             tableHW = model.hw;
             tableHD = model.hd;
+            // The table's half width and depth (tests check a walker keeps off it).
+            canvas.dataset.table = `${model.hw} ${model.hd}`;
             extentX = model.extentX;
             extentZ = model.extentZ;
             frame(first || !userMoved);
@@ -2022,7 +2113,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const targets: THREE.Object3D[] = [
             ...[...wrapped.values()].map(w => w.outer),
             ...[...opened.values()].filter(o => o.group.visible).map(o => o.group),
-            ...[...pawns.values()].map(p => p.group),
+            // (Not someone walking round after their cursor: they'd stand between you and what you're aiming at.)
+            ...[...pawns.values()].filter(p => !p.walk).map(p => p.group),
         ];
         for (const hit of raycaster.intersectObjects(targets, true)) {
             if (hit.object.userData.giftId) return { giftId: hit.object.userData.giftId as string, point: hit.point };
@@ -2373,6 +2465,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         if (controls.update()) dirty = true;
         const moving = !!glide || !!grab || mine.size > 0 || remoteOwned.size > 0 || [...wrapped.values()].some(w => w.body.sleepState !== CANNON.Body.SLEEPING);
         fidget(t);
+        walkPawns(t);
         const acting = [...pawns.values()].some(p => p.live || p.emote || t >= p.blinkAt);
         const fxOn = fx.step(t);
         const animating = acting || fxOn || !!fling || thefts.size > 0 || trashMoving || strains.size > 0 || shocks.size > 0 || [...opened.values()].some(o => o.anim);
@@ -2478,7 +2571,12 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             else placeReach(th); // their seat may have moved
             th.at = t;
             // Round the table (never over it), and facing the way it's going.
-            const at = (k: number) => aroundTable(th.seat, th.reach, k, tableHW, tableHD, 0.55 * p.group.scale.x, th.turn);
+            const clear = 0.55 * p.group.scale.x;
+            // Over from where they stood (they may have walked off after their cursor); back to their seat.
+            const from = u < THEFT_GRAB && th.fromTurn ? walkAt(th.seat, th.fromTurn, tableHW, tableHD, clear) : null;
+            const at = (k: number) => from
+                ? aroundTable(from, th.reach, k, tableHW, tableHD, clear, th.turn - th.fromTurn)
+                : aroundTable(th.seat, th.reach, k, tableHW, tableHD, clear, th.turn);
             const here = at(f.travel);
             p.group.position.set(here.x, th.seat.y, here.z);
             const ahead = f.facing === 'seat' ? at(f.travel - 0.02) : at(Math.min(1, f.travel + 0.02));
@@ -2590,20 +2688,24 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 startEmote(toId, 'sneak');
                 return;
             }
-            const seat = thief.group.position.clone();
+            // Their seat, even if they'd walked off after their cursor: they set off from where they are, and come back to it.
+            const seat = thief.home.clone();
+            const fromTurn = thief.walk?.turn ?? 0;
+            thief.walk = null;
+            thief.stride = 0;
             // Toward their cursor, if it's live; else beside the one robbed, a step round toward the thief's side of them.
             // Which of the two is settled here, for the whole steal.
             const byCursor = reachByCursor(toId);
             const to = byCursor ?? besideVictim({ x: seat.x, z: seat.z }, { x: victim.group.position.x, z: victim.group.position.z }, 1.15 * thief.group.scale.x);
             const goal = new THREE.Vector3(to.x, seat.y, to.z);
-            // The shorter way round, and that's the way they keep to.
-            const turn = turnBetween(seat, goal);
+            // The shorter way round (from where they're standing), and that's the way they keep to.
+            const turn = turnBetween(seat, goal, fromTurn);
             const now = performance.now();
             thief.emote = null;
             thief.queued = null;
             thefts.set(toId, {
                 giftId, victimId: fromId, t0: now, seat, reach: goal.clone(), giftFrom: (o.anim?.from ?? o.group.position).clone(), reacted: false,
-                byCursor: !!byCursor, goal, goalTurn: turn, turn, r: Math.hypot(goal.x, goal.z), at: now,
+                byCursor: !!byCursor, fromTurn, goal, goalTurn: turn, turn, r: Math.hypot(goal.x, goal.z), at: now,
                 flair: look, rnd: seededRandom(hashString(`${giftId}:${fromId}:${toId}`)), smokeAt: 0, glow: null,
             });
             reactions = [...reactions, `${toId}:steal`].slice(-12);
