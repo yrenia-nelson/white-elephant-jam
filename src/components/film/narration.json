@@ -202,24 +202,24 @@
             "file": "11-2-1f16c341.mp3"
         },
         "11-3": {
-            "text": "Your one move: swap your gift for any open gift that is not locked, one for one. Or keep yours. Gifter C swaps the LEGO sunflowers for Bob Ross.",
-            "ms": 11498,
-            "file": "11-3-754dcbcf.mp3"
+            "text": "Your one move: steal any open gift that is not locked, and they get yours. Or keep yours. Gifter C steals Bob Ross, and Gifter A gets the LEGO sunflowers.",
+            "ms": 12319,
+            "file": "11-3-66d99e20.mp3"
         },
         "11-4": {
-            "text": "Gifter B keeps the cast iron. Nobody argues with the person holding the cast iron.",
-            "ms": 5883,
-            "file": "11-4-a3cc7357.mp3"
+            "text": "Robbed? You go next, just not straight back to Bob Ross. Gifter A steals the skillet, and Gifter B gets the sunflowers.",
+            "ms": 7970,
+            "file": "11-4-bc04ed5c.mp3"
         },
         "11-5": {
-            "text": "Player 1 has the final word. No taking back a gift swapped away from you, so Bob Ross is out of reach.",
-            "ms": 7215,
-            "file": "11-5-c2d3a8d0.mp3"
+            "text": "Gifter B keeps flowers that never need watering. Answering a steal is your move, so that was B's turn.",
+            "ms": 6104,
+            "file": "11-5-ee8bee59.mp3"
         },
         "11-6": {
-            "text": "Gifter A takes the skillet, and Gifter B gets flowers that never need watering. Then the game ends.",
-            "ms": 6914,
-            "file": "11-6-1ad09f27.mp3"
+            "text": "Player 1 has the final word: a steal now ends the game. Gifter A keeps the skillet, and the game ends.",
+            "ms": 7449,
+            "file": "11-6-9d53e83b.mp3"
         },
         "12-0": {
             "text": "If someone wanders off on their turn, the host can let them go last, so the game keeps moving. Or mark them away, and everyone else votes on their moves. Democracy.",
