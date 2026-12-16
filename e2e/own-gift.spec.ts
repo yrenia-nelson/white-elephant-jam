@@ -112,12 +112,12 @@ for (const mode of ['visible', 'hidden', 'boomerang']) test(`no hand-back with t
         await wrappedGift(second, firstMine).dispatchEvent('click');
         await second.getByTestId('table-unwrap').click();
         if (mode === 'boomerang') {
-            // Both swaps are illegal. Even with no reverse turns the last gift gets its reveal.
-            await expect(second.getByTestId('unwrap-reveal')).toBeVisible();
-            await expect(second.getByTestId('end-mascot')).toHaveCount(0);
+            // The way back's steals are trades, and a trade may hand someone the gift they brought: the
+            // second player, up first on the way back, can steal (it hands the first their own back).
             haveItOpenedForYou(second);
-            await expect(second.getByTestId('end-mascot')).toBeVisible({ timeout: 20_000 });
-            await expect(second.getByTestId('unwrap-reveal')).toHaveCount(0);
+            await expect(second.getByTestId('turn-label')).toHaveText('Your Move: Steal or Keep', { timeout: 30_000 });
+            await expect(second.getByTestId('choose-steal')).toBeEnabled();
+            await expect(second.getByTestId('choose-keep')).toBeEnabled();
             return;
         }
         haveItOpenedForYou(second);

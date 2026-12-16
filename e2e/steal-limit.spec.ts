@@ -27,10 +27,10 @@ test('a host sets gifts to lock after 1 steal, and the first steal locks one', a
         await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
         await expect(guest.locator(LOBBY_TITLE)).toBeVisible();
 
-        // The usual 3, until the host picks another number.
+        // The usual 2, until the host picks another number.
         const select = host.getByTestId('steals-per-gift');
-        await expect(select).toHaveValue('3');
-        await expect(guest.getByTestId('lobby-rules')).toContainText('After 3 steals, a gift stays where it is.');
+        await expect(select).toHaveValue('2');
+        await expect(guest.getByTestId('lobby-rules')).toContainText('After 2 steals, a gift stays where it is.');
         await expect(guest.getByTestId('steals-per-gift')).toHaveCount(0); // players can't change it
 
         await select.scrollIntoViewIfNeeded();

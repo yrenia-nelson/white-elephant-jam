@@ -192,7 +192,7 @@ export type GameState = {
     detailsEditors?: Partial<Record<DetailsField, DetailsEditor>>;
     /**
      * How many steals a gift can take before it locks (a host picks it in the lobby). Absent from an
-     * older server: read it as `stealsPerGiftOf(state)`, which falls back to STEALS_PER_GIFT.
+     * older server: read it as `stealsPerGiftOf(state)`, which falls back to LEGACY_STEALS_PER_GIFT.
      */
     stealsPerGift?: number;
     /** Host setting: after the last gift is opened, play comes back the other way (see ReversePass). */
@@ -270,7 +270,9 @@ export type MoveVote = {
 };
 
 /** After this many steals a gift is locked with its owner, unless the host picked another number. */
-export const STEALS_PER_GIFT = 3;
+export const STEALS_PER_GIFT = 2;
+/** What a game saved before the host could pick (when every game had 3) plays with. */
+export const LEGACY_STEALS_PER_GIFT = 3;
 /**
  * Steal limits a host can pick in the lobby. No "unlimited": a robbed player goes again and only
  * the gift just taken is off limits, so three players could steal round in a circle for ever. The
@@ -283,7 +285,7 @@ export function sanitizeStealsPerGift(raw: unknown): number | null {
 }
 /** This game's steal limit (an older server doesn't send one: it's the default). */
 export const stealsPerGiftOf = (state: { stealsPerGift?: number } | null | undefined): number =>
-    sanitizeStealsPerGift(state?.stealsPerGift) ?? STEALS_PER_GIFT;
+    sanitizeStealsPerGift(state?.stealsPerGift) ?? LEGACY_STEALS_PER_GIFT;
 /** How long the other players get to vote on an away player's move. */
 export const VOTE_MS = 30_000;
 /** A host gets a "this turn is stuck" prompt after this long. */

@@ -9,7 +9,9 @@ import { STEALS_PER_GIFT } from '../shared/protocol';
 
 describe('the orientation film', () => {
     for (const boomerang of [false, true]) it(`replays the opener and the full game through GameLogic (boomerang: ${boomerang})`, () => {
-        let game = new GameLogic();
+        // The film's game is set to three steals a gift.
+        const newGame = () => { const g = new GameLogic(); g.stealsPerGift = 3; return g; };
+        let game = newGame();
         let t = START;
         for (const chapter of CHAPTERS) {
             // Two endings for the same forward game.
@@ -19,7 +21,7 @@ describe('the orientation film', () => {
                 const m = beat.move;
                 if (!m) continue;
                 t = play(t, m);
-                if (m.kind === 'reset') game = new GameLogic();
+                if (m.kind === 'reset') game = newGame();
                 else if (m.kind === 'join') game.addPlayer(m.who, m.who);
                 else if (m.kind === 'gift') {
                     const prop = t.gifts.find(g => g.submittedById === m.who)!;

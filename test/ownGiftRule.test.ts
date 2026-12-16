@@ -84,7 +84,7 @@ describe('always: no swap hands anyone the gift they brought', () => {
         expect(g.moveOptions().map(o => o.kind)).toEqual(['keep']);
     });
 
-    it("on boomerang mode's way back too, and the one swapped with keeps their other options", () => {
+    it("on boomerang mode's way back a steal is a trade, and it may hand the one robbed the gift they brought", () => {
         const g = table(3, { boomerang: true });
         // p1 opens p2's, p2 opens p3's, p3 opens p1's.
         g.unwrapGift('p1', brought(g, 'p2').id);
@@ -92,10 +92,13 @@ describe('always: no swap hands anyone the gift they brought', () => {
         g.unwrapGift('p3', brought(g, 'p1').id);
         expect(g.reversePass).not.toBeNull();
         expect(g.activePlayerId).toBe('p3');
-        // p3 holds p1's gift: no swap with p1. p2 holds p3's own gift: taking it back is allowed (it hands p1's to p2).
-        expect(g.isStealable('p3', held(g, 'p1'))).toBe(false);
+        // p3 holds p1's gift: stealing from p1 hands p1 back the gift they brought, which the way back allows.
+        // p2 holds p3's own gift: taking it back is allowed too (the light rule; it hands p1's to p2).
+        expect(g.isStealable('p3', held(g, 'p1'))).toBe(true);
         expect(g.isStealable('p3', held(g, 'p2'))).toBe(true);
-        expect(g.getState('p3').swapTargets).toEqual([held(g, 'p2').id]);
+        expect(g.getState('p3').swapTargets?.sort()).toEqual([held(g, 'p1').id, held(g, 'p2').id].sort());
+        g.stealGift('p3', held(g, 'p1').id);
+        expect(held(g, 'p1').submittedById).toBe('p1');
     });
 
     it('opening or stealing back your own gift is still allowed (the light rule)', () => {
@@ -181,7 +184,7 @@ describe('in any game', () => {
         picks: fc.array(fc.nat(), { minLength: 1, maxLength: 60 }),
     });
 
-    it('no swap ever hands someone their own gift, and with "never your own" you only get yours when it was the only move', () => {
+    it('only boomerang\'s way back hands someone their own gift (in a trade), and with "never your own" you only take yours when it was the only move', () => {
         fc.assert(fc.property(settings, ({ n, steals, boomerang, noOwnGift, picks }) => {
             const g = table(n, { steals, boomerang, noOwnGift });
             playRandomly(g, picks, (mover, couldOpen, couldSteal, before) => {
@@ -189,7 +192,11 @@ describe('in any game', () => {
                     const now = gift.ownerId;
                     if (!now || now === before.get(gift.id) || now !== gift.submittedById) continue;
                     // `now` just came to hold the gift they brought.
-                    if (now !== mover) throw new Error(`a swap handed ${now} their own gift`);
+                    // The way back's steals are trades: one may hand the one robbed the gift they brought.
+                    if (now !== mover) {
+                        if (!g.reversePass) throw new Error(`a swap handed ${now} their own gift`);
+                        continue;
+                    }
                     if (noOwnGift && !(couldOpen.length === 1 && couldOpen[0] === gift.id && couldSteal === 0)) {
                         throw new Error(`${now} got their own gift back with other moves open`);
                     }

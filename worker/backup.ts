@@ -9,7 +9,7 @@
 import { sanitizeReversePass } from "./gameLogic";
 import { isRoomStyle, type RoomStyle, type ReversePass } from "../shared/protocol";
 import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_PLAYERS, backupVersionError, type BackupGift, type GameBackup } from "../shared/backup";
-import { GAME_EVENT_TYPES, STEALS_PER_GIFT, TURN_TIMER_OPTIONS_MS, sanitizeStealsPerGift, type GameEventType, type GameStatus } from "../shared/protocol";
+import { GAME_EVENT_TYPES, LEGACY_STEALS_PER_GIFT, TURN_TIMER_OPTIONS_MS, sanitizeStealsPerGift, type GameEventType, type GameStatus } from "../shared/protocol";
 import { sanitizeBudget, sanitizeEventMessage, sanitizeGiftDescription, sanitizeNotes, sanitizePlayerName, sanitizeTopic } from "../shared/text";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { guessWrap, sanitizeWrap } from "../shared/wrap";
@@ -160,7 +160,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     }
     if (!isId(game.hostId) || !playerIds.has(game.hostId)) throw bad("its host isn't one of its players.");
     const hostPlays = game.hostPlays !== false;
-    const stealsPerGift = sanitizeStealsPerGift(game.stealsPerGift) ?? STEALS_PER_GIFT;
+    const stealsPerGift = sanitizeStealsPerGift(game.stealsPerGift) ?? LEGACY_STEALS_PER_GIFT;
     const importerName = sanitizePlayerName(opts.importerName).toLowerCase();
     const hostSeat = players.find(p => p.oldId === game.hostId)!;
     const mine = (hostPlays ? players.find(p => p.name.toLowerCase() === importerName) : undefined) ?? hostSeat;

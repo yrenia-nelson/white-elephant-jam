@@ -1,5 +1,6 @@
 import type { Gift } from '../../../shared/protocol';
-import { STEALS_PER_GIFT } from '../../../shared/protocol';
+/** The film's game is set to three steals a gift (its pickle locks on the third), whatever new games start with. */
+const FILM_STEALS = 3;
 import type { EmoteKind } from '../table3d/emotes';
 import { PLAIN_FLAIR, type StealFlair } from '../../../shared/stealFlair';
 
@@ -78,7 +79,7 @@ export type Chapter = {
 };
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const STEAL_WORD = NUMBER_WORDS[STEALS_PER_GIFT] ?? String(STEALS_PER_GIFT);
+const STEAL_WORD = NUMBER_WORDS[FILM_STEALS] ?? String(FILM_STEALS);
 
 export const CHAPTERS: Chapter[] = [
     {
@@ -363,7 +364,7 @@ export type FilmTable = {
     block?: { who: CastId; gift: string } | null;
 };
 export const START: FilmTable = {
-    gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: STEALS_PER_GIFT, wrap: p.wrap })),
+    gifts: PROPS.map(p => ({ id: p.id, description: p.what, icon: p.emoji, photo: p.photo, submittedById: p.from, ownerId: null, isUnwrapped: false, stealsLeft: FILM_STEALS, wrap: p.wrap })),
     seated: [],
     giftsIn: [],
     readyIn: [],

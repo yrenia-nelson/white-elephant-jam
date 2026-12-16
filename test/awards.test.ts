@@ -8,6 +8,7 @@ function playedGame() {
     const g = new GameLogic();
     for (const id of ['a', 'b', 'c']) g.addPlayer(id, id.toUpperCase());
     for (const id of ['a', 'b', 'c']) g.addGift(`Gift from ${id}`, id);
+    g.stealsPerGift = 3; // (this game's steals count on three a gift)
     g.startGame(['a', 'b', 'c']);
     const wrapped = () => g.gifts.find(x => !x.isUnwrapped)!;
     g.unwrapGift('a', wrapped().id);

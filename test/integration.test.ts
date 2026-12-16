@@ -406,6 +406,9 @@ describe('GameState Integration', () => {
         // 3. Start Game (Explicit Turn Order)
         const turnOrder = [alice.id, bob.id, charlie.id, dave.id, eve.id];
 
+        // (This scenario's steals count on three a gift.)
+        alice.ws.send(JSON.stringify({ type: 'SET_STEALS_PER_GIFT', steals: 3 }));
+        await waitForState(alice, s => s.stealsPerGift === 3);
         alice.ws.send(JSON.stringify({
             type: 'START_GAME',
             turnOrder

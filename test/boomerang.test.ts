@@ -202,7 +202,9 @@ describe('boomerang mode', () => {
     });
 
     it('an empty reverse pass leaves the final unwrap as the board reveal, even in a demo', () => {
+        // Each holds the gift the other brought: with "never your own", neither may take theirs back.
         const g = table(2);
+        g.noOwnGift = true;
         g.unwrapGift('p1', g.gifts.find(x => x.submittedById === 'p2')!.id);
         g.unwrapGift('p2', g.gifts.find(x => x.submittedById === 'p1')!.id);
         expect(g.status).toBe('ENDED');

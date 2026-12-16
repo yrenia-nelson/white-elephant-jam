@@ -23,11 +23,11 @@ describe('steals per gift (host setting)', () => {
     let g: GameLogic;
     beforeEach(() => { g = lobby(); });
 
-    it('is 3 unless a host picks another number', () => {
+    it('is 2 unless a host picks another number', () => {
         expect(g.stealsPerGift).toBe(STEALS_PER_GIFT);
-        expect(STEALS_PER_GIFT).toBe(3);
-        expect(g.gifts.every(x => x.stealsLeft === 3)).toBe(true);
-        expect(g.getState('p1').stealsPerGift).toBe(3);
+        expect(STEALS_PER_GIFT).toBe(2);
+        expect(g.gifts.every(x => x.stealsLeft === 2)).toBe(true);
+        expect(g.getState('p1').stealsPerGift).toBe(2);
     });
 
     it('a host picks it in the lobby: gifts already in the pile and gifts added later both take it', () => {
@@ -43,15 +43,15 @@ describe('steals per gift (host setting)', () => {
 
     it('a co-host can pick it too, but a player can\'t', () => {
         g.coAdminIds.add('p2');
-        expect(g.setStealsPerGift(2, 'p2')).toBe(true);
-        expect(() => g.setStealsPerGift(4, 'p3')).toThrow(/Only a host or co-host/);
-        expect(g.stealsPerGift).toBe(2);
+        expect(g.setStealsPerGift(4, 'p2')).toBe(true);
+        expect(() => g.setStealsPerGift(1, 'p3')).toThrow(/Only a host or co-host/);
+        expect(g.stealsPerGift).toBe(4);
     });
 
     it.each([0, 6, -1, 2.5, NaN, Infinity, '2', null, undefined, {}])('refuses %s', bad => {
         expect(() => g.setStealsPerGift(bad, 'p1')).toThrow(/Pick from 1 to 5/);
-        expect(g.stealsPerGift).toBe(3);
-        expect(g.gifts.every(x => x.stealsLeft === 3)).toBe(true);
+        expect(g.stealsPerGift).toBe(2);
+        expect(g.gifts.every(x => x.stealsLeft === 2)).toBe(true);
     });
 
     it('can\'t change once the game has started', () => {
@@ -122,7 +122,7 @@ describe('steals per gift (host setting)', () => {
     it('the rules, the awards and the bots count against the game\'s number', () => {
         expect(rulesFor(1).find(([t]) => t === 'Locked gifts')![1]).toMatch(/^After 1 steal, a gift locks/);
         expect(rulesFor(5).find(([t]) => t === 'Locked gifts')![1]).toMatch(/^After 5 steals/);
-        expect(rulesFor().find(([t]) => t === 'Locked gifts')![1]).toMatch(/After 3 steals.*host can pick/);
+        expect(rulesFor().find(([t]) => t === 'Locked gifts')![1]).toMatch(/After 2 steals.*host can pick/);
 
         // A gift stolen once in a 5-steal game has 4 left: it changed hands once, not -1 times.
         const base = { players: [], events: [], status: 'ENDED', turnOrder: [], activePlayerId: null, currentPlayerIndex: 0 } as const;
@@ -164,7 +164,7 @@ describe('steals per gift (server)', () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('steals-per-gift'));
         const host = await open(stub, 'Host');
         const bob = await open(stub, 'Bob');
-        expect(latest(bob.msgs).stealsPerGift).toBe(3);
+        expect(latest(bob.msgs).stealsPerGift).toBe(2);
 
         expect(await errorAfter(bob, { type: 'SET_STEALS_PER_GIFT', steals: 1 })).toMatch(/Only a host or co-host/);
         expect(await errorAfter(host, { type: 'SET_STEALS_PER_GIFT', steals: 9 })).toMatch(/Pick from 1 to 5/);

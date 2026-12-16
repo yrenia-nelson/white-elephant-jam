@@ -1,5 +1,5 @@
 import type { Gift, GameEvent, GameEventType, GameState as PublicGameState, GameStatus, LastSteal, MoveOption, Player as PublicPlayer, ReversePass } from "../shared/protocol";
-import { canPing, STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
+import { canPing, LEGACY_STEALS_PER_GIFT, STEALS_PER_GIFT, STEALS_PER_GIFT_OPTIONS, sanitizeStealsPerGift } from "../shared/protocol";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { hashString, soundsFragile, type StealFacts } from "../shared/stealFlair";
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
@@ -716,8 +716,11 @@ export class GameLogic {
             // A final swap needs a gift to hand over.
             const mine = this.gifts.find(g => g.ownerId === playerId);
             if (!mine) return false;
-            // A swap never hands someone the gift they brought.
-            if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
+            // The last word's swap never hands someone the gift they brought. On boomerang's way back it
+            // may: a steal there is a trade they didn't choose (and nobody takes their own: noOwnGift above).
+            if (!this.reversePass) {
+                if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
+            }
             // Frozen stays frozen: a locked gift stays with whoever holds it, last word included.
             if (mine.stealsLeft <= 0) return false;
         }
@@ -1115,7 +1118,7 @@ export class GameLogic {
         // Older games never had a host who only hosts.
         this.hostPlays = source.hostPlays !== false;
         // Games saved before hosts could pick it lock gifts after the default number of steals.
-        this.stealsPerGift = sanitizeStealsPerGift(source.stealsPerGift) ?? STEALS_PER_GIFT;
+        this.stealsPerGift = sanitizeStealsPerGift(source.stealsPerGift) ?? LEGACY_STEALS_PER_GIFT;
         this.boomerang = source.boomerang === true;
         this.noOwnGift = source.noOwnGift === true;
         this.reversePass = sanitizeReversePass(source.reversePass, id => this.players.has(id));

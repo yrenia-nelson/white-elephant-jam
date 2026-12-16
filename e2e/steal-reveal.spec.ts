@@ -84,8 +84,8 @@ test('a steal plays its reveal for the thief, the one robbed, and a watcher', as
             await expect(p.getByTestId('unwrap-reveal')).toHaveCount(0);
 
             // The ring counts down one: three steals became two (not locked).
-            await expect(p.getByTestId('steal-reveal-left')).toHaveText('2 steals left');
-            await expect(splash.getByTestId('steal-ring')).toHaveAttribute('data-steals-left', '2');
+            await expect(p.getByTestId('steal-reveal-left')).toHaveText('1 steal left');
+            await expect(splash.getByTestId('steal-ring')).toHaveAttribute('data-steals-left', '1');
             if (p === watcher) {
                 await expect(p.getByTestId('steal-reveal-thief')).toHaveText(thiefName);
                 await expect(p.getByTestId('steal-reveal-victim')).toHaveText(openerName);

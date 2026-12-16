@@ -215,6 +215,7 @@ describe('GameLogic', () => {
         const gift = game.addGift('Gift 1');
         game.addGift('Gift 2');
 
+        game.stealsPerGift = 3;
         game.startGame();
         // Setup scenarios: P1 has Gift 1. P2 is active.
         game.turnOrder = ['p1', 'p2'];
@@ -520,6 +521,7 @@ describe('GameLogic', () => {
             game.addPlayer('p1', 'P1');
             game.addPlayer('p2', 'P2');
             const g1 = game.addGift('G1', 'p1');
+            game.stealsPerGift = 3;
             game.startGame(['p1', 'p2'], 'p1', true);
             game.unwrapGift('p1', g1.id);
             expect(game.activePlayerId).toBe('p2');

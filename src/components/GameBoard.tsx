@@ -272,7 +272,7 @@ export const GameBoard = () => {
             : justTakenFromMe ? "Just taken from you"
             : mineLocked ? "Yours is locked"
             : ownBack ? "You brought it"
-            : isFinalTurn && gameState.giversOnOpen && myGift?.submittedById === gift.ownerId ? "They brought yours"
+            : isFinalTurn && !pass && gameState.giversOnOpen && myGift?.submittedById === gift.ownerId ? "They brought yours"
             : "Not available";
         return { can, why };
     };

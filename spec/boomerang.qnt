@@ -13,10 +13,12 @@
 // @code worker/gameLogic.ts: this.lastSteal = { giftId: gift.id, victimId };
 // @code worker/gameLogic.ts: if (this.gifts.some(g => this.isStealable(victimId, g))) {
 //
-// The own-gift rule: a steal never hands anyone the gift they brought, and with the host's "never your
-// own" (noOwnGift) nobody steals theirs either. Who brought what is any arrangement of the four
-// gifts (whoever holds what), and either setting. (The forward pass's side of it: spec/ownGift.qnt.)
-// @code worker/gameLogic.ts: if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
+// The own-gift rule on the way back: a steal is a trade, and it may hand the one robbed the gift they
+// brought (they didn't choose it; the last word's swap, in spec/lastWord.qnt, never does). With the
+// host's "never your own" (noOwnGift) nobody steals the gift they brought. Who brought what is any
+// arrangement of the four gifts (whoever holds what), and either setting. (The forward pass's side of
+// it: spec/ownGift.qnt.)
+// @code worker/gameLogic.ts: if (!this.reversePass) {
 //
 // Modelled from where the forward pass ends: every gift open, one each, any steals left (0 to 4).
 // Steals are what end the chains, so every steals-per-gift setting is finite; 0 to 4 covers chains
@@ -36,7 +38,7 @@
 // Checked against the code on 2026-12-16.
 //
 // The witnesses show the invariants aren't vacuous (each should be seen in some traces):
-//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnStealLast wAnswered wChain wSkippedAnswered wAnnAnsweredThenLast wPassedOverRobbed wBlockedStraightBack wLockedByMove wHandBackBlocked wStealOwnBack
+//   ... --witnesses wEndedFour wEndedEarly wNobody wAnnStealLast wAnswered wChain wSkippedAnswered wAnnAnsweredThenLast wPassedOverRobbed wBlockedStraightBack wLockedByMove wHandedBack wStealOwnBack
 //
 // Replayed against the code: npm run spec writes runs of this spec (scripts/spec-traces.mjs), and
 // test/specReplay.test.ts plays each through GameLogic, checking the state after every step and what
@@ -85,8 +87,7 @@ module boomerang {
   def giftOf(p: str): int = giftIn(owner, p)
 
   // isStealable on the way back: someone else's gift with steals left; yours isn't locked; it isn't the
-  // gift just taken from you; the steal wouldn't hand its holder the gift they brought; and with "never
-  // your own", it isn't the one you brought.
+  // gift just taken from you; and with "never your own", it isn't the one you brought.
   // @code worker/gameLogic.ts: isStealable(playerId: string, gift: Gift): boolean {
   // @code worker/gameLogic.ts: if (this.lastSteal && this.lastSteal.giftId === gift.id && this.lastSteal.victimId === playerId) {
   // @code worker/gameLogic.ts: if (this.noOwnGift && gift.submittedById === playerId) return false;
@@ -94,7 +95,6 @@ module boomerang {
     own.get(g) != p and sl.get(g) > 0
     and sl.get(giftIn(own, p)) > 0
     and not(blk.gift == g and blk.victim == p)
-    and br.get(giftIn(own, p)) != own.get(g)
     and not(nv and br.get(g) == p)
   def canTake(p: str, g: int): bool = canTakeIn(owner, stealsLeft, block, brought, never, p, g)
   def ables: str -> Set[int] = PLAYERS.mapBy(p => GIFTS.filter(g => canTake(p, g)))
@@ -261,16 +261,12 @@ module boomerang {
   // @code worker/gameLogic.ts: for (const gift of this.gifts) gift.stealsLeft = this.stealsPerGift;
   val noRefund: bool = GIFTS.forall(g => stealsLeft.get(g) <= prevSteals.get(g))
 
-  // No steal hands anyone the gift they brought: a gift only comes to its bringer by their own move.
-  val noHandBack: bool = GIFTS.forall(g =>
-    (owner.get(g) != prevOwner.get(g) and owner.get(g) == brought.get(g)) implies owner.get(g) == taken.who)
-  // With "never your own", nobody comes to hold the gift they brought on the way back at all.
-  val neverOwn: bool = not(never) or GIFTS.forall(g =>
-    (owner.get(g) != prevOwner.get(g)) implies owner.get(g) != brought.get(g))
+  // With "never your own", nobody steals the gift they brought (it may still come back to them in a trade).
+  val neverOwn: bool = not(never) or taken.gift == 0 or brought.get(taken.gift) != taken.who
 
   val inv: bool = oneEach and stealsOk and frozenStays and oneForOne and noStraightBack and neverStraightBack
     and rightOneUp and answersOnly and passOrder and annLast and answerUsesTurn and keepsBound and stealCost and upCanSteal
-    and noRefund and noHandBack and neverOwn
+    and noRefund and neverOwn
 
   // ---- witnesses (each should be seen: the checks above aren't vacuous) ----
   def schedMoves: int = log.select(m => m.sched).length()
@@ -299,10 +295,9 @@ module boomerang {
     and brought.get(giftOf(active)) != owner.get(block.gift) and not(never and brought.get(block.gift) == active)
   // A steal used a gift's last steal (it's locked now).
   val wLockedByMove: bool = GIFTS.exists(g => prevSteals.get(g) == 1 and stealsLeft.get(g) == 0)
-  // The player up can't steal a gift only because it would hand its holder the gift they brought.
-  val wHandBackBlocked: bool = status == "FINAL_STEAL" and GIFTS.exists(g => owner.get(g) != active
-    and stealsLeft.get(g) > 0 and stealsLeft.get(giftOf(active)) > 0 and not(block.gift == g and block.victim == active)
-    and brought.get(giftOf(active)) == owner.get(g))
+  // A steal handed the one robbed the gift they brought (a trade they didn't choose).
+  val wHandedBack: bool = taken.gift != 0 and GIFTS.exists(g => g != taken.gift and owner.get(g) != prevOwner.get(g)
+    and owner.get(g) == brought.get(g) and owner.get(g) != taken.who)
   // Without "never your own", someone stole back the gift they brought.
   val wStealOwnBack: bool = not(never) and taken.gift != 0 and brought.get(taken.gift) == taken.who
 }
