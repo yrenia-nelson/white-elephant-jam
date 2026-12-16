@@ -135,3 +135,14 @@ export function headingRound(seat: XZ, them: XZ, hw: number, hd: number, clear: 
     const ahead = walkAt(seat, Math.sign(turn) * Math.min(Math.abs(turn), 0.4), hw, hd, clear);
     return { x: ahead.x - seat.x, z: ahead.z - seat.z };
 }
+
+/**
+ * How far along the walk's path (round the table, walkAt) one radian of turn goes at `turn`: the path's
+ * own length per radian there, so a walker's speed can be kept even along it (a turn's worth is longer
+ * on the long sides and round the ends, where the path is further out, than mid-side).
+ */
+export function pathStretch(seat: XZ, turn: number, hw: number, hd: number, clear: number): number {
+    const e = 0.01;
+    const a = walkAt(seat, turn - e, hw, hd, clear), b = walkAt(seat, turn + e, hw, hd, clear);
+    return Math.max(0.5, Math.hypot(b.x - a.x, b.z - a.z) / (2 * e));
+}

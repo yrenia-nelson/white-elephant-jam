@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { footfall, headingRound, makeRoom, roundedEdge, RUN_FROM, RUN_SPEED, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
+import { footfall, headingRound, pathStretch, makeRoom, roundedEdge, RUN_FROM, RUN_SPEED, stepWalk, walkAt, walkDone, walkPose, WALK_OUT, WALK_SPEED, type Walk } from '../src/components/table3d/walk';
 
 const HW = 3, HD = 1.6, CLEAR = 0.55;
 
@@ -132,5 +132,20 @@ describe('a chase sets off round the table, not over it', () => {
     });
     it('a neighbour gets no detour', () => {
         expect(headingRound(seatAt(0), seatAt(0.15), hw, hd, clear)).toBeNull();
+    });
+});
+
+describe('an even pace all the way round', () => {
+    it('a full-speed step covers the same length of rug wherever they are round the table', () => {
+        const seat = { x: 0, z: 1.6 + 0.85 };
+        const lens: number[] = [];
+        for (let turn = -2.8; turn <= 2.8; turn += 0.2) {
+            const r = pathStretch(seat, turn, 3, 1.6, 0.55);
+            const dθ = (RUN_SPEED / r) * 0.016; // a frame at full run
+            const a = walkAt(seat, turn, 3, 1.6, 0.55), b = walkAt(seat, turn + dθ, 3, 1.6, 0.55);
+            lens.push(Math.hypot(b.x - a.x, b.z - a.z) / 0.016);
+        }
+        for (const v of lens) expect(v).toBeLessThan(RUN_SPEED * 1.1);
+        expect(Math.max(...lens) / Math.min(...lens)).toBeLessThan(1.25);
     });
 });

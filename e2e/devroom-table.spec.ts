@@ -771,3 +771,29 @@ test('a 3D unwrap frame that throws: the 2D reveal takes over, and it still open
     await expect(frame.getByTestId('reveal-box')).toBeVisible();
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
 });
+
+test("at a big table (13+), whoever's up walks round after their cursor too, never across", async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 14, labOpened: 0 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '14');
+    const body = frame.locator('body');
+    type XZ = { x: number; z: number };
+    const pawn = (i: number) => body.evaluate((_, i) => (window as unknown as { __pawnAt?: (w: number) => XZ | null }).__pawnAt?.(i) ?? null, i);
+    await expect.poll(async () => !!(await pawn(1)) && !!(await pawn(8)), { timeout: 15_000 }).toBe(true);
+    const home = (await pawn(1))!, far = (await pawn(8))!;
+    // Their cursor goes out over the table toward a seat across from them.
+    const a = Math.atan2(far.z, far.x);
+    await body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(1, p), [Math.cos(a) * 1.2, 0.9, Math.sin(a) * 1.2]);
+    const nearest = Math.min(...(await Promise.all([...Array(14).keys()].map(pawn))).map(s => Math.hypot(s!.x, s!.z)));
+    let moved = 0, eyes = 0;
+    for (let i = 0; i < 30; i++) {
+        await page.waitForTimeout(100);
+        const at = (await pawn(1))!;
+        eyes = Math.max(eyes, await body.evaluate(() => (window as unknown as { __lookOf: (w: number) => { weight: number } | null }).__lookOf(1)?.weight ?? 0));
+        moved = Math.max(moved, Math.hypot(at.x - home.x, at.z - home.z));
+        // Round the table: never nearer its middle than the nearest seat.
+        expect(Math.hypot(at.x, at.z)).toBeGreaterThan(nearest - 0.3);
+    }
+    expect(moved).toBeGreaterThan(1);
+    // And their eyes are on it as they go (their head turned to the spot, not just their feet going there).
+    expect(eyes).toBeGreaterThan(0.5);
+});

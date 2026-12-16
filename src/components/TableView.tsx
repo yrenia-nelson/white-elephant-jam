@@ -75,6 +75,26 @@ type Overlay = {
  * stay crisp. Wrapped gifts also have buttons for keyboards: on the gift when we know where it is
  * (a ring shows on focus; the mouse still hits the 3D pile), and in the tab order when it is off screen.
  */
+/** How much bigger the opened gift right under the mouse gets, and how far (px) the swell reaches. */
+const DOCK_MAX = 2.8, DOCK_REACH = 160;
+/** How much one `d` px from the mouse swells: all the way right under it, easing off to nothing at DOCK_REACH. */
+const dockScale = (d: number) => d >= DOCK_REACH ? 1 : 1 + (DOCK_MAX - 1) * (1 + Math.cos(Math.PI * d / DOCK_REACH)) / 2;
+/**
+ * Like the macOS Dock: the opened gifts near the mouse swell, the nearest most, and the nearest sits on top.
+ * Straight on the elements (no re-render per mouse move); no point (the mouse left) puts them all back.
+ */
+function dockZoom(box: HTMLElement, clientX?: number, clientY?: number) {
+    const r = box.getBoundingClientRect();
+    for (const el of box.querySelectorAll<HTMLElement>('[data-testid="table-opened-gift"]')) {
+        // Each sits centred on its left/top (it's pulled back half its size).
+        const k = clientX === undefined || clientY === undefined ? 1
+            : dockScale(Math.hypot(parseFloat(el.style.left) + r.left - clientX, parseFloat(el.style.top) + r.top - clientY));
+        el.style.scale = k > 1.001 ? k.toFixed(3) : '';
+        el.style.zIndex = k > 1.001 ? String(12 + Math.round(k * 4)) : '';
+        el.dataset.dock = k > 1.001 ? k.toFixed(2) : '';
+    }
+}
+
 export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, onKeep, turnNote = null, shakes, shakeFeel, revealing = false }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     // Your turn starting puts down whatever you were looking at off-turn, so the bar shows your move
@@ -359,7 +379,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const lastMove = [...(gameState.events ?? [])].reverse().find(e => e.type === 'UNWRAPPED' || e.type === 'STOLEN' || e.type === 'SWAPPED' || e.type === 'PASSED_FINAL');
         const holdStill = revealing ? lastMove?.actorId ?? null : null;
         const choosing = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
-        const walker = choosing && !revealing && !layout.dense && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
+        const walker = choosing && !revealing && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
         return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash, walker, holdStill };
     }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, gameState.status, gameState.events, revealing, lookOf, selectedId, wideTable]);
 
@@ -379,7 +399,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const next: Overlay = {
             seats: l.seats.map(seat => {
                 // Where their figure is (they may have walked off round the table, or be off stealing).
-                const s = l.dense ? seat : { ...seat, ...scene.pawnAt(seat.playerId) };
+                const s = { ...seat, ...scene.pawnAt(seat.playerId) };
                 const look = figureLook(s.playerId);
                 const tag = { playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(look) * s.scale, s.z) };
                 if (l.dense) return tag;
@@ -396,8 +416,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 const seat = l.seats.find(s => s.playerId === g.ownerId);
                 // Over its box, wherever that is (a thief can be running off with it).
                 const box = l.dense ? null : scene.worldOf(g.id);
-                const at = l.dense && seat
-                    ? scene.project(seat.x, FLOOR + 1.05 * seat.scale, seat.z)
+                // A big table's are over their holder's head: wherever they've walked to.
+                const holder = l.dense && seat ? { ...seat, ...scene.pawnAt(seat.playerId) } : null;
+                const at = holder
+                    ? scene.project(holder.x, FLOOR + 1.05 * holder.scale, holder.z)
                     : box ? scene.project(box[0], box[1] + 0.75, box[2]) : scene.project(spot.x, 1.35, spot.z);
                 return { giftId: g.id, ...at };
             }),
@@ -1055,6 +1077,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 onPointerMove={e => {
                     seeThroughMine(e.clientX, e.clientY);
                     if (e.pointerType !== 'mouse') return;
+                    dockZoom(e.currentTarget, e.clientX, e.clientY);
                     if (e.buttons) { if (hover) setHover(null); return; }
                     const r = e.currentTarget.getBoundingClientRect();
                     const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -1064,7 +1087,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                         setHover(hit ? { ...hit, x, y } : null);
                     });
                 }}
-                onPointerLeave={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); seeThroughMine(); }}
+                onPointerLeave={e => { cancelAnimationFrame(hoverFrame.current); setHover(null); seeThroughMine(); dockZoom(e.currentTarget); }}
                 onPointerDown={() => { cancelAnimationFrame(hoverFrame.current); setHover(null); }}
                 className={`relative w-full ${layout.dense ? "aspect-square sm:aspect-[4/3]" : "aspect-square sm:aspect-[16/10]"} max-h-[calc(100svh-1.5rem)] md:max-h-[max(18rem,calc(100svh-var(--header-h,0px)-9rem))] select-none rounded-3xl overflow-hidden bg-room`}
             >
@@ -1189,9 +1212,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             onClick={() => select(g.id)}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
-                            // Like a dock: pointing at one (or tabbing to it) brings it up close, over its neighbours.
-                            whileHover={{ scale: 1.8, zIndex: 20, transition: { type: "spring", stiffness: 500, damping: 28 } }}
-                            whileFocus={{ scale: 1.8, zIndex: 20 }}
+                            // Like the Dock: the mouse swells the ones near it (dockZoom). Tabbing to one brings it up close too.
+                            whileFocus={{ scale: 2, zIndex: 20 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
                             className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-9 h-9 sm:w-10 sm:h-10 text-lg p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
                             data-lit={litIds.includes(g.id) || undefined}
@@ -1203,7 +1225,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
-                            <StealRing left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
+                            <StealRing outside left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
                             {locked && <LockBadge small={layout.dense} className={layout.dense ? "-top-1.5 -right-1.5" : "-top-2 -right-2"} aria-hidden />}
                         </motion.button>
                     );

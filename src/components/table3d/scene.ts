@@ -26,7 +26,7 @@ import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
-import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, headingRound, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
+import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, headingRound, pathStretch, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
 import { PLAIN_FLAIR, hashString, seededRandom, type StealFlair } from '../../../shared/stealFlair';
 import { CROWD_DELAY, crowdMix } from '../cutsceneBeats';
 import { iouTexture } from '../iouTexture';
@@ -1118,6 +1118,10 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         /** Still settling (an emote, a blink or a glance just ended): set the rest pose once more. */
         live: boolean;
         ring: THREE.Mesh; shadow: THREE.Mesh; key: string; yaw: number; active: boolean;
+        /** The cursor they last turned their eyes to while walking after it (a key: only a new spot re-aims). */
+        eyesOn?: string;
+        /** The gift under that cursor, if any. */
+        eyesGift?: string;
         /** Their figure's look (figureLook.ts). */
         figure: FigureLook;
         emote: { kind: EmoteKind; t0: number; toward?: string } | null;
@@ -1406,6 +1410,21 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             } else if (id === walker) {
                 const c = handlers.cursorOf?.(id);
                 const reach = c ? cursorReach({ x: c[0], z: c[2] }, tableHW, tableHD, SEAT_OUT) : null;
+                // Eyes on it as they go: the gift under their cursor, or else the spot itself (on every
+                // screen, your own figure too; others' pointing already turns their heads, this keeps it on).
+                // Held for as long as they're up and walking after it (a pointer that's gone still included).
+                if (c) {
+                    const key = `${c[0].toFixed(2)},${c[2].toFixed(2)}`;
+                    if (key !== p.eyesOn) {
+                        p.eyesOn = key;
+                        const gifts = [...wrapped].map(([gid, w]): [string, number, number] => [gid, w.body.position.x, w.body.position.z])
+                            .concat([...opened].filter(([, o]) => o.group.visible).map(([gid, o]) => [gid, o.group.position.x, o.group.position.z]));
+                        p.eyesGift = giftNear([c[0], c[1], c[2]], gifts);
+                    }
+                    let g = looks.get(id);
+                    if (!g) looks.set(id, (g = new Gaze()));
+                    g.set({ p: [c[0], c[1], c[2]], giftId: p.eyesGift, loose: false, holdMs: 400 }, t);
+                }
                 // Once it goes quiet (or sits over the middle), they stay where they got to.
                 if (reach) {
                     const w = p.walk ?? { turn: 0, v: 0, goal: 0 };
@@ -1417,7 +1436,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             } else if (p.walk) p.walk.goal = 0;
             if (!p.walk) continue;
             const was = p.group.position.clone();
-            const r = Math.hypot(p.home.x, p.home.z);
+            // How far along the rug a step round (one radian) goes here: further along the long sides and
+            // round the far ends than near the middle of a side. Speed is along the path, so it stays even.
+            const r = pathStretch(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));
             p.walk = stepWalk(p.walk, dt, r, id !== walker);
             // Round anyone sitting in the way, a little wider (they step in, too: see below).
             const base = walkAt(p.home, p.walk.turn, tableHW, tableHD, walkClear(p));

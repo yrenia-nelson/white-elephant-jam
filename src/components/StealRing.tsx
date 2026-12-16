@@ -5,7 +5,7 @@ import { STEALS_PER_GIFT } from '../../shared/protocol';
  * once they're all gone the ring turns red (the gift is locked with its owner). While you're about
  * to steal it, the arc your steal would use pulses.
  */
-export const StealRing = ({ left, selected, next, total = STEALS_PER_GIFT }: { left: number; selected: boolean; next: boolean; /** The game's steal limit: one arc each. */ total?: number }) => {
+export const StealRing = ({ left, selected, next, total = STEALS_PER_GIFT, outside = false }: { left: number; selected: boolean; next: boolean; /** The game's steal limit: one arc each. */ total?: number; /** Round the outside of the bubble, clear of the photo in it (not over its edge). */ outside?: boolean }) => {
     const r = 16;
     const c = 2 * Math.PI * r;
     const gap = 3.2;
@@ -13,7 +13,7 @@ export const StealRing = ({ left, selected, next, total = STEALS_PER_GIFT }: { l
     const seg = c / arcs - gap;
     const locked = left <= 0;
     return (
-        <svg data-testid="steal-ring" data-steals-left={Math.max(0, left)} data-steals-total={arcs} viewBox="0 0 36 36" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible" aria-hidden>
+        <svg data-testid="steal-ring" data-steals-left={Math.max(0, left)} data-steals-total={arcs} viewBox="0 0 36 36" className={`absolute ${outside ? "-inset-1.5 w-[calc(100%+0.75rem)] h-[calc(100%+0.75rem)]" : "inset-0 w-full h-full"} pointer-events-none overflow-visible`} aria-hidden>
             {Array.from({ length: arcs }, (_, i) => {
                 const full = i < left;
                 // Used-up steals stay visible (a mid grey, not a faint beige on the white bubble).
