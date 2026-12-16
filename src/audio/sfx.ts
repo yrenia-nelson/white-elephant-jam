@@ -254,14 +254,58 @@ export function gotIt(at = 0.8, out?: AudioNode) {
     [G4, C5, G5].forEach((f, i) => tone(ac, { freq: f, start: at + i * 0.08, duration: 0.3, type: 'triangle', volume: 0.3, out }));
 }
 
-/** A steal's last arc gone: a padlock snapping shut (a click, then a low clank). */
+/**
+ * A transient: noise that starts at once (no fade in) and dies in a few ms, high-passed so it's
+ * a click of metal rather than a hiss. `noise()` fades in over 20 ms, which blurs a click into a whoosh.
+ */
+function snap(ac: AudioContext, { start, decay, cutoff, volume, out }: { start: number; decay: number; cutoff: number; volume: number; out?: AudioNode }) {
+    const t0 = ac.currentTime + start;
+    const length = Math.max(1, Math.floor(ac.sampleRate * decay * 4));
+    const buffer = ac.createBuffer(1, length, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    // The decay is baked into the samples: sharper than a gain ramp can start.
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * decay));
+    const src = ac.createBufferSource();
+    src.buffer = buffer;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = cutoff;
+    const gain = ac.createGain();
+    gain.gain.value = volume;
+    src.connect(filter).connect(gain).connect(out ?? master!);
+    src.start(t0);
+}
+
+/** A small piece of steel ringing: a few partials out of tune with each other, as metal is, gone fast. */
+function ring(ac: AudioContext, { start, base, decay, volume, out }: { start: number; base: number; decay: number; volume: number; out?: AudioNode }) {
+    [1, 1.58, 2.33, 3.17].forEach((k, i) => {
+        const t0 = ac.currentTime + start;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.frequency.value = base * k;
+        gain.gain.setValueAtTime(volume / (i + 1), t0);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + decay / (1 + i * 0.4));
+        osc.connect(gain).connect(out ?? master!);
+        osc.start(t0);
+        osc.stop(t0 + decay + 0.05);
+    });
+}
+
+/**
+ * A steal's last arc gone: a padlock snapping shut. The shackle slides home (a short scrape), then the
+ * latch: a light click and, a beat later, the heavier clack of the shackle seating, each with the
+ * quick ring of hard steel and a little body from the lock's case.
+ */
 export function locked(at = 0, out?: AudioNode) {
     const ac = audio();
     if (!ac) return;
     played('locked');
-    noise(ac, { start: at, duration: 0.05, from: 3000, to: 1800, volume: 0.5, q: 4, out }); // click
-    tone(ac, { freq: 180, endFreq: 140, start: at + 0.04, duration: 0.35, type: 'square', volume: 0.12, out }); // clank
-    tone(ac, { freq: 1240, start: at + 0.04, duration: 0.5, type: 'sine', volume: 0.1, out }); // ring of the metal
+    noise(ac, { start: at, duration: 0.07, from: 2400, to: 4200, volume: 0.12, q: 2, out }); // shackle sliding in
+    snap(ac, { start: at + 0.07, decay: 0.004, cutoff: 2500, volume: 0.55, out }); // the latch's click
+    ring(ac, { start: at + 0.07, base: 3100, decay: 0.06, volume: 0.05, out });
+    snap(ac, { start: at + 0.105, decay: 0.009, cutoff: 900, volume: 0.9, out }); // the shackle seating: clack
+    ring(ac, { start: at + 0.105, base: 2150, decay: 0.16, volume: 0.08, out });
+    tone(ac, { freq: 210, endFreq: 150, start: at + 0.105, duration: 0.09, type: 'sine', volume: 0.25, out }); // the case's thunk
 }
 
 /**
@@ -303,6 +347,25 @@ export function yourTurn() {
         tone(ac, { freq: f, start: i * 0.13, duration: 0.6, type: 'sine', volume: 0.35 });
         tone(ac, { freq: f * 2.01, start: i * 0.13, duration: 0.3, type: 'sine', volume: 0.08 });
     });
+}
+
+/**
+ * Says it out loud, by name, after the bell: "Krampus, it's your turn!" In a room full of phones a
+ * bell could be anyone's; your own name isn't. Uses the device's own voice (no download), and
+ * stays quiet when sound is off or the device has no speech.
+ */
+export function sayYourTurn(name: string, at = 0.7) {
+    if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    played('sayYourTurn');
+    window.setTimeout(() => {
+        try {
+            const u = new SpeechSynthesisUtterance(`${name}, it's your turn!`);
+            u.rate = 1.05;
+            u.volume = 0.9;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+        } catch { /* no voice */ }
+    }, at * 1000);
 }
 
 /** A quiet bell for the people choosing the next gift. */

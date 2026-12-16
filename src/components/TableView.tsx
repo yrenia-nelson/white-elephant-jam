@@ -1189,8 +1189,11 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             onClick={() => select(g.id)}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
+                            // Like a dock: pointing at one (or tabbing to it) brings it up close, over its neighbours.
+                            whileHover={{ scale: 1.8, zIndex: 20, transition: { type: "spring", stiffness: 500, damping: 28 } }}
+                            whileFocus={{ scale: 1.8, zIndex: 20 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-6 h-6 text-xs p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-9 h-9 sm:w-10 sm:h-10 text-lg p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
                             data-lit={litIds.includes(g.id) || undefined}
                             style={{ left: at.x, top: at.y }}
                         >
@@ -1225,7 +1228,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     }
                     if (!actions.length) return null;
                     // Opened gifts float as a round photo bubble: the ring goes around it, clear of it.
-                    const gap = selected.isUnwrapped ? (layout.dense ? 14 : 26) : 0;
+                    const gap = selected.isUnwrapped ? (layout.dense ? 22 : 26) : 0;
                     return <QuickActions key={selected.id} at={at} sceneRef={sceneRef} followId={selected.isUnwrapped ? undefined : selected.id} box={size} gap={gap} avoid={feelBox} actions={actions} />;
                 })()}
 
@@ -1458,7 +1461,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
                 {wideTable && (
-                    <div data-table-feed className="absolute right-3 bottom-3 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
+                    <div data-table-feed className="absolute right-3 bottom-16 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
                         {wrapped.length === 0 && !noGl && (
                             <p role="status" className="rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow">The pile is empty.</p>
                         )}

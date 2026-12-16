@@ -52,7 +52,8 @@ export const StuckTurnBanner = ({ gameState, playerId, canManage, actionsDisable
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
-                    className="max-w-7xl mx-auto mt-3"
+                    // Floats just under the header, over the page, so nothing below it jumps when it shows up.
+                    className="absolute left-4 right-4 md:left-6 md:right-6 top-full mt-2 max-w-7xl mx-auto z-[52] shadow-lg rounded-xl bg-white/95 p-1.5"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">
                         <p className="text-sm font-bold text-amber-900 flex items-center gap-2">

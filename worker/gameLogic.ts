@@ -905,7 +905,10 @@ export class GameLogic {
     private chainLine(): string {
         const chain = this.reversePass?.chain ?? [];
         if (chain.length < 3) return "";
-        return ` Steal chain: ${chain.map(id => this.players.get(id)?.name ?? "A player").join(" → ")}.`;
+        const names = chain.map(id => this.players.get(id)?.name ?? "A player");
+        // A long one is cut to its ends, with how many steals it was (one fewer than the names: the last one kept or stopped).
+        if (names.length > 6) return ` Steal chain: ${names.slice(0, 3).join(" → ")} → … → ${names.slice(-2).join(" → ")} (${names.length - 1} steals).`;
+        return ` Steal chain: ${names.join(" → ")}.`;
     }
 
     /**

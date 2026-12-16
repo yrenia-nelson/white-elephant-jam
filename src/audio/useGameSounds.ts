@@ -34,6 +34,10 @@ export function useGameSounds(
     // Your turn starts.
     const isMyTurn = !!gameState && !!playerId && gameState.activePlayerId === playerId && gameState.status !== 'ENDED';
     const wasMyTurn = useRef(isMyTurn);
+    // Read when the turn starts, not a reason to ring again: a rename mid-turn shouldn't re-announce it.
+    const myName = useRef<string | undefined>(undefined);
+    const nameNow = gameState?.players.find(p => p.id === playerId)?.name;
+    useEffect(() => { myName.current = nameNow; }, [nameNow]);
     useEffect(() => {
         // A short delay lets the unwrap/steal sound that caused the turn change land first.
         let t: number | undefined;
@@ -42,9 +46,26 @@ export function useGameSounds(
         const afterReveal = Date.now() - lastUnwrapAt.current < 1000 ? REVEAL_POP_MS + 2600
             : Date.now() - lastStealAt.current < 1000 ? STEAL_SETTLED_MS
             : 450;
-        if (isMyTurn && !wasMyTurn.current) t = window.setTimeout(sfx.yourTurn, afterReveal);
+        if (isMyTurn && !wasMyTurn.current) {
+            t = window.setTimeout(() => { sfx.yourTurn(); if (myName.current) sfx.sayYourTurn(myName.current); }, afterReveal);
+            // A phone buzzes too (where it can: not iPhones), for a phone in a pocket or on silent.
+            try { navigator.vibrate?.([120, 80, 120]); } catch { /* not allowed */ }
+        }
         wasMyTurn.current = isMyTurn;
         return () => window.clearTimeout(t);
+    }, [isMyTurn]);
+
+    // In another tab: the tab's title blinks "Your turn!" until they come back (or it stops being their turn).
+    useEffect(() => {
+        if (!isMyTurn || typeof document === 'undefined') return;
+        const title = document.title;
+        let on = false;
+        const blink = window.setInterval(() => {
+            if (!document.hidden) { document.title = title; on = false; return; }
+            on = !on;
+            document.title = on ? '🎁 Your turn!' : title;
+        }, 1000);
+        return () => { window.clearInterval(blink); document.title = title; };
     }, [isMyTurn]);
 
     // Game over (only when it ends while we watch, not when reopening a finished game). The move that
