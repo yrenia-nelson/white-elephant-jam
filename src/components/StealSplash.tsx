@@ -34,7 +34,7 @@ export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDo
     onDone: () => void;
     /** A tug of war by hand (see StealReveal): then the splash plays its own sound, from the yank. */
     tug?: StealTug;
-    /** Boomerang mode's way back: a swap there is a Swap ⇄, not a steal. */
+    /** Boomerang mode's way back: a steal there trades the gifts (the ⇄ badge). */
     wayBack?: boolean;
     /** How this one goes (stealFlair.ts, from the steal's event). */
     flair?: StealFlair | null;

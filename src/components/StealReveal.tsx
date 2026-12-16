@@ -129,7 +129,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     victim: StealPerson;
     /** The last word's swap at the end of the game (they give their own gift for it), not a steal. */
     swap?: boolean;
-    /** Boomerang mode's way back: a swap there is headed Swap ⇄ (with ⇄ on the badge), not Steal!. */
+    /** Boomerang mode's way back: a steal there trades the gifts, so its badge is ⇄ (still headed Steal!). */
     wayBack?: boolean;
     /** Steals the gift has left after this one (0: this steal locked it). */
     stealsLeft: number;
@@ -461,7 +461,7 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             ? <span className="text-3xl sm:text-4xl font-black leading-none" aria-hidden>⇄</span>
                             : <Burglar className="w-9 h-9 sm:w-10 sm:h-10" />}
                     </span>
-                    {swap && wayBack ? "Swap ⇄" : "Steal!"}
+                    Steal!
                 </motion.p>
 
                 <div className="relative mt-6 w-full h-60 flex items-center justify-center">

@@ -22,15 +22,19 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
     const holds = (id: string) => gameState.gifts.some(g => g.ownerId === id);
     const final = status === "FINAL_STEAL" && !pass;
     // Next in line: the first scheduled player still waiting for a gift (not whoever is up now).
-    const nextId = pass ? turnOrder[currentPlayerIndex + 1] ?? null
+    // (On the way back, someone who answered a steal has had their move: skipped, but for the last word.)
+    const usedUp = (id: string, i: number) => !!pass && pass.answered.includes(id) && i < turnOrder.length - 1;
+    const nextId = pass ? turnOrder.find((id, i) => i > currentPlayerIndex && !usedUp(id, i)) ?? null
         : final ? null : turnOrder.slice(currentPlayerIndex).find(id => id !== activePlayerId && !holds(id)) ?? null;
     const activeIndex = activePlayerId ? turnOrder.indexOf(activePlayerId) : -1;
     const playingAgain = !final && !pass && activeIndex >= 0 && activeIndex < currentPlayerIndex;
+    // On the way back, a robbed player answers the steal out of turn (the order picks up after the thief).
+    const answering = !!pass?.answering;
 
     const rows = turnOrder.map((id, i) => {
         const now = id === activePlayerId;
         const next = id === nextId;
-        const done = !now && (pass ? i < currentPlayerIndex : final || i < currentPlayerIndex || (i === currentPlayerIndex && holds(id) && !next));
+        const done = !now && (pass ? i < currentPlayerIndex || usedUp(id, i) : final || i < currentPlayerIndex || (i === currentPlayerIndex && holds(id) && !next));
         return { id, i, now, next, done, state: now ? "now" : next ? "next" : done ? "done" : "waiting" };
     });
     // A big game: the players up now and next, then the next few; the rest fold into "done" and "+N more".
@@ -49,7 +53,7 @@ export const TurnOrder = ({ gameState, playerId }: { gameState: GameState; playe
                     <li><button type="button" data-testid="turn-order-done" onClick={() => setExpanded(true)} className={pill}><Check className="inline w-3 h-3 -mt-0.5 mr-0.5" aria-hidden />{doneCount} done</button></li>
                 )}
                 {shown.map(({ id, i, now, next, done, state }) => {
-                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : pass ? "now (swap or keep)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
+                    const tag = now ? (playingAgain ? "now (robbed, plays again)" : answering ? "now (robbed, steal or keep)" : pass ? "now (steal or keep)" : final ? "now (final choice)" : "now") : next ? "next" : done ? "done" : "";
                     return (
                         <li
                             key={id}

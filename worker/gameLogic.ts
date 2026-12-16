@@ -57,7 +57,8 @@ export class GameLogic {
     stealsPerGift: number = STEALS_PER_GIFT;
     /**
      * Boomerang mode (a host's choice in the lobby): once every gift is open, play comes back the
-     * other way and everyone gets one more move, Swap ⇄ or Keep, ending on the first player.
+     * other way and everyone gets one more move, Steal or Keep, ending on the first player. A steal on
+     * the way back hands the robbed player the thief's gift, and they move next (out of turn).
      * The pass runs under the FINAL_STEAL status, with `reversePass` set.
      */
     boomerang = false;
@@ -719,10 +720,6 @@ export class GameLogic {
             if (mine.submittedById && mine.submittedById === gift.ownerId) return false;
             // Frozen stays frozen: a locked gift stays with whoever holds it, last word included.
             if (mine.stealsLeft <= 0) return false;
-            if (this.reversePass) {
-                // No taking back a gift that was swapped away from you on the way back.
-                if (this.reversePass.swappedAway[playerId]?.includes(gift.id)) return false;
-            }
         }
         return true;
     }
@@ -779,22 +776,46 @@ export class GameLogic {
 
         if (this.status === "FINAL_STEAL") {
             // Final turn: the first player swaps their gift for any eligible opened gift, then the game ends.
-            // In boomerang mode's reverse pass, it's one move each and play goes on to the next player.
+            // In boomerang mode's reverse pass, it's a steal: the robbed player gets the thief's gift and moves next.
             const thiefGift = this.gifts.find(g => g.ownerId === thiefId)!;
             gift.ownerId = thiefId;
             gift.stealsLeft--;
             const facts = this.stealFacts(thiefId, victimId, gift, true);
             this.countSteal(thiefId, victimId, giftId, source);
             thiefGift.ownerId = victimId;
-            this.lastSteal = null;
             this.lastUnwrappedGiftId = null;
             if (this.reversePass) {
-                const away = this.reversePass.swappedAway;
-                away[victimId] = [...(away[victimId] ?? []), gift.id];
-                this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName}.`, thiefId, facts);
+                const pass = this.reversePass;
+                // Answering a steal uses up your own turn later on the way back (player 1's last word aside).
+                if (pass.answering && !pass.answered.includes(thiefId)) pass.answered.push(thiefId);
+                pass.chain = pass.answering ? [...pass.chain, victimId] : [thiefId, victimId];
+                // Player 1's last word: a steal on the way back's last turn ends the game, with no answer.
+                if (!pass.answering && pass.index === pass.order.length - 1) {
+                    this.lastSteal = null;
+                    pass.answering = false;
+                    pass.chain = [];
+                    pass.index = pass.order.length;
+                    this.status = "ENDED";
+                    this.setActive(null);
+                    this.recordEvent("SWAPPED", `${thiefName} stole from ${victimName} to end the game, and ${victimName} gets ${thiefName}'s gift.`, thiefId, facts);
+                    return;
+                }
+                // The robbed player can't take it straight back (they can steal anything else, or keep).
+                this.lastSteal = { giftId: gift.id, victimId };
+                if (this.gifts.some(g => this.isStealable(victimId, g))) {
+                    this.recordEvent("SWAPPED", `${thiefName} stole from ${victimName}, who gets ${thiefName}'s gift and goes next.`, thiefId, facts);
+                    pass.answering = true;
+                    this.setActive(victimId, true);
+                    return;
+                }
+                // Nothing they could steal: keeping is their only move, so play goes on.
+                this.recordEvent("SWAPPED", `${thiefName} stole from ${victimName}, who gets ${thiefName}'s gift and has nothing left to steal.${this.chainLine()}`, thiefId, facts);
+                pass.answering = false;
+                pass.chain = [];
                 this.nextReverseTurn();
                 return;
             }
+            this.lastSteal = null;
             this.status = "ENDED";
             this.setActive(null);
             this.recordEvent("SWAPPED", `${thiefName} swapped gifts with ${victimName} to end the game.`, thiefId, facts);
@@ -871,21 +892,31 @@ export class GameLogic {
         if (order.length === 0) return false;
         this.status = "FINAL_STEAL";
         this.lastSteal = null;
-        this.reversePass = { order, index: -1, swappedAway: {} };
+        this.reversePass = { order, index: -1, answering: false, answered: [], chain: [] };
         this.recordEvent("BOOMERANG", "Boomerang! After everyone's turn, play comes back the other way, and everyone gets one more move.");
         this.nextReverseTurn();
         return true;
     }
 
+    /** A steal chain on the way back (two steals or more), as one line for the feed: " Steal chain: C → A → B." */
+    private chainLine(): string {
+        const chain = this.reversePass?.chain ?? [];
+        if (chain.length < 3) return "";
+        return ` Steal chain: ${chain.map(id => this.players.get(id)?.name ?? "A player").join(" → ")}.`;
+    }
+
     /**
-     * The next player on the way back. Someone with no swap to make (only locked gifts, or theirs is
-     * locked) is passed over: their only move is to keep. After the last one, the game is over.
+     * The next player in the way back's order (after a steal's robbed player has answered it). Someone
+     * with no steal to make (only locked gifts, or theirs is locked) is passed over: their only move is
+     * to keep. So is someone who already answered a steal (that was their move), unless it's the last
+     * turn (player 1's last word). After the last one, the game is over.
      */
     private nextReverseTurn() {
         const pass = this.reversePass!;
         for (pass.index++; pass.index < pass.order.length; pass.index++) {
             const id = pass.order[pass.index];
             if (!this.players.has(id) || !this.gifts.some(g => g.ownerId === id)) continue;
+            if (pass.answered.includes(id) && pass.index < pass.order.length - 1) continue;
             if (!this.gifts.some(g => this.isStealable(id, g))) continue;
             this.setActive(id, true);
             return;
@@ -901,10 +932,14 @@ export class GameLogic {
         if (chosen) this.returnIfAway(playerId);
 
         if (this.reversePass) {
-            // On the way back: keeping is a move too, and play goes on.
+            // On the way back: keeping is a move too (answering a steal with it uses up your turn), and play goes on.
+            const pass = this.reversePass;
             this.lastSteal = null;
+            if (pass.answering && !pass.answered.includes(playerId)) pass.answered.push(playerId);
             const name = this.players.get(playerId)?.name ?? "A player";
-            this.recordEvent("PASSED_FINAL", `${name} kept their gift.`, playerId);
+            this.recordEvent("PASSED_FINAL", `${name} kept their gift.${pass.answering ? this.chainLine() : ""}`, playerId);
+            pass.answering = false;
+            pass.chain = [];
             this.nextReverseTurn();
             return;
         }
@@ -1102,15 +1137,11 @@ export class GameLogic {
 /** A stored reverse pass, cleaned (null if it isn't one). `known` says which player ids still exist. */
 export function sanitizeReversePass(raw: unknown, known: (playerId: string) => boolean): ReversePass | null {
     if (!raw || typeof raw !== "object") return null;
-    const r = raw as { order?: unknown; index?: unknown; swappedAway?: unknown };
+    const r = raw as { order?: unknown; index?: unknown; answering?: unknown; answered?: unknown; chain?: unknown };
     if (!Array.isArray(r.order) || !Number.isInteger(r.index)) return null;
-    const order = r.order.filter((id): id is string => typeof id === "string" && known(id));
+    const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter((id): id is string => typeof id === "string" && known(id));
+    const order = ids(r.order);
     const index = Math.max(-1, Math.min(order.length, r.index as number));
-    const swappedAway: Record<string, string[]> = {};
-    if (r.swappedAway && typeof r.swappedAway === "object") {
-        for (const [id, gifts] of Object.entries(r.swappedAway)) {
-            if (known(id) && Array.isArray(gifts)) swappedAway[id] = gifts.filter((g): g is string => typeof g === "string");
-        }
-    }
-    return { order, index, swappedAway };
+    // (An older pass's swappedAway is dropped: the way back's steals use the steal-back block, lastSteal.)
+    return { order, index, answering: r.answering === true, answered: ids(r.answered), chain: ids(r.chain) };
 }

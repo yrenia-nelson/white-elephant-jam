@@ -261,9 +261,9 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     const reversePass = reversePassRaw && status !== "LOBBY" && status !== "PLAYING" ? sanitizeReversePass({
         order: Array.isArray(reversePassRaw.order) ? reversePassRaw.order.map(pid) : [],
         index: reversePassRaw.index,
-        swappedAway: Object.fromEntries(Object.entries(isObj(reversePassRaw.swappedAway) ? reversePassRaw.swappedAway : {})
-            .map(([id, gifts]) => [pid(id), Array.isArray(gifts) ? gifts.map(gid).filter(Boolean) : []] as const)
-            .filter(([id]) => id)),
+        answering: reversePassRaw.answering,
+        answered: Array.isArray(reversePassRaw.answered) ? reversePassRaw.answered.map(pid) : [],
+        chain: Array.isArray(reversePassRaw.chain) ? reversePassRaw.chain.map(pid) : [],
     }, () => true) : null;
 
     const settings = isObj(file.settings) ? file.settings : {};

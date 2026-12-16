@@ -150,7 +150,7 @@ export const GameBoard = () => {
         : !gameState.activePlayerId
             ? "Waiting for turn..."
             : onTheWayBack(gameState)
-                ? (isMyTurn ? "Your Move: Swap ⇄ or Keep" : `${activePlayerName}: Swap ⇄ or Keep`)
+                ? (isMyTurn ? "Your Move: Steal or Keep" : `${activePlayerName}: Steal or Keep`)
             : gameState.status === "FINAL_STEAL"
                 ? (isMyTurn ? "Final Choice!" : `${activePlayerName}'s Final Choice`)
                 : (isMyTurn ? "Your Turn!" : `${activePlayerName}'s Turn`);
@@ -249,7 +249,7 @@ export const GameBoard = () => {
     const isFinalTurn = gameState.status === "FINAL_STEAL";
     // Who just robbed you (the newest steal of your gift), for the "… stole your gift!" line.
     const robbedBy = gameState.lastSteal?.victimId === playerId
-        ? gameState.players.find(p => p.id === [...gameState.events].reverse().find(e => e.type === "STOLEN")?.actorId)?.name
+        ? gameState.players.find(p => p.id === [...gameState.events].reverse().find(e => e.type === "STOLEN" || e.type === "SWAPPED")?.actorId)?.name
         : undefined;
     const myGift = gameState.gifts.find(g => g.ownerId === playerId);
     const iHoldAGift = !!myGift;
@@ -258,20 +258,18 @@ export const GameBoard = () => {
     /** Whether you can steal (or, on the final turn, swap for) this opened gift, and if not, why. */
     const stealCheck = (gift: Gift): StealCheck => {
         const justTakenFromMe = gameState.lastSteal?.giftId === gift.id && gameState.lastSteal?.victimId === playerId;
-        // Boomerang mode's way back: no taking back what was swapped away from you, and a locked gift stays put.
+        // Boomerang mode's way back: a locked gift stays put (yours too).
         const pass = gameState.reversePass && isFinalTurn ? gameState.reversePass : null;
-        const swappedFromMe = !!pass && !!playerId && (pass.swappedAway[playerId] ?? []).includes(gift.id);
         const mineLocked = !!pass && !!myGift && myGift.stealsLeft <= 0;
         const eligible = !isFinalTurn || gameState.swapTargets?.includes(gift.id) === true;
         const ownBack = !!gameState.noOwnGift && !!playerId && gift.submittedById === playerId;
         const can = isMyTurn && !actionsDisabled && gift.ownerId !== playerId && gift.stealsLeft > 0
-            && !justTakenFromMe && !swappedFromMe && !mineLocked && eligible && !ownBack && (!isFinalTurn || iHoldAGift);
+            && !justTakenFromMe && !mineLocked && eligible && !ownBack && (!isFinalTurn || iHoldAGift);
         const why = !isMyTurn ? "Not your turn"
             : actionsDisabled ? "Reconnecting..."
             : gift.ownerId === playerId ? "Yours"
             : gift.stealsLeft <= 0 ? "Locked"
             : justTakenFromMe ? "Just taken from you"
-            : swappedFromMe ? "Swapped away from you"
             : mineLocked ? "Yours is locked"
             : ownBack ? "You brought it"
             : isFinalTurn && gameState.giversOnOpen && myGift?.submittedById === gift.ownerId ? "They brought yours"
@@ -658,8 +656,14 @@ export const GameBoard = () => {
                 {/* Only when it says something the turn label doesn't. */}
                 {isMyTurn && isFinalTurn && (
                     <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
-                        {onTheWayBack(gameState)
-                            ? `Your one move on the way back: Swap ⇄ your gift for any opened gift that isn't locked, or keep yours. ${gameState.reversePass!.order.at(-1) === playerId ? "You have the final word: then the game ends." : "Then play carries on back round the table."}`
+                        {onTheWayBack(gameState) && gameState.lastSteal?.victimId === playerId
+                            ? `${robbedBy ?? "Someone"} stole your gift, and you got theirs! ${gameState.reversePass!.order.at(-1) === playerId
+                                ? "This counts as your move for now, but you still get the final word at the end."
+                                : "This counts as your turn on the way back, so you won't get another."} Steal a different gift that isn't locked (they get yours), or keep this one. You can't steal yours straight back.`
+                            : onTheWayBack(gameState) && gameState.reversePass!.index === gameState.reversePass!.order.length - 1
+                            ? "The final word is yours: steal any opened gift that isn't locked (they get yours, and the game ends), or keep yours to end it."
+                            : onTheWayBack(gameState)
+                            ? "Your move on the way back: steal any opened gift that isn't locked (they get yours, then they go next), or keep yours. Then play carries on back round the table."
                             : "Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends."}
                     </p>
                 )}

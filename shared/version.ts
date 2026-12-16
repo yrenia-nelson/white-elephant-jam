@@ -9,8 +9,9 @@
 declare const __BUILD_ID__: string | undefined;
 export const BUILD_ID: string = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev";
 // 7: gift pings, including their preset pitch ids and end-of-game sales.
-export const PROTOCOL = 7;
-export const MIN_CLIENT_PROTOCOL = 7;
+// 8: boomerang mode's way back steals (the robbed player moves next); the reverse pass has no swappedAway.
+export const PROTOCOL = 8;
+export const MIN_CLIENT_PROTOCOL = 8;
 
 /** What `/version` answers. */
 export type VersionInfo = { build: string; protocol: number; minProtocol: number };

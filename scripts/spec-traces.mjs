@@ -16,7 +16,7 @@ const QUINT = ['-y', '@informalsystems/quint@0.35.0'];
 const WANT = Number(process.env.SPEC_TRACES) || 150;
 const SPECS = [
     { name: 'ownGift', steps: 12 },
-    { name: 'boomerang', steps: 6 },
+    { name: 'boomerang', steps: 10 },
 ];
 const OUT = 'spec/traces';
 const TMP = join(OUT, '.tmp');

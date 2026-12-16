@@ -157,12 +157,18 @@ describe("spec/boomerang.qnt, replayed through GameLogic (the way back)", () => 
         const seen = (pred: (s: State) => boolean) => all.some(pred);
         expect(seen(s => s.never)).toBe(true);
         expect(seen(s => !s.never)).toBe(true);
-        expect(seen(s => s['mbt::actionTaken'] === 'swap')).toBe(true);
+        expect(seen(s => s['mbt::actionTaken'] === 'steal')).toBe(true);
         expect(seen(s => s['mbt::actionTaken'] === 'keep')).toBe(true);
-        // Nobody had a swap to make, and some were passed over.
-        expect(seen(s => s.status === 'ENDED' && s.moved.length === 0)).toBe(true);
-        expect(seen(s => s.status === 'ENDED' && s.moved.length > 0 && s.moved.length < 4)).toBe(true);
-        // Without "never your own", a swap got someone back the gift they brought.
+        // A robbed player answered a steal, out of turn.
+        expect(seen(s => s.answering)).toBe(true);
+        // Player 1's last-word steal ended it, and someone who answered a steal had their own turn skipped.
+        expect(seen(s => s.status === 'ENDED' && s.taken.who === 'ann' && s.taken.gift !== 0)).toBe(true);
+        expect(seen(s => s.status === 'ENDED' && [...s.answered].some((p: string) => p !== 'ann' && !s.log.some((m: State) => m.sched && m.who === p)))).toBe(true);
+        // Nobody had a steal to make, and some were passed over.
+        const sched = (s: State) => s.log.filter((m: State) => m.sched).length;
+        expect(seen(s => s.status === 'ENDED' && s.log.length === 0)).toBe(true);
+        expect(seen(s => s.status === 'ENDED' && sched(s) > 0 && sched(s) < 4)).toBe(true);
+        // Without "never your own", a steal got someone back the gift they brought.
         expect(seen(s => !s.never && s.taken.gift !== 0 && s.brought.get(s.taken.gift) === s.taken.who)).toBe(true);
     });
 
@@ -181,22 +187,23 @@ describe("spec/boomerang.qnt, replayed through GameLogic (the way back)", () => 
                 expect(game.activePlayerId ?? NONE, `${at}: whose turn`).toBe(s.active);
                 expect(game.reversePass?.index, `${at}: the way back's place`).toBe(s.index);
                 expect(game.reversePass?.order, `${at}: the way back's order`).toEqual(['dan', 'cat', 'bob', 'ann']);
-                for (const p of ORDER) {
-                    const away = (game.reversePass?.swappedAway[p] ?? []).map(id => [...ids].find(([, x]) => x === id)![0]);
-                    expect(sorted(away), `${at}: swapped away from ${p}`).toEqual(sorted(s.swappedAway.get(p)));
-                }
+                // The steal-back block: who can't take which gift straight back.
+                const block = game.lastSteal ? { gift: [...ids].find(([, x]) => x === game.lastSteal!.giftId)![0], victim: game.lastSteal.victimId } : { gift: 0, victim: NONE };
+                expect(block, `${at}: the steal-back block`).toEqual(s.block);
+                expect(game.reversePass?.answering, `${at}: answering a steal`).toBe(s.answering);
+                expect([...(game.reversePass?.answered ?? [])].sort(), `${at}: who answered a steal`).toEqual([...s.answered].sort());
             };
             check(ss[0], 0);
             for (let i = 1; i < ss.length; i++) {
                 const before = ss[i - 1], s = ss[i];
                 if (before.status === 'FINAL_STEAL') {
                     for (const p of ORDER) {
-                        expect(which(n => game.isStealable(p, gift(n))), `${name}, before step ${i}: what ${p} may swap for`).toEqual(sorted(s.ableBefore.get(p)));
+                        expect(which(n => game.isStealable(p, gift(n))), `${name}, before step ${i}: what ${p} may steal`).toEqual(sorted(s.ableBefore.get(p)));
                     }
                 }
                 const move = s['mbt::actionTaken'];
                 const who = before.active, g = picked(s);
-                if (move === 'swap') game.stealGift(who, ids.get(g!)!);
+                if (move === 'steal') game.stealGift(who, ids.get(g!)!);
                 else if (move === 'keep') game.passFinalSteal(who);
                 else expect(move).toBe('done');
                 check(s, i);
