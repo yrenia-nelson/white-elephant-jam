@@ -533,6 +533,100 @@ test("a thief runs over toward their cursor (where they went for it), round the 
     expect(Math.abs(off)).toBeLessThan(0.15);
 });
 
+test("whoever's up walks round the table after their cursor while they choose, and back to their seat when their turn passes", async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 0 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const body = frame.locator('body');
+    type XZ = { x: number; z: number };
+    const pawns = () => body.evaluate(() => {
+        const at = (window as unknown as { __pawnAt?: (w: number) => XZ | null }).__pawnAt;
+        return at ? [0, 1, 2, 3, 4].map(i => at(i)) : null;
+    });
+    await expect.poll(async () => (await pawns())?.every(Boolean) ?? false, { timeout: 15_000 }).toBe(true);
+    const seats = (await pawns()) as XZ[];
+    // Seat 1 is up (someone else, on this screen: as everyone else sees them). Their cursor goes out over
+    // the table between seats 2 and 3, the far side from them.
+    const a2 = Math.atan2(seats[2].z, seats[2].x), a3 = Math.atan2(seats[3].z, seats[3].x);
+    let mid = (a2 + a3) / 2;
+    if (Math.abs(a2 - a3) > Math.PI) mid += Math.PI;
+    const cursor: [number, number, number] = [Math.cos(mid) * 1.5, 0.9, Math.sin(mid) * 1.5];
+    const place = () => body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(1, p), cursor);
+    const home = seats[1];
+    const nearest = Math.min(...seats.map(s => Math.hypot(s.x, s.z)));
+    const angleOff = (at: XZ) => { const d = Math.atan2(at.z, at.x) - mid; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
+    let last = home, lastT = 0, fastest = 0;
+    const path: XZ[] = [];
+    const until = Date.now() + 8000;
+    while (Date.now() < until) {
+        await place();
+        const { at, t } = await body.evaluate(() => ({ at: (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(1), t: performance.now() }));
+        path.push(at);
+        if (lastT) fastest = Math.max(fastest, Math.hypot(at.x - last.x, at.z - last.z) / ((t - lastT) / 1000));
+        last = at;
+        lastT = t;
+        if (angleOff(at) < 0.05) break;
+        await page.waitForTimeout(50);
+    }
+    await page.screenshot({ path: test.info().outputPath('walked-over.png') });
+    // They got there: level with the cursor, out past the table's edge.
+    expect(angleOff(last)).toBeLessThan(0.05);
+    // Round the table, never across it (always off its top, and no nearer the middle than the nearest seat), at a walk (no jumps or dashes).
+    const [hw, hd] = (await frame.getByTestId('table-canvas').getAttribute('data-table'))!.split(' ').map(Number);
+    for (const at of path) {
+        expect(Math.abs(at.x) > hw + 0.3 || Math.abs(at.z) > hd + 0.3).toBe(true);
+        expect(Math.hypot(at.x, at.z)).toBeGreaterThan(nearest - 0.05);
+    }
+    expect(path.length).toBeGreaterThan(5);
+    expect(fastest).toBeLessThan(3);
+    // The others are left where they sit.
+    for (const i of [0, 2, 3, 4]) {
+        const at = await body.evaluate((_, w) => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(w), i);
+        expect(Math.hypot(at.x - seats[i].x, at.z - seats[i].z)).toBeLessThan(0.01);
+    }
+    // A reaction (they gasp at a steal, say) stops them where they are, mid-walk, rather than sending them home.
+    const back: [number, number, number] = [home.x * 0.5, 0.9, home.z * 0.5];
+    const placeBack = () => body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(1, p), back);
+    const at1 = () => body.evaluate(() => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(1));
+    await placeBack();
+    await expect.poll(async () => { await placeBack(); const at = await at1(); return Math.hypot(at.x - last.x, at.z - last.z); }, { timeout: 5_000 }).toBeGreaterThan(0.4);
+    // (Timed in the page: a gasp is over in 1.3 s.)
+    const [stopped, still] = await body.evaluate(async () => {
+        const w = window as unknown as { __emote: (k: string, w: number) => void; __pawnAt: (w: number) => XZ };
+        const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+        w.__emote('gasp', 1);
+        await wait(300); // (a step or two to stop)
+        const a = w.__pawnAt(1);
+        await wait(600);
+        return [a, w.__pawnAt(1)];
+    });
+    expect(Math.hypot(still.x - stopped.x, still.z - stopped.z)).toBeLessThan(0.02);
+    expect(Math.hypot(still.x - home.x, still.z - home.z)).toBeGreaterThan(0.5);
+    // Their turn passes: back to their seat.
+    await page.getByTestId('dev-lab-turn').click();
+    await expect.poll(async () => {
+        const at = await body.evaluate(() => (window as unknown as { __pawnAt: (w: number) => XZ }).__pawnAt(1));
+        return Math.hypot(at.x - home.x, at.z - home.z);
+    }, { timeout: 10_000 }).toBeLessThan(0.01);
+});
+
+test("with reduced motion, whoever's up stays in their seat", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 0 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '5');
+    const body = frame.locator('body');
+    type XZ = { x: number; z: number };
+    const at1 = () => body.evaluate(() => (window as unknown as { __pawnAt?: (w: number) => XZ | null }).__pawnAt?.(1) ?? null);
+    await expect.poll(at1, { timeout: 15_000 }).not.toBeNull();
+    const home = (await at1())!;
+    const cursor: [number, number, number] = [-home.x * 0.6, 0.9, -home.z * 0.6];
+    for (let i = 0; i < 20; i++) {
+        await body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(1, p), cursor);
+        await page.waitForTimeout(50);
+    }
+    const at = (await at1())!;
+    expect(Math.hypot(at.x - home.x, at.z - home.z)).toBeLessThan(0.01);
+});
+
 test("many steals in a row never cost the table its 3D (each splash gives its WebGL context back)", async ({ page }) => {
     test.setTimeout(240_000);
     const frame = await open(page, { screen: 'table', labPlayers: 5, labOpened: 3 });
