@@ -513,32 +513,38 @@ test("a thief runs over toward their cursor (where they went for it), round the 
     let mid = (a1 + a2) / 2;
     if (Math.abs(a1 - a2) > Math.PI) mid += Math.PI;
     const cursor: [number, number, number] = [Math.cos(mid) * 1.5, 0.9, Math.sin(mid) * 1.5];
-    // Follow you (seat 0) as you go, every frame, in the page (a steal's splash can stall the page a moment,
-    // and a test's look every so often can miss the grab): the furthest you get from your seat is by the table that way.
+    // Follow you (seat 0) as you go, every frame, in the page: you get well away from your seat.
     // (Your cursor stays live there all along, as if you were moving it.)
     const home = seats[0];
+    const canvas = frame.getByTestId('table-canvas');
+    await canvas.evaluate(c => { delete (c as HTMLElement).dataset.grabReach; });
     await body.evaluate((_, [c, h]) => {
-        const w = window as unknown as { __cursorAt: (w: number, p: number[]) => void; __pawnAt: (w: number) => XZ; __far?: { at: XZ; d: number }; __follow?: number };
-        w.__far = { at: h as XZ, d: 0 };
+        const w = window as unknown as { __cursorAt: (w: number, p: number[]) => void; __pawnAt: (w: number) => XZ; __far?: number; __follow?: number };
+        w.__far = 0;
         w.__follow = window.setInterval(() => w.__cursorAt(0, c as number[]), 40);
         const f = () => {
             const at = w.__pawnAt(0);
-            const d = Math.hypot(at.x - (h as XZ).x, at.z - (h as XZ).z);
-            if (d > w.__far!.d) w.__far = { at, d };
+            w.__far = Math.max(w.__far!, Math.hypot(at.x - (h as XZ).x, at.z - (h as XZ).z));
             if (w.__follow) requestAnimationFrame(f);
         };
         requestAnimationFrame(f);
     }, [cursor, home] as const);
     await page.getByTestId('dev-lab-steal-to-me').click();
-    await page.waitForTimeout(3000);
-    const { at: far, d: farD } = await body.evaluate(() => {
-        const w = window as unknown as { __far: { at: XZ; d: number }; __follow?: number };
+    // Where they went for it, as they grabbed it: by the table, the way your cursor is. (Read off the scene
+    // at the grab, not from frames drawn: a busy page, behind the steal's splash, can skip a second of frames,
+    // the moment at the grab among them, and the furthest frame drawn then falls short.)
+    await expect(canvas).toHaveAttribute('data-grab-reach', /./, { timeout: 10_000 });
+    const [rx, rz] = (await canvas.getAttribute('data-grab-reach'))!.split(' ').map(Number);
+    await page.waitForTimeout(500);
+    const farD = await body.evaluate(() => {
+        const w = window as unknown as { __far: number; __follow?: number };
         window.clearInterval(w.__follow);
         w.__follow = 0;
         return w.__far;
     });
     expect(farD).toBeGreaterThan(1);
-    let off = Math.atan2(far.z, far.x) - mid;
+    expect(Math.hypot(rx - home.x, rz - home.z)).toBeGreaterThan(1);
+    let off = Math.atan2(rz, rx) - mid;
     off = Math.atan2(Math.sin(off), Math.cos(off));
     expect(Math.abs(off)).toBeLessThan(0.15);
 });
