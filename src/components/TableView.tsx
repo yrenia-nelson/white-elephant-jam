@@ -354,14 +354,14 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         }
         // Whoever's up walks round the table after their cursor while they choose (not in a big party's
         // crowd, nor at a table too big to share hovering: the others wouldn't see their cursor to follow).
-        // Once they've made their move (unwrapping, or a steal playing out), they walk back to their seat.
-        const turnFrom = gameState.turnStartedAt ?? 0;
-        const moved = revealing || (gameState.events ?? []).some(e => e.actorId === gameState.activePlayerId && e.timestamp >= turnFrom
-            && (e.type === 'UNWRAPPED' || e.type === 'STOLEN' || e.type === 'SWAPPED' || e.type === 'PASSED_FINAL'));
-        const choosing = (gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL') && !moved;
-        const walker = choosing && !layout.dense && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
-        return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash, walker };
-    }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, gameState.status, gameState.events, gameState.turnStartedAt, revealing, lookOf, selectedId, wideTable]);
+        // Whoever just moved stops where they are and opens it there (or watches their steal play out),
+        // then walks back to their seat; the next one up sets off once that's done.
+        const lastMove = [...(gameState.events ?? [])].reverse().find(e => e.type === 'UNWRAPPED' || e.type === 'STOLEN' || e.type === 'SWAPPED' || e.type === 'PASSED_FINAL');
+        const holdStill = revealing ? lastMove?.actorId ?? null : null;
+        const choosing = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
+        const walker = choosing && !revealing && !layout.dense && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
+        return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash, walker, holdStill };
+    }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, gameState.status, gameState.events, revealing, lookOf, selectedId, wideTable]);
 
     // Where the HTML bits go: projected from the scene whenever it changes or the camera moves.
     const [size, setSize] = useState({ w: 0, h: 0 });

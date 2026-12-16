@@ -73,6 +73,8 @@ export type SceneModel = {
      * their cursor (walk.ts). Null when nobody should (between turns, a big party). Not with reduced motion.
      */
     walker?: string | null;
+    /** Whoever just moved, while their unwrap or steal plays out: they stay where they are (then walk home). */
+    holdStill?: string | null;
 };
 export type Pick = { giftId?: string; playerId?: string };
 export type Handlers = {
@@ -1369,6 +1371,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
     /** Whoever's up, and whoever walks after their cursor (SceneModel's walker). */
     let upId: string | null = null;
     let walker: string | null = null;
+    let holdStill: string | null = null;
     /** Everyone glances at whoever's up (who looks at the pile), wherever they've walked to; a turn changing turns heads. */
     const glanceAtUp = () => {
         const up = upId ? pawns.get(upId)?.group.position : undefined;
@@ -1397,7 +1400,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         let any = false;
         for (const [id, p] of pawns) {
             if (thefts.has(id)) continue;
-            if (id === walker && p.emote && STILL_FOR(p.emote.kind)) {
+            if (id === holdStill || (id === walker && p.emote && STILL_FOR(p.emote.kind))) {
                 // Reacting to something: they stop where they are, in a step or two (and go on after it).
                 if (p.walk) p.walk = { ...p.walk, goal: p.walk.turn, v: p.walk.v * (1 - easeStep(dt, 60)) };
             } else if (id === walker) {
@@ -1406,7 +1409,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
                 // Once it goes quiet (or sits over the middle), they stay where they got to.
                 if (reach) {
                     const w = p.walk ?? { turn: 0, v: 0, goal: 0 };
-                    const goal = turnBetween(p.home, reach, w.goal);
+                    // The shorter way round from where they stand now (not wound on from the last goal).
+                    const goal = turnBetween(p.home, reach, w.turn);
                     // Near enough their own seat: they stay put (no shuffling about for a cursor just in front of them).
                     p.walk = { ...w, goal: Math.abs(goal) < 0.12 ? 0 : goal };
                 }
@@ -1840,6 +1844,7 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         }
         for (const [id, p] of pawns) if (!seatSeen.has(id)) { marksGone(id); drop(p.group); pawns.delete(id); }
         walker = reducedMotion ? null : model.walker ?? null;
+        holdStill = model.holdStill ?? null;
         upId = model.seats.find(s => s.active)?.playerId ?? null;
         glanceAtUp();
 

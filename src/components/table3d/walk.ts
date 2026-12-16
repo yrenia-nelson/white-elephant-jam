@@ -18,7 +18,7 @@ export const RUN_SPEED = 3.4;
 /** Dust only near a full run (85% of running pace, as a multiple of walking pace): never a walk or a jog. */
 export const DUST_PACE = 0.85 * RUN_SPEED / WALK_SPEED;
 /** How far there is to go (along the rug) before they break into a run, and how near they slow to a walk again. */
-export const RUN_FROM = 2.5;
+export const RUN_FROM = 4;
 const RUN_UNTIL = 0.9;
 /** How much further out than their seat they walk, once they're away from it (behind the others' chairs). */
 export const WALK_OUT = 0.3;
