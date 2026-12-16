@@ -2638,6 +2638,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             if (!th.reacted && u >= THEFT_GRAB) {
                 // The grab: the one robbed takes it (toppling, fainting…), and the others react (now, even while reactions are held).
                 th.reacted = true;
+                // Where they went for it, for tests (whatever frames a busy page got to draw on the way).
+                canvas.dataset.grabReach = `${th.reach.x.toFixed(3)} ${th.reach.z.toFixed(3)}`;
                 const waiting = held;
                 held = null;
                 reactToSteal(thiefId, th.victimId, th.flair);
