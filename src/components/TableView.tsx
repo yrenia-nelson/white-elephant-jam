@@ -2,7 +2,7 @@ import { shopHref } from '../../shared/product';
 import { LockBadge } from './LockBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Megaphone, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, ChevronDown, Megaphone, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
 import { GiftPing, TableTags, type TagTarget } from './GiftPing';
 import { canPing, PING_SHOW_MS, PITCHES, type PitchId } from '../../shared/protocol';
 import { hoverShared, isReaction, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, REACTION_BURST, REACTION_PER_SECOND, REACTIONS, takeToken, stealsPerGiftOf, type GameState, type Gift, type ReactionId } from '../../shared/protocol';
@@ -41,6 +41,10 @@ type Props = {
     onUnwrap: (giftId: string) => void;
     onSteal: (giftId: string) => void;
     onShake: (giftId: string) => void;
+    /** Keep the gift you have: the last word, or a move on boomerang's way back. */
+    onKeep?: () => void;
+    /** What your move is right now (robbed, the way back, the final word), shown with the choices. */
+    turnNote?: string | null;
     shakes: Record<string, { at: number; mine: boolean; by?: string; heavy?: boolean }>;
     shakeFeel: { giftId: string; line: string; key: number; weight?: WrapWeight; sound?: WrapSound } | null;
     /** The big unwrap reveal is covering the table: the players' reactions wait until it's gone. */
@@ -71,7 +75,7 @@ type Overlay = {
  * stay crisp. Wrapped gifts also have buttons for keyboards: on the gift when we know where it is
  * (a ring shows on focus; the mouse still hits the 3D pile), and in the tab order when it is off screen.
  */
-export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, shakes, shakeFeel, revealing = false }: Props) => {
+export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabled, stealCheck, onUnwrap, onSteal, onShake, onKeep, turnNote = null, shakes, shakeFeel, revealing = false }: Props) => {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     // Your turn starting puts down whatever you were looking at off-turn, so the bar shows your move
     // (Open a gift / Steal a gift), not that gift's card (which may since have locked or moved).
@@ -1526,6 +1530,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                                 dense={layout.dense}
                                 outOfView={noGl ? 0 : stealable.filter(g => { const at = giftSpot(g.id, g.ownerId); return !(at && inView(at, 0)); }).length}
                                 onPick={setPick}
+                                onKeep={onKeep}
+                                note={turnNote}
                             />
                         ) : (
                             // (On a phone, clear of the Activity button in the corner, which would cover its end.)
@@ -1548,7 +1554,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
  * a gift, Steal a gift; at the final turn, Swap). Pressing one lights up the gifts you can do it to on
  * the table and says to tap one. Tapping a gift on the table works as ever, without them.
  */
-function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, onlyOwnLeft, dense, outOfView, onPick }: {
+function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened, pileEmpty, onlyOwnLeft, dense, outOfView, onPick, onKeep, note }: {
     isFinal: boolean; wayBack: boolean; picking: 'open' | 'steal' | null; canOpen: boolean; stealable: number; anyOpened: boolean; pileEmpty: boolean;
     /** "Never your own": the only gift left in the pile is the one you brought, so you steal. */
     onlyOwnLeft: boolean;
@@ -1557,6 +1563,10 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
     /** How many of the gifts you could steal are out of view right now (turn the table to see them). */
     outOfView: number;
     onPick: (p: 'open' | 'steal' | null) => void;
+    /** The last word, or a move on the way back: keep the gift you have (ends your move). */
+    onKeep?: () => void;
+    /** Says what your move is (robbed, the way back, the final word), above the buttons. */
+    note?: string | null;
 }) {
     const stealWhy = !anyOpened ? "Nothing's been opened yet" : "Nothing you can steal right now";
     // Where an opened gift is: in front of its holder, or (a big table) a little picture by them.
@@ -1594,6 +1604,7 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
             className="flex flex-col items-center gap-1.5 py-1"
         >
             <p className="text-sm font-bold text-gray-700">{wayBack ? "Your move on the way back:" : isFinal ? "Your final choice:" : "Your move. Pick one:"}</p>
+            {note && <p role="status" data-testid="turn-note" className="max-w-2xl text-center text-sm font-semibold text-festive-red-dark">{note}</p>}
             <div className="flex flex-wrap justify-center gap-3">
                 {!isFinal && (
                     <button type="button" data-testid="choose-open" disabled={!canOpen} onClick={() => onPick('open')} className={`${big} btn-primary !rounded-2xl`}>
@@ -1603,10 +1614,15 @@ function TurnChoices({ isFinal, wayBack, picking, canOpen, stealable, anyOpened,
                 <button type="button" data-testid="choose-steal" disabled={!stealable} onClick={() => onPick('steal')} className={`${big} ${isFinal ? "btn-primary" : "btn-secondary"} !rounded-2xl`}>
                     <HandGrab className="w-5 h-5" aria-hidden /> {wayBack ? "Steal a gift" : isFinal ? "Swap with someone" : "Steal a gift"}
                 </button>
+                {isFinal && onKeep && (
+                    <button type="button" data-testid="choose-keep" onClick={onKeep} className={`${big} bg-festive-green text-white hover:bg-festive-green/90`}>
+                        <Check className="w-5 h-5" aria-hidden /> Keep My Gift
+                    </button>
+                )}
             </div>
-            <p className="text-sm text-gray-600" data-testid="turn-choices-note">
-                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : onlyOwnLeft && !isFinal ? "The only gift left in the pile is the one you brought: steal one." : isFinal ? (stealable ? "Or keep the gift you have." : "Nothing to swap for: keep the gift you have.") : dense ? "Or tap a gift in the pile, or the little picture by a player." : "Or tap a gift: one in the pile, or one in front of a player."}
-            </p>
+            {!(note && isFinal && stealable) && <p className="text-sm text-gray-600" data-testid="turn-choices-note">
+                {!stealable && !isFinal ? `${stealWhy}, so open one.` : pileEmpty && !isFinal ? "The pile is empty: steal one." : onlyOwnLeft && !isFinal ? "The only gift left in the pile is the one you brought: steal one." : isFinal ? (stealable ? (wayBack ? "A steal gives them your gift." : "A swap gives them your gift.") : wayBack ? "Nothing you can steal: keep the gift you have." : "Nothing to swap for: keep the gift you have.") : dense ? "Or tap a gift in the pile, or the little picture by a player." : "Or tap a gift: one in the pile, or one in front of a player."}
+            </p>}
         </motion.div>
     );
 }

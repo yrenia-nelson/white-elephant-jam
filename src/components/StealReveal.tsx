@@ -353,7 +353,8 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
     }, [gift.photo]);
 
     const description = displayGiftText(shown.description);
-    const headline = swap ? swapHeadline(shown.thief, description) : stealHeadline(shown.thief, description);
+    // On boomerang's way back it is a steal (they get yours): only the standard last word is a swap.
+    const headline = swap && !wayBack ? swapHeadline(shown.thief, description) : stealHeadline(shown.thief, description);
     const robbed = swap ? swappedLine(shown.victim, shown.thief) : robbedLine(shown.victim);
     // The ring still shows the steal about to be used until the loot lands with the thief.
     const ringLeft = past('count') ? left : left + 1;

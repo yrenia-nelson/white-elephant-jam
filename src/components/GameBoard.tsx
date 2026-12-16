@@ -317,8 +317,24 @@ export const GameBoard = () => {
     };
     const lastMove = [...(gameState.events ?? [])].reverse().find(e => ["UNWRAPPED", "STOLEN", "SWAPPED", "PASSED_FINAL"].includes(e.type));
     const lastMoveByBot = !!lastMove?.actorId && !!gameState.players.find(p => p.id === lastMove.actorId)?.isBot;
+    // What your move is, said under the table with the choices (not in the header, which stays put).
+    // Only when it says something the turn label doesn't.
+    const turnNote: string | null = !isMyTurn ? null
+        : isFinalTurn ? (onTheWayBack(gameState) && gameState.lastSteal?.victimId === playerId
+            ? `${robbedBy ?? "Someone"} stole your gift, and you got theirs! ${gameState.reversePass!.order.at(-1) === playerId
+                ? "This counts as your move for now, but you still get the final word at the end."
+                : "This counts as your turn on the way back, so you won't get another."} Steal a different gift that isn't locked (they get yours), or keep this one. You can't steal yours straight back.`
+            : onTheWayBack(gameState) && gameState.reversePass!.index === gameState.reversePass!.order.length - 1
+            ? "The final word is yours: steal any opened gift that isn't locked (they get yours, and the game ends), or keep yours to end it."
+            : onTheWayBack(gameState)
+            ? "Steal any opened gift that isn't locked (they get yours, then they go next), or keep yours. Then play carries on back round the table."
+            : "Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends.")
+        : gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId
+            ? `${robbedBy ?? "Someone"} stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.`
+            : null;
+
     if (gameOver) {
-        return (
+    return (
             <div className="relative min-h-screen bg-festive-white flex items-center justify-center p-4">
                 <PatternBackdrop />
                 <ConfettiRain />
@@ -519,20 +535,6 @@ export const GameBoard = () => {
                             </span>
                             <TurnCountdown gameState={gameState} isMine={isMyTurn} />
                         </motion.div>
-                        {isMyTurn && gameState.status === "FINAL_STEAL" && (
-                            <motion.button
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                onClick={handlePass}
-                                disabled={actionsDisabled}
-                                className={`px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 ${actionsDisabled
-                                    ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                                    : "bg-festive-green text-white hover:bg-festive-green/90"
-                                    }`}
-                            >
-                                {actionsDisabled ? "Reconnecting..." : "Keep My Gift"}
-                            </motion.button>
-                        )}
                         {isMyTurn && gameState.status === "PLAYING" && !gameState.players.find(p => p.id === playerId)?.autoPlay && (
                             <button
                                 type="button"
@@ -653,25 +655,6 @@ export const GameBoard = () => {
                     actionsDisabled={actionsDisabled}
                     sendAction={sendAction}
                 />
-                {/* Only when it says something the turn label doesn't. */}
-                {isMyTurn && isFinalTurn && (
-                    <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
-                        {onTheWayBack(gameState) && gameState.lastSteal?.victimId === playerId
-                            ? `${robbedBy ?? "Someone"} stole your gift, and you got theirs! ${gameState.reversePass!.order.at(-1) === playerId
-                                ? "This counts as your move for now, but you still get the final word at the end."
-                                : "This counts as your turn on the way back, so you won't get another."} Steal a different gift that isn't locked (they get yours), or keep this one. You can't steal yours straight back.`
-                            : onTheWayBack(gameState) && gameState.reversePass!.index === gameState.reversePass!.order.length - 1
-                            ? "The final word is yours: steal any opened gift that isn't locked (they get yours, and the game ends), or keep yours to end it."
-                            : onTheWayBack(gameState)
-                            ? "Your move on the way back: steal any opened gift that isn't locked (they get yours, then they go next), or keep yours. Then play carries on back round the table."
-                            : "Final turn: swap your gift for any opened gift that is not locked, or keep your gift. Then the game ends."}
-                    </p>
-                )}
-                {isMyTurn && gameState.status === "PLAYING" && gameState.lastSteal?.victimId === playerId && (
-                    <p role="status" className="max-w-7xl mx-auto mt-1.5 text-center text-sm font-semibold text-festive-red-dark">
-                        {robbedBy ?? "Someone"} stole your gift! Unwrap a new gift, or steal a different opened gift. You cannot steal your gift straight back.
-                    </p>
-                )}
             </header>
 
             <main className="max-w-7xl mx-auto px-4 md:px-6 pb-28 lg:pb-4 grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
@@ -689,6 +672,8 @@ export const GameBoard = () => {
                             onUnwrap={handleUnwrap}
                             onSteal={handleSteal}
                             onShake={shakeGift}
+                            onKeep={handlePass}
+                            turnNote={turnNote}
                             shakes={shakes}
                             shakeFeel={shakeFeel}
                             revealing={!!revealGift || !!stealGift}
