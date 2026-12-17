@@ -24,6 +24,7 @@ import { boxProjectUVs, paperTexture } from '../paperTexture';
 import type { PatternKind } from '../giftLook';
 import { antialias, pixelRatio } from '../gpuBudget';
 import { floorboards, tablecloth, wovenRug } from './room';
+import { buildFurniture } from './furniture';
 import { stepGift, swapArcs, type FlyingGift } from './giftFlight';
 import { makeStealFx } from './stealFx';
 import { DUST_PACE, STEP_ASIDE, SWING_WIDE, WALK_SPEED, footfall, headingRound, pathStretch, makeRoom, stepWalk, walkAt, walkDone, walkPose, type Walk } from './walk';
@@ -446,6 +447,8 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
             legs.push(tube(new THREE.Vector3(lx + side * 0.1, FLOOR + 0.25, 0), new THREE.Vector3(side * (hw * 0.25), frameY, 0), 0.03));
         }
         staticGroup.add(under, top, ...frame, ...legs);
+        // The rest of the room, past the rug (furniture.ts).
+        staticGroup.add(buildFurniture(kit, hw, hd, { x: 3.5, z: 3 }, FLOOR, roomStyle, dark));
         scene.add(staticGroup);
     };
 
