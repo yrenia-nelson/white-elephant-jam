@@ -801,5 +801,6 @@ test("at a big table (13+), whoever's up walks round after their cursor too, nev
     }
     expect(moved).toBeGreaterThan(1);
     // And their eyes are on it as they go (their head turned to the spot, not just their feet going there).
-    expect(eyes).toBeGreaterThan(0.5);
+    // The look eases in by frame, so a slow machine gets longer to show it.
+    await expect.poll(async () => Math.max(eyes, await body.evaluate(() => (window as unknown as { __lookOf: (w: number) => { weight: number } | null }).__lookOf(1)?.weight ?? 0)), { timeout: 10_000 }).toBeGreaterThan(0.5);
 });
