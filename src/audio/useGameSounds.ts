@@ -32,12 +32,10 @@ export function useGameSounds(
     }, [moments]);
 
     // Your turn starts.
+    const playing = !!gameState && !!playerId && gameState.status !== 'ENDED';
+    useEffect(() => { if (playing) sfx.preloadYourTurn(); }, [playing]);
     const isMyTurn = !!gameState && !!playerId && gameState.activePlayerId === playerId && gameState.status !== 'ENDED';
     const wasMyTurn = useRef(isMyTurn);
-    // Read when the turn starts, not a reason to ring again: a rename mid-turn shouldn't re-announce it.
-    const myName = useRef<string | undefined>(undefined);
-    const nameNow = gameState?.players.find(p => p.id === playerId)?.name;
-    useEffect(() => { myName.current = nameNow; }, [nameNow]);
     useEffect(() => {
         // A short delay lets the unwrap/steal sound that caused the turn change land first.
         let t: number | undefined;
@@ -47,7 +45,7 @@ export function useGameSounds(
             : Date.now() - lastStealAt.current < 1000 ? STEAL_SETTLED_MS
             : 450;
         if (isMyTurn && !wasMyTurn.current) {
-            t = window.setTimeout(() => { sfx.yourTurn(); if (myName.current) sfx.sayYourTurn(myName.current); }, afterReveal);
+            t = window.setTimeout(() => { sfx.yourTurn(); }, afterReveal);
             // A phone buzzes too (where it can: not iPhones), for a phone in a pocket or on silent.
             try { navigator.vibrate?.([120, 80, 120]); } catch { /* not allowed */ }
         }
