@@ -102,10 +102,10 @@ test.describe('Personal links', () => {
             await expect(pages[1].getByTestId('seat-link-dialog')).toContainText('Your personal link');
             await readDialogLink(pages[1]);
             await pages[1].getByRole('button', { name: 'Done' }).click();
-            // Guests can't get others' links: their only menu is their own, to change their name.
+            // Guests can't get others' links: their only menu is their own, to change their name or look.
             await expect(pages[1].getByTestId('player-menu')).toHaveCount(1);
             await pages[1].getByRole('button', { name: 'Options for Guest' }).click();
-            await expect(pages[1].getByRole('menuitem')).toHaveText(['Change my name']);
+            await expect(pages[1].getByRole('menuitem')).toHaveText(['Change my name', 'Change my look']);
         } finally {
             await Promise.all(contexts.map(c => c.close()));
         }
