@@ -77,7 +77,7 @@ describe("each player's figure", () => {
     });
 
     it('varies: a table of 24 has many hats, scarves and faces, and few exact twins', () => {
-        const table = ids(24, 'p').map(figureLook);
+        const table = ids(24, 'p').map(id => figureLook(id));
         expect(new Set(table.map(f => f.hat)).size).toBeGreaterThanOrEqual(6);
         expect(new Set(table.map(f => f.face)).size).toBeGreaterThanOrEqual(3);
         expect(table.filter(f => f.scarf).length).toBeGreaterThanOrEqual(4);
@@ -85,8 +85,8 @@ describe("each player's figure", () => {
         const outfits = new Set(table.map(f => `${f.hat}|${f.hatColor}|${f.scarf}|${f.accessory}|${f.face}`));
         expect(outfits.size).toBeGreaterThanOrEqual(22);
         // Across many players every kind turns up.
-        const many = ids(2000).map(figureLook);
-        for (const hat of Object.keys(HAT_RISE)) expect(many.some(f => f.hat === hat)).toBe(true);
+        const many = ids(2000).map(id => figureLook(id));
+        for (const hat of Object.keys(HAT_RISE).filter(h => h !== 'crown')) expect(many.some(f => f.hat === hat)).toBe(true);
         for (const a of ['none', 'glasses', 'bowtie', 'earmuffs']) expect(many.some(f => f.accessory === a)).toBe(true);
     });
 
@@ -98,6 +98,47 @@ describe("each player's figure", () => {
             expect(nameTagY(f)).toBeGreaterThan(figureTop(f));
             expect(figureTop(f)).toBeGreaterThan(1.5);
             expect(figureTop(f)).toBeLessThan(2.4);
+        }
+    });
+});
+
+describe("a look a player picks", () => {
+    it('leaves an unpicked figure exactly as the game picked it', () => {
+        for (const id of ids(100)) {
+            expect(figureLook(id, null)).toEqual(figureLook(id));
+            expect(figureLook(id, {})).toEqual(figureLook(id));
+        }
+    });
+
+    it('never gives anyone a crown unless they pick one', () => {
+        expect(ids(3000).some(id => figureLook(id).hat === 'crown')).toBe(false);
+    });
+
+    it('goes over the automatic look, keeping the build and whatever was not picked', () => {
+        const id = ids(40).find(i => figureLook(i).scarf === null && figureLook(i).hat !== 'crown')!;
+        const auto = figureLook(id);
+        const mine = figureLook(id, { hat: 'crown', hatColor: '#1e8449', scarf: '#3867d6' });
+        expect(mine).toEqual({ ...auto, hat: 'crown', hatColor: '#1e8449', scarf: '#3867d6', accessory: auto.accessory === 'bowtie' ? 'none' : auto.accessory });
+        expect(figureLook(ids(40).find(i => figureLook(i).scarf)!, { scarf: 'none' }).scarf).toBeNull();
+    });
+
+    it('settles clashes: a picked part wins over an automatic one; of two picked, the hat and the scarf win', () => {
+        const withScarf = ids(200).find(i => figureLook(i).scarf)!;
+        expect(figureLook(withScarf, { accessory: 'bowtie' })).toMatchObject({ accessory: 'bowtie', scarf: null });
+        expect(figureLook(withScarf, { accessory: 'bowtie', scarf: '#d63031' })).toMatchObject({ accessory: 'none', scarf: '#d63031' });
+        const tall = ids(200).find(i => figureLook(i).hat === 'topHat')!;
+        expect(figureLook(tall, { accessory: 'earmuffs' })).toMatchObject({ accessory: 'earmuffs', hat: 'none' });
+        expect(figureLook(tall, { accessory: 'earmuffs', hat: 'santa' })).toMatchObject({ accessory: 'none', hat: 'santa' });
+        expect(figureLook(tall, { accessory: 'earmuffs', hat: 'beanie' })).toMatchObject({ accessory: 'earmuffs', hat: 'beanie' });
+    });
+
+    it('draws every pickable hat, with the name tag over it', () => {
+        const kit = simpleKit();
+        for (const hat of Object.keys(HAT_RISE) as Array<keyof typeof HAT_RISE>) {
+            const look = figureLook('a', { hat });
+            const f = buildFigure(kit, '#4b5563', look);
+            expect(f.look.hat).toBe(hat);
+            expect(nameTagY(look)).toBeGreaterThan(figureTop(look));
         }
     });
 });

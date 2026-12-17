@@ -1924,6 +1924,7 @@ export class GameState extends DurableObject<Env> {
                 "UNDO",
                 "SEAT_LINK",
                 "RENAME",
+                "SET_LOOK",
                 "ADD_SEAT",
                 "LEAVE_LOBBY",
                 "SUGGEST_ICON",
@@ -2621,6 +2622,10 @@ export class GameState extends DurableObject<Env> {
                         if (!this.game.renamePlayer(playerId, targetPlayerId, action.name)) return;
                         this.noteFormerName(targetPlayerId, before);
                     }
+                    break;
+                case "SET_LOOK":
+                    // Your own figure only (a host can't dress anyone else), in the lobby or mid-game.
+                    if (playerId && !this.game.setLook(playerId, action.look)) return;
                     break;
                 case "VOTE":
                     if (playerId) {

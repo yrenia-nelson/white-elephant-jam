@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Gift, Users } from 'lucide-react';
+import { Check, Gift, Shirt, Users } from 'lucide-react';
 import { siteAddress } from '../context/lastGame';
 import { useGame } from '../context/GameContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,6 +17,7 @@ import { RoomPicker } from './RoomPicker';
 import { GiversOnOpenToggle, TurnTimerSelect } from './TurnTimer';
 import { AddSeatForm, GameRulesSettings, GiftDetailsCard } from './LobbyExtras';
 import { askToRename } from './renamePrompt';
+import { LookPicker } from './LookPicker';
 import { TopicBanner } from './TopicBanner';
 import { IconPicker } from './IconPicker';
 import { WrapPicker } from './WrapPicker';
@@ -33,6 +34,8 @@ import { askConfirm } from './confirm';
 export const Lobby = () => {
     const { gameState, sendAction, leaveGame, playerId, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, botThought, linkPreviews, requestLinkPreview } = useGame();
     const [copied, setCopied] = useState(false);
+    /** Picking your figure's look (LookPicker), from your row. */
+    const [lookOpen, setLookOpen] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
     const copiedTimeoutRef = useRef<number | null>(null);
     const inviteInputRef = useRef<HTMLInputElement | null>(null);
@@ -396,6 +399,10 @@ export const Lobby = () => {
     return (
         <div className="relative min-h-screen p-4 md:p-8 flex flex-col items-center">
             <PatternBackdrop />
+            {lookOpen && (() => {
+                const index = gameState.players.findIndex(p => p.id === playerId);
+                return index >= 0 && <LookPicker player={gameState.players[index]} color={playerColor(index)} sendAction={sendAction} onClose={() => setLookOpen(false)} />;
+            })()}
             <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -844,6 +851,19 @@ export const Lobby = () => {
                                                     </p>
                                                 );
                                             })()}
+                                            {/* Your figure at the table: pick its hat, scarf and the rest (not when you're only hosting). */}
+                                            {p.id === playerId && !p.hostOnly && (
+                                                <button
+                                                    type="button"
+                                                    data-testid="my-look"
+                                                    disabled={actionsDisabled}
+                                                    onClick={() => setLookOpen(true)}
+                                                    className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-gray-200 bg-paper px-2.5 py-0.5 text-sm font-semibold text-gray-700 hover:border-festive-green hover:text-festive-green disabled:opacity-50"
+                                                >
+                                                    <Shirt className="w-3.5 h-3.5" aria-hidden />
+                                                    {p.look ? "Change my look" : "Pick my look"}
+                                                </button>
+                                            )}
                                             {/* A demo bot's smack talk while everyone arrives */}
                                             <AnimatePresence>
                                                 {botThought?.playerId === p.id && botThought.line && (
@@ -866,6 +886,7 @@ export const Lobby = () => {
                                         disabled={actionsDisabled}
                                         items={p.isBot ? [] : p.id === playerId ? [
                                             { label: "Change my name", testId: "rename", onSelect: () => askToRename(sendAction, p, true) },
+                                            ...(p.hostOnly ? [] : [{ label: "Change my look", testId: "change-look", onSelect: () => setLookOpen(true) }]),
                                         ] : p.isAdmin ? [] : [
                                             ...(isAdmin ? [{ label: p.isCoAdmin ? "Remove co-host" : "Make co-host", testId: "toggle-coadmin", onSelect: () => handleToggleCoAdmin(p.id, !p.isCoAdmin) }] : []),
                                             ...(canLink ? [{ label: "Personal link", testId: "seat-link", onSelect: () => requestSeatLink(p.id) }] : []),

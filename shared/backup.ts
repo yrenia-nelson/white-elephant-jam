@@ -8,6 +8,7 @@
  */
 import type { GameEventType, GameStatus, ReversePass, RoomStyle } from "./protocol";
 import type { Wrap } from "./wrap";
+import type { PlayerLook } from "./look";
 import { sanitizePlayerName } from "./text";
 
 export const BACKUP_FORMAT = "white-elephant-jam-backup";
@@ -40,7 +41,8 @@ export type GameBackup = {
     exportedAt: number;
     game: {
         status: GameStatus;
-        players: { id: string; name: string }[];
+        /** `look`: what they picked for their figure (shared/look.ts), if anything. */
+        players: { id: string; name: string; look?: PlayerLook }[];
         hostId: string;
         coHostIds: string[];
         gifts: BackupGift[];

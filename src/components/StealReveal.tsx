@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PlayerLook } from '../../shared/look';
 import { motion, useReducedMotion, type Transition, type Variants } from 'framer-motion';
 import { HandGrab, Lock } from 'lucide-react';
 import type { Gift, TugShare } from '../../shared/protocol';
@@ -37,7 +38,7 @@ export type StealTug = {
 };
 /** Pixels per world unit in the cutscene (StealCutscene's PPU): the gift shifts with the two of them. */
 const CUT_PPU = 50;
-export type StealPerson = StealWho & { /** Their player id: their figure's look (figureLook). */ id?: string; /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
+export type StealPerson = StealWho & { /** Their player id: their figure's look (figureLook). */ id?: string; /** What they picked for their figure (shared/look.ts), if anything. */ look?: PlayerLook; /** Their player colour, for the avatar (a neutral grey when left out). */ color?: string };
 
 /** How far the gift travels: from in front of the one robbed (left) to the thief (right). */
 const REACH = 'clamp(88px, 26vw, 190px)';

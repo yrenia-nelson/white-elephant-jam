@@ -8,13 +8,13 @@ import * as sfx from '../audio/sfx';
 import type { StealFlair } from '../../shared/stealFlair';
 
 /** A player as the steal splash shows them: name, colour, and their id (their figure's look). */
-function stealPersonOf(players: Pick<Player, 'id' | 'name'>[], id: string, playerId: string | null): StealPerson {
+function stealPersonOf(players: Pick<Player, 'id' | 'name' | 'look'>[], id: string, playerId: string | null): StealPerson {
     const i = players.findIndex(p => p.id === id);
-    return { id, name: players[i]?.name ?? 'Someone', isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined };
+    return { id, name: players[i]?.name ?? 'Someone', isMe: id === playerId, color: i >= 0 ? playerColor(i) : undefined, look: players[i]?.look };
 }
 
 /** Up to three others at the table, the seats after the thief's first: the splash's back row. */
-function onlookersOf(players: Pick<Player, 'id' | 'name'>[], thief: string, victim: string, playerId: string | null): StealPerson[] {
+function onlookersOf(players: Pick<Player, 'id' | 'name' | 'look'>[], thief: string, victim: string, playerId: string | null): StealPerson[] {
     const t = Math.max(0, players.findIndex(p => p.id === thief));
     const order = [...players.slice(t + 1), ...players.slice(0, t)];
     return order.filter(p => p.id !== victim && p.id !== thief).slice(0, 3).map(p => stealPersonOf(players, p.id, playerId));
@@ -28,7 +28,7 @@ function onlookersOf(players: Pick<Player, 'id' | 'name'>[], thief: string, vict
 export function StealSplash({ show, gift, players, playerId, stealsPerGift, onDone, tug, wayBack = false, flair }: {
     show: StolenMoment;
     gift: Gift;
-    players: Pick<Player, 'id' | 'name'>[];
+    players: Pick<Player, 'id' | 'name' | 'look'>[];
     playerId: string | null;
     stealsPerGift: number;
     onDone: () => void;

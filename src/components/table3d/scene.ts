@@ -17,6 +17,7 @@ import { SPOT_IN, litterOnTable } from './layout';
 import { buildFigure, disposeFigureScene, figureAssets, placeEyes } from './pawn';
 import type { TrashItem } from './trash';
 import { PAWN, figureLook, figureTop, type FigureLook } from './figureLook';
+import { lookKey, type PlayerLook } from '../../../shared/look';
 import { buildShock, buildTears, shockFace, shockPose, tearsGone, tearsPose, type Shock, type Tears } from './shockMarks';
 import { Gaze, giftNear, lookFromPresence, type Look, type LookTarget, type Vec3 } from './gaze';
 import { isDarkTheme, subscribeTheme } from '../../theme';
@@ -58,7 +59,7 @@ export type SceneGift = {
 type Paint = string | THREE.Material;
 export type SackClosure = 'staple' | 'tape' | 'clip';
 export type SackMark = 'sticker' | 'stamp' | 'doodle';
-export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean };
+export type SceneSeat = { playerId: string; x: number; z: number; scale: number; color: string; active: boolean; /** What they picked for their figure (shared/look.ts), if anything. */ look?: PlayerLook };
 export type SceneModel = {
     hw: number; hd: number; extentX: number; extentZ: number; gifts: SceneGift[]; seats: SceneSeat[]; selectedId: string | null;
     /** 'room': frame everyone round the table too (the film), not just the table top. */
@@ -153,6 +154,8 @@ export interface TableScene {
     lookOf(playerId: string): Look | null;
     /** Where a player's figure stands on the floor right now (null: no seat). */
     pawnAt(playerId: string): { x: number; z: number } | null;
+    /** The look someone's figure is drawn with right now (tests read it). */
+    figureOf(playerId: string): FigureLook | null;
     /** Whether the players have eyes (on by default). */
     setFaces(on: boolean): void;
     /** Gifts lit up as the ones you can pick now (Open or Steal, under the table): outlined like the selected one. */
@@ -1832,8 +1835,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         const seatSeen = new Set<string>();
         for (const s of model.seats) {
             seatSeen.add(s.playerId);
-            const look = figureLook(s.playerId);
-            const key = `${s.color}|${s.scale}`;
+            const look = figureLook(s.playerId, s.look);
+            // A look they pick mid-game redraws their figure.
+            const key = `${s.color}|${s.scale}|${lookKey(s.look)}`;
             let p = pawns.get(s.playerId);
             if (!p || p.key !== key) {
                 if (p) { marksGone(s.playerId); drop(p.group); }
@@ -2811,6 +2815,9 @@ export function createTableScene(canvas: HTMLCanvasElement): TableScene {
         },
         lookOf(playerId) {
             return pawns.get(playerId)?.look ?? null;
+        },
+        figureOf(playerId) {
+            return pawns.get(playerId)?.figure ?? null;
         },
         pawnAt(playerId) {
             const p = pawns.get(playerId)?.group.position;

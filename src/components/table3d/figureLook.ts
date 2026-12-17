@@ -3,11 +3,13 @@
  * tall and broad it is, a hat, a scarf, a little accessory, and a detail on its face. Picked from the
  * player's id (never their seat or colour), so everyone's screen draws the same person the same way.
  * Plain data, no three.js: pawn.ts draws it, and the tests check the picks.
+ *
+ * A player can pick parts of it themselves (shared/look.ts): what they pick goes over the automatic look.
  */
+import { HAT_COLORS, SCARF_COLORS, type FigureAccessory, type FigureFace, type FigureHat, type PlayerLook } from '../../../shared/look';
 
-export type FigureHat = 'none' | 'beanie' | 'topHat' | 'party' | 'santa' | 'cap' | 'antlers' | 'ears' | 'bow';
-export type FigureAccessory = 'none' | 'glasses' | 'bowtie' | 'earmuffs';
-export type FigureFace = 'plain' | 'blush' | 'freckles' | 'brows' | 'mustache';
+export type { FigureAccessory, FigureFace, FigureHat, PlayerLook };
+export { HAT_COLORS, SCARF_COLORS };
 
 export type FigureLook = {
     /** The body's height and girth (1: the usual pawn). The head stays the same size. */
@@ -23,10 +25,6 @@ export type FigureLook = {
 
 export const HEIGHT_RANGE = [0.86, 1.14] as const;
 export const WIDTH_RANGE = [0.9, 1.12] as const;
-
-/** Hats and scarves in festive, fixed colours: they read on any player colour, and on the dark rug too. */
-const HAT_COLORS = ['#c0392b', '#1e8449', '#f4c542', '#f2f2f2', '#2c3e8f', '#8e44ad', '#2b2118', '#e67e22'];
-const SCARF_COLORS = ['#d63031', '#00a86b', '#f9ca24', '#fdfdfd', '#3867d6', '#e84393', '#6d4c41'];
 
 /** How often each comes up (a weight each): plenty of variety, with some plain figures to rest the eye. */
 const HATS: Array<[FigureHat, number]> = [
@@ -59,10 +57,51 @@ const weighted = <T,>(r: number, list: Array<[T, number]>): T => {
 };
 
 /** Hats that leave the ears free (earmuffs would clash with the rest). */
-const EARS_FREE: FigureHat[] = ['none', 'bow', 'beanie'];
+export const EARS_FREE: FigureHat[] = ['none', 'bow', 'beanie'];
 
-/** A player's figure. The same id always gives the same figure. */
-export function figureLook(playerId: string): FigureLook {
+/**
+ * A player's figure. The same id always gives the same figure; `chosen`, what they picked themselves,
+ * goes over it (a part they picked wins a clash with one they didn't; of two they picked, the hat wins
+ * over earmuffs and the scarf over a bow tie).
+ */
+export function figureLook(playerId: string, chosen?: PlayerLook | null): FigureLook {
+    const auto = autoLook(playerId);
+    if (!chosen) return auto;
+    const look: FigureLook = {
+        ...auto,
+        ...(chosen.hat ? { hat: chosen.hat } : {}),
+        ...(chosen.hatColor ? { hatColor: chosen.hatColor } : {}),
+        ...(chosen.scarf ? { scarf: chosen.scarf === 'none' ? null : chosen.scarf } : {}),
+        ...(chosen.accessory ? { accessory: chosen.accessory } : {}),
+        ...(chosen.face ? { face: chosen.face } : {}),
+    };
+    if (look.accessory === 'earmuffs' && !EARS_FREE.includes(look.hat)) {
+        if (chosen.accessory === 'earmuffs' && !chosen.hat) look.hat = 'none';
+        else look.accessory = 'none';
+    }
+    if (look.accessory === 'bowtie' && look.scarf) {
+        if (chosen.accessory === 'bowtie' && !chosen.scarf) look.scarf = null;
+        else look.accessory = 'none';
+    }
+    return look;
+}
+
+/**
+ * A pick, with what it clears so the figure ends up as picked: earmuffs don't go under a tall hat, and
+ * a bow tie and a scarf don't go together (figureLook would otherwise drop one of them).
+ */
+export function withPick(id: string, current: PlayerLook | null, pick: PlayerLook): PlayerLook {
+    const next: PlayerLook = { ...current, ...pick };
+    const shown = figureLook(id, current);
+    if (pick.accessory === 'earmuffs' && !EARS_FREE.includes(next.hat ?? shown.hat)) next.hat = 'none';
+    if (pick.hat && !EARS_FREE.includes(pick.hat) && (next.accessory ?? shown.accessory) === 'earmuffs') next.accessory = 'none';
+    if (pick.accessory === 'bowtie') next.scarf = 'none';
+    if (pick.scarf && pick.scarf !== 'none' && (next.accessory ?? shown.accessory) === 'bowtie') next.accessory = 'none';
+    return next;
+}
+
+/** The look the game picks for a player (from their id alone). */
+function autoLook(playerId: string): FigureLook {
     const r = seeded(`figure:${playerId}`);
     const height = HEIGHT_RANGE[0] + r() * (HEIGHT_RANGE[1] - HEIGHT_RANGE[0]);
     // Taller ones a touch slimmer, short ones a touch rounder, with some play either way.
@@ -82,7 +121,7 @@ const round = (x: number) => Math.round(x * 1000) / 1000;
 
 /** How far the hat stands above the top of the head, at scale 1 (for what floats over a figure). */
 export const HAT_RISE: Record<FigureHat, number> = {
-    none: 0, beanie: 0.1, topHat: 0.42, party: 0.42, santa: 0.34, cap: 0.08, antlers: 0.3, ears: 0.2, bow: 0.12,
+    none: 0, beanie: 0.1, topHat: 0.42, party: 0.42, santa: 0.34, cap: 0.08, antlers: 0.3, ears: 0.2, bow: 0.12, crown: 0.24,
 };
 
 /** The pawn's proportions at scale 1: where the neck sits on a body of height 1, and the head above it. */
