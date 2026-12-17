@@ -287,3 +287,10 @@ Timings live in `shared/protocol.ts`; the server enforces them, the UI only disp
 Start a one-player exhibition game from the landing page with **Start Demo Mode**. Bot players
 join and their turns are driven by the Durable Object's alarm, not the browser. Demo autoplay stops
 when every human player disconnects.
+
+## Acknowledgements
+
+White Elephant Jam owes a lot to [Steal or Reveal](https://stealorreveal.com/)
+([Leftyshields/better-white-elephant](https://github.com/Leftyshields/better-white-elephant), MIT),
+a real-time multiplayer white elephant game for remote teams that we used as a reference. White
+Elephant Jam is its successor, and ran Boingo's gift exchange in 2026.
