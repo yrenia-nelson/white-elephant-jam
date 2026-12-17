@@ -380,7 +380,7 @@ function Room() {
                         <p className="bg-[#26324a] px-1.5">▼ Table</p>
                         <label className={row}>People
                             <select data-testid="dev-lab-players" className={input} value={s.labPlayers} onChange={e => update(p => ({ ...p, labPlayers: Number(e.target.value), labOpened: Math.min(p.labOpened, Number(e.target.value)) }))}>
-                                {DEMO_SEAT_OPTIONS.map(n => <option key={n} value={n}>{n}{n > 16 ? ' (no shared hover)' : n > 12 ? ' (big table)' : ''}</option>)}
+                                {DEMO_SEAT_OPTIONS.map(n => <option key={n} value={n}>{n}{n > 16 ? ' (hovering batched)' : n > 12 ? ' (big table)' : ''}</option>)}
                             </select>
                         </label>
                         <label className={row}>Opened at the start: {s.labOpened}

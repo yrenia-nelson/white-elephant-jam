@@ -778,18 +778,19 @@ test('a 3D unwrap frame that throws: the 2D reveal takes over, and it still open
     await expect(frame.getByTestId('unwrap-reveal')).toHaveAttribute('data-stage', 'open', { timeout: 10_000 });
 });
 
-test("at a big table (13+), whoever's up walks round after their cursor too, never across", async ({ page }) => {
-    const frame = await open(page, { screen: 'table', labPlayers: 14, labOpened: 0 });
-    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', '14');
+// 14: a big table (two rings of seats). 24: past 16, where only whoever's up has their hovering shared.
+for (const n of [14, 24]) test(`at a big table (${n}), whoever's up walks round after their cursor too, never across`, async ({ page }) => {
+    const frame = await open(page, { screen: 'table', labPlayers: n, labOpened: 0 });
+    await expect(frame.getByTestId('table-lab')).toHaveAttribute('data-players', String(n));
     const body = frame.locator('body');
     type XZ = { x: number; z: number };
     const pawn = (i: number) => body.evaluate((_, i) => (window as unknown as { __pawnAt?: (w: number) => XZ | null }).__pawnAt?.(i) ?? null, i);
-    await expect.poll(async () => !!(await pawn(1)) && !!(await pawn(8)), { timeout: 15_000 }).toBe(true);
-    const home = (await pawn(1))!, far = (await pawn(8))!;
+    await expect.poll(async () => !!(await pawn(1)) && !!(await pawn(n / 2 + 1)), { timeout: 15_000 }).toBe(true);
+    const home = (await pawn(1))!, far = (await pawn(n / 2 + 1))!;
     // Their cursor goes out over the table toward a seat across from them.
     const a = Math.atan2(far.z, far.x);
     const spot = [Math.cos(a) * 1.2, 0.9, Math.sin(a) * 1.2];
-    const nearest = Math.min(...(await Promise.all([...Array(14).keys()].map(pawn))).map(s => Math.hypot(s!.x, s!.z)));
+    const nearest = Math.min(...(await Promise.all([...Array(n).keys()].map(pawn))).map(s => Math.hypot(s!.x, s!.z)));
     // Each step puts the cursor there again, as a real mouse keeps doing (a cursor quiet for 3 s counts as
     // gone), and reads where they stand and how far their eyes are on it, all at once: a busy page answers
     // slowly (CI's took a third of a second a call), so this goes by the clock, not a count of steps.

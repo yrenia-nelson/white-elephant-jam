@@ -317,6 +317,8 @@ export type ServerMessage =
      * too. Only the per-turn limit and award eligibility survive hibernation, never the pitch.
      */
     | ({ type: "PRESENCE"; playerId: string } & PresenceOut)
+    /** A big table's hovering (over PRESENCE_HOVER_MAX_PLAYERS), gathered: each player's latest spot. */
+    | { type: "PRESENCE_BATCH"; moves: Array<{ playerId: string; p: [number, number, number]; pointer: "mouse" | "touch" }> }
     /** Where wrapped gifts came to rest on the table (sent on joining, so everyone sees the same pile). */
     | { type: "POSES"; poses: GiftPose[] }
     /**
@@ -454,13 +456,19 @@ export type GiftPose = { id: string; p: [number, number, number]; q: [number, nu
 /** At most this many gifts in one message (the one in your hands and what it knocks into). */
 export const MAX_POSES_PER_MESSAGE = 16;
 
-/** Above this many players, plain pointer hovering isn't shared (taps and gift handling still are). */
-export const PRESENCE_HOVER_MAX_PLAYERS = 16;
-/** Whether a table this size shares plain pointer hovering (see PRESENCE_HOVER_MAX_PLAYERS). */
-export const hoverShared = (players: number) => players <= PRESENCE_HOVER_MAX_PLAYERS;
 /**
- * Pointing on purpose (hold P, or long-press): a `point` is shared at any table size (a big table's
- * plain hovering isn't), shown big with the pointer's name, for this long after its last update.
+ * Above this many players, plain pointer hovering isn't passed on as it comes: the server gathers it and
+ * sends everyone's together every HOVER_BATCH_MS (whoever's up still goes straight through: their figure
+ * walks after it). Passed on one by one, 60 people hovering would be ~42,000 messages a second.
+ */
+export const PRESENCE_HOVER_MAX_PLAYERS = 16;
+/** Whether a table this size passes plain hovering on as it comes (see PRESENCE_HOVER_MAX_PLAYERS). */
+export const hoverShared = (players: number) => players <= PRESENCE_HOVER_MAX_PLAYERS;
+/** How often a big table's gathered hovering goes out (~7 a second). */
+export const HOVER_BATCH_MS = 150;
+/**
+ * Pointing on purpose (hold P, or long-press): a `point` is passed on at once at any table size (a big
+ * table's plain hovering is gathered first), shown big with the pointer's name, for this long after its last update.
  */
 export const POINT_SHOW_MS = 3_000;
 /** A point is re-sent at most this often while it's held (it moves with the pointer). */

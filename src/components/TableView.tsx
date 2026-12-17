@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown, Megaphone, Gift as GiftIcon, Hand, HandGrab, LocateFixed, MousePointer2, RotateCcw, RotateCw, Smile, Vibrate, ZoomIn, ZoomOut } from 'lucide-react';
 import { GiftPing, TableTags, type TagTarget } from './GiftPing';
 import { canPing, PING_SHOW_MS, PITCHES, type PitchId } from '../../shared/protocol';
-import { hoverShared, isReaction, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, REACTION_BURST, REACTION_PER_SECOND, REACTIONS, takeToken, stealsPerGiftOf, type GameState, type Gift, type ReactionId } from '../../shared/protocol';
+import { isReaction, POINT_BURST, POINT_PER_SECOND, POINT_SEND_MS, POINT_SHOW_MS, REACTION_BURST, REACTION_PER_SECOND, REACTIONS, takeToken, stealsPerGiftOf, type GameState, type Gift, type ReactionId } from '../../shared/protocol';
 import { StealRing } from './StealRing';
 import { GameFeed } from './GameFeed';
 import { stealsLeftLine } from './stealBeats';
@@ -380,7 +380,8 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         const lastMove = [...(gameState.events ?? [])].reverse().find(e => e.type === 'UNWRAPPED' || e.type === 'STOLEN' || e.type === 'SWAPPED' || e.type === 'PASSED_FINAL');
         const holdStill = revealing ? lastMove?.actorId ?? null : null;
         const choosing = gameState.status === 'PLAYING' || gameState.status === 'FINAL_STEAL';
-        const walker = choosing && !revealing && hoverShared(gameState.players.length) ? gameState.activePlayerId ?? null : null;
+        // At any size: whoever's up has their hovering passed on at once even at a big table (see hoverShared).
+        const walker = choosing && !revealing ? gameState.activePlayerId ?? null : null;
         return { roomStyle: gameState.roomStyle, hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId, trash, walker, holdStill };
     }, [layout, gameState.roomStyle, gameState.gifts, gameState.players, gameState.activePlayerId, gameState.status, gameState.events, revealing, lookOf, selectedId, wideTable]);
 
@@ -812,8 +813,6 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
         sceneRef, ready, botThought,
         activeBotId: inPlay && activePlayer?.isBot && activePlayer.id !== playerId ? activePlayer.id : null,
         waitingBotIds: inPlay ? gameState.players.filter(p => p.isBot && p.id !== playerId && p.id !== gameState.activePlayerId).map(p => p.id) : [],
-        // A table too big to share hovering (as the server does for real players): waiting bots only tap.
-        hoverShared: hoverShared(gameState.players.length),
         giftSpots: () => {
             const scene = sceneRef.current;
             const out: Array<[number, number, number]> = [];

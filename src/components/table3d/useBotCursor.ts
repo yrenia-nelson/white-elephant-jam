@@ -3,10 +3,10 @@ import type { GiftPose } from '../../../shared/protocol';
 import type { BotThought } from '../../context/GameContext';
 import type { TableScene } from './scene';
 import { THEFT_MS } from './theft';
-import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, tapOnlyFidget, type Beat, type FidgetTap, type Vec3 } from './botCursor';
+import { BOT_CURSOR_STEP_MS, fidget, idleBeat, planBeat, rock, sampleBeat, type Beat, type Vec3 } from './botCursor';
 
-/** A waiting bot: where its pointer is (null: resting, none shown), when it picks again, and a tap it has planned. */
-type Waiting = { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean; tap: FidgetTap['tap'] };
+/** A waiting bot: where its pointer is (null: resting, none shown), when it picks again, and whether its beat's tap is done. */
+type Waiting = { beat: Beat | null; p: Vec3 | null; nextAt: number; tapped: boolean };
 
 type Run = {
     playerId: string;
@@ -54,12 +54,6 @@ export function useBotCursor(opts: {
     botThought: BotThought | null;
     /** The bots waiting their turn: their pointers fidget (see fidget in botCursor.ts). */
     waitingBotIds: string[];
-    /**
-     * Whether this table shares plain pointer hovering (see hoverShared in shared/protocol.ts). At a
-     * bigger table a waiting bot shows only its taps, as a real player there would; the bot whose
-     * turn it is still shows its pointer in full.
-     */
-    hoverShared?: boolean;
     /** Where the gifts on the table are (for a waiting bot to drift over). */
     giftSpots: () => Vec3[];
     /** Where a player sits, on the table in front of them. */
@@ -132,7 +126,7 @@ export function useBotCursor(opts: {
         latest.current.flush?.();
         const now = performance.now();
         // Each starts resting, and comes in at its own moment.
-        for (const id of ids) if (!waiting.current.has(id)) waiting.current.set(id, { beat: null, p: null, nextAt: now + 500 + Math.random() * 3500, tapped: false, tap: null });
+        for (const id of ids) if (!waiting.current.has(id)) waiting.current.set(id, { beat: null, p: null, nextAt: now + 500 + Math.random() * 3500, tapped: false });
     }, [waitingKey]);
 
     // It thinks about a gift: its hand goes there.
@@ -166,24 +160,7 @@ export function useBotCursor(opts: {
         const stepWaiting = (id: string, w: Waiting, now: number) => {
             // Its own pointer is still heading home from its turn.
             if (runs.current.has(id)) return;
-            const { homeOf, giftSpots, show, hoverShared = true } = latest.current;
-            if (!hoverShared) {
-                // A big table: no pointer, only a tap now and then.
-                if (w.p) show(id, null);
-                w.p = null;
-                w.beat = null;
-                if (now >= w.nextAt) {
-                    const next = tapOnlyFidget({ now, gifts: giftSpots(), random: Math.random });
-                    w.tap = next.tap;
-                    w.nextAt = next.nextAt;
-                    w.tapped = false;
-                }
-                if (w.tap && !w.tapped && now >= w.tap.time) {
-                    w.tapped = true;
-                    tapAt(latest.current, id, w.tap.at);
-                }
-                return;
-            }
+            const { homeOf, giftSpots, show } = latest.current;
             if (now >= w.nextAt) {
                 const home = homeOf(id);
                 if (!home) return;

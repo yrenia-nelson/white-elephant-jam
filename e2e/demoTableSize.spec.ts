@@ -50,7 +50,7 @@ for (const { seats, width, height, name } of [
     { seats: 16, width: 390, height: 844, name: 'phone' },
     { seats: 24, width: 390, height: 844, name: 'phone' },
 ]) {
-    test(`Table size: a ${seats}-seat table fits on a ${name}${seats > 16 ? ", and waiting bots only tap" : ""}`, async ({ browser }, testInfo) => {
+    test(`Table size: a ${seats}-seat table fits on a ${name}${seats > 16 ? ", and waiting bots still hover" : ""}`, async ({ browser }, testInfo) => {
         test.setTimeout(120_000);
         const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: name === 'phone' ? 'dark' : 'light' });
         const page = await ctx.newPage();
@@ -68,14 +68,9 @@ for (const { seats, width, height, name } of [
             // A bot is up: its pointer is shown in full.
             await expect(page.locator('[data-testid="remote-cursor"][data-faint="false"]')).toBeAttached({ timeout: 20_000 });
             if (seats > 16) {
-                // Above 16 players no one's hovering is shared, so the waiting bots show no pointer:
-                // only, now and then, a faint tap.
-                await expect(page.locator('[data-testid="tap-ripple"][data-faint="true"]').first()).toBeAttached({ timeout: 30_000 });
-                // (The bot whose turn just ended may still be taking its pointer home, faint, for a second.)
-                for (let i = 0; i < 16; i++) {
-                    expect(await page.locator('[data-testid="remote-cursor"][data-faint="true"]').count()).toBeLessThanOrEqual(1);
-                    await page.waitForTimeout(250);
-                }
+                // Above 16 players the server gathers everyone's hovering and sends it together, so the
+                // waiting bots' pointers wander here too (faint), several at once.
+                await expect.poll(() => page.locator('[data-testid="remote-cursor"][data-faint="true"]').count(), { timeout: 30_000 }).toBeGreaterThan(1);
             }
             await page.screenshot({ path: shot(testInfo, `table-${seats}-${name}.png`) });
         } finally {

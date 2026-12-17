@@ -467,6 +467,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setRestPoses(data.poses as GiftPose[]);
                 } else if (data.type === "PRESENCE") {
                     for (const listener of presenceListeners.current) listener(data as PresenceIn);
+                } else if (data.type === "PRESENCE_BATCH" && Array.isArray(data.moves)) {
+                    // A big table's hovering, gathered by the server: each one as if it had come on its own.
+                    for (const m of data.moves) {
+                        if (!m || typeof m.playerId !== "string" || m.playerId === localPlayerIdRef.current) continue;
+                        const move: PresenceIn = { playerId: m.playerId, kind: "move", pointer: m.pointer === "touch" ? "touch" : "mouse", p: m.p };
+                        for (const listener of presenceListeners.current) listener(move);
+                    }
                 } else if (data.type === "LINK_PREVIEW" && typeof data.url === "string") {
                     setLinkPreviews(prev => ({ ...prev, [data.url]: { title: typeof data.title === "string" ? data.title : null, photo: typeof data.photo === "string" ? data.photo : null, wrap: sanitizeWrapHint(data.wrap) } }));
                 } else if (data.type === "WRAP_SUGGESTION") {

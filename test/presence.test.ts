@@ -209,7 +209,7 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         host.ws.close();
     });
 
-    it('at a big table plain hovering stays home, but pointing on purpose is shared (on its own, tighter budget)', async () => {
+    it('at a big table plain hovering is gathered and goes out together (but for whoever is up), and pointing on purpose goes at once (on its own, tighter budget)', async () => {
         const stub = env.GAME_STATE.get(env.GAME_STATE.idFromName('presence-point'));
         const people = [];
         for (let i = 0; i < 17; i++) people.push(await open(stub, `P${i}`));
@@ -219,18 +219,34 @@ describe('live presence (cursors, taps, gifts in hand)', () => {
         host.ws.send(JSON.stringify({ type: 'START_GAME', turnOrder: people.map(p => p.id) }));
         await until(() => latest(cat.msgs)?.status === 'PLAYING');
         const send = (m: object) => bob.ws.send(JSON.stringify({ type: 'PRESENCE', ...m }));
-        // Bob is waiting his turn: his hovering isn't shared at 17, his point is.
-        send({ kind: 'move', pointer: 'mouse', p: [1, 0, 1] });
+        // Bob is waiting his turn: at 17 his point goes out at once.
         send({ kind: 'point', pointer: 'touch', p: [2, 0, -1] });
         send({ kind: 'point', pointer: 'touch' }); // no place: dropped
         await until(() => presence(cat.msgs).length >= 1);
         await wait(100);
         expect(presence(cat.msgs)).toEqual([{ type: 'PRESENCE', playerId: bob.id, kind: 'point', pointer: 'touch', p: [2, 0, -1] }]);
+        // His hovering comes a moment later, gathered with everyone's: only his latest spot, and to him too
+        // (his own screen skips it).
+        send({ kind: 'move', pointer: 'mouse', p: [1.5, 0, 1] });
+        send({ kind: 'move', pointer: 'touch', p: [2, 0, 1] });
+        cat.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'move', pointer: 'mouse', p: [-1, 0, 0] }));
+        const batches = (msgs: any[]) => msgs.filter(m => m.type === 'PRESENCE_BATCH');
+        await until(() => batches(cat.msgs).length >= 1 && batches(bob.msgs).length >= 1);
+        const moves = batches(cat.msgs).flatMap(b => b.moves);
+        expect(moves.filter(m => m.playerId === bob.id).at(-1)).toEqual({ playerId: bob.id, p: [2, 0, 1], pointer: 'touch' });
+        expect(moves.filter(m => m.playerId === bob.id).length).toBeLessThan(3);
+        expect(batches(bob.msgs).flatMap(b => b.moves).some(m => m.playerId === cat.id)).toBe(true);
+        // Whoever's up goes straight through, on its own (their figure walks after it).
+        host.ws.send(JSON.stringify({ type: 'PRESENCE', kind: 'move', pointer: 'mouse', p: [0.5, 0, 0.5] }));
+        await until(() => presence(cat.msgs).some(m => m.playerId === host.id));
+        expect(presence(cat.msgs).find(m => m.playerId === host.id)).toEqual(expect.objectContaining({ kind: 'move', p: [0.5, 0, 0.5] }));
+        expect(batches(cat.msgs).flatMap(b => b.moves).some(m => m.playerId === host.id)).toBe(false);
         // A flood of points: a burst of 16 (two spent above, the dropped one too), then 4 a second.
         for (let i = 0; i < 40; i++) send({ kind: 'point', pointer: 'mouse', p: [i / 20, 0, 0] });
-        await until(() => presence(cat.msgs).length >= 15);
+        const bobs = () => presence(cat.msgs).filter(m => m.playerId === bob.id).length;
+        await until(() => bobs() >= 15);
         await wait(150);
-        const n = presence(cat.msgs).length;
+        const n = bobs();
         expect(n).toBeGreaterThanOrEqual(15);
         expect(n).toBeLessThan(20);
         for (const p of people) p.ws.close();

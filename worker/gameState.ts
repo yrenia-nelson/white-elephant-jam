@@ -1,6 +1,6 @@
 import { CloseCode, GameError } from "../shared/errors";
 import { DurableObject } from "cloudflare:workers";
-import { isPitch, PING_BURST, PING_PER_SECOND, type PitchId, isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose, BOOMERANG_MOMENT_MS, REVERSE_PASS_TIMER_SHARE } from "../shared/protocol";
+import { isPitch, PING_BURST, PING_PER_SECOND, type PitchId, isReaction, REACTION_BURST, REACTION_PER_SECOND, STEAL_AFTER_YANK_MS, TUG_EXTRA_MAX_MS, TUG_KEEP_MS, type TugShare, POINT_BURST, POINT_PER_SECOND, REVEAL_AFTER_RIP_MS, REVEAL_AFTER_LID_MS, RIP_BURST, RIP_EXTRA_MAX_MS, RIP_KEEP_MS, RIP_PER_SECOND, type RipShare, takeToken, type TokenBucket, ANYONE_CAN_NUDGE_MS, AUTO_PLAY_DELAY_MS, demoBotCount, hoverShared, HOVER_BATCH_MS, STEAL_MOMENT_MS, UNWRAP_REVEAL_MS, MAX_POSES_PER_MESSAGE, STAND_IN_HOST_AFTER_MS, VOTE_MS, type GiftPose, BOOMERANG_MOMENT_MS, REVERSE_PASS_TIMER_SHARE } from "../shared/protocol";
 import type { GameEvent, GameEventType, GameState as PublicGameState, ServerMessage } from "../shared/protocol";
 import { GameLogic, GameStatus, sanitizePlayerName } from "./gameLogic";
 import { suggestIconsWithAi, suggestWrapWithAi } from "./iconSuggest";
@@ -554,7 +554,6 @@ export class GameState extends DurableObject<Env> {
         }
         const kind = m.kind;
         if (typeof kind !== "string" || !PRESENCE_KINDS.has(kind)) return;
-        if (kind === "move" && !hoverShared(this.game.players.size)) return;
         if (kind === "point") {
             const pb = this.pointBuckets.get(ws) ?? { tokens: POINT_BURST, updatedAt: now };
             this.pointBuckets.set(ws, pb);
@@ -644,6 +643,14 @@ export class GameState extends DurableObject<Env> {
                 void this.ctx.storage.put("rest_poses", [...this.restPoses.values()]);
             }
         }
+        // A big table: the crowd's hovering is gathered and goes out together (whoever's up goes straight
+        // through, as their figure walks after it). A pointer leaving drops anything of theirs still waiting.
+        if (kind === "leave") this.hoverBatch.delete(playerId);
+        if (kind === "move" && playerId !== this.game.activePlayerId && !hoverShared(this.game.players.size)) {
+            this.hoverBatch.set(playerId, { p: out.p as [number, number, number], pointer: out.pointer as "mouse" | "touch" });
+            this.hoverTimer ??= setTimeout(() => this.flushHover(), HOVER_BATCH_MS);
+            return;
+        }
         const msg = JSON.stringify(out);
         this.sendToWatchers(msg);
         for (const [pid, session] of this.sessions) {
@@ -654,6 +661,19 @@ export class GameState extends DurableObject<Env> {
                 // A socket that's closing: it'll catch up when it's back.
             }
         }
+    }
+
+    /** A big table's hovering waiting to go out: each player's latest spot (never stored). */
+    private hoverBatch = new Map<string, { p: [number, number, number]; pointer: "mouse" | "touch" }>();
+    private hoverTimer: ReturnType<typeof setTimeout> | null = null;
+
+    /** Sends a big table's gathered hovering to everyone at once (each screen skips its own). */
+    private flushHover() {
+        this.hoverTimer = null;
+        if (!this.hoverBatch.size) return;
+        const moves = [...this.hoverBatch].map(([playerId, m]) => ({ playerId, ...m }));
+        this.hoverBatch.clear();
+        this.relayToOthers(null, JSON.stringify({ type: "PRESENCE_BATCH", moves } satisfies ServerMessage));
     }
 
     private ping(playerId: string, giftId: string, pitch: PitchId, pointer: "mouse" | "touch") {
