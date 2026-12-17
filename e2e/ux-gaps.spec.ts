@@ -291,8 +291,11 @@ test(`table on ${where}: the latest moves keep clear of the name tags and the em
             await expect(page.getByTestId('steal-reveal')).toHaveCount(0, { timeout: 15_000 });
             const chip = page.getByRole('status').filter({ hasText: 'The pile is empty.' });
             await expect(chip).toBeVisible();
-            const others = [...await page.locator('[data-testid="table-seat"]:not(.hidden)').all(), chip];
-            expect(others.length).toBe(3);
+            // And the buttons along the bottom (Point, React, and the view's turn, zoom and Reset view).
+            const buttons = [page.getByTestId('point-button'), page.getByTestId('reactions-button'), page.getByTestId('view-buttons')];
+            for (const b of buttons) await expect(b).toBeVisible();
+            const others = [...await page.locator('[data-testid="table-seat"]:not(.hidden)').all(), chip, ...buttons];
+            expect(others.length).toBe(6);
             const items = await page.getByTestId('game-feed-item').all();
             for (const item of items) {
                 const box = (await item.boundingBox())!;

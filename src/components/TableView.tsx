@@ -1482,8 +1482,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                     <p role="status" className={`absolute left-1/2 ${noGl ? "top-3" : "bottom-14"} z-30 -translate-x-1/2 rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow`}>The pile is empty.</p>
                 )}
                 {/* Inside the table's box, so "bottom" is the canvas's bottom (table-view also holds the hint and action bar under it). */}
+                {/* Along the bottom, under the name tags, and never as far as the view buttons at the bottom left
+                    (Point, React, turn, zoom, Reset view: about 32rem): long lines are cut short instead. */}
                 {wideTable && (
-                    <div data-table-feed className="absolute right-3 bottom-16 z-30 flex max-w-[60%] flex-col items-end gap-2 pointer-events-none">
+                    <div data-table-feed className="absolute right-3 bottom-3 z-30 flex max-w-[min(60%,calc(100%-32rem))] flex-col items-end gap-2 pointer-events-none">
                         {wrapped.length === 0 && !noGl && (
                             <p role="status" className="rounded-full bg-paper/95 px-3 py-1 text-sm font-bold text-gray-800 shadow">The pile is empty.</p>
                         )}
