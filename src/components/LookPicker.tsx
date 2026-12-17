@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Shirt, Shuffle, X } from 'lucide-react';
 import { closedByAny, useModalDialog } from './useModalDialog';
-import { HAT_COLORS, SCARF_COLORS, figureLook, withPick, type FigureAccessory, type FigureHat, type FigureLook, type PlayerLook } from './table3d/figureLook';
+import { HAT_COLORS, SCARF_COLORS, figureLook, withPick, type FigureAccessory, type FigureFace, type FigureHat, type FigureLook, type PlayerLook } from './table3d/figureLook';
 import { lookKey, sanitizeLook } from '../../shared/look';
 import type { GameAction } from '../context/GameContext';
 
@@ -13,6 +13,7 @@ const HAT_CHOICES: Array<[FigureHat, string]> = [
 /** Hats drawn in the hat colour (a Santa hat is always red, antlers brown, ears your colour). */
 const COLORED_HATS: FigureHat[] = ['beanie', 'crown', 'party', 'topHat', 'cap', 'bow'];
 const EXTRA_CHOICES: Array<[FigureAccessory, string]> = [['none', 'Nothing'], ['glasses', 'Glasses'], ['bowtie', 'Bow tie'], ['earmuffs', 'Earmuffs']];
+const FACE_CHOICES: Array<[FigureFace, string]> = [['plain', 'Plain'], ['blush', 'Rosy cheeks'], ['freckles', 'Freckles'], ['brows', 'Bold brows'], ['mustache', 'Mustache']];
 const COLOR_NAMES: Record<string, string> = {
     '#c0392b': 'Red', '#1e8449': 'Green', '#f4c542': 'Gold', '#f2f2f2': 'White', '#2c3e8f': 'Blue', '#8e44ad': 'Purple', '#2b2118': 'Black', '#e67e22': 'Orange',
     '#d63031': 'Red', '#00a86b': 'Green', '#f9ca24': 'Yellow', '#fdfdfd': 'White', '#3867d6': 'Blue', '#e84393': 'Pink', '#6d4c41': 'Brown',
@@ -50,7 +51,7 @@ export function LookPicker({ player, color, sendAction, onClose }: {
             aria-pressed={selected}
             data-testid={testId}
             onClick={onClick}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${selected ? 'border-festive-red bg-festive-red/10 text-festive-red-dark' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-400'}`}
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${selected ? 'border-festive-red bg-festive-red/10 text-festive-red-dark' : 'border-gray-200 bg-paper text-gray-700 hover:border-gray-400'}`}
         >
             {extra}{label}
         </button>
@@ -120,6 +121,12 @@ export function LookPicker({ player, color, sendAction, onClose }: {
                         {EXTRA_CHOICES.map(([accessory, label]) => chip(shown.accessory === accessory, label, () => pick({ accessory }), `look-extra-${accessory}`))}
                     </div>
                 </fieldset>
+                <fieldset>
+                    <legend className="text-sm font-bold text-gray-700 mb-1.5">Face</legend>
+                    <div className="flex flex-wrap gap-1.5">
+                        {FACE_CHOICES.map(([face, label]) => chip(shown.face === face, label, () => pick({ face }), `look-face-${face}`))}
+                    </div>
+                </fieldset>
 
                 <div className="flex items-center justify-between gap-3 pt-1">
                     <button type="button" data-testid="look-surprise" onClick={() => send(null)} disabled={!draft} className="flex items-center gap-1.5 text-base font-bold text-gray-600 hover:text-festive-red disabled:opacity-40">
@@ -173,7 +180,7 @@ function FigurePreview({ look, color }: { look: FigureLook; color: string }) {
                 scene.add(figure.facing);
                 renderer.render(scene, camera);
                 last = { scene, kit };
-                canvas.dataset.look = `${l.hat}|${l.hatColor}|${l.scarf ?? ''}|${l.accessory}`;
+                canvas.dataset.look = `${l.hat}|${l.hatColor}|${l.scarf ?? ''}|${l.accessory}|${l.face}`;
             };
             draw.current(latest.current);
             stop = () => { draw.current = null; clear(); renderer.dispose(); renderer.forceContextLoss(); };

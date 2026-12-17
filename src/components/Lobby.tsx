@@ -858,7 +858,7 @@ export const Lobby = () => {
                                                     data-testid="my-look"
                                                     disabled={actionsDisabled}
                                                     onClick={() => setLookOpen(true)}
-                                                    className="mt-1 inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-sm font-semibold text-gray-700 hover:border-festive-green hover:text-festive-green disabled:opacity-50"
+                                                    className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-gray-200 bg-paper px-2.5 py-0.5 text-sm font-semibold text-gray-700 hover:border-festive-green hover:text-festive-green disabled:opacity-50"
                                                 >
                                                     <Shirt className="w-3.5 h-3.5" aria-hidden />
                                                     {p.look ? "Change my look" : "Pick my look"}

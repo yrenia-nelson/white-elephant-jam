@@ -9,7 +9,7 @@ const GIFT_INPUT = 'input[placeholder="e.g. A mystery cactus"]';
 const LOBBY_TITLE = 'h2:has-text("Game Lobby")';
 const SHOTS = process.env.LOOK_SHOTS;
 
-type Look = { hat: string; hatColor: string; scarf: string | null; accessory: string };
+type Look = { hat: string; hatColor: string; scarf: string | null; accessory: string; face: string };
 /** The look someone's figure is drawn with on this page (seats numbered in the order of their name tags). */
 const figureOf = async (p: Page, name: string) => {
     const seat = (await p.getByTestId('table-seat').evaluateAll(els => els.map(e => e.getAttribute('data-player-name')))).indexOf(name);
@@ -50,11 +50,13 @@ test('a player picks their look in the lobby, changes it mid-game, and the other
         // Picking a bow tie takes the scarf off (they don't go together).
         await picker.getByTestId('look-extra-bowtie').click();
         await expect(picker.getByTestId('look-scarf-none')).toHaveAttribute('aria-pressed', 'true');
-        await expect(preview).toHaveAttribute('data-look', 'crown|#1e8449||bowtie');
+        await expect(preview).toHaveAttribute('data-look', /^crown\|#1e8449\|\|bowtie\|/);
         await shot(a, 'look-picker-crown-bowtie', picker);
         await picker.getByTestId('look-scarf-3867d6').click();
         await expect(picker.getByTestId('look-extra-none')).toHaveAttribute('aria-pressed', 'true');
-        await expect(preview).toHaveAttribute('data-look', 'crown|#1e8449|#3867d6|none');
+        await expect(preview).toHaveAttribute('data-look', /^crown\|#1e8449\|#3867d6\|none\|/);
+        await picker.getByTestId('look-face-freckles').click();
+        await expect(preview).toHaveAttribute('data-look', 'crown|#1e8449|#3867d6|none|freckles');
         await picker.getByTestId('look-done').click();
         await expect(picker).toHaveCount(0);
         await expect(a.getByTestId('my-look')).toHaveText('Change my look');
@@ -68,7 +70,7 @@ test('a player picks their look in the lobby, changes it mid-game, and the other
         for (const p of [a, b]) await expect(p.getByTestId('table-canvas')).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
 
         // Sam's table draws Robin as picked; Sam picked nothing and keeps the look the game gave them.
-        await expect.poll(() => figureOf(b, 'Robin'), { timeout: 10000 }).toMatchObject({ hat: 'crown', hatColor: '#1e8449', scarf: '#3867d6', accessory: 'none' });
+        await expect.poll(() => figureOf(b, 'Robin'), { timeout: 10000 }).toMatchObject({ hat: 'crown', hatColor: '#1e8449', scarf: '#3867d6', accessory: 'none', face: 'freckles' });
         const samBefore = await figureOf(a, 'Sam');
         expect(samBefore).not.toBeNull();
         expect(await figureOf(b, 'Sam')).toEqual(samBefore);
