@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PlayerLook } from '../../shared/look';
 import { CROWD_DELAY, CUT, crowdAt, crowdMix, crowdSpots, cutsceneAt, type CutTug } from './cutsceneBeats';
 import { STEAL_REVEAL_LOCKED_MS } from './stealBeats';
 import type { StealFlair } from '../../shared/stealFlair';
@@ -16,7 +17,7 @@ const CROWD_Z = -3.5, CROWD_SCALE = 0.62;
 /** Their colours, shaded a little (they're in the back, out of the spotlight). */
 const SHADE = 0.72;
 
-export type CutPerson = { id?: string; color?: string };
+export type CutPerson = { id?: string; color?: string; /** What they picked for their figure, if anything. */ look?: PlayerLook };
 
 /**
  * The steal splash's two figures, in 3D (cutsceneBeats.ts says what they do when): drawn over the
@@ -76,7 +77,7 @@ export function StealCutscene({ thief, victim, onlookers = [], reachPx, fromMs, 
             sun.position.set(-3, 8, 7);
             scene.add(sun);
             const build = (p: CutPerson, fallbackId: string) => {
-                const f = pawn.buildFigure(kit, p.color ?? '#4b5563', looks.figureLook(p.id ?? fallbackId), true, true);
+                const f = pawn.buildFigure(kit, p.color ?? '#4b5563', looks.figureLook(p.id ?? fallbackId, p.look), true, true);
                 scene.add(f.facing);
                 // A soft shadow on the floor under each.
                 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }));

@@ -361,6 +361,7 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             playerId: s.playerId, x: s.x, z: s.z, scale: s.scale,
             color: playerColor(gameState.players.findIndex(p => p.id === s.playerId)),
             active: s.playerId === gameState.activePlayerId,
+            look: gameState.players.find(p => p.id === s.playerId)?.look,
         }));
         // A big party's opened gifts leave the table: their emptied boxes go on heaps out past the crowd
         // (where this screen's camera sees them: see heapSpots).
@@ -395,12 +396,12 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
     const reproject = useCallback(() => {
         const scene = sceneRef.current;
         if (!scene) return;
-        const { layout: l, opened: o } = latest.current;
+        const { layout: l, opened: o, players } = latest.current;
         const next: Overlay = {
             seats: l.seats.map(seat => {
                 // Where their figure is (they may have walked off round the table, or be off stealing).
                 const s = { ...seat, ...scene.pawnAt(seat.playerId) };
-                const look = figureLook(s.playerId);
+                const look = figureLook(s.playerId, players.find(p => p.id === s.playerId)?.look);
                 const tag = { playerId: s.playerId, ...scene.project(s.x, FLOOR + nameTagY(look) * s.scale, s.z) };
                 if (l.dense) return tag;
                 // Their head, for keeping what floats over the table off their face: its middle, and how
@@ -578,7 +579,10 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
             else cursorWorld.current.set(pid, { p, pointer: 'mouse', holding: false, at: Date.now() });
         };
         c.__pawnAt = who => scene.pawnAt(id(who) ?? '');
-        return () => { delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; delete c.__cursorAt; delete c.__pawnAt; };
+        // The look someone's figure is drawn with (their own picks over the automatic one).
+        const f = window as unknown as { __figureOf?: (who: string | number) => unknown };
+        f.__figureOf = who => scene.figureOf(id(who) ?? '');
+        return () => { delete f.__figureOf; delete w.__emote; delete w.__lookOf; delete t.__tip; delete t.__tiltOf; delete st.__strain; delete c.__cursorAt; delete c.__pawnAt; };
     }, [ready, playerId, layout]);
 
     const [coarse] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);

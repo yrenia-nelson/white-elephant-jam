@@ -5,12 +5,13 @@ import { hashString, soundsFragile, type StealFacts } from "../shared/stealFlair
 import { guessWrap, sameWrap, sanitizeWrap, soundOf, type Wrap, type WrapSound, type WrapWeight } from "../shared/wrap";
 import { sanitizeGiftDescription, sanitizePlayerName } from "../shared/text";
 import { sanitizePhotoUrl, sanitizeProductLink } from "../shared/product";
+import { sameLook, sanitizeLook } from "../shared/look";
 
 export type { Gift, GameEvent, GameEventType, GameStatus, LastSteal, ReversePass };
 export { sanitizePlayerName };
 
 /** A player as stored on the server (the public view adds hasGift/isAdmin/isCoAdmin). */
-export type Player = Pick<PublicPlayer, "id" | "name" | "isBot" | "autoPlay">;
+export type Player = Pick<PublicPlayer, "id" | "name" | "isBot" | "autoPlay" | "look">;
 
 type StealSource = "player" | "vote" | "auto";
 
@@ -314,6 +315,20 @@ export class GameLogic {
         target.name = name;
         const requesterName = this.players.get(requesterId)?.name ?? "A host";
         this.recordEvent("RENAMED", isSelf ? `${before} is now ${name}.` : `${requesterName} changed ${before}'s name to ${name}.`, requesterId);
+        return true;
+    }
+
+    /**
+     * A player picks their figure's look (shared/look.ts), for themselves only, at any point in the
+     * game: anything unknown in it is dropped, and nothing (or null) goes back to the automatic look.
+     * Not logged: it's on show at the table. Returns false when nothing changed.
+     */
+    setLook(playerId: string, raw: unknown): boolean {
+        const player = this.players.get(playerId);
+        if (!player || player.isBot) throw new Error("Player not found");
+        const look = sanitizeLook(raw);
+        if (sameLook(look, player.look)) return false;
+        if (look) player.look = look; else delete player.look;
         return true;
     }
 
@@ -1083,11 +1098,13 @@ export class GameLogic {
                     const id = entry[0];
                     const rawPlayer = (entry[1] && typeof entry[1] === "object") ? entry[1] : {};
                     const safeName = sanitizePlayerName(rawPlayer.name ?? "") || "Player";
+                    const look = rawPlayer.isBot ? null : sanitizeLook(rawPlayer.look);
                     return [id, {
                         id,
                         name: safeName,
                         ...(rawPlayer.isBot ? { isBot: true } : {}),
-                        ...(rawPlayer.autoPlay ? { autoPlay: true } : {})
+                        ...(rawPlayer.autoPlay ? { autoPlay: true } : {}),
+                        ...(look ? { look } : {})
                     } satisfies Player] as const;
                 })
         );

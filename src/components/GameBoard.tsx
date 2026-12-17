@@ -19,6 +19,8 @@ import { AddSeatForm } from './LobbyExtras';
 import { ConfettiRain, EventTicker, PatternBackdrop } from './fx';
 import { PlayerRow } from './PlayerRow';
 import { askToRename } from './renamePrompt';
+import { LookPicker } from './LookPicker';
+import { playerColor } from './playerColor';
 import { AutoPlayNotice, AwayVotePanel, StuckTurnBanner } from './StuckTurn';
 import { PracticeControls } from './PracticeControls';
 import { useGiftMoments } from './useGiftMoments';
@@ -45,6 +47,8 @@ const END_HOLD_MAX_MS = 15000;
 export const GameBoard = () => {
     const { gameState, playerId, sendAction, leaveGame, isAdmin, isCoAdmin, isConnected, connectionError, actionError, clearActionError, requestSeatLink, shakeGift, shakes, shakeFeel, onPresence, sendPresence } = useGame();
     const [hostToolsOpen, setHostToolsOpen] = useState(false);
+    /** Picking your figure's look (LookPicker), from your row's menu. */
+    const [lookOpen, setLookOpen] = useState(false);
     const hostToolsRef = useRef<HTMLDivElement | null>(null);
     const hostToolsButtonRef = useRef<HTMLButtonElement | null>(null);
     // The host tools panel closes on a click elsewhere or Escape (focus goes back to its button). An
@@ -244,6 +248,7 @@ export const GameBoard = () => {
             onSeatLink={requestSeatLink}
             onSetAutoPlay={handleSetAutoPlay}
             onRename={(player, isMe) => askToRename(sendAction, player, isMe)}
+            onChangeLook={() => setLookOpen(true)}
         />
     );
     const isFinalTurn = gameState.status === "FINAL_STEAL";
@@ -465,6 +470,10 @@ export const GameBoard = () => {
         // --header-h: the pinned header's height. The table is capped so it, the turn order above it and the
         // gift panel under it (about 9rem together) all fit under the header, even with Safari's bars showing.
         <div className="min-h-screen bg-festive-white pb-20 lg:pb-0" style={{ '--header-h': `${headerHeight}px` } as React.CSSProperties}>
+            {lookOpen && (() => {
+                const index = gameState.players.findIndex(p => p.id === playerId);
+                return index >= 0 && <LookPicker player={gameState.players[index]} color={playerColor(index)} sendAction={sendAction} onClose={() => setLookOpen(false)} />;
+            })()}
             <EventTicker events={gameState.events} />
             {/* Header / Stats Overlay */}
             {/* Pinned on tablets and up; on phones the header plus its notices would cover most of the screen. */}

@@ -10,6 +10,7 @@ import { sanitizeReversePass } from "./gameLogic";
 import { isRoomStyle, type RoomStyle, type ReversePass } from "../shared/protocol";
 import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_PLAYERS, backupVersionError, type BackupGift, type GameBackup } from "../shared/backup";
 import { GAME_EVENT_TYPES, LEGACY_STEALS_PER_GIFT, TURN_TIMER_OPTIONS_MS, sanitizeStealsPerGift, type GameEventType, type GameStatus } from "../shared/protocol";
+import { sanitizeLook, type PlayerLook } from "../shared/look";
 import { sanitizeBudget, sanitizeEventMessage, sanitizeGiftDescription, sanitizeNotes, sanitizePlayerName, sanitizeTopic } from "../shared/text";
 import { sanitizeGiftIcon } from "../shared/giftIcons";
 import { guessWrap, sanitizeWrap } from "../shared/wrap";
@@ -62,7 +63,7 @@ export function buildBackup(src: BackupSource, now = Date.now()): GameBackup {
         exportedAt: now,
         game: {
             status: g.status,
-            players: [...g.players.values()].map(p => ({ id: p.id, name: p.name })),
+            players: [...g.players.values()].map(p => ({ id: p.id, name: p.name, ...(p.look ? { look: { ...p.look } } : {}) })),
             hostId: g.adminId ?? "",
             coHostIds: [...g.coAdminIds].filter(id => !g.standInIds.has(id)),
             gifts,
@@ -90,7 +91,7 @@ export type RestoredBackup = {
     roomStyle: RoomStyle;
     /** In GameLogic.toState()'s shape. */
     state: {
-        players: [string, { id: string; name: string }][];
+        players: [string, { id: string; name: string; look?: PlayerLook }][];
         gifts: BackupGift[];
         events: { id: string; timestamp: number; type: GameEventType; actorId: string | null; message: string }[];
         status: GameStatus;
@@ -146,7 +147,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     if (!Array.isArray(game.players) || game.players.length === 0) throw bad("it has no players.");
     if (game.players.length > MAX_BACKUP_PLAYERS) throw bad(`it has more than ${MAX_BACKUP_PLAYERS} players.`);
     const playerIds = new Map<string, string>();
-    const players: { oldId: string; name: string }[] = [];
+    const players: { oldId: string; name: string; look: PlayerLook | null }[] = [];
     const names = new Set<string>();
     for (const p of game.players) {
         if (!isObj(p) || !isId(p.id)) throw bad("a player is missing an ID.");
@@ -156,7 +157,8 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
         if (names.has(name.toLowerCase())) throw bad(`two players are named ${name}.`);
         names.add(name.toLowerCase());
         playerIds.set(p.id, "");
-        players.push({ oldId: p.id, name });
+        // Their figure's look, if they picked one (an older backup has none).
+        players.push({ oldId: p.id, name, look: sanitizeLook(p.look) });
     }
     if (!isId(game.hostId) || !playerIds.has(game.hostId)) throw bad("its host isn't one of its players.");
     const hostPlays = game.hostPlays !== false;
@@ -273,7 +275,7 @@ export function parseBackup(raw: unknown, opts: { importerId: string; importerNa
     const adminId = opts.importerId;
     return {
         state: {
-            players: players.map(p => [playerIds.get(p.oldId)!, { id: playerIds.get(p.oldId)!, name: p.name }]),
+            players: players.map(p => [playerIds.get(p.oldId)!, { id: playerIds.get(p.oldId)!, name: p.name, ...(p.look ? { look: p.look } : {}) }]),
             gifts,
             events,
             status,

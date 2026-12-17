@@ -385,6 +385,25 @@ function hatOf(kit: MeshKit, look: FigureLook, bodyColor: string): THREE.Group |
             g.add(bow);
             break;
         }
+        case 'crown': {
+            // A gold band with five points, a jewel in the hat colour at the front (only ever picked).
+            const gold = '#f4c542';
+            const band = kit.mesh(new THREE.CylinderGeometry(0.25, 0.23, 0.12, 14), gold, 1.06);
+            band.position.y = 0.33;
+            const point = new THREE.ConeGeometry(0.06, 0.14, 4);
+            for (let i = 0; i < 5; i++) {
+                const a = (i / 5) * Math.PI * 2;
+                const p = kit.mesh(point, gold, 1.1);
+                p.position.set(Math.sin(a) * 0.235, 0.45, Math.cos(a) * 0.235);
+                g.add(p);
+            }
+            const jewel = kit.mesh(G.lowBall, c === gold ? '#c0392b' : c, 1.15);
+            jewel.scale.setScalar(0.045);
+            jewel.position.set(0, 0.33, 0.25);
+            g.add(band, jewel);
+            g.rotation.z = 0.1;
+            break;
+        }
     }
     return g;
 }

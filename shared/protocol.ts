@@ -1,6 +1,7 @@
 import type { StealFacts } from "./stealFlair";
 import type { ErrorCode } from "./errors";
 import type { GameBackup } from "./backup";
+import type { PlayerLook } from "./look";
 import type { VisibleWrap, Wrap, WrapHint, WrapSound, WrapWeight } from "./wrap";
 /**
  * Wire format between the Worker and the browser. The Worker builds these shapes
@@ -28,6 +29,8 @@ export type Player = {
     ready?: boolean;
     /** Away: the game makes their moves for them (opens a gift / keeps) until they come back. */
     autoPlay?: boolean;
+    /** What they picked for their figure at the table (shared/look.ts). Absent: the automatic look. */
+    look?: PlayerLook;
 };
 
 export type Gift = {
