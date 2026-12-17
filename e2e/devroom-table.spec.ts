@@ -788,19 +788,26 @@ test("at a big table (13+), whoever's up walks round after their cursor too, nev
     const home = (await pawn(1))!, far = (await pawn(8))!;
     // Their cursor goes out over the table toward a seat across from them.
     const a = Math.atan2(far.z, far.x);
-    await body.evaluate((_, p) => (window as unknown as { __cursorAt: (w: number, p: number[]) => void }).__cursorAt(1, p), [Math.cos(a) * 1.2, 0.9, Math.sin(a) * 1.2]);
+    const spot = [Math.cos(a) * 1.2, 0.9, Math.sin(a) * 1.2];
     const nearest = Math.min(...(await Promise.all([...Array(14).keys()].map(pawn))).map(s => Math.hypot(s!.x, s!.z)));
+    // Each step puts the cursor there again, as a real mouse keeps doing (a cursor quiet for 3 s counts as
+    // gone), and reads where they stand and how far their eyes are on it, all at once: a busy page answers
+    // slowly (CI's took a third of a second a call), so this goes by the clock, not a count of steps.
     let moved = 0, eyes = 0;
-    for (let i = 0; i < 30; i++) {
+    const until = Date.now() + 12_000;
+    while (Date.now() < until && !(moved > 1 && eyes > 0.5)) {
         await page.waitForTimeout(100);
-        const at = (await pawn(1))!;
-        eyes = Math.max(eyes, await body.evaluate(() => (window as unknown as { __lookOf: (w: number) => { weight: number } | null }).__lookOf(1)?.weight ?? 0));
+        const { at, weight } = await body.evaluate((_, spot) => {
+            const w = window as unknown as { __cursorAt: (w: number, p: number[]) => void; __pawnAt: (w: number) => XZ | null; __lookOf: (w: number) => { weight: number } | null };
+            w.__cursorAt(1, spot);
+            return { at: w.__pawnAt(1)!, weight: w.__lookOf(1)?.weight ?? 0 };
+        }, spot);
+        eyes = Math.max(eyes, weight);
         moved = Math.max(moved, Math.hypot(at.x - home.x, at.z - home.z));
         // Round the table: never nearer its middle than the nearest seat.
         expect(Math.hypot(at.x, at.z)).toBeGreaterThan(nearest - 0.3);
     }
     expect(moved).toBeGreaterThan(1);
     // And their eyes are on it as they go (their head turned to the spot, not just their feet going there).
-    // The look eases in by frame, so a slow machine gets longer to show it.
-    await expect.poll(async () => Math.max(eyes, await body.evaluate(() => (window as unknown as { __lookOf: (w: number) => { weight: number } | null }).__lookOf(1)?.weight ?? 0)), { timeout: 10_000 }).toBeGreaterThan(0.5);
+    expect(eyes).toBeGreaterThan(0.5);
 });
