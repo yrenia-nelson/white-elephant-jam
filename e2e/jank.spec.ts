@@ -20,8 +20,6 @@ test('Double-click create does not desync URL game id vs lobby display', async (
     expect(urlGameId).toBeTruthy();
     expect(urlGameId).toMatch(/^[a-z0-9]{7}$/);
 
-    await expect(page.getByTestId('game-id-value')).toHaveText(urlGameId!);
-
     // Invite link should be easy to select/copy (readonly input instead of plain text).
     const invite = page.getByTestId('invite-link-value');
     await expect(invite).toHaveValue(new RegExp(`\\?game=${urlGameId!}$`));
@@ -82,7 +80,6 @@ test('Copy invite link success then failure clears prior success state', async (
     await page.click('button:has-text("Create New Game")');
     await expect(page.getByText('Game Lobby', { exact: true })).toBeVisible();
     await expect(page.getByText('Disconnected from server', { exact: false })).toHaveCount(0);
-    await expect(page.getByTestId('game-id-value')).toHaveText(/^[a-z0-9]{7}$/);
     await expect(page.getByTestId('invite-link-value')).not.toHaveValue('(missing)');
     await expect(page.getByTestId('idle-notice')).toHaveText('If nobody uses this game for 3 weeks, it closes.');
 
@@ -105,7 +102,7 @@ test('Copy invite link is disabled when URL has no game id', async ({ page }) =>
     await page.evaluate(() => window.history.replaceState({}, '', '/'));
     // Force a re-render so the component re-reads window.location.
     await page.fill('#gift-description', 'x');
-    await expect(page.getByTestId('game-id-value')).toHaveText('(missing)');
+    await expect(page.getByTestId('invite-link-value')).toHaveValue('(missing)');
     await expect(page.getByTestId('copy-invite-link')).toBeDisabled();
 });
 
@@ -184,7 +181,7 @@ test('Invite parsing prefers latest game param when duplicate keys are present',
     expect(new URL(guest.url()).searchParams.get('game')).toBe(gameId);
 });
 
-test('Join accepts uppercase GAME=... pasted without leading ?', async ({ page }) => {
+test('The other-game box on an invite accepts uppercase GAME=... pasted without leading ?', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Host');
     await page.click('button:has-text("Create New Game")');
@@ -193,7 +190,7 @@ test('Join accepts uppercase GAME=... pasted without leading ?', async ({ page }
     expect(gameId).toBeTruthy();
 
     const guest = await page.context().newPage();
-    await guest.goto('/');
+    await guest.goto(`/?game=${gameId}`); // only an invite page has the box (the front page says: ask the host)
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.fill('#game-id', `GAME=${gameId}`);
     await guest.getByRole('button', { name: 'Join', exact: true }).click();
@@ -212,7 +209,7 @@ test('Back button leaves the game instead of keeping a mismatched lobby', async 
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
-test('Join accepts full invite link (not just raw game id)', async ({ page }) => {
+test('The other-game box on an invite accepts a full invite link (not just raw game id)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Host');
     await page.click('button:has-text("Create New Game")');
@@ -223,7 +220,7 @@ test('Join accepts full invite link (not just raw game id)', async ({ page }) =>
     const inviteLink = `http://localhost:5173/?game=${gameId}`;
 
     const guest = await page.context().newPage();
-    await guest.goto('/');
+    await guest.goto(`/?game=${gameId}`);
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.fill('#game-id', inviteLink);
     await guest.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
@@ -250,18 +247,6 @@ test('Invite detected makes Join the primary action (prevents accidental new gam
 
     const joinedId = new URL(guest.url()).searchParams.get('game');
     expect(joinedId).toBe(gameId);
-    await expect(guest.getByTestId('game-id-value')).toHaveText(gameId!);
-});
-
-test('Join rejects invalid game ids (prevents accidental nonsense games)', async ({ page }) => {
-    await page.goto('/');
-    await page.fill(PLAYER_NAME_INPUT, 'Maker');
-
-    await page.fill('#game-id', 'not-a-real game id');
-    await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');
-
-    await expect(page.getByText("That game ID doesn't look right. It should look like abc1234.")).toBeVisible();
-    expect(new URL(page.url()).searchParams.get('game')).toBeNull();
 });
 
 test('Invalid invite links are cleared from the URL and show an error (no confusing prefill)', async ({ page }) => {
@@ -270,7 +255,7 @@ test('Invalid invite links are cleared from the URL and show an error (no confus
     await expect(page.getByText("That invite link doesn't look right. Ask the host for a fresh link.")).toBeVisible();
     expect(new URL(page.url()).searchParams.get('game')).toBeNull();
     await expect(page.getByTestId('invite-detected')).toHaveCount(0);
-    await expect(page.locator('#game-id')).toHaveValue('');
+    await expect(page.getByTestId('join-ask-host')).toBeVisible(); // the front page, with no code box
 });
 
 test('If WebSocket cannot be created, URL does not change and user sees an error', async ({ page }) => {
@@ -372,7 +357,7 @@ test('Name whitespace is normalized (no weird spacing surprises)', async ({ page
     expect(stored).toBe('Bob Smith');
 });
 
-test('Pressing Enter in name creates game (or joins if game id is filled)', async ({ page }) => {
+test('Pressing Enter in name creates game (or joins if another game id is filled on an invite)', async ({ page }) => {
     await page.goto('/');
     await page.fill(PLAYER_NAME_INPUT, 'Speedy');
     await page.press(PLAYER_NAME_INPUT, 'Enter');
@@ -388,7 +373,7 @@ test('Pressing Enter in name creates game (or joins if game id is filled)', asyn
     expect(gameId).toBeTruthy();
 
     const guest = await page.context().newPage();
-    await guest.goto('/');
+    await guest.goto('/?game=abc1234'); // an invite to another game; the box takes this one
     await guest.fill('#game-id', String(gameId));
     await guest.fill(PLAYER_NAME_INPUT, 'Guest');
     await guest.press(PLAYER_NAME_INPUT, 'Enter');

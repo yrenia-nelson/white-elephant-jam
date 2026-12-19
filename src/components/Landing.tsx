@@ -284,6 +284,35 @@ export const Landing = () => {
             </div>
         </div>
     );
+    // On an invite: join a different game by its code or link instead.
+    const joinRow = (
+                <div className="flex gap-2">
+                    <label htmlFor="game-id" className="sr-only">Game ID</label>
+                    <input
+                        id="game-id"
+                        name="game-id"
+                        className="input-field bg-paper flex-1 min-w-0"
+                        value={joinId}
+                        onChange={e => {
+                            clearConnectionError();
+                            setValidationError(null);
+                            setJoinId(e.target.value);
+                        }}
+                        placeholder="Game ID or invite link"
+                        onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
+                    />
+                    <button
+                        type="button"
+                        onClick={handleJoin}
+                        className="btn-secondary px-4 sm:px-6 shrink-0"
+                        disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
+                        aria-label={isConnecting ? "Connecting" : undefined}
+                    >
+                        <ChevronRight className="w-5 h-5" aria-hidden />
+                        {isConnecting ? "..." : "Join"}
+                    </button>
+                </div>
+    );
     return (
         <div className={`relative min-h-screen p-4 ${inviteDetected ? 'flex items-center justify-center' : 'sm:py-8'}`}>
             <PatternBackdrop />
@@ -312,182 +341,15 @@ export const Landing = () => {
                     initial={{ opacity: 0, y: 24, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ delay: 0.35, type: "spring", stiffness: 200, damping: 22 }}
-                    className={inviteDetected ? "space-y-6" : "space-y-6 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-x-8 lg:block lg:space-y-6"}
+                    className="space-y-6"
                 >
-                    {/* Under the demo (a phone or tablet), two columns: playing on the left, watching and trying on the right. Beside it (wide screens), one. */}
-                    <div className="space-y-6">
+                    {/* On the front page: the videos and demos first, to see how it goes, then starting a game. */}
                     {/* Someone who closed the tab or dropped out: one tap back to their seat. (An invite has its own game.) */}
                     {/* Keyed by the error, so a refusal (the game is gone) reads the record again and drops the card. */}
                     {!inviteDetected && <LastGameCard key={connectionError ?? ""} onRejoin={handleRejoinLast} disabled={isConnecting} />}
-                    <div>
-                        <label htmlFor="player-name" className="block text-base font-semibold text-gray-700 mb-2">Your Name</label>
-                        <input
-                            id="player-name"
-                            name="player-name"
-                            aria-describedby={!inviteLooksValid && !hasSafeName ? "name-needed" : undefined}
-                            autoComplete="name"
-                            autoFocus
-                            maxLength={24}
-                            className="input-field bg-paper"
-                            value={name}
-                            onChange={e => {
-                                clearConnectionError();
-                                setValidationError(null);
-                                setName(e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key !== 'Enter') return;
-                                if (joinId.trim() || inviteLooksValid) {
-                                    handleJoin();
-                                } else {
-                                    handleCreate();
-                                }
-                            }}
-                            placeholder="e.g. Jolly Nick"
-                        />
-                        {inviteLooksValid && (
-                            <p data-testid="invite-detected" className="text-sm text-gray-500 mt-2">
-                                Invite detected. Enter your name and press Enter to join.
-                            </p>
-                        )}
-                        {/* Why Create and Join are greyed out (they need a name; the demos don't). */}
-                        {!inviteLooksValid && !hasSafeName && (
-                            <p id="name-needed" data-testid="name-needed" className="text-sm text-gray-500 mt-2">
-                                Type your name to create or join a game. The demos below don't need one.
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="space-y-4">
-                        {inviteDetected ? (
-                            <button
-                                onClick={handleJoin}
-                            disabled={!hasSafeName || isConnecting}
-                            className="btn-primary w-full"
-                        >
-                            <ChevronRight className="w-5 h-5" aria-hidden />
-                            {isConnecting ? "Connecting..." : "Join Game"}
-                        </button>
-                        ) : (
-                            <>
-                                <button
-                                    onClick={handleCreate}
-                                    disabled={!hasSafeName || isConnecting}
-                                    className="btn-primary w-full"
-                                >
-                                    <Plus className="w-5 h-5" aria-hidden />
-                                    {isConnecting ? "Connecting..." : "Create New Game"}
-                                </button>
-                            </>
-                        )}
-                        {inviteDetected && (
-                            <button
-                                type="button"
-                                data-testid="watch-game"
-                                onClick={() => { clearConnectionError(); setValidationError(null); watchGame(urlGameId); }}
-                                disabled={isConnecting}
-                                className="btn-secondary w-full"
-                            >
-                                <Eye className="w-5 h-5" aria-hidden />
-                                Just watch
-                            </button>
-                        )}
-                        <p data-testid="primary-help-copy" className="text-sm text-gray-500 leading-relaxed">
-                            {inviteDetected
-                                ? "Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing."
-                                : "Create a game and send the invite link. Once everyone adds a gift and says they're ready, it starts. You need 2 or more players. Just running it? You can switch to just hosting in the lobby."}
-                        </p>
-                        {inviteDetected && (
-                            <>
-                                <button
-                                    onClick={handleCreate}
-                                    disabled={!hasSafeName || isConnecting}
-                                    className="btn-secondary w-full"
-                                >
-                                    <Plus className="w-5 h-5" aria-hidden />
-                                    {isConnecting ? "Connecting..." : "Create New Game Instead"}
-                                </button>
-                            </>
-                        )}
-                        {inviteDetected && (
-                            // Invited: only a practice round, in a new tab, so this invite stays open.
-                            <p className="text-sm text-gray-500 text-center px-1">
-                                <a
-                                    data-testid="practice-round"
-                                    href="/?practice=guest"
-                                    target="_blank"
-                                    rel="noopener"
-                                    className="font-bold text-festive-red underline underline-offset-2"
-                                >
-                                    Try a practice round first.<span className="sr-only"> Opens in a new tab.</span>
-                                </a>
-                                {" "}It opens in a new tab. Or{" "}
-                                <WatchFilmButton testId="watch-film" className="font-bold text-festive-red underline underline-offset-2">
-                                    watch how it works
-                                </WatchFilmButton>.
-                            </p>
-                        )}
-
-                        <h3 className="pt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
-                            {inviteDetected ? "Or join a different game" : "Or join a game"}
-                        </h3>
-
-                        <div className="flex gap-2">
-                            <label htmlFor="game-id" className="sr-only">Game ID</label>
-                            <input
-                                id="game-id"
-                                name="game-id"
-                                className="input-field bg-paper flex-1 min-w-0"
-                                value={joinId}
-                                onChange={e => {
-                                    clearConnectionError();
-                                    setValidationError(null);
-                                    setJoinId(e.target.value);
-                                }}
-                                placeholder="Game ID or invite link"
-                                onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
-                            />
-                            <button
-                                type="button"
-                                onClick={handleJoin}
-                                className="btn-secondary px-4 sm:px-6 shrink-0"
-                                disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
-                                aria-label={isConnecting ? "Connecting" : undefined}
-                            >
-                                <ChevronRight className="w-5 h-5" aria-hidden />
-                                {isConnecting ? "..." : "Join"}
-                            </button>
-                        </div>
-
-                        <AnimatePresence initial={false}>
-                            {validationError && (
-                                <motion.p
-                                    key="validation"
-                                    initial={{ opacity: 0, height: 0, x: 0 }}
-                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
-                                >
-                                    {validationError}
-                                </motion.p>
-                            )}
-                            {connectionError && (
-                                <motion.p
-                                    key="connection"
-                                    initial={{ opacity: 0, height: 0 }}
-                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
-                                >
-                                    {connectionError}
-                                </motion.p>
-                            )}
-                        </AnimatePresence>
-                    </div>
-                    </div>
                     {!inviteDetected && (
-                        <div className="space-y-4 mt-6 sm:mt-0 lg:mt-0">
-                            <section aria-labelledby="videos" className="pt-2">
+                        <div className="space-y-4">
+                            <section aria-labelledby="videos">
                                 <h3 id="videos" className="text-lg font-bold text-gray-800 mb-1">Videos</h3>
                                 <div className="border-y border-gray-200">
                                     {/* The orientation film, in a dialog: it opens on a 30-second look at a whole game. */}
@@ -555,20 +417,181 @@ export const Landing = () => {
                                     </div>
                                 </div>
                             </section>
-                            <p className="text-sm text-gray-500 text-center px-1 pt-2">
-                                <button
-                                    type="button"
-                                    data-testid="landing-restore-backup"
-                                    onClick={() => backupFileRef.current?.click()}
-                                    disabled={isConnecting}
-                                    className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red disabled:opacity-50"
-                                >
-                                    Restore a game from a backup file
-                                </button>
-                                <input ref={backupFileRef} type="file" accept="application/json,.json" className="hidden" data-testid="landing-backup-file"
-                                    onChange={e => void handleRestoreFile(e.target.files?.[0])} />
-                            </p>
                         </div>
+                    )}
+                    {!inviteDetected && <h3 id="start-game" className="pt-4 !mb-3 text-lg font-bold text-gray-800">Start a game</h3>}
+                    <div className="space-y-6">
+                    <div>
+                        <label htmlFor="player-name" className="block text-base font-semibold text-gray-700 mb-2">Your Name</label>
+                        <input
+                            id="player-name"
+                            name="player-name"
+                            aria-describedby={!inviteLooksValid && !hasSafeName ? "name-needed" : undefined}
+                            autoComplete="name"
+                            autoFocus
+                            maxLength={24}
+                            className="input-field bg-paper"
+                            value={name}
+                            onChange={e => {
+                                clearConnectionError();
+                                setValidationError(null);
+                                setName(e.target.value);
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key !== 'Enter') return;
+                                if (joinId.trim() || inviteLooksValid) {
+                                    handleJoin();
+                                } else {
+                                    handleCreate();
+                                }
+                            }}
+                            placeholder="e.g. Jolly Nick"
+                        />
+                        {inviteLooksValid && (
+                            <p data-testid="invite-detected" className="text-sm text-gray-500 mt-2">
+                                Invite detected. Enter your name and press Enter to join.
+                            </p>
+                        )}
+                        {/* Why Create and Join are greyed out (they need a name; the demos don't). */}
+                        {!inviteLooksValid && !hasSafeName && (
+                            <p id="name-needed" data-testid="name-needed" className="text-sm text-gray-500 mt-2">
+                                Type your name to create or join a game. The demos above don't need one.
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="space-y-4">
+                        {inviteDetected ? (
+                            <button
+                                onClick={handleJoin}
+                            disabled={!hasSafeName || isConnecting}
+                            className="btn-primary w-full"
+                        >
+                            <ChevronRight className="w-5 h-5" aria-hidden />
+                            {isConnecting ? "Connecting..." : "Join Game"}
+                        </button>
+                        ) : (
+                            <>
+                                <button
+                                    onClick={handleCreate}
+                                    disabled={!hasSafeName || isConnecting}
+                                    className="btn-primary w-full"
+                                >
+                                    <Plus className="w-5 h-5" aria-hidden />
+                                    {isConnecting ? "Connecting..." : "Create New Game"}
+                                </button>
+                            </>
+                        )}
+                        {inviteDetected && (
+                            <button
+                                type="button"
+                                data-testid="watch-game"
+                                onClick={() => { clearConnectionError(); setValidationError(null); watchGame(urlGameId); }}
+                                disabled={isConnecting}
+                                className="btn-secondary w-full"
+                            >
+                                <Eye className="w-5 h-5" aria-hidden />
+                                Just watch
+                            </button>
+                        )}
+                        {inviteDetected ? (
+                            <p data-testid="primary-help-copy" className="text-sm text-gray-500 leading-relaxed">
+                                Invite ready. Enter your name to join this game, or just watch it: you see the table and every move, without playing.
+                            </p>
+                        ) : (
+                            // How a game gets going, step by step, then the hosting aside.
+                            <div data-testid="primary-help-copy" className="text-sm text-gray-500 leading-relaxed">
+                                <ol className="list-decimal pl-5 space-y-0.5 marker:font-bold marker:text-gray-400">
+                                    <li>Create a game and send the invite link.</li>
+                                    <li>Everyone adds a gift and says they're ready.</li>
+                                    <li>It starts. You need 2 or more players.</li>
+                                </ol>
+                                <p className="mt-2">Just running it? You can switch to just hosting in the lobby.</p>
+                            </div>
+                        )}
+                        {inviteDetected && (
+                            <>
+                                <button
+                                    onClick={handleCreate}
+                                    disabled={!hasSafeName || isConnecting}
+                                    className="btn-secondary w-full"
+                                >
+                                    <Plus className="w-5 h-5" aria-hidden />
+                                    {isConnecting ? "Connecting..." : "Create New Game Instead"}
+                                </button>
+                            </>
+                        )}
+                        {inviteDetected && (
+                            // Invited: only a practice round, in a new tab, so this invite stays open.
+                            <p className="text-sm text-gray-500 text-center px-1">
+                                <a
+                                    data-testid="practice-round"
+                                    href="/?practice=guest"
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="font-bold text-festive-red underline underline-offset-2"
+                                >
+                                    Try a practice round first.<span className="sr-only"> Opens in a new tab.</span>
+                                </a>
+                                {" "}It opens in a new tab. Or{" "}
+                                <WatchFilmButton testId="watch-film" className="font-bold text-festive-red underline underline-offset-2">
+                                    watch how it works
+                                </WatchFilmButton>.
+                            </p>
+                        )}
+
+                        {inviteDetected ? (
+                            <>
+                                <h3 className="pt-4 text-xs font-bold uppercase tracking-wider text-gray-500">Or join a different game</h3>
+                                {joinRow}
+                            </>
+                        ) : (
+                            // Guests join by the host's link, so the front page just says so (no code box).
+                            <p data-testid="join-ask-host" className="pt-2 text-sm text-gray-500">
+                                <span className="font-bold text-gray-700">Joining someone's game?</span> Ask the host for the invite link and open it.
+                            </p>
+                        )}
+
+                        <AnimatePresence initial={false}>
+                            {validationError && (
+                                <motion.p
+                                    key="validation"
+                                    initial={{ opacity: 0, height: 0, x: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {validationError}
+                                </motion.p>
+                            )}
+                            {connectionError && (
+                                <motion.p
+                                    key="connection"
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {connectionError}
+                                </motion.p>
+                            )}
+                        </AnimatePresence>
+                    </div>
+                    </div>
+                    {!inviteDetected && (
+                        <p className="text-sm text-gray-500 text-center px-1 pt-2">
+                            <button
+                                type="button"
+                                data-testid="landing-restore-backup"
+                                onClick={() => backupFileRef.current?.click()}
+                                disabled={isConnecting}
+                                className="py-2 -my-2 font-bold text-gray-700 underline underline-offset-2 hover:text-festive-red disabled:opacity-50"
+                            >
+                                Restore a game from a backup file
+                            </button>
+                            <input ref={backupFileRef} type="file" accept="application/json,.json" className="hidden" data-testid="landing-backup-file"
+                                onChange={e => void handleRestoreFile(e.target.files?.[0])} />
+                        </p>
                     )}
                 </motion.div>
             </motion.div>

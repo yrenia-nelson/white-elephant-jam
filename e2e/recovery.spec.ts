@@ -253,7 +253,7 @@ test.describe('Drop-out recovery', () => {
     });
 
     test('a typo in the game code says so instead of starting an empty game', async ({ page }) => {
-        await page.goto('/');
+        await page.goto('/?game=abc1234'); // the code box lives on an invite page ("Or join a different game")
         await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Tim');
         await page.fill('input[placeholder="Game ID or invite link"]', 'nope' + Math.floor(Math.random() * 900 + 100));
         await page.click('button:has-text("Join"):not([data-testid="demo-as-guest"])');

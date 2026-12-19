@@ -63,7 +63,8 @@ test('practice round from an invite: opens in a new tab and does not change the 
     await page.goto('/');
     await page.fill('input[placeholder="e.g. Jolly Nick"]', 'Hosty');
     await page.getByRole('button', { name: /Create New Game/ }).click();
-    const gameId = (await page.getByTestId('game-id-value').textContent())!.trim();
+    await page.waitForURL(/[?&]game=/);
+    const gameId = new URL(page.url()).searchParams.get('game')!;
 
     // The guest is on their own phone (a fresh browser), with no saved name.
     const context = await browser.newContext();

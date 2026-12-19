@@ -479,9 +479,6 @@ export const Lobby = () => {
                                             onFocus={(e) => e.currentTarget.select()}
                                             onClick={(e) => e.currentTarget.select()}
                                         />
-                                        <p className="text-xs font-bold text-gray-500 uppercase mt-0.5">
-                                            Game ID: <span data-testid="game-id-value" className="font-mono normal-case">{gameId || "(missing)"}</span>
-                                        </p>
                                     </div>
                                     <button
                                         onClick={copyInviteLink}

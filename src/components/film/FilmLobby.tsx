@@ -216,10 +216,9 @@ export const FilmLobby = ({ table, local, cues, end }: { table: FilmTable; local
                                 <div>
                                     <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Invite Link</p>
                                     <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
-                                        {/* As the game shows it: the full link, and the game's ID (7 letters and digits) under it. */}
+                                        {/* As the game shows it: the full link. */}
                                         <span className="flex-1 min-w-0">
                                             <span className="block truncate font-mono text-sm text-gray-800" data-testid="film-lobby-invite">https://white-elephant-jam.cc.workers.dev/?game={GAME_ID}</span>
-                                            <span className="block text-xs font-bold text-gray-500 uppercase mt-0.5">Game ID: <span className="font-mono normal-case">{GAME_ID}</span></span>
                                         </span>
                                         <span className={`shrink-0 text-xs font-bold ${copied ? 'text-green-600' : 'text-amber-700'}`} ref={el => { spots.current.copy = el; }}>{copied ? 'Copied' : 'Copy'}</span>
                                     </div>
