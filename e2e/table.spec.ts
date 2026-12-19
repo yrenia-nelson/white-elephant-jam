@@ -718,8 +718,8 @@ test('unwrapping and stealing make their sounds (and the one robbed hears it)', 
         await expect(second.getByTestId('steal-ring').first()).toHaveAttribute('data-steals-left', '2', { timeout: 10000 });
 
         await expect.poll(() => myTurn(second), { timeout: 10000 }).toBe(true);
-        // The bell, then their name said out loud: in a room full of phones, a bell could be anyone's.
-        await expect.poll(() => heard(second), { timeout: 10000 }).toEqual(expect.arrayContaining(['yourTurn', 'sayYourTurn']));
+        // The your-turn bell, on their own phone only (the voice is set aside for now).
+        await expect.poll(() => heard(second), { timeout: 10000 }).toEqual(expect.arrayContaining(['yourTurn']));
         await expect.poll(() => tryStealFromTable(second), { timeout: 10000 }).toBe(true);
         await expect.poll(() => heard(second), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'gotIt']));
         await expect.poll(() => heard(first), { timeout: 8000 }).toEqual(expect.arrayContaining(['steal', 'robbed']));

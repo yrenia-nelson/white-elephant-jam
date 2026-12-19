@@ -338,62 +338,19 @@ export function stealCeremony({ role, locks, short = false, snatchMs, lockMs, ya
     };
 }
 
-/** Bright two-note bell: it's your turn. */
 /**
- * Your turn: a pre-recorded game-show host, a chime then "Hey, you! Yes, you! It's your turn!",
- * on the player's own device only. Not by name: people pick gimmick names that read badly aloud.
- * The clip was made once (Workers AI, Deepgram Aura 2 "orion", with a lo-fi pass so it sounds like
- * an old recording) and is fetched ahead of time. Without it, a synthesized chime and the device's
- * own voice say it instead.
+ * Your turn: a rising three-note bell, on the player's own device only. For now it's just the bell:
+ * the game-show voice ("Hey, you! Yes, you! It's your turn!", public/sounds/your-turn-aa44ab12.mp3)
+ * is set aside, its file kept so it can come back.
  */
-const YOUR_TURN_CLIP = '/sounds/your-turn-aa44ab12.mp3';
-let yourTurnBytes: Promise<ArrayBuffer> | null = null;
-let yourTurnBuffer: AudioBuffer | null = null;
-
-/** Fetches the your-turn clip ahead of time, so it plays on time when the turn comes. */
-export function preloadYourTurn() {
-    if (yourTurnBytes || typeof fetch === 'undefined') return;
-    yourTurnBytes = fetch(YOUR_TURN_CLIP).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))));
-    yourTurnBytes.catch(() => { yourTurnBytes = null; });
-}
-
 export function yourTurn() {
     const ac = audio();
-    if (!ac || !master) return;
+    if (!ac) return;
     played('yourTurn');
-    const out = master;
-    const play = (buf: AudioBuffer) => {
-        played('sayYourTurn');
-        const src = ac.createBufferSource();
-        src.buffer = buf;
-        src.connect(out);
-        src.start();
-    };
-    if (yourTurnBuffer) return play(yourTurnBuffer);
-    preloadYourTurn();
-    if (!yourTurnBytes) return fallbackYourTurn(ac);
-    yourTurnBytes
-        .then(b => ac.decodeAudioData(b.slice(0)))
-        .then(buf => { yourTurnBuffer = buf; play(buf); })
-        .catch(() => fallbackYourTurn(ac));
-}
-
-/** No clip: a rising three-note chime, then the device's own voice. */
-function fallbackYourTurn(ac: AudioContext) {
     [C6, E6, G6].forEach((f, i) => {
         tone(ac, { freq: f, start: i * 0.12, duration: i === 2 ? 0.7 : 0.4, type: 'sine', volume: 0.3 });
         tone(ac, { freq: f * 2.76, start: i * 0.12, duration: 0.18, type: 'sine', volume: 0.06 });
     });
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    played('sayYourTurn');
-    window.setTimeout(() => {
-        try {
-            const u = new SpeechSynthesisUtterance("Hey, you! It's your turn!");
-            u.rate = 1.1;
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(u);
-        } catch { /* no voice */ }
-    }, 700);
 }
 
 /** A quiet bell for the people choosing the next gift. */

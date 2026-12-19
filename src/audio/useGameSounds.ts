@@ -32,8 +32,6 @@ export function useGameSounds(
     }, [moments]);
 
     // Your turn starts.
-    const playing = !!gameState && !!playerId && gameState.status !== 'ENDED';
-    useEffect(() => { if (playing) sfx.preloadYourTurn(); }, [playing]);
     const isMyTurn = !!gameState && !!playerId && gameState.activePlayerId === playerId && gameState.status !== 'ENDED';
     const wasMyTurn = useRef(isMyTurn);
     useEffect(() => {
