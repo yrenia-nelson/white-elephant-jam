@@ -3,6 +3,13 @@ import { expect, type Page } from '@playwright/test';
 // Each look gives up quickly: a button or gift can go (the move went through, the turn passed) between
 // one look and the next, and Playwright would otherwise wait for it to come back, for good.
 const LOOK = 1000;
+/**
+ * How long a click on Unwrap or Steal gets. On CI, five live 3D tables on one machine can take 3-5 s to
+ * take a click in (it was sent; the page is busy drawing everyone's reveal). Giving up sooner only
+ * costs more: the fallback check, then a retry on another gift (~18 s lost once, and the 5-player games
+ * ran out of time).
+ */
+const ACT = 10_000;
 
 /**
  * Playing a turn on the table: tap a gift (in the pile, or in front of someone), then use the action
@@ -23,7 +30,7 @@ export async function tryUnwrapFromTable(page: Page): Promise<boolean> {
         await selectGift(page, pile.first());
         const unwrap = page.getByTestId('table-unwrap');
         if (!(await unwrap.isEnabled({ timeout: LOOK }))) return false;
-        await unwrap.click({ timeout: 3000 });
+        await unwrap.click({ timeout: ACT });
         haveItOpenedForYou(page);
         return true;
     } catch {
@@ -50,7 +57,7 @@ export async function tryStealFromTable(page: Page): Promise<boolean> {
                 // A click can go through and still time out on a starved machine (it was sent, but didn't
                 // report back in time): it stole if the gift is now this player's. (Not "Steal is off
                 // now": it is off while a gift is being opened too, and that once passed for a steal.)
-                await steal.click({ timeout: 3000 }).catch(async () => {
+                await steal.click({ timeout: ACT }).catch(async () => {
                     const mine = page.locator(`[data-testid="table-opened-gift"][data-gift-id="${id}"]`);
                     await expect(mine).toHaveAttribute('aria-label', /^Your gift/, { timeout: 3000 });
                 });

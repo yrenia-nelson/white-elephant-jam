@@ -143,8 +143,9 @@ async function takeTurn(
         const target = action(name);
         if (!(await target.isVisible().catch(() => false))) return false;
         try {
-            // Cards animate into place and sit under a sticky header, so give the click time to settle.
-            await target.click({ timeout: 3000 });
+            // Cards animate into place and sit under a sticky header, so give the click time to settle
+            // (and a page busy drawing five tables' reveals time to take it in).
+            await target.click({ timeout: 10_000 });
             return true;
         } catch {
             return false;
@@ -173,8 +174,8 @@ async function resolveFinalStealIfPresent(pages: Page[]): Promise<boolean> {
         const keepGiftButton = page.getByRole('button', { name: /Keep My Gift/i });
         if (await keepGiftButton.isVisible()) {
             try {
-                // It springs in: on a busy machine the click waits for it to hold still.
-                await keepGiftButton.click({ timeout: 3000 });
+                // It springs in: on a busy machine the click waits for it to hold still (and to be taken in).
+                await keepGiftButton.click({ timeout: 10_000 });
                 return true;
             } catch {
                 continue;
@@ -861,7 +862,9 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Complete Game Play-through (5 Players)', async ({ browser }) => {
-        test.setTimeout(150000); // a whole game across five live 3D tables
+        // A whole game across five live 3D tables: ~45 s here, ~2.5 min on CI's one busy machine, where
+        // every move's reveal plays on all five at once.
+        test.setTimeout(240000);
 
         const playerNames = ['Santa', 'Elf', 'Grinch', 'Rudolph', 'Frosty'];
         const gifts = playerNames.map((name) => `Gift from ${name}`);
@@ -873,7 +876,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(page1, pages);
 
             const completed = await playUntilComplete(pages, page1, {
-                maxDurationMs: 120000,
+                maxDurationMs: 200000,
                 maxTurns: 80,
                 preferSteal: true
             });
@@ -918,7 +921,7 @@ test.describe('White Elephant Game Flow', () => {
     });
 
     test('Max Chaos Scenario (Steals & Dead Gifts)', async ({ browser }) => {
-        test.setTimeout(150000); // five 3D tables, every move a steal if it can be: ~30 s here, far slower on CI
+        test.setTimeout(240000); // five 3D tables, every move a steal if it can be: ~30 s here, ~2.5 min on CI
 
         const playerNames = ['Alice', 'Bob', 'Charlie', 'Dave', 'Eve'];
         const gifts = ['Toy Car', 'Scented Candle', 'Fuzzy Socks', 'Board Game', 'Coffee Mug'];
@@ -930,7 +933,7 @@ test.describe('White Elephant Game Flow', () => {
             await startAdventure(page1, pages);
 
             const completed = await playUntilComplete(pages, page1, {
-                maxDurationMs: 130000,
+                maxDurationMs: 210000,
                 maxTurns: 100,
                 preferSteal: true
             });
