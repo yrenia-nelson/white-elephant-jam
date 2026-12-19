@@ -15,6 +15,9 @@ import { describeBackup, readBackupFile } from './backupFile';
 import { LastGameCard } from './LastGameCard';
 import type { LastGame } from '../context/lastGame';
 import { DEFAULT_DEMO_SEATS, DEMO_SEAT_OPTIONS } from '../../shared/protocol';
+import { LiveTable } from './LiveTable';
+import { LandingAbout } from './LandingAbout';
+import { HEADLINE_PARTS, TAGLINE, WIKIPEDIA_URL } from './landingCopy';
 
 const DEMO_SEATS_KEY = 'white_elephant_demo_seats';
 const DEMO_BOOMERANG_KEY = 'white_elephant_demo_boomerang';
@@ -238,56 +241,81 @@ export const Landing = () => {
         }
     }, []);
 
+    // An invite is for joining: just the form. Otherwise the page says what this is, with a game
+    // playing beside the form (above it on a phone or tablet), and how it works below.
+    const Wordmark = inviteDetected ? motion.h1 : motion.p;
+    // The mascot, wordmark and links. An invite has them big, atop the form; the front page has them
+    // small, in a bar across the top, so the headline and the table get the room.
+    const brand = (compact: boolean) => (
+        <div className={compact ? 'order-0 lg:col-span-2 -mb-2 lg:-mb-4 w-full max-w-md sm:max-w-2xl lg:max-w-none flex flex-wrap items-center justify-between gap-x-6 gap-y-2' : 'text-center mb-10'}>
+            <div className={compact ? 'flex items-center gap-2' : undefined}>
+                <motion.div
+                    initial={{ scale: 0, rotate: -30 }}
+                    animate={{ scale: 1, rotate: -4 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.15 }}
+                    whileHover={{ rotate: [-4, 6, -8, 4, -4], transition: { duration: 0.6 } }}
+                    className={compact ? 'inline-flex items-center justify-center' : 'inline-flex items-center justify-center mb-4'}
+                    data-testid="mascot"
+                >
+                    <motion.span
+                        className="inline-flex"
+                        animate={{ y: [0, -5, 0], rotate: [0, -3, 3, 0] }}
+                        transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+                    >
+                        <ElephantMascot className={compact ? 'w-12 sm:w-14 h-auto drop-shadow-sm' : 'w-32 h-auto drop-shadow-md'} />
+                    </motion.span>
+                </motion.div>
+                <Wordmark
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.3, duration: 0.5 }}
+                    className={compact ? 'text-2xl sm:text-3xl font-extrabold text-festive-red-dark' : 'text-4xl font-extrabold text-festive-red-dark mb-2'}
+                >
+                    White Elephant <span className="text-shimmer">Jam</span>
+                </Wordmark>
+            </div>
+            <div className={compact ? 'flex items-center' : 'flex items-center justify-center mt-4'}>
+                <nav className="flex items-center gap-4 text-base font-semibold" aria-label="Info">
+                    <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
+                    <a href={INFO_PATHS.about} data-testid="link-about" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
+                    <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
+                </nav>
+                <ThemeToggle quiet className="ml-2 -my-2" />
+            </div>
+        </div>
+    );
     return (
-        <div className="relative min-h-screen flex items-center justify-center p-4">
+        <div className={`relative min-h-screen p-4 ${inviteDetected ? 'flex items-center justify-center' : 'sm:py-8'}`}>
             <PatternBackdrop />
+            <div className={inviteDetected ? 'contents' : 'relative z-10 mx-auto w-full max-w-6xl flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_28rem] gap-8 lg:gap-10 items-center lg:items-start'}>
+            {!inviteDetected && brand(true)}
+            {!inviteDetected && (
+                <section data-testid="landing-hero" aria-labelledby="landing-headline" className="order-1 w-full max-w-md sm:max-w-2xl lg:max-w-none lg:pt-4">
+                    <h1 id="landing-headline" className="text-3xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.05] text-gray-900">
+                        {HEADLINE_PARTS.before}
+                        <a href={WIKIPEDIA_URL} target="_blank" rel="noopener noreferrer" data-testid="headline-wikipedia" className="underline decoration-festive-red/40 decoration-[0.08em] underline-offset-[0.12em] hover:text-festive-red hover:decoration-festive-red">{HEADLINE_PARTS.link}<span className="sr-only"> (Wikipedia, opens in a new tab)</span></a>
+                        {HEADLINE_PARTS.after}
+                    </h1>
+                    <p className="mt-3 sm:mt-4 max-w-2xl text-base sm:text-xl text-gray-700 leading-relaxed">{TAGLINE}</p>
+                    <LiveTable className="mt-4 sm:mt-6 w-full" />
+                </section>
+            )}
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, ease: "easeOut" }}
-                className="relative z-10 w-full max-w-md panel-solid"
+                className={`relative z-10 w-full panel-solid order-2 ${inviteDetected ? "max-w-md" : "max-w-md sm:max-w-2xl lg:max-w-none"}`}
             >
-                <div className="text-center mb-10">
-                    <motion.div
-                        initial={{ scale: 0, rotate: -30 }}
-                        animate={{ scale: 1, rotate: -4 }}
-                        transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.15 }}
-                        whileHover={{ rotate: [-4, 6, -8, 4, -4], transition: { duration: 0.6 } }}
-                        className="inline-flex items-center justify-center mb-4"
-                        data-testid="mascot"
-                    >
-                        <motion.span
-                            className="inline-flex"
-                            animate={{ y: [0, -5, 0], rotate: [0, -3, 3, 0] }}
-                            transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-                        >
-                            <ElephantMascot className="w-32 h-auto drop-shadow-md" />
-                        </motion.span>
-                    </motion.div>
-                    <motion.h1
-                        initial={{ opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3, duration: 0.5 }}
-                        className="text-4xl font-extrabold text-festive-red-dark mb-2"
-                    >
-                        White Elephant <span className="text-shimmer">Jam</span>
-                    </motion.h1>
-                    <div className="flex items-center justify-center mt-4">
-                        <nav className="flex items-center gap-4 text-base font-semibold" aria-label="Info">
-                            <a href={INFO_PATHS.howToPlay} data-testid="link-how-to-play" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">How to Play</a>
-                            <a href={INFO_PATHS.about} data-testid="link-about" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">About</a>
-                            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="link-github" className="py-2 -my-2 text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-festive-red hover:decoration-festive-red">GitHub<span className="sr-only"> (opens in a new tab)</span></a>
-                        </nav>
-                        <ThemeToggle quiet className="ml-2 -my-2" />
-                    </div>
-                </div>
+                {inviteDetected && brand(false)}
 
                 <motion.div
                     initial={{ opacity: 0, y: 24, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ delay: 0.35, type: "spring", stiffness: 200, damping: 22 }}
-                    className="space-y-6"
+                    className={inviteDetected ? "space-y-6" : "space-y-6 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-x-8 lg:block lg:space-y-6"}
                 >
+                    {/* Under the demo (a phone or tablet), two columns: playing on the left, watching and trying on the right. Beside it (wide screens), one. */}
+                    <div className="space-y-6">
                     {/* Someone who closed the tab or dropped out: one tap back to their seat. (An invite has its own game.) */}
                     {/* Keyed by the error, so a refusal (the game is gone) reads the record again and drops the card. */}
                     {!inviteDetected && <LastGameCard key={connectionError ?? ""} onRejoin={handleRejoinLast} disabled={isConnecting} />}
@@ -381,7 +409,7 @@ export const Landing = () => {
                                 </button>
                             </>
                         )}
-                        {inviteDetected ? (
+                        {inviteDetected && (
                             // Invited: only a practice round, in a new tab, so this invite stays open.
                             <p className="text-sm text-gray-500 text-center px-1">
                                 <a
@@ -398,9 +426,67 @@ export const Landing = () => {
                                     watch how it works
                                 </WatchFilmButton>.
                             </p>
-                        ) : (
-                            <>
-                            {/* Two parts: something to watch, then something to play. Plain rows, not boxes: an icon, a name, one line on what happens. */}
+                        )}
+
+                        <h3 className="pt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
+                            {inviteDetected ? "Or join a different game" : "Or join a game"}
+                        </h3>
+
+                        <div className="flex gap-2">
+                            <label htmlFor="game-id" className="sr-only">Game ID</label>
+                            <input
+                                id="game-id"
+                                name="game-id"
+                                className="input-field bg-paper flex-1 min-w-0"
+                                value={joinId}
+                                onChange={e => {
+                                    clearConnectionError();
+                                    setValidationError(null);
+                                    setJoinId(e.target.value);
+                                }}
+                                placeholder="Game ID or invite link"
+                                onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
+                            />
+                            <button
+                                type="button"
+                                onClick={handleJoin}
+                                className="btn-secondary px-4 sm:px-6 shrink-0"
+                                disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
+                                aria-label={isConnecting ? "Connecting" : undefined}
+                            >
+                                <ChevronRight className="w-5 h-5" aria-hidden />
+                                {isConnecting ? "..." : "Join"}
+                            </button>
+                        </div>
+
+                        <AnimatePresence initial={false}>
+                            {validationError && (
+                                <motion.p
+                                    key="validation"
+                                    initial={{ opacity: 0, height: 0, x: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {validationError}
+                                </motion.p>
+                            )}
+                            {connectionError && (
+                                <motion.p
+                                    key="connection"
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
+                                >
+                                    {connectionError}
+                                </motion.p>
+                            )}
+                        </AnimatePresence>
+                    </div>
+                    </div>
+                    {!inviteDetected && (
+                        <div className="space-y-4 mt-6 sm:mt-0 lg:mt-0">
                             <section aria-labelledby="videos" className="pt-2">
                                 <h3 id="videos" className="text-lg font-bold text-gray-800 mb-1">Videos</h3>
                                 <div className="border-y border-gray-200">
@@ -469,11 +555,7 @@ export const Landing = () => {
                                     </div>
                                 </div>
                             </section>
-                            </>
-                        )}
-
-                        {!inviteDetected && (
-                            <p className="text-sm text-gray-500 text-center px-1">
+                            <p className="text-sm text-gray-500 text-center px-1 pt-2">
                                 <button
                                     type="button"
                                     data-testid="landing-restore-backup"
@@ -486,66 +568,12 @@ export const Landing = () => {
                                 <input ref={backupFileRef} type="file" accept="application/json,.json" className="hidden" data-testid="landing-backup-file"
                                     onChange={e => void handleRestoreFile(e.target.files?.[0])} />
                             </p>
-                        )}
-
-                        <h3 className="pt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
-                            {inviteDetected ? "Or join a different game" : "Or join a game"}
-                        </h3>
-
-                        <div className="flex gap-2">
-                            <label htmlFor="game-id" className="sr-only">Game ID</label>
-                            <input
-                                id="game-id"
-                                name="game-id"
-                                className="input-field bg-paper flex-1 min-w-0"
-                                value={joinId}
-                                onChange={e => {
-                                    clearConnectionError();
-                                    setValidationError(null);
-                                    setJoinId(e.target.value);
-                                }}
-                                placeholder="Game ID or invite link"
-                                onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
-                            />
-                            <button
-                                type="button"
-                                onClick={handleJoin}
-                                className="btn-secondary px-4 sm:px-6 shrink-0"
-                                disabled={!hasSafeName || (!joinId.trim() && !inviteLooksValid) || isConnecting}
-                                aria-label={isConnecting ? "Connecting" : undefined}
-                            >
-                                <ChevronRight className="w-5 h-5" aria-hidden />
-                                {isConnecting ? "..." : "Join"}
-                            </button>
                         </div>
-
-                        <AnimatePresence initial={false}>
-                            {validationError && (
-                                <motion.p
-                                    key="validation"
-                                    initial={{ opacity: 0, height: 0, x: 0 }}
-                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
-                                >
-                                    {validationError}
-                                </motion.p>
-                            )}
-                            {connectionError && (
-                                <motion.p
-                                    key="connection"
-                                    initial={{ opacity: 0, height: 0 }}
-                                    animate={{ opacity: 1, height: "auto", x: [0, -6, 6, -3, 0] }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    role="alert" aria-live="polite" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 overflow-hidden"
-                                >
-                                    {connectionError}
-                                </motion.p>
-                            )}
-                        </AnimatePresence>
-                    </div>
+                    )}
                 </motion.div>
             </motion.div>
+            </div>
+            {!inviteDetected && <LandingAbout />}
         </div>
     );
 };

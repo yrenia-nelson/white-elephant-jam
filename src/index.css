@@ -493,3 +493,17 @@
         78% { margin-top: -6px; }
     }
 }
+
+/* index.html's plain copy of the front page's words (vite.config.ts, staticLanding): readable for the
+   moment before the app starts, which then replaces it. */
+.static-landing {
+    max-width: 40rem;
+    margin: 3rem auto;
+    padding: 0 1.25rem;
+    font-family: var(--font-body);
+    line-height: 1.55;
+}
+.static-landing h1, .static-landing h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+}

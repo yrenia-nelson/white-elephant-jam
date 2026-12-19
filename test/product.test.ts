@@ -28,6 +28,8 @@ describe('product links', () => {
         expect(sanitizePhotoUrl('http://images.example.com/a.jpg')).toBe(''); // photos are https only
         expect(sanitizePhotoUrl('https://images.example.com/a.jpg')).toBe('https://images.example.com/a.jpg');
         expect(photoSrc('https://i.example.com/a b.jpg')).toBe('/img?u=https%3A%2F%2Fi.example.com%2Fa%20b.jpg');
+        expect(photoSrc('/demo-gifts/lego-orchid.webp')).toBe('/demo-gifts/lego-orchid.webp');
+        expect(photoSrc('//evil.example/x.jpg')).toBe('/img?u=%2F%2Fevil.example%2Fx.jpg');
     });
 
     it('keeps a too-long link by dropping its clutter: an Amazon product by its ASIN, anything else without its query', () => {

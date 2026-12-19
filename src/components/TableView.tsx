@@ -1218,17 +1218,17 @@ export const TableView = ({ gameState, playerId, lookOf, isMyTurn, actionsDisabl
                             // Like the Dock: the mouse swells the ones near it (dockZoom). Tabbing to one brings it up close too.
                             whileFocus={{ scale: 2, zIndex: 20 }}
                             transition={{ delay: 0.75, type: "spring", stiffness: 420, damping: 18 }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-full bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-9 h-9 sm:w-10 sm:h-10 text-lg p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${ping ? "ping-hop z-[11]" : ""} rounded-[22%] bg-white flex items-center justify-center shadow-md ${layout.dense ? "w-9 h-9 sm:w-10 sm:h-10 text-lg p-0.5" : "w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl p-1"} ${selectedId === g.id ? "ring-4 ring-amber-800" : litIds.includes(g.id) ? "gift-glow" : ""}`}
                             data-lit={litIds.includes(g.id) || undefined}
                             style={{ left: at.x, top: at.y }}
                         >
-                            {ping && <span aria-hidden data-testid="ping-ring" className="pointer-events-none absolute -inset-2 rounded-full border-4"
+                            {ping && <span aria-hidden data-testid="ping-ring" className="pointer-events-none absolute -inset-2 rounded-[30%] border-4"
                                 style={{ borderColor: ping.color, boxShadow: `0 0 4px white, 0 0 16px 5px ${ping.color}` }} />}
                             {g.photo
-                                ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
+                                ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-[18%] object-contain bg-white p-0.5"
                                     fallback={<span aria-hidden>{giftEmoji(g)}</span>} />
                                 : <span aria-hidden>{giftEmoji(g)}</span>}
-                            <StealRing outside left={g.stealsLeft} total={stealsPerGiftOf(gameState)} selected={selectedId === g.id} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
+                            <StealRing left={g.stealsLeft} total={stealsPerGiftOf(gameState)} next={selectedId === g.id && isMyTurn && stealCheck(g).can} />
                             {locked && <LockBadge small={layout.dense} className={layout.dense ? "-top-1.5 -right-1.5" : "-top-2 -right-2"} aria-hidden />}
                         </motion.button>
                     );

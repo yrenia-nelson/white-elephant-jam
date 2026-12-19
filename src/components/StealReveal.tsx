@@ -520,11 +520,11 @@ export const StealReveal = ({ gift, thief, victim, stealsLeft, stealsPerGift, on
                             )}
                             {/* A gift stolen over and over: smoke off it, a glow, then flames. */}
                             {look.heat > 0 && <Heat heat={look.heat} reduced={reduced} />}
-                            <motion.div className="absolute -inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
-                                {/* Gold arcs for the steals left (the plain ring's dark ones vanish on the dark backdrop). */}
-                                <StealRing left={ringLeft} total={stealsPerGift} selected next={false} />
+                            <motion.div className="absolute inset-2" variants={v(PULSE)} initial="still" animate={past('count') && !reduced ? 'pulse' : 'still'}>
+                                {/* The life bar, hugging the photo (on its box, as on the table). */}
+                                <StealRing left={ringLeft} total={stealsPerGift} next={false} />
                             </motion.div>
-                            <span className="absolute inset-2 flex items-center justify-center rounded-full bg-white shadow-xl overflow-hidden text-6xl leading-none select-none" aria-hidden>
+                            <span className="absolute inset-2 flex items-center justify-center rounded-[22%] bg-white shadow-xl overflow-hidden text-6xl leading-none select-none" aria-hidden>
                                 {gift.photo
                                     ? <ProductPhoto photo={gift.photo} alt="" className="w-full h-full object-contain p-2"
                                         fallback={<span>{giftEmoji(gift)}</span>} />

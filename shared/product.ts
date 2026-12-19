@@ -107,11 +107,14 @@ export function findLink(text: string): string | null {
 }
 
 /**
- * Where the page loads a gift photo from: our own server fetches it from the shop. Shops then never
+ * Where the page loads a gift photo from: our own server fetches it from the shop (one of our own,
+ * a path on this site, loads straight from it). Shops then never
  * see players' addresses or the game link, the page's strict image policy stays as it is, and
  * shops that refuse images shown on other sites still work.
  */
 export function photoSrc(photo: string): string {
+    // A photo we serve ourselves (the front page's demo gifts): as it is.
+    if (/^\/(?!\/)/.test(photo)) return photo;
     return `/img?u=${encodeURIComponent(photo)}`;
 }
 

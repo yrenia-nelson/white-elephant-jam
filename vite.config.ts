@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { execSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { staticLandingHtml } from './src/components/landingCopy'
 
 // Which build this is (shared/version.ts): open pages compare it with the deployed one and reload
 // at a quiet moment when it changes. "dev" while developing, which never asks anyone to reload.
@@ -27,6 +28,17 @@ const recordBuildId = (id: string): Plugin => ({
   },
 })
 
+// The front page's words as plain HTML in the page's root, for crawlers and previews that don't run
+// scripts (src/components/landingCopy.ts). React replaces them when it starts.
+const staticLanding = (): Plugin => ({
+  name: 'static-landing',
+  transformIndexHtml(html) {
+    const root = '<div id="root"></div>'
+    if (!html.includes(root)) throw new Error('index.html has no empty root for the static front page')
+    return html.replace(root, `<div id="root"><div class="static-landing">${staticLandingHtml()}</div></div>`)
+  },
+})
+
 // One dev server for everything: Vite serves the React app, and the Cloudflare plugin runs the
 // Worker + Durable Object (worker/) inside workerd, exactly as in production.
 export default defineConfig(({ command }) => {
@@ -37,7 +49,7 @@ export default defineConfig(({ command }) => {
               // Workers AI only runs on Cloudflare: locally it would need a Cloudflare login. Without remote
               // bindings, local dev uses the recorded icon answers instead (see worker/iconSuggest.ts).
               remoteBindings: process.env.CLOUDFLARE_REMOTE_BINDINGS === '1',
-          }), recordBuildId(id)],
+          }), recordBuildId(id), staticLanding()],
     server: {
       // Set VITE_ALLOW_ALL_HOSTS=1 to open the dev server from a remote preview/tunnel hostname.
       allowedHosts: process.env.VITE_ALLOW_ALL_HOSTS ? true : undefined,

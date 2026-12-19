@@ -7,6 +7,7 @@ import { layoutTable, SIZE_K } from '../table3d/layout';
 import type { SceneModel, TableScene } from '../table3d/scene';
 import { giftLookAt } from '../giftLook';
 import { sceneInside, sceneLook } from '../table3d/sceneGift';
+import type { Gift as GiftState } from '../../../shared/protocol';
 import { playerColor } from '../playerColor';
 import { ProductPhoto } from '../ProductLink';
 import { StealRing } from '../StealRing';
@@ -24,6 +25,7 @@ import { FilmUnwrap3D } from './FilmUnwrap3D';
 import { canFilm3D } from './film3d';
 import { loadUnwrapScene, prepareWrappedGifts } from '../unwrap3d/prepare';
 import { feedAt, type FeedKind } from './filmFeed';
+import { giftPhrase } from '../stealBeats';
 import { along, cursorPhase, drift, type Pt } from './filmCursor';
 import { BEATS, CAST, CHAPTERS, CHAPTER_STARTS, FILM_MS, PROPS, captionAt, chapterAt, chapterSlug, clock, filmFlair, tableAt } from './script';
 import { INFO_PATHS } from '../infoPaths';
@@ -58,6 +60,72 @@ const FEED_ICON: Record<FeedKind, (p: { className?: string }) => React.ReactNode
 const LOBBY_CHAPTER = CHAPTERS.findIndex(c => c.lobby);
 const REWIND_IN_MS = 1600;
 const REWIND_OUT_MS = 700;
+/** The front page's live table plays the game itself, over and over: from the first turn to the end. */
+const AMBIENT_FROM = CHAPTERS.findIndex(c => c.title === 'Taking turns');
+const AMBIENT_TO = CHAPTERS.findIndex(c => c.title === 'Boomerang mode');
+/** Under Reduce Motion it holds still on a table with gifts open (the start of the end). */
+const AMBIENT_STILL = CHAPTERS.findIndex(c => c.title === 'The end');
+/** The live table's players go by first names (in the film they're Gifters A to D, as the narrator calls them). */
+const DEMO_NAMES: Record<string, string> = { a: 'Priya', b: 'Marcus', c: 'June', d: 'Diego' };
+/**
+ * The front page's game is a party of nine, not the film's four: five more sit round the table with
+ * their gifts still wrapped in the pile (their turns come after the loop ends, so they only watch).
+ */
+const EXTRAS = [
+    { id: 'e', name: 'Sam', wrap: { size: 'big', shape: 'box', weight: 'heavy', sound: 'rattle' } },
+    { id: 'f', name: 'Aiko', wrap: { size: 'pocket', shape: 'sack' } },
+    { id: 'g', name: 'Tomás', wrap: { size: 'shoebox', shape: 'tube', weight: 'light' } },
+    { id: 'h', name: 'Bea', wrap: { size: 'shoebox', shape: 'box', weight: 'medium', sound: 'slosh' } },
+    { id: 'i', name: 'Kofi', wrap: { size: 'huge', shape: 'box', weight: 'light', sound: 'rustle' } },
+] as const satisfies ReadonlyArray<{ id: string; name: string; wrap: NonNullable<GiftState['wrap']> }>;
+for (const x of EXTRAS) DEMO_NAMES[x.id] = x.name;
+const EXTRA_GIFTS: GiftState[] = EXTRAS.map((x, i) => ({ id: `g${5 + i}`, description: 'A gift', icon: '🎁', submittedById: x.id, ownerId: null, isUnwrapped: false, stealsLeft: 3, wrap: x.wrap }));
+/** Everyone's place in the colors: the film's four, then the front page's extras. */
+const COLOR_ORDER: string[] = [...CAST.map(c => c.id), ...EXTRAS.map(x => x.id)];
+/**
+ * The live table's gifts: what's in them (cool things people would want, rather than the film's gags),
+ * with photos we serve ourselves (public/demo-gifts), so the front page loads nothing from a shop.
+ * Their wrapping, and how each feels when shaken, are the film's. The star, stolen till it locks, is g1.
+ */
+const DEMO_GIFTS: Record<string, { what: string; emoji: string; photo: string }> = {
+    g1: { what: 'A LEGO orchid', emoji: '🌸', photo: '/demo-gifts/lego-orchid.webp' },
+    g2: { what: 'A four-pack of AirTag keychains', emoji: '🔑', photo: '/demo-gifts/airtag-keychains.webp' },
+    g3: { what: 'A four-pack of TagVaults', emoji: '🎒', photo: '/demo-gifts/tagvaults.webp' },
+    g4: { what: 'An ESP32 touchscreen', emoji: '📟', photo: '/demo-gifts/esp32-touchscreen.webp' },
+};
+/** The feed's lines (written with the film's names and gifts) with the live table's. */
+const demoNames = (text: string) => {
+    const named = CAST.reduce((t, c) => t.replaceAll(c.name, DEMO_NAMES[c.id]), text);
+    return PROPS.reduce((t, p) => t.replaceAll(giftPhrase(p.what), giftPhrase(DEMO_GIFTS[p.id].what)).replaceAll(p.what.replace(/^(A|An|The) /, 'The '), DEMO_GIFTS[p.id].what.replace(/^(A|An|The) /, 'The ')), named);
+};
+/**
+ * The live table has no narrator to wait for, so it fast-forwards between the moves: each plays at full
+ * speed for as long as it takes to happen on the table (a steal's chase, a reveal), then the clock runs
+ * AMBIENT_FAST times over until AMBIENT_LEAD before the next one.
+ */
+const AMBIENT_FAST = 4;
+const AMBIENT_LEAD = 1800;
+const AMBIENT_HOLD = (b: (typeof BEATS)[number]) =>
+    b.move?.kind === 'steal' || b.move?.kind === 'swap' ? 8000 : b.move?.kind === 'open' ? 6500 : b.shake ? 3500 : b.move?.kind === 'keep' ? 3000 : b.emote ? 2500 : 1500;
+/**
+ * Where the live table's loop starts: just before the first shake, with Priya's turn already on, so the
+ * first seconds a visitor sees are a cursor over the pile, a shake with the camera in close, the pickle
+ * opened, and then stolen.
+ */
+const AMBIENT_START = BEATS.find(b => b.shake && b.t >= CHAPTER_STARTS[AMBIENT_FROM])!.t - 1200;
+/** How long the camera stays in close on a gift being shaken (ms; shakes play at full speed). */
+const AMBIENT_SHAKE_CLOSE = 2600;
+const AMBIENT_QUIET: Array<[number, number]> = (() => {
+    const from = AMBIENT_START, to = CHAPTER_STARTS[AMBIENT_TO];
+    const out: Array<[number, number]> = [];
+    let busyUntil = from;
+    for (const b of BEATS.filter(x => x.t >= from && x.t < to)) {
+        if (b.t - AMBIENT_LEAD > busyUntil) out.push([busyUntil, b.t - AMBIENT_LEAD]);
+        busyUntil = Math.max(busyUntil, b.t + AMBIENT_HOLD(b));
+    }
+    if (to > busyUntil) out.push([busyUntil, to]);
+    return out;
+})();
 /** Into the "wanders off" line: "Let them go last" is pointed out, then "Mark Gifter D away". */
 const STUCK_LAST = 2400;
 const STUCK_AWAY = 6200;
@@ -66,7 +134,7 @@ const RELINK_COPY = 6400;
 const RELINK_BACK = 9200;
 /** Into the "closed the tab" line: the front page's Rejoin is tapped, and D is back. */
 const REJOIN_TAP = 5400;
-const person = (id: string) => ({ id, name: CAST.find(c => c.id === id)!.name, color: playerColor(ORDER.indexOf(id as never)) });
+const person = (id: string, name: string) => ({ id, name, color: playerColor(COLOR_ORDER.indexOf(id)) });
 
 /**
  * The orientation film: the real table and players acting out a whole game, narrated by a friendly
@@ -76,8 +144,12 @@ const person = (id: string) => ({ id, name: CAST.find(c => c.id === id)!.name, c
  * `cueChapter` (a link to a part, How to Play's …#film-stealing) opens it paused at the start of that
  * chapter, its picture showing, for Play to start (the browser wants a click before it plays sound).
  */
-export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter }: { autoplay?: boolean; startChapter?: number; cueChapter?: number } = {}) => {
-    const startMs = autoplay ? CHAPTER_STARTS[startChapter] ?? 0 : cueChapter !== undefined ? CHAPTER_STARTS[cueChapter] ?? 0 : 0;
+export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter, ambient = false }: { autoplay?: boolean; startChapter?: number; cueChapter?: number; ambient?: boolean } = {}) => {
+    // `ambient`: the front page's live table. The game alone (no title cards, lobby or help), silent, with no
+    // captions or controls, round and round; it holds still off screen, in a hidden tab and under Reduce Motion.
+    const nameOf = useCallback((id: string) => (ambient ? DEMO_NAMES[id] : CAST.find(c => c.id === id)!.name), [ambient]);
+    const still = ambient && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const startMs = ambient ? (still ? CHAPTER_STARTS[AMBIENT_STILL] : AMBIENT_START) : autoplay ? CHAPTER_STARTS[startChapter] ?? 0 : cueChapter !== undefined ? CHAPTER_STARTS[cueChapter] ?? 0 : 0;
     const boxRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneRef = useRef<TableScene | null>(null);
@@ -85,7 +157,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
     const [noGl, setNoGl] = useState(false);
     const [size, setSize] = useState({ w: 0, h: 0 });
     const [ms, setMs] = useState(startMs);
-    const [playing, setPlaying] = useState(autoplay);
+    const [playing, setPlaying] = useState(autoplay || (ambient && !still));
     const [overlay, setOverlay] = useState<Overlay>({ seats: [], items: [], mine: null });
     // A shake: what the shaker felt, big on the table for a moment (the game's own card).
     const [feel, setFeel] = useState<{ who: string; line: string; key: number } | null>(null);
@@ -102,7 +174,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
     const [flash, setFlash] = useState<{ kind: 'play' | 'pause'; key: number } | null>(null);
 
     // The 3D table loads on first Play (the page doesn't pay for it until then).
-    const [started, setStarted] = useState(autoplay || cueChapter !== undefined);
+    const [started, setStarted] = useState(autoplay || cueChapter !== undefined || ambient);
     useEffect(() => {
         if (!started) return;
         let alive = true;
@@ -131,7 +203,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
     useEffect(() => {
         let live = true;
         void loadUnwrapScene().then(m => live && setScene3D(!!m));
-        void prepareWrappedGifts(PROPS.map(p => ({ id: p.id, wrap: p.wrap })));
+        void prepareWrappedGifts([...PROPS.map(p => ({ id: p.id, wrap: p.wrap })), ...EXTRA_GIFTS.map(g => ({ id: g.id, wrap: g.wrap! }))]);
         return () => { live = false; };
     }, []);
 
@@ -139,17 +211,29 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
     // sound), stop on pause and pick up mid-line after a jump.
     const soundRef = useRef<FilmSound | null>(null);
     useEffect(() => {
-        if (!started) return;
+        if (!started || ambient) return;
         soundRef.current ??= createFilmSound();
         soundRef.current.sync(ms, playing);
-    }, [started, ms, playing]);
+    }, [started, ms, playing, ambient]);
     useEffect(() => () => soundRef.current?.dispose(), []);
     // A hidden tab stops the picture (no frames), so stop the film rather than let the sound run on.
     useEffect(() => {
+        if (ambient) return;
         const onHide = () => document.hidden && setPlaying(false);
         document.addEventListener('visibilitychange', onHide);
         return () => document.removeEventListener('visibilitychange', onHide);
-    }, []);
+    }, [ambient]);
+    // The live table plays while it's on screen in a showing tab, and stops when it isn't.
+    useEffect(() => {
+        const el = boxRef.current;
+        if (!ambient || still || !el) return;
+        let seen = true;
+        const sync = () => setPlaying(seen && !document.hidden);
+        const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); });
+        io.observe(el);
+        document.addEventListener('visibilitychange', sync);
+        return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); };
+    }, [ambient, still]);
 
     useEffect(() => {
         const el = boxRef.current;
@@ -165,9 +249,16 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
         let raf = 0;
         let prev = performance.now();
         const tick = (now: number) => {
-            const dt = Math.min(100, now - prev);
+            const real = Math.min(100, now - prev);
             prev = now;
             setMs(m => {
+                const dt = ambient && AMBIENT_QUIET.some(([a, b]) => m >= a && m < b) ? real * AMBIENT_FAST : real;
+                // The live table: back to the first shake (the gifts go back on the pile) once the game ends.
+                if (ambient && m + dt >= CHAPTER_STARTS[AMBIENT_TO]) {
+                    lastMs.current = AMBIENT_START;
+                    setEpoch(e => e + 1);
+                    return AMBIENT_START;
+                }
                 const next = Math.min(FILM_MS, m + dt);
                 if (next >= FILM_MS) setPlaying(false);
                 return next;
@@ -176,11 +267,17 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
-    }, [playing]);
+    }, [playing, ambient]);
 
     // The table: rebuilt only when a move happens (which moves have happened is all that matters).
     const movesDone = BEATS.filter(b => b.move && b.t <= ms).length;
-    const table = useMemo(() => tableAt(BEATS.filter(b => b.move)[movesDone - 1]?.t ?? -1), [movesDone]);
+    const table = useMemo(() => {
+        const t = tableAt(BEATS.filter(b => b.move)[movesDone - 1]?.t ?? -1);
+        if (!ambient) return t;
+        const gifts = t.gifts.map(g => ({ ...g, description: DEMO_GIFTS[g.id].what, icon: DEMO_GIFTS[g.id].emoji, photo: DEMO_GIFTS[g.id].photo }));
+        // The party of nine: the extras sit after the film's four, in turn order, gifts in the pile.
+        return { ...t, seated: [...t.seated, ...EXTRAS.map(x => x.id)] as typeof t.seated, gifts: t.onTable ? [...gifts, ...EXTRA_GIFTS] : gifts };
+    }, [movesDone, ambient]);
     // Only who has joined sits at the table (in the lobby they arrive one by one).
     const layout = useMemo(() => layoutTable(table.seated.map(id => ({ id })), table.seated, table.gifts, VIEWER), [table]);
     const model = useMemo<SceneModel>(() => {
@@ -197,7 +294,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                 if (spot) gifts.push({ id: g.id, state: 'opened', ...look, k: SIZE_K[g.wrap?.size ?? 'shoebox'], inside: sceneInside(g.wrap), x: spot.x, y: 0, z: spot.z, rotY: -spot.angle });
             }
         });
-        const seats = layout.seats.map(s => ({ playerId: s.playerId, x: s.x, z: s.z, scale: s.scale, color: playerColor(ORDER.indexOf(s.playerId as never)), active: s.playerId === table.activeId }));
+        const seats = layout.seats.map(s => ({ playerId: s.playerId, x: s.x, z: s.z, scale: s.scale, color: playerColor(COLOR_ORDER.indexOf(s.playerId)), active: s.playerId === table.activeId }));
         return { hw: layout.hw, hd: layout.hd, extentX: layout.extentX, extentZ: layout.extentZ, gifts, seats, selectedId: null, framing: 'room' };
     }, [layout, table]);
 
@@ -264,10 +361,10 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
         el.dataset.holding = String(holding);
         el.dataset.who = who;
         const name = el.querySelector('[data-name]');
-        if (name) name.textContent = CAST.find(x => x.id === who)!.name;
+        if (name) name.textContent = nameOf(who);
         // A click: a little press as it lands.
         el.dataset.click = String(plan.phase === 'at' && !plan.reach.hold && plan.t < 0.6);
-    }, [ms, ready, table, layout]);
+    }, [ms, ready, table, layout, nameOf]);
 
     // On the pile the gifts are still landing: keep the "brought this" marker on its gift as it settles.
     const onPile = CHAPTERS[chapterAt(ms)].title === 'The pile';
@@ -277,6 +374,8 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
         return () => window.clearInterval(id);
     }, [ready, onPile, reproject]);
 
+    const unfocus = useRef(0);
+    useEffect(() => () => window.clearTimeout(unfocus.current), []);
     // Emotes whose beat the clock just passed.
     useEffect(() => {
         const scene = sceneRef.current;
@@ -290,7 +389,13 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                 const sh = b.shake;
                 const wrap = PROPS.find(p => p.id === sh.gift)!.wrap;
                 scene.shake(sh.gift);
-                sfx.shakeInside(wrap.weight, knownShape(wrap.shape), wrap.sound);
+                if (!ambient) sfx.shakeInside(wrap.weight, knownShape(wrap.shape), wrap.sound);
+                // The live table moves in close on it, and back out once it's put down.
+                if (ambient) {
+                    scene.focus(sh.gift);
+                    window.clearTimeout(unfocus.current);
+                    unfocus.current = window.setTimeout(() => sceneRef.current?.focus(null), AMBIENT_SHAKE_CLOSE);
+                }
                 shook = { who: sh.who, line: sh.feel, key: b.t };
             }
             // A steal is acted out at the table: the thief runs over, grabs it and runs back (the others react).
@@ -306,7 +411,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
             // Boomerang mode: play turns round, and the boomerang flies round the table.
             if (b.fling) {
                 scene.boomerang();
-                sfx.chime();
+                if (!ambient) sfx.chime();
             }
             if (!b.emote) continue;
             const e = b.emote;
@@ -317,7 +422,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
         const t = window.setTimeout(reproject, 900);
         const f = shook && window.setTimeout(() => setFeel(shook), 0);
         return () => { window.clearTimeout(t); if (f) window.clearTimeout(f); };
-    }, [ms, ready, reproject]);
+    }, [ms, ready, reproject, ambient]);
 
     const chapter = chapterAt(ms);
     const card = CHAPTERS[chapter].card;
@@ -422,11 +527,11 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
     };
 
     return (
-        <figure className="space-y-3" data-testid="orientation-film" data-chapter={chapter} data-playing={playing} data-ms={Math.round(ms)}>
+        <figure className={ambient ? 'h-full' : 'space-y-3'} data-testid={ambient ? 'live-table' : 'orientation-film'} data-chapter={chapter} data-playing={playing} data-ms={Math.round(ms)} aria-hidden={ambient || undefined}>
             <div
                 ref={boxRef}
-                className="relative w-full aspect-square sm:aspect-[16/10] overflow-hidden rounded-2xl border-2 border-outline bg-film-room select-none"
-                onClick={() => {
+                className={`relative w-full overflow-hidden select-none bg-film-room ${ambient ? 'h-full' : 'aspect-square sm:aspect-[16/10] rounded-2xl border-2 border-outline'}`}
+                onClick={ambient ? undefined : () => {
                     // What the click does, shown big in the middle for a moment, like a video player.
                     setFlash({ kind: ended || !playing ? 'play' : 'pause', key: Date.now() });
                     toggle();
@@ -444,7 +549,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                         style={{ left: s.x, top: s.y }}
                     >
                         <span className="sm:hidden">{s.id.toUpperCase()}</span>
-                        <span className="hidden sm:inline">{CAST.find(c => c.id === s.id)!.name}</span>
+                        <span className="hidden sm:inline">{nameOf(s.id)}</span>
                         {s.id === 'd' && dAway && (
                             <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 rounded-full bg-gray-700 px-1.5 text-xs leading-4 text-white">{relink !== null || rejoin !== null ? 'Offline' : 'Away'}</span>
                         )}
@@ -457,16 +562,17 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                             key={it.id}
                             data-testid="film-opened"
                             data-callout={ringCallout || undefined}
-                            className="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white shadow-md p-1 flex items-center justify-center text-xl sm:text-2xl transition-transform duration-500"
+                            className="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-[22%] bg-white shadow-md p-1 flex items-center justify-center text-xl sm:text-2xl transition-transform duration-500"
                             style={{ left: it.x, top: it.y, transform: `translate(-50%, -50%) scale(${ringCallout ? 1.35 : 1})`, zIndex: ringCallout ? 5 : undefined }}
                             title={g.description}
                         >
-                            <ProductPhoto photo={PROPS.find(p => p.id === it.id)!.photo} alt="" className="w-full h-full rounded-full object-contain bg-white p-0.5"
-                                fallback={<span aria-hidden>{PROPS.find(p => p.id === it.id)!.emoji}</span>} />
+                            {g.photo
+                                ? <ProductPhoto photo={g.photo} alt="" className="w-full h-full rounded-[18%] object-contain bg-white p-0.5" fallback={<span aria-hidden>{g.icon}</span>} />
+                                : <span aria-hidden>{g.icon}</span>}
                             {/* The same marks as the game's table: a ring of steals left, red with a lock once it's locked. */}
-                            {/* While the narrator explains the ring, it lights up: gold arcs, the next one to go blinking, and how many are left. */}
-                            {ringCallout && <span aria-hidden className="absolute -inset-1.5 rounded-full ring-2 ring-festive-gold/70 animate-ping" />}
-                            <StealRing left={g.stealsLeft} selected={ringCallout} next={ringCallout} />
+                            {/* While the narrator explains the ring, it grows: the next arc to go blinking, and how many are left. */}
+                            {ringCallout && <span aria-hidden className="absolute -inset-1.5 rounded-[30%] ring-2 ring-festive-gold/70 animate-ping" />}
+                            <StealRing left={g.stealsLeft} next={ringCallout} />
                             {ringCallout && g.stealsLeft > 0 && (
                                 <span data-testid="film-ring-left" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-festive-gold px-1.5 text-xs font-black leading-4 text-on-gold shadow">
                                     {g.stealsLeft} left
@@ -474,7 +580,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                             )}
                             {givers && (
                                 <span data-testid="film-giver" className="absolute left-1/2 -bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#3d342c] px-1.5 text-xs font-bold leading-4 text-white shadow">
-                                    from {CAST.find(c => c.id === PROPS.find(p => p.id === it.id)!.from)!.name}
+                                    from {nameOf(PROPS.find(p => p.id === it.id)!.from)}
                                 </span>
                             )}
                             {g.stealsLeft <= 0 && <LockBadge className="-top-2 -right-2" data-testid="film-locked" role="img" aria-label="Locked" />}
@@ -493,14 +599,14 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                             transition={{ type: 'spring', stiffness: 380, damping: 24 }}
                             className="absolute inset-x-0 top-[14%] z-10 mx-auto w-fit max-w-[85%] pointer-events-none rounded-2xl bg-paper/95 shadow-xl ring-1 ring-black/5 px-5 py-3 text-center"
                         >
-                            <p className="text-xs font-bold uppercase tracking-wider text-gray-500">{CAST.find(c => c.id === feel.who)!.name} shook it</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-500">{nameOf(feel.who)} shook it</p>
                             <p className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">{feel.line}</p>
                         </motion.div>
                     )}
                 </AnimatePresence>
                 {/* The game's own unwrapping and steal moments, sped up and silent (the narrator talks over them). */}
                 <div className="absolute inset-0 z-20 pointer-events-none [&_button]:hidden">
-                    <BoomerangBanner show={flung && !card && !lobby} firstName={CAST[0].name} />
+                    <BoomerangBanner show={flung && !card && !lobby} firstName={nameOf(CAST[0].id)} />
                     <AnimatePresence>
                         {reveal && !card && !lobby && (
                             // Both are laid out for a whole window: shrink them to fit the frame (a phone's is small).
@@ -520,7 +626,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                                 startAtMs={reveal.into}
                                 gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
                                 look={giftLookAt(table.gifts.findIndex(g => g.id === reveal.reveal.gift))}
-                                ownerName={CAST.find(c => c.id === reveal.reveal.who)!.name}
+                                ownerName={nameOf(reveal.reveal.who)}
                                 isMine={false}
                                 onDone={noop}
                             />
@@ -531,9 +637,9 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                                 speed={reveal.reveal.speed}
                                 startAtMs={reveal.into}
                                 gift={table.gifts.find(g => g.id === reveal.reveal.gift)!}
-                                thief={person(reveal.reveal.who)}
-                                victim={person(reveal.reveal.from)}
-                                onlookers={(({ who, from }) => ORDER.filter(id => id !== who && id !== from).slice(0, 3).map(person))(reveal.reveal)}
+                                thief={person(reveal.reveal.who, nameOf(reveal.reveal.who))}
+                                victim={person(reveal.reveal.from, nameOf(reveal.reveal.from))}
+                                onlookers={(({ who, from }) => ORDER.filter(id => id !== who && id !== from).slice(0, 3).map(id => person(id, nameOf(id))))(reveal.reveal)}
                                 stealsLeft={reveal.reveal.stealsLeft}
                                 swap={reveal.reveal.kind === 'swap'}
                                 wayBack={reveal.reveal.kind === 'swap'}
@@ -657,9 +763,9 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                                     className="flex items-center gap-1.5 text-right text-[11px] sm:text-sm font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.75),0_0_14px_rgba(0,0,0,0.45)]"
                                 >
-                                    <span className="truncate">{e.text}</span>
+                                    <span className="truncate">{ambient ? demoNames(e.text) : e.text}</span>
                                     {FEED_ICON[e.kind]({ className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]' })}
-                                    {e.who && <span aria-hidden className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ring-1 ring-black/40" style={{ background: playerColor(ORDER.indexOf(e.who)) }} />}
+                                    {e.who && <span aria-hidden className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ring-1 ring-black/40" style={{ background: playerColor(COLOR_ORDER.indexOf(e.who)) }} />}
                                 </motion.li>
                             ))}
                         </AnimatePresence>
@@ -689,7 +795,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                 </AnimatePresence>
 
                 {/* The chapter, like a training film's lower-third. */}
-                {!card && (
+                {!card && !ambient && (
                     <div className="absolute z-10 left-2 top-2 sm:left-3 sm:top-3 rounded-md bg-paper/90 border border-outline px-1.5 py-0.5 sm:px-2 sm:py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-gray-800">
                         Section {chapter} · {CHAPTERS[chapter].title}
                     </div>
@@ -731,6 +837,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                 )}
             </div>
 
+            {!ambient && (<>
             {/* Subtitles sit under the picture, never over it, in a strip of fixed height (room for the
                 longest line) so the page never shifts as lines come and go. */}
             <p
@@ -809,6 +916,7 @@ export const OrientationFilm = ({ autoplay = false, startChapter = 0, cueChapter
                 </ol>
             </nav>
             <figcaption className="sr-only">A short narrated film with captions that shows how a round is played.</figcaption>
+            </>)}
         </figure>
     );
 };
