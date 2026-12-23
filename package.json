@@ -24,7 +24,7 @@
     "cannon-es": "^0.20.0",
     "emojibase-data": "^18.0.0",
     "framer-motion": "^12.24.7",
-    "hono": "^4.13.19",
+    "hono": "^4.13.26",
     "lucide-react": "^0.562.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
